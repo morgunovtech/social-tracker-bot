@@ -1,6 +1,6 @@
 # Social Tracker Bot
 
-> Сколько у вас подписчиков в Telegram, YouTube, Instagram и LinkedIn — одним отчётом раз в неделю. Бот сразу предупредит, если аккаунт пытаются угнать или в комментариях появилось то, за что блокируют группу. Пока всё в порядке, молчит.
+> Статистика соцсетей для авторов: подписчики в Telegram, YouTube, Instagram и LinkedIn — одним отчётом раз в неделю. Бот сразу предупредит, если аккаунт пытаются угнать или в комментариях появилось то, за что блокируют группу.
 
 🇬🇧 [In English](README.md) · [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE)
 
