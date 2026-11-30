@@ -109,7 +109,7 @@ Open the template, press **Deploy Social Tracker Bot** and **Configure** — the
 
 **What it costs.** For the first 30 days Railway gives $5 and asks for no card. After that the account drops to the Free plan with $1 of usage a month, which a bot that runs around the clock can outgrow: when the credit ends the bot stops and nobody is told, and 30 days later Railway deletes the volume with the database. The Hobby plan is $5 a month and includes $5 of usage; it needs a card that works abroad. Railway's terms: [its docs](https://docs.railway.com/reference/pricing/free-trial). The free way is your own server, above.
 
-**Updates.** Deployed from the template: Railway notices a new version and offers the update inside your project — accept it, and the bot says «🔄 The bot has been updated» after the restart.
+**Updates.** Deployed from the template: the project doesn't move to a new version by itself — the service → Settings → Source → Upstream Repo → «Check for updates», then «Update» → «Yes»; after the restart the bot says «🔄 The bot has been updated».
 
 By hand: create a service from this repository, set the variables from `.env.example`, and **attach a volume at `/app/data`** — without one the database is lost on every deploy.
 

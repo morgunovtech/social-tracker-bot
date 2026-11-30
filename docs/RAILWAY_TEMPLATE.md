@@ -49,7 +49,7 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 
 ### Implementation Details
 
-Updates: when a new version is merged, Railway offers the update inside your project — accept it and the bot redeploys, then tells you in the chat what changed. Removing it: delete the Railway project (the volume goes with it) and the bot at @BotFather.
+Updates: the project doesn't move to a new version by itself. Open the service → Settings → Source → Upstream Repo → «Check for updates», then «Update» — the bot redeploys and tells you in the chat what changed. Removing it: delete the Railway project (the volume goes with it) and the bot at @BotFather.
 
 ## Why Deploy Social Tracker Bot on Railway?
 
