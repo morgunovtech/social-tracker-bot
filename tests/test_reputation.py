@@ -176,7 +176,7 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
     insert("telegram", 1120, 0, now=now)
     async with aiohttp.ClientSession() as session:
         text, keep = await reputation.build(db, config, session, today)
-    assert text.splitlines()[0] == "🔎 <b>Репутация за неделю</b> · 15.11–21.11"
+    assert text.splitlines()[0] == "🔎 Репутация за неделю · 15.11–21.11"           # plain: no parse mode
     assert "🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30 %) · «good pass» 40, «foundyou» 30" in text
     assert "🤖 ИИ-ассистенты открывали твои страницы 343 раза (+351 %) · ChatGPT-User 200, Perplexity-User 100 · " \
            "чаще всего — foundyou.morgunov.tech\n   подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, " \
@@ -303,7 +303,7 @@ async def test_the_keys_never_leave_in_a_backup(db, tmp_path):
 async def webmaster(monkeypatch):
     from bot.reputation import yandex
 
-    state = {"status": 200, "params": [],
+    state = {"status": 200, "params": [], "host_errors": {},
              "queries": [{"query_id": str(i), "query_text": f"запрос {i}", "indicators": {"TOTAL_SHOWS": 5.0}}
                          for i in range(498)]}
     state["queries"] += [
@@ -323,10 +323,14 @@ async def webmaster(monkeypatch):
             {"host_id": "https:foundyou.morgunov.tech:443", "ascii_host_url": "https://foundyou.morgunov.tech/",
              "verified": True},
             {"host_id": "http:old.example:80", "verified": False},
+            *state.get("more_hosts", []),
         ]})
 
     async def popular(request):
         state["params"].append((request.match_info["host"], dict(request.query), request.query.getall("query_indicator")))
+        error = state["host_errors"].get(request.match_info["host"])
+        if error:                       # (status, error_code), as yandex.ru/dev/webmaster documents them
+            return web.json_response({"error_code": error[1], "error_message": "…"}, status=error[0])
         offset, limit = int(request.query["offset"]), int(request.query["limit"])
         return web.json_response({"queries": state["queries"][offset:offset + limit], "count": len(state["queries"])})
 
@@ -354,8 +358,8 @@ async def test_yandex_counts_brand_queries_of_verified_sites(webmaster):
         assert params["order_by"] == "TOTAL_SHOWS" and indicators == ["TOTAL_SHOWS", "TOTAL_CLICKS"]
         assert [p[1]["offset"] for p in state["params"]] == ["0", "500"]          # the second page, then stop
         assert await yandex.check(session, "y0_token_value_long_enough") == (None, "https://foundyou.morgunov.tech/")
-        state["status"] = 401
-        assert (await yandex.check(session, "y0_token_value_long_enough"))[0] == "rejected:401"
+        state["status"] = 403                                                  # INVALID_OAUTH_TOKEN
+        assert (await yandex.check(session, "y0_token_value_long_enough"))[0] == "token"
         assert await yandex.check(session, "short") == ("key", "")
 
 
@@ -411,3 +415,37 @@ async def test_cloudflare_counts_ai_assistants_by_user_agent_and_day(cloudflare_
         assert await cloudflare.check(session, token) == ("not_available", "")  # said at connection, not in a week
         with pytest.raises(Failure):
             await cloudflare.week(session, token, None, date(2026, 11, 15), date(2026, 11, 15), pause=0)
+
+
+async def test_yandex_skips_a_site_without_data_and_names_a_missing_right(webmaster):
+    """The owner's first live report (2026-11-30): a token with webmaster:hostinfo
+    alone listed the sites and got 403 on the queries, and a site new to
+    Webmaster has no queries yet (404 HOST_NOT_LOADED)."""
+    state, yandex = webmaster
+    new = "https:fprint.morgunov.tech:443"
+    state["more_hosts"] = [{"host_id": new, "ascii_host_url": "https://fprint.morgunov.tech/", "verified": True}]
+    state["host_errors"][new] = (404, "HOST_NOT_LOADED")
+    async with aiohttp.ClientSession() as session:
+        week = await yandex.week(session, "y0_token_value_long_enough", ["foundyou"],
+                                 date(2026, 11, 15), date(2026, 11, 21))
+        assert (week.total, week.places) == (10, 1)                            # the new site left out
+        # The key check asks for one row of a site that has data, not only the list of sites.
+        state["params"].clear()
+        assert (await yandex.check(session, "y0_token_value_long_enough"))[0] is None
+        assert [(host, params["limit"]) for host, params, _ in state["params"]] == [
+            ("https:foundyou.morgunov.tech:443", "1")]
+        # Only sites without data: the token is fine, nothing to read yet.
+        state["host_errors"]["https:foundyou.morgunov.tech:443"] = (404, "HOST_NOT_INDEXED")
+        assert (await yandex.check(session, "y0_token_value_long_enough"))[0] is None
+        # The right is missing: refused at the key step, in words.
+        state["host_errors"]["https:foundyou.morgunov.tech:443"] = (403, "ACCESS_FORBIDDEN")
+        error, _ = await yandex.check(session, "y0_token_value_long_enough")
+        assert error == "yandex_rights"
+        assert "webmaster:verify" in reputation.reason(error)
+        with pytest.raises(Failure) as failed:
+            await yandex.week(session, "y0_token_value_long_enough", ["foundyou"],
+                              date(2026, 11, 15), date(2026, 11, 21))
+        assert (failed.value.code, failed.value.api) == ("yandex_rights", "ACCESS_FORBIDDEN")
+        # Any other answer still fails the source, with its status.
+        state["host_errors"]["https:foundyou.morgunov.tech:443"] = (500, "")
+        assert (await yandex.check(session, "y0_token_value_long_enough"))[0] == "rejected:500"

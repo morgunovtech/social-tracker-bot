@@ -19,6 +19,26 @@ The follow-ups of 1.19.0: one more mail the checklist reads, one word for «unkn
 **Tests**
 - `tests/test_mail.py`: the Google Authenticator mail is a 2FA change and marks 2FA by an app.
 
+## 1.19.1 — 2026-11-30
+
+The reputation report's first live run, on the owner's bot, found two faults the tests could not: they checked the text the code builds and a Webmaster the tests imagined.
+
+**The header without tags**
+- The report began with «🔎 <b>Репутация за неделю</b>» shown as is: every proactive message goes out as plain text (`notifier.send` has no parse mode), and this header alone carried HTML. It is plain now, like the weekly and monthly reports.
+- The fake Telegram of the tests (`tests/conftest.py`) now fails on an HTML tag in a message sent without a parse mode, so the next one is caught before a release.
+
+**Yandex: the right Webmaster actually asks for**
+- The guide asked for one right, `webmaster:hostinfo`. With it the list of sites answers, so the key was accepted, and the popular queries answer 403 (`ACCESS_FORBIDDEN`), so every report said «⚠️ Яндекс: не смог получить данные — отвечает ошибкой 403». [Yandex's guide](https://yandex.ru/dev/webmaster/doc/ru/tasks/how-to-get-oauth) asks for `webmaster:hostinfo` and `webmaster:verify`; the guide, the «🔑 Яндекс» step and the setup skill now say both.
+- `webmaster:verify` also lets the token add sites to Webmaster. The bot only reads, and the 🔎 Репутация screen, the guide, `docs/FEATURES*.md` and `SECURITY.md` no longer call the Yandex token read-only: they say what it can do and that the bot never does it. The one-time offer of 1.18.0 says «ключ доступа к источнику» instead of «ключ только на чтение».
+- The key check asks Webmaster for one row of queries, not only for the list of sites, so a token without the right is refused when it is sent: «у токена нет права на запросы — в приложении на oauth.yandex.ru нужны webmaster:hostinfo и webmaster:verify, потом выпусти токен заново». A revoked or expired token says so too (`INVALID_OAUTH_TOKEN`) instead of a bare status.
+- A site Webmaster holds no queries for — not loaded yet, not indexed, not verified for this account (404 `HOST_NOT_LOADED`, `HOST_NOT_INDEXED`, `HOST_NOT_VERIFIED`) — is left out, and the other sites still count. Before, one new site failed the whole source.
+- Checked on the owner's bot before this release: with a token issued after adding `webmaster:verify`, the 403 was gone and the report said «ошибкой 404» instead — Webmaster had no data yet for the new sites, the case this release leaves out.
+
+**Setup skill** 1.1.3: the Yandex step names both rights.
+
+**Tests**
+- `tests/test_reputation.py`: the header in plain text; a site without data left out of the week and of the key check; `ACCESS_FORBIDDEN` refused at the key step with the rights named; `INVALID_OAUTH_TOKEN` said as a token to issue again; any other answer still fails the source with its status.
+
 ## 1.19.0 — 2026-11-30
 
 The security checklist asked the owner to fill it in, and it stayed empty: on the production bot only Telegram had answers, so the home screen said «Безопасность: 2 из 10» for what was mostly not known. No network gives a third-party app the 2FA state or the password age. The security emails the bot already reads do say some of it, so the checklist now fills itself from them, and what is not known is no longer counted as a failure.

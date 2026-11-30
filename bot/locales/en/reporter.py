@@ -137,16 +137,22 @@ STRINGS: dict[str, str] = {
     "у ключа нет доступа ни к одному сайту — добавь {who} в пользователи ресурса":
         "the key has access to no site — add {who} as a user of the property",
     "⚠️ {source}: не смог получить данные — {reason}": "⚠️ {source}: could not get the data — {reason}",
-    "🔎 <b>Репутация за неделю</b> · {start}–{end}": "🔎 <b>Reputation this week</b> · {start}–{end}",
+    "🔎 Репутация за неделю · {start}–{end}": "🔎 Reputation this week · {start}–{end}",
+    "токен не принимается — истёк или отозван, выпусти новый":
+        "the token is not accepted — it expired or was revoked, issue a new one",
+    "у токена нет права на запросы — в приложении на oauth.yandex.ru нужны "
+    "webmaster:hostinfo и webmaster:verify, потом выпусти токен заново":
+        "the token has no right to the queries — the app at oauth.yandex.ru needs "
+        "webmaster:hostinfo and webmaster:verify, then issue the token again",
     "🔎 Есть ещё недельный отчёт о репутации, и он пока не подключён. Раз в неделю — одно сообщение: "
     "сколько раз тебя и твои продукты искали в Google и Яндексе и сколько раз ChatGPT, Perplexity и другие "
     "ИИ-ассистенты открывали твои страницы. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере "
-    "или Cloudflare: брендовые слова и ключ только на чтение, 5–10 минут на источник — кнопка ниже. "
+    "или Cloudflare: брендовые слова и ключ доступа к источнику, 5–10 минут на источник — кнопка ниже. "
     "Сайта нет — пропусти, больше не напомню.":
         "🔎 There is also a weekly reputation report, and it is not connected yet. Once a week, one message: "
         "how many times people searched for you and your products in Google and Yandex, and how many times "
         "ChatGPT, Perplexity and other AI assistants opened your pages. It needs a site of your own in Google "
-        "Search Console, Yandex Webmaster or Cloudflare: brand words and a read-only key, 5–10 minutes per "
+        "Search Console, Yandex Webmaster or Cloudflare: brand words and an access key to the source, 5–10 minutes per "
         "source — button below. No site — skip it, I won't remind you again.",
     # --- bot/updates.py: the bot's own updates
     "  • сборка {old} → {new}": "  • build {old} → {new}",
