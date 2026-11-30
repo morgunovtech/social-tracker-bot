@@ -557,18 +557,25 @@ async def test_timezone_picker(make_update, make_context, db, sched, insert):
     assert picks["set:tz:UTC"] == "✅ UTC" and picks["set:tz:Europe/Moscow"] == "Москва +3"
     assert picks["set"] == "← Настройки" and "/settz" in query.edits[0]
 
-    # 08:00 UTC is 11:00 in Moscow: the report stays at the same moment.
+    # Nobody set the schedule: the default 08:00 is on the owner's clock, so it
+    # moves to the new zone (1.20.2; it used to stay at 08:00 UTC = 11:00 Moscow).
     query = await press(make_update, make_context, "set:tz:Europe/Moscow", scheduler=sched)
     assert await db.get_setting("report_tz") == "Europe/Moscow"
-    assert await db.get_setting("report_time") == "11:00" and await db.get_setting("report_dow") == "sat"
-    assert _trigger(sched) == ("Europe/Moscow", "11")
-    assert "✅ Часовой пояс: Москва (UTC+3)" in query.edits[0] and "по субботам, в 11:00\n" in query.edits[0]
+    assert await db.get_setting("report_time") is None and await db.get_setting("report_dow") is None
+    assert _trigger(sched) == ("Europe/Moscow", "8")
+    assert "✅ Часовой пояс: Москва (UTC+3)" in query.edits[0] and "по субботам, в 08:00\n" in query.edits[0]
+    assert "в тот же момент" not in query.edits[0]
 
     query = await press(make_update, make_context, "set:time", scheduler=sched)    # the grid is in local hours
-    assert buttons(query.markups[0])["set:hour:11"] == "✅ 11:00" and "UTC+3" in query.edits[0]
+    assert buttons(query.markups[0])["set:hour:8"] == "✅ 08:00" and "UTC+3" in query.edits[0]
     query = await press(make_update, make_context, "set:hour:9", scheduler=sched)
     assert query.answers[0]["text"] == "Отчёт будет приходить в 09:00"
     assert _trigger(sched) == ("Europe/Moscow", "9")
+
+    # Now the owner has a time of their own: another zone keeps its moment.
+    query = await press(make_update, make_context, "set:tz:Asia/Tashkent", scheduler=sched)
+    assert await db.get_setting("report_time") == "11:00" and _trigger(sched) == ("Asia/Tashkent", "11")
+    assert "в тот же момент" in query.edits[0]
 
     insert("telegram", 1000, 0)
     update = make_update()
@@ -576,7 +583,7 @@ async def test_timezone_picker(make_update, make_context, db, sched, insert):
     assert "⏭ Следующий отчёт:" in update.message.replies[0] and "UTC" not in update.message.replies[0]
 
     query = await press(make_update, make_context, "set:tz:Mars/Olympus", scheduler=sched)
-    assert query.edits == [] and await db.get_setting("report_tz") == "Europe/Moscow"
+    assert query.edits == [] and await db.get_setting("report_tz") == "Asia/Tashkent"
 
 
 async def test_new_zone_moves_the_days_past_midnight(make_update, make_context, db, sched):
