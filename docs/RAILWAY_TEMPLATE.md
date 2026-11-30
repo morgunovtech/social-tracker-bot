@@ -5,7 +5,7 @@
      (the listing); the service icon inside the template is
      docs/images/template-icon-transparent.svg.
      Description (25–75 characters):
-     A personal tool, shared as is: followers + account security in Telegram
+     Run your social media without getting stuck in it: free, self-hosted
      The service has one variable, BOT_TOKEN, and a volume at /app/data. The
      variable's description:
      The token from @BotFather: digits, a colon and about 35 letters (123456789:AAH…). The only field you fill in — the networks are connected in the chat.
@@ -16,7 +16,7 @@
 
 # Deploy and Host Social Tracker Bot on Railway
 
-Social Tracker Bot is a self-hosted Telegram bot for your own social accounts: followers on Telegram, YouTube, Instagram and LinkedIn, the life of your channel, and the accounts' security — hijack signs, security emails, risky comments — plus a weekly report on how people and AI assistants find you. It stays quiet while things are fine.
+Social Tracker Bot is a free, self-hosted Telegram bot for people who want to run their social media without getting stuck in it. It takes over what isn't the content but needs regular attention: your audience on Telegram, YouTube, Instagram and LinkedIn in one report, signs of a hijack and your security emails, the links in your profiles, risky comments in your channel's discussion, and how people and AI assistants find you. It never writes or publishes anything, and it stays quiet while things are fine.
 
 It is a personal tool, shared as is: free and open source (MIT), and its author uses it every day. It is not a supported service — you set it up yourself, and the repository has a step-by-step guide for that. If enough people need it, a hosted version with nothing to install may follow.
 
@@ -34,6 +34,8 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 - An alert within half an hour when a profile is renamed, gets a new admin or a strange link — the first signs of a hijacked account
 - The life of your Telegram channel: who joined and left, through which invite link, every post and its reactions
 - A weekly reputation report: how often your name was searched for, and how often AI assistants opened your pages
+- A weekly check that the links in your profile descriptions still open — a broken booking link, say
+- A card on a comment that can get your channel's discussion group blocked, with delete and ban buttons; nothing is deleted without your tap
 - A security checklist per account, filled from your security emails, and a weekly backup of the database sent to your chat without secrets
 
 ## Dependencies for Social Tracker Bot Hosting

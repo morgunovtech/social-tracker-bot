@@ -1,6 +1,8 @@
 # Social Tracker Bot
 
-> A Telegram bot that keeps an eye on your social accounts so you don't have to: followers on Telegram, YouTube, Instagram and LinkedIn in one report on the day you choose, and a message only when something needs you — a stranger among your channel's admins, a sign-in you didn't make, a comment that can get your group blocked.
+> A free, open-source Telegram bot for people who want to run their social media without getting stuck in it: it tracks your audience on Telegram, YouTube, Instagram and LinkedIn, spots signs of a hijack, checks comments and shows how people and AI find you. Quiet while all is well.
+
+It takes over what isn't the content but needs regular attention. The posts stay yours: the bot never writes or publishes anything. Its principles are those of [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): free, self-hosted, open source, privacy first and attention last.
 
 ## 🇬🇧 Get started · 🇷🇺 Начать пользоваться
 
@@ -35,13 +37,12 @@ Home — what needs you first, then a line per network · Security — what is c
 
 ## What it does
 
-- **One report instead of four apps.** Followers on Telegram, YouTube, Instagram and LinkedIn for the day, the week and the month, a 30-day chart and a forecast to the next round number — on the days and at the hour you pick.
-- **An early warning of a hijack.** A new admin or owner, a stranger's link in the description, a new title or avatar, vanished videos: the bot compares your profiles every half hour and tells you at once.
-- **Security emails in Telegram.** «New sign-in», «password changed», «key added» from the social networks, GitHub, Microsoft and Yandex, within 5 minutes — forwarded to a separate mailbox the bot reads.
-- **Comments that get a group blocked.** Drugs, scams, porn in your channel's discussion group: a card with «delete» and «ban» buttons. It never deletes anything by itself.
+- **One report instead of four apps.** Followers on Telegram, YouTube, Instagram and LinkedIn for the day, the week and the month, a 30-day chart, a forecast to the next round number and what to look at — on the days and at the hour you pick; on the 1st, the month in review.
+- **Account security.** Every half hour the bot compares your profiles — a new admin or owner, a stranger's link in the description, a new title or avatar, vanished videos, a profile that stopped opening — and tells you at once. «New sign-in», «password changed», «key added» emails from the social networks, GitHub, Microsoft and Yandex reach Telegram within 5 minutes, forwarded to a separate mailbox the bot reads. A checklist per account — 2FA, recovery contacts, password age — is marked from those emails, and the bot says what to fix first.
+- **The links in your profiles.** Once a week the bot follows every link in your profile descriptions and tells you when one stops opening, redirects somewhere else or leads to a technical address — a broken booking link, say.
+- **Your reputation.** How often people search for you and your products on Google and Yandex, how that interest changes, and how often AI assistants open your site — once a week, for those who have a site.
+- **Open comments without risking the channel.** Claude reads the text and images in your discussion group and sends a card on scams, sales of illegal goods and anything else Telegram blocks a whole group for, with «delete» and «ban» buttons. The bot never deletes anything by itself: you decide, and it counts how accurate its cards were from your answers. Needs your own paid Claude key.
 - **The life of your channel.** Who joined and left and through which invite link, every post and its reactions.
-- **The links in your profiles.** Once a week the bot follows every link in your profile descriptions and tells you when one stops opening, redirects somewhere else or leads to a technical address.
-- **A security checklist and a reputation report.** 2FA, recovery contacts and password age per account, marked from your security emails; for site owners, how often people and AI assistants find you.
 
 Works with [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot), the same author's bot for websites: a line per network on its home screen next to your sites, and it notices if this bot stops.
 

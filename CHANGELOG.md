@@ -2,6 +2,17 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.20.5 — 2026-11-30
+
+Docs only; the bot is unchanged since 1.20.4. The public description follows the launch post.
+
+**Who it is for**
+- The README, the GitHub description and the Railway listing called it «social media stats for creators»: a follower counter with alerts. The launch post says what it is: a free, open-source bot for people who want to run their social media without getting stuck in it. It takes over what isn't the content but needs regular attention, and never writes or publishes anything.
+- `README.md` and `README.ru.md` open with that, name the principles shared with TofsDevOps, and list the features in the post's order: the report, account security, the links in profiles, reputation, comments, the channel.
+- `docs/WHY*.md` tell the post's story: why the bot exists, what it takes off your hands, the principles (free, self-hosted, open source, privacy first, attention last, in parts).
+- The «why» pages said a renamed profile rings at night. It does not: a new title or avatar comes silently, and only the signs of a hijack ring.
+- `docs/RAILWAY_TEMPLATE.md`: the listing's description and first paragraph, plus two use cases — the links check and the comment cards.
+
 ## 1.20.4 — 2026-11-30
 
 Found by the owner: «📨 Report now» on 🔎 Reputation seemed to do nothing.
