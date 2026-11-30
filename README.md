@@ -14,7 +14,7 @@ Reading these pages needs no GitHub account. The bot itself speaks English or Ru
 - **The bot is free** and open source (MIT). There is no paid version.
 - **Hosting is what costs money, and the host is your choice.** The bot has to run around the clock somewhere:
   - **your own computer or server with Docker** — free on a machine you already have (a rented server costs what its provider charges); it takes a terminal;
-  - **Railway** — the easiest to launch: everything in the browser, and the guide follows it. A 30-day trial with $5 of credit and no card, then $5 a month on the Hobby plan, paid by card (not a prepaid one).
+  - **Railway** — the easiest to launch: everything in the browser, and the guide follows it. A 30-day trial with $5 of credit and no card, then $5 a month on the Hobby plan, paid by card — not a prepaid one, and it must work for payments abroad.
 - **The AI comment check is optional and paid:** about $0.01 per comment on your own Claude API key.
 - **You need** Telegram, a browser (a computer is easier) and an email address; a [GitHub account](docs/SETUP.en.md#step-2-a-github-account-why-railway-wants-one) to sign up to Railway.
 - **You don't need** a terminal, Docker, a server or any programming.
@@ -40,7 +40,10 @@ Home — what needs you first, then a line per network · Security — what is c
 - **Security emails in Telegram.** «New sign-in», «password changed», «key added» from the social networks, GitHub, Microsoft and Yandex, within 5 minutes — forwarded to a separate mailbox the bot reads.
 - **Comments that get a group blocked.** Drugs, scams, porn in your channel's discussion group: a card with «delete» and «ban» buttons. It never deletes anything by itself.
 - **The life of your channel.** Who joined and left and through which invite link, every post and its reactions.
+- **The links in your profiles.** Once a week the bot follows every link in your profile descriptions and tells you when one stops opening, redirects somewhere else or leads to a technical address.
 - **A security checklist and a reputation report.** 2FA, recovery contacts and password age per account, marked from your security emails; for site owners, how often people and AI assistants find you.
+
+Works with [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot), the same author's bot for websites: a line per network on its home screen next to your sites, and it notices if this bot stops.
 
 Every network and feature is optional: start with one and add the rest when you want. Every feature, the menu and the commands: [docs/FEATURES.en.md](docs/FEATURES.en.md). Why it exists: [docs/WHY.en.md](docs/WHY.en.md).
 
@@ -58,7 +61,7 @@ The bot is built to take things off your mind, not to add another feed.
 
 - Everything stays on your server: the history, the channel's events, the security log — in SQLite on your volume. No analytics, no trackers.
 - The bot reads only data of your own accounts, through official APIs where they exist, and never asks for their passwords. The one password it takes is the app password of a separate mailbox made for it, if you choose that way to security emails — kept out of the backup and the logs.
-- It talks to Telegram, and to other services only once you connect them: your network's API with your own key, the Claude API for the comment check (the text, without the author's name or id), your separate mailbox. What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy).
+- It talks to Telegram, and to other services only once you connect them: your network's API with your own key, the Claude API for the comment check (the text, without the author's name or id), your separate mailbox; and once a week the sites the links in your profile descriptions lead to — one request per hop, nothing of yours sent. What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy).
 - Keys and tokens sent in the chat are deleted from it at once, never shown or logged, and left out of the weekly backup the bot sends you.
 - Security notes and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 

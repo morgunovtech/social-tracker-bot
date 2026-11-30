@@ -26,7 +26,7 @@ The template deploys one service built from the open-source repository, with a v
 
 Two parts need more than the token: the comment check uses your own Claude API key, billed by Anthropic for every comment it checks, and the security-email alerts need a separate setup described in the guide.
 
-What it costs: Railway's trial gives $5 for 30 days without a card; after that the Hobby plan is $5 a month with $5 of usage included and needs a payment card. The same bot runs for free on your own server from the Docker image below.
+What it costs: the bot is free; only the hosting costs money, and where it runs is your choice. On your own server it runs for free from the Docker image below; Railway is simply the easiest to launch. Railway's trial gives $5 for 30 days without a card — the full trial needs a GitHub account Railway can verify, and in the limited one the bot can't keep its connection to Telegram (the [setup guide](https://github.com/morgunovtech/social-tracker-bot/blob/main/docs/SETUP.en.md) says what to do). After the trial the Hobby plan is $5 a month with $5 of usage included and needs a payment card.
 
 ## Common Use Cases
 

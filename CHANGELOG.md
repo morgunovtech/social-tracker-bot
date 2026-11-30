@@ -2,6 +2,37 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.20.1 — 2026-11-30
+
+Final pass before the public launch: a check of the README, the guides, FEATURES and the setup skill against what the bot does, screenshots for the first steps and in Russian, and one defect the check found in the bot itself.
+
+**The time zone is asked for again when the bot chose it itself**
+- At the first `/start` the bot stores a zone of its own so the schedule stays put: UTC for an English Telegram, the country's zone for Uzbek, Kazakh, Kyrgyz, Tajik and Belarusian. That stored zone counted as «chosen», so «🌍 Выбрать часовой пояс» never showed on the home screen. The guide's step 6 promises that button, and the report silently went out at 08:00 UTC.
+- A zone the bot wrote is now marked (`report_tz_auto`) and doesn't count as chosen. The home screen asks until the owner picks one in ⚙️ Настройки or with a button; `TIMEZONE` on the host still counts as chosen.
+
+**Docs**
+- **READMEs:**
+  - a line each on the profile-links check and on working with TofsDevOps;
+  - the privacy line names the weekly requests to the links in your profiles;
+  - the Russian README shows Russian screenshots (`docs/images/*.ru.png`);
+  - the card is described the same way in both languages.
+- **Guides, steps 5 and 6:** a screenshot of the bot's «✅ Connect the channel» offer, and a new user's home screen with one network instead of the owner's four-network one, in both languages, taken from a temporary test bot. Step 4 mentions the language note a non-Russian Telegram gets. The channel's name is quoted the way the bot writes it.
+- **TofsDevOps:** `connect/watchdog*.md` and FEATURES say what goes there and how often: a title with the total, a line per network with its count or problem, and the bot's link, with each check-in and every 30 minutes after the profile check.
+- **Network guides:** `connect/telegram*`, `youtube*` and `instagram*` add the weekly profile-links requests to «what the bot reads».
+- **FEATURES:**
+  - `/now` shows the refreshed home screen;
+  - 💼 LinkedIn is among the screens that get a button on top;
+  - the Russian menu tree has what the English one has;
+  - the mail-worker button is quoted in full;
+  - the Russian docs link the Russian mail-worker README;
+  - `npm ci --ignore-scripts`, as CI runs it.
+- **Railway template listing** (`docs/RAILWAY_TEMPLATE.md`, pasted into Railway): the bot is free and only the hosting costs money; the full trial needs a GitHub account Railway can verify.
+
+**Setup skill 1.1.5:** step 4's language note.
+
+**Tests**
+- `tests/test_handlers.py`: a zone the bot wrote at the first `/start` is still asked for on the home screen, and stops being asked once the owner picks one.
+
 ## 1.20.0 — 2026-11-30
 
 The home screen was the follower report with a few lines added under it, while the bot came to watch far more. A security mail of the day sat on 🛡 Безопасность, a push the site refused in ⚙️ Настройки, a reputation source that did not answer in a message a week old. The one problem it did show, the checklist's, was the eighth block down. The owner asked for the critical things to be seen at a glance.

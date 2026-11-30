@@ -111,7 +111,7 @@ Railway is the hosting: a computer on the internet where the bot runs around the
 1. Open your bot — by the link `t.me/<username>` from BotFather's answer.
 2. Press «Start».
 
-**You should see:** the bot answers «✅ This bot is yours now: it answers only you.» and a greeting, and its next message opens 🔌 Connections. Under the input field there are three buttons: «🏠 Home», «📖 What I do» and «❓ Icons».
+**You should see:** the bot answers «✅ This bot is yours now: it answers only you.» and a greeting; if your Telegram isn't in Russian, a note that it speaks English, with a «🗣 Language» button; then a message that opens 🔌 Connections. Under the input field there are three buttons: «🏠 Home», «📖 What I do» and «❓ Icons».
 
 Do this right after step 3: the first person to press `/start` becomes the owner, and the bot answers nobody else.
 
@@ -130,7 +130,9 @@ One network is enough for the first report. The easiest is a Telegram channel: t
 2. Find your bot by its username and add it. It needs no special rights: the bot only reads.
 3. The bot writes that you made it an admin and offers the button «✅ Connect the channel» — press it.
 
-**You should see:** the bot answers «✅ The Telegram channel "Name" is connected: 1 234 now.» — with your subscriber count. The network is connected.
+<p align="center"><img src="images/connect-channel.png" width="420" alt="The bot's message: «You made me an admin of the channel «My channel». Connect it?» and the button «✅ Connect the channel»"></p>
+
+**You should see:** the bot answers «✅ The Telegram channel «Name» is connected: 1 234 now.» — with your subscriber count. The network is connected.
 
 **If you see something else:** no message with the button — in the bot, 🔌 Connections → «➕ Telegram», and send the channel's @username or a `t.me/…` link; a private channel has neither — forward the bot any post from the channel. In detail, and where these buttons are in Telegram Web: [connect/telegram.en.md](connect/telegram.en.md).
 
@@ -145,9 +147,9 @@ Right after the first network the bot offers the ⏱ Watchdog: it tells you if t
 
 **You should see:** on the home screen — your network's line with the follower count, «✅ Everything is fine» and ⏭ the time of the next report. That is your first statistics: the bot works and the network is connected. From now on it collects the data every day by itself and sends the report on the days you choose — Saturday at 08:00 by default.
 
-<p align="center"><img src="images/home.png" width="300" alt="The bot's home screen: what needs you first, then the networks a line each, the channel, security and the time of the next report"></p>
+<p align="center"><img src="images/first-home.png" width="300" alt="A new bot's home screen with one network: «Social networks · 2 followers», «✅ Everything is fine», «Telegram — 2», the security line and the time of the next report"></p>
 
-This is the home screen with several networks and a few weeks of history. Yours will have one line for now.
+This is the home screen on the first day with one network — a test channel with two subscribers. As you add networks, each gets a line of its own, and anything that needs you shows on top, above the «✅».
 
 **What to expect:**
 
