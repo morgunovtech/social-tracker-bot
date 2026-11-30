@@ -90,7 +90,7 @@ GitHub — сайт, где лежит код этого бота. Писать 
 Railway — хостинг: компьютер в интернете, на котором бот работает круглосуточно, даже когда ваш выключен. Шаблон уже настроен, заполнить нужно одно поле — токен.
 
 1. Откройте шаблон: **[railway.com/deploy/social-tracker-bot](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE)**. В ссылке мой реферальный код ([что это значит](#сколько-стоит)); без кода: <https://railway.com/deploy/social-tracker-bot>.
-2. Нажмите **Deploy Social Tracker Bot**. Railway попросит войти — выберите **GitHub** (шаг 2) и, если GitHub спросит, разрешите Railway доступ.
+2. Нажмите **Deploy SocialTracker**. Railway попросит войти — выберите **GitHub** (шаг 2) и, если GitHub спросит, разрешите Railway доступ.
 3. У сервиса `social-tracker-bot` нажмите **Configure** — до этого кнопка **Deploy** серая, а под сервисом написано «1 variable value needed». В форме одно поле, `BOT_TOKEN`: вставьте токен из шага 1 и нажмите **Save Config**.
 
    ![Форма Configure на Railway: репозиторий, том /app/data и единственное поле BOT_TOKEN, ниже кнопки Save Config и Deploy](images/railway-configure.png)
@@ -202,7 +202,7 @@ Railway — хостинг: компьютер в интернете, на ко�
 
 Если не хочется проходить шаги одному, это сделает Claude: skill «install-social-tracker» ведёт по установке прямо в браузере (Claude in Chrome или встроенный браузер Cowork) — говорит, что нажать, и проверяет, что получилось. Входы в аккаунты, оплату, карты и пароли он оставляет вам. Claude Code, Claude in Chrome и навыки могут требовать платного тарифа Claude — проверьте на [claude.com/pricing](https://claude.com/pricing).
 
-**Claude Code** — две команды в сессии, затем попросите «установи Social Tracker»:
+**Claude Code** — две команды в сессии, затем попросите «установи SocialTracker»:
 
 ```text
 /plugin marketplace add morgunovtech/social-tracker-bot

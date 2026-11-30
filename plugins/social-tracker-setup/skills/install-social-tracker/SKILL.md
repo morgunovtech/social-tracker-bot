@@ -1,12 +1,12 @@
 ---
 name: install-social-tracker
-description: "Walks you through installing Social Tracker Bot in the browser: BotFather, Railway, /start, networks. For «установи / настрой Social Tracker» or «install / set up Social Tracker bot»."
+description: "Walks you through installing SocialTracker in the browser: BotFather, Railway, /start, networks. For «установи / настрой SocialTracker» (or SocialTracker) or «install / set up SocialTracker»."
 license: MIT
 ---
 
-# Install Social Tracker Bot
+# Install SocialTracker
 
-Social Tracker Bot is a self-hosted Telegram bot: followers on Telegram, YouTube, Instagram and LinkedIn in one report, hijack signs, security emails, risky comments. It is **a personal tool shared as is** — free and open source, not a supported service. You guide the person through setting it up in their own browser; they keep control of every account.
+SocialTracker is a self-hosted Telegram bot: followers on Telegram, YouTube, Instagram and LinkedIn in one report, hijack signs, security emails, risky comments. It is **a personal tool shared as is** — free and open source, not a supported service. You guide the person through setting it up in their own browser; they keep control of every account.
 
 Talk to the person **in their language** (Russian or English — whichever they write in). Keep messages short: one step, what you see, what they need to do.
 
@@ -29,7 +29,7 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
 ## The steps
 
 1. **A bot at @BotFather** — follow [references/botfather.md](references/botfather.md). Get the token. Ask: «Shall I paste the token into Railway for you? It will be visible to me in this session.» The default is that they paste it.
-2. **Railway** — follow [references/railway.md](references/railway.md): the template link with the author's referral code (say so: the price is the same for them; a link without the code is in that file), sign-in by them, Deploy Social Tracker Bot → Configure → `BOT_TOKEN` → Save Config → Deploy → wait for Online → `Bot ready` in the logs.
+2. **Railway** — follow [references/railway.md](references/railway.md): the template link with the author's referral code (say so: the price is the same for them; a link without the code is in that file), sign-in by them, Deploy SocialTracker → Configure → `BOT_TOKEN` → Save Config → Deploy → wait for Online → `Bot ready` in the logs.
 3. **/start** — follow the first part of [references/telegram-channel.md](references/telegram-channel.md): open the bot, press Start, see «✅ Теперь этот бот твой» / «✅ This bot is yours now».
 4. **Each network they chose**, through the bot's buttons (🔌 Подключения → «➕ …» / 🔌 Connections → «➕ …»), each by its reference:
    - Telegram channel — [references/telegram-channel.md](references/telegram-channel.md) (make the bot an admin in the channel's settings in Telegram Web; the bot then offers to connect that channel with one button)
