@@ -9,9 +9,10 @@ class Failure(Exception):
     """A source did not answer the way it should; code as watchdog.reason()
     reads it ('rejected:403', 'timeout', …) or one of the source codes."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, api: str = ""):
         super().__init__(code)
         self.code = code
+        self.api = api  # the provider's own error code, when its answer carried one
 
 
 @dataclass
