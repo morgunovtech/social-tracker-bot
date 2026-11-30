@@ -157,15 +157,15 @@ Done. Everything below is optional.
 
 Connect what you need, when you feel like it: each is a button in 🔌 Connections, each has a step-by-step page, and each page says what the bot reads and where it goes.
 
-| What | How long | Page |
-|---|---|---|
-| ⏱ Watchdog | 2 minutes, free; I'd do it first | [connect/watchdog.en.md](connect/watchdog.en.md) |
-| ▶️ YouTube | 5 minutes, a free Google key | [connect/youtube.en.md](connect/youtube.en.md) |
-| 📸 Instagram | about 15 minutes in Meta's dashboard | [connect/instagram.en.md](connect/instagram.en.md) |
-| 💼 LinkedIn | a minute: the number by hand | [connect/linkedin.en.md](connect/linkedin.en.md) |
-| ✉️ Security emails | about 15 minutes, a separate mailbox | [connect/mail.en.md](connect/mail.en.md) |
-| 💬 Channel comments | 5 minutes, a paid Claude key | [connect/comments.en.md](connect/comments.en.md) |
-| 🔎 Reputation report | only for site owners | [connect/reputation.en.md](connect/reputation.en.md) |
+| What (step-by-step page) | How long |
+|---|---|
+| [⏱ Watchdog](connect/watchdog.en.md) | 2 minutes, free; I'd do it first |
+| [▶️ YouTube](connect/youtube.en.md) | 5 minutes, a free Google key |
+| [📸 Instagram](connect/instagram.en.md) | about 15 minutes in Meta's dashboard |
+| [💼 LinkedIn](connect/linkedin.en.md) | a minute: the number by hand |
+| [✉️ Security emails](connect/mail.en.md) | about 15 minutes, a separate mailbox |
+| [💬 Channel comments](connect/comments.en.md) | 5 minutes, a paid Claude key |
+| [🔎 Reputation report](connect/reputation.en.md) | only for site owners |
 
 Good to know beforehand:
 

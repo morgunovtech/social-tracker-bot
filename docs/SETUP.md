@@ -157,15 +157,15 @@ Railway — хостинг: компьютер в интернете, на ко�
 
 Подключайте то, что нужно вам, и тогда, когда захочется: каждое — кнопкой в 🔌 Подключениях, на каждое есть страница по шагам, и на каждой сказано, что бот читает и куда это уходит.
 
-| Что | Сколько займёт | Страница |
-|---|---|---|
-| ⏱ Сторож | 2 минуты, бесплатно; советую первым | [connect/watchdog.md](connect/watchdog.md) |
-| ▶️ YouTube | 5 минут, бесплатный ключ Google | [connect/youtube.md](connect/youtube.md) |
-| 📸 Instagram | около 15 минут в кабинете Meta | [connect/instagram.md](connect/instagram.md) |
-| 💼 LinkedIn | минута: число вручную | [connect/linkedin.md](connect/linkedin.md) |
-| ✉️ Письма безопасности | около 15 минут, отдельный ящик | [connect/mail.md](connect/mail.md) |
-| 💬 Комментарии канала | 5 минут, платный ключ Claude | [connect/comments.md](connect/comments.md) |
-| 🔎 Отчёт о репутации | только для владельцев сайтов | [connect/reputation.md](connect/reputation.md) |
+| Что (страница по шагам) | Сколько займёт |
+|---|---|
+| [⏱ Сторож](connect/watchdog.md) | 2 минуты, бесплатно; советую первым |
+| [▶️ YouTube](connect/youtube.md) | 5 минут, бесплатный ключ Google |
+| [📸 Instagram](connect/instagram.md) | около 15 минут в кабинете Meta |
+| [💼 LinkedIn](connect/linkedin.md) | минута: число вручную |
+| [✉️ Письма безопасности](connect/mail.md) | около 15 минут, отдельный ящик |
+| [💬 Комментарии канала](connect/comments.md) | 5 минут, платный ключ Claude |
+| [🔎 Отчёт о репутации](connect/reputation.md) | только для владельцев сайтов |
 
 Что важно знать заранее:
 
