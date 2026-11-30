@@ -242,60 +242,129 @@ async def test_hijack_signs_come_first_in_one_alert(bot, config, db, watch):
 
 # --- hygiene -----------------------------------------------------------------
 
-def test_every_checklist_adds_up_to_ten():
-    for checklist in hygiene.CHECKLISTS.values():
-        assert sum(item.best for item in checklist) + hygiene.PASSWORD_POINTS == hygiene.MAX_SCORE
+def _marks(**values: str) -> dict[str, hygiene.Mark]:
+    return {key: hygiene.Mark(value, hygiene.BY_YOU, None) for key, value in values.items()}
 
 
-def test_score_and_recommendations():
+def test_only_what_a_mail_or_the_owner_can_answer_is_counted():
+    youtube = [i.key for i in hygiene.items(YOUTUBE)]
+    linkedin = [i.key for i in hygiene.items(BY_ID["linkedin"])]
+    telegram = [i.key for i in hygiene.items(TELEGRAM)]
+    assert youtube == ["2fa", "backup", "recovery"]           # Google mails about backup codes
+    assert linkedin == ["2fa", "recovery"]                    # backup codes elsewhere: advice
+    assert telegram == ["2fa", "backup", "sessions"]          # the cloud password's recovery email
+    for platform in (YOUTUBE, BY_ID["linkedin"], TELEGRAM):
+        assert "unique" in [i.key for i in hygiene.advice(platform)]      # no network or mail shows it
+        for item in hygiene.items(platform):
+            best = [c for c in item.choices if c.weight == item.best]
+            assert any(c.tap for c in best) and any(c.weight < item.best for c in item.taps)
+
+
+def test_unknown_is_not_a_failure():
     today = utcnow().date()
-    best = {"2fa": "app", "backup": "yes", "recovery": "yes", "unique": "yes", "pwd": today.isoformat()}
-    assert hygiene.score(YOUTUBE, best, today) == 10
-    assert hygiene.recommendations(YOUTUBE, best, today) == []
+    empty = hygiene.account(YOUTUBE, {}, today)
+    assert (empty.known, empty.total, empty.problems) == (0, 4, ())
+    assert hygiene.recommendations(YOUTUBE, {}, today) == []
 
-    weak = {**best, "2fa": "sms", "pwd": (today - timedelta(days=400)).isoformat()}
-    assert hygiene.score(YOUTUBE, weak, today) == 7
+    best = _marks(**{"2fa": "app", "backup": "yes", "recovery": "yes", "pwd": today.isoformat()})
+    assert hygiene.account(YOUTUBE, best, today) == hygiene.Summary(4, 4, ())
+
+    weak = _marks(**{"2fa": "sms", "pwd": (today - timedelta(days=400)).isoformat()})
+    summary = hygiene.account(YOUTUBE, weak, today)
+    assert (summary.known, summary.total) == (2, 4)
     recs = hygiene.recommendations(YOUTUBE, weak, today)
     assert "SMS" in recs[0] and "400 дн." in recs[1]          # the 2FA advice outweighs the password age
-
-    assert hygiene.score(YOUTUBE, {}, today) == 0
-    assert hygiene.recommendations(YOUTUBE, {}, today) == ["YouTube: отметь пункты чек-листа — это пара минут"]
+    assert summary.problems[0].short == "YouTube · 2FA: SMS"
 
 
-async def test_overall_averages_enabled_platforms(config, db):
+def test_2fa_on_from_a_mail_is_not_a_problem():
+    today = utcnow().date()
+    on = {"2fa": hygiene.Mark("on", hygiene.BY_MAIL, today)}
+    assert hygiene.account(YOUTUBE, on, today) == hygiene.Summary(1, 4, ())
+    item = hygiene.items(YOUTUBE)[0]
+    assert hygiene.item_status(item, on) == ("✅", "включена, способ не назван")
+    assert "on" not in [c.value for c in item.taps]          # a mail's answer, never a button
+    assert hygiene.source(on["2fa"]) == f"из письма от {today:%d.%m}"
+    assert hygiene.source(hygiene.Mark("yes", hygiene.BY_YOU, None)) == "отмечено тобой"   # before 1.19.0
+
+
+async def test_overall_counts_what_is_known_and_names_the_worst_problem(config, db):
+    assert await hygiene.report_line(db, config) == "🛡 Безопасность: пока ничего не проверено — /security"
+
     today = utcnow().date().isoformat()
     for key, value in {"2fa": "on", "backup": "yes", "sessions": "yes", "unique": "yes", "pwd": today}.items():
         await hygiene.set_answer(db, "telegram", key, value)
-    total, recs = await hygiene.overall(db, config)
-    assert total == round(10 / 3)                             # YouTube and LinkedIn are still empty
-    assert len(recs) == 2
+    summary = await hygiene.overall(db, config)
+    assert (summary.known, summary.total, summary.problems) == (4, 4 + 4 + 3, ())      # «unique» is advice
+    assert await hygiene.report_line(db, config) == "🛡 Безопасность: проверено 4 из 11, проблем нет — /security"
+
+    await hygiene.set_answer(db, "linkedin", "2fa", "off")
+    await hygiene.set_answer(db, "youtube", "recovery", "no")
+    line = await hygiene.report_line(db, config)
+    assert line == "🛡 Безопасность: проверено 6 из 11, 🟠 LinkedIn · 2FA: нет и ещё 1 — /security"
 
 
 async def test_overall_puts_the_most_valuable_advice_first(config, db):
     today = utcnow().date().isoformat()
-    telegram = {"2fa": "on", "backup": "yes", "sessions": "yes", "unique": "no", "pwd": today}
-    youtube = {"2fa": "app", "backup": "yes", "recovery": "yes", "unique": "yes", "pwd": today}
+    telegram = {"2fa": "on", "backup": "yes", "sessions": "no", "pwd": today}
+    youtube = {"2fa": "app", "backup": "yes", "recovery": "yes", "pwd": today}
     for platform, marks in (("telegram", telegram), ("youtube", youtube), ("linkedin", {"2fa": "off"})):
         for key, value in marks.items():
             await hygiene.set_answer(db, platform, key, value)
-    _, recs = await hygiene.overall(db, config)
-    assert recs[0].startswith("LinkedIn: включи 2FA")               # 4 points beat Telegram, listed earlier
-    assert recs[-1].startswith("LinkedIn: отметь, когда пароль менялся")
+    problems = (await hygiene.overall(db, config)).problems
+    assert [p.todo.split(":")[0] for p in problems] == ["LinkedIn", "Telegram"]    # 4 beats 2, listed earlier
 
 
-async def test_nudge_first_invites_then_waits_a_month(config, db, monkeypatch):
+async def test_nudge_advises_once_then_only_on_problems(config, db, monkeypatch):
     first = await hygiene.nudge(db, config)
-    assert first and "Пройди короткий чек-лист" in first and first.endswith("/security")
+    assert first.startswith("🛡 Безопасность: пока ничего не проверено") and first.endswith("/security")
+    assert "совет один раз" in first and "уникальный пароль" in first and "резервные коды 2FA" in first
+    assert "LinkedIn: сохрани резервные коды" in first                 # YouTube's are an item, not advice
+    assert "подключи их: 🔌 Подключения" in first                      # no security mails yet
     assert await hygiene.nudge(db, config) is None
 
-    await hygiene.set_answer(db, "telegram", "2fa", "off")
     month_later = utcnow() + timedelta(days=hygiene.NUDGE_EVERY_DAYS)
     monkeypatch.setattr(hygiene, "utcnow", lambda: month_later)
+    assert await hygiene.nudge(db, config) is None                     # nothing known is wrong: silence
+
+    await hygiene.set_answer(db, "telegram", "2fa", "off")
     second = await hygiene.nudge(db, config)
-    assert second.count("•") == hygiene.NUDGE_TOP and "облачный пароль" in second
+    assert second.count("•") == 1 and "облачный пароль" in second and "совет один раз" not in second
 
 
-async def test_mail_password_change_is_not_a_review(db):
-    await hygiene.mark_password_changed(db, "youtube", utcnow().date())
-    assert await db.get_setting("hygiene_youtube_pwd") == utcnow().date().isoformat()
+async def test_the_owners_old_marks_are_brought_back_for_review(config, db, monkeypatch):
+    await hygiene.set_answer(db, "telegram", "2fa", "on")
+    await db.set_setting("hygiene_advised_at", utcnow().date().isoformat())
+    assert await hygiene.nudge(db, config) is None
+    later = utcnow() + timedelta(days=hygiene.REVIEW_EVERY_DAYS)
+    monkeypatch.setattr(hygiene, "utcnow", lambda: later)
+    assert "не пересматривались 90 дн." in await hygiene.nudge(db, config)
+
+
+async def test_a_mail_mark_is_no_review_and_keeps_its_source(db):
+    today = utcnow().date()
+    await hygiene.mark_from_mail(db, "youtube", hygiene.PASSWORD_KEY, today.isoformat(), today)
+    await hygiene.mark_from_mail(db, "youtube", "2fa", "on", today)
+    assert await db.get_setting("hygiene_youtube_pwd") == today.isoformat()
     assert await db.get_setting("hygiene_reviewed_at") is None
+    marks = await hygiene.marks(db, YOUTUBE)
+    assert marks["2fa"] == hygiene.Mark("on", hygiene.BY_MAIL, today)
+
+    await hygiene.mark_from_mail(db, "youtube", "2fa", None, today)      # changed, no telling how
+    assert "2fa" not in await hygiene.marks(db, YOUTUBE)
+
+
+async def test_a_mark_from_before_the_source_was_kept_is_the_owners(db):
+    await db.set_setting("hygiene_telegram_2fa", "on")                   # 1.17.1 kept only the value
+    assert (await hygiene.marks(db, TELEGRAM))["2fa"] == hygiene.Mark("on", hygiene.BY_YOU, None)
+
+
+def test_a_mail_mark_must_fit_the_accounts_checklist():
+    assert hygiene.accepts("youtube", "2fa", "on").key == "2fa"
+    assert hygiene.accepts("telegram", "2fa", "on").key == "2fa"
+    assert hygiene.accepts("telegram", "2fa", "app") is None           # the cloud password has no «app»
+    assert hygiene.accepts("telegram", "recovery", "yes") is None      # not on Telegram's list
+    assert hygiene.accepts("linkedin", "backup", "yes") is None        # advice there, not an item
+    assert hygiene.accepts("linkedin", "unique", None) is None
+    assert hygiene.accepts("myspace", "2fa", "on") is None
+    assert hygiene.accepts(None, "2fa", "on") is None

@@ -2,6 +2,28 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.19.0 — 2026-11-30
+
+The security checklist asked the owner to fill it in, and it stayed empty: on the production bot only Telegram had answers, so the home screen said «Безопасность: 2 из 10» for what was mostly not known. No network gives a third-party app the 2FA state or the password age. The security emails the bot already reads do say some of it, so the checklist now fills itself from them, and what is not known is no longer counted as a failure.
+
+**Security emails mark the checklist**
+- A mail that says plainly what changed sets the item in its account's checklist, and the alert ends with what it marked («✍️ Отмечено в чек-листе /security (LinkedIn): 2FA — приложение/ключ.»). Each rule rests on a real mail from the owner's mailbox: Google «Двухэтапная аутентификация включена» → 2FA on, «способ не назван» (Google doesn't name it); LinkedIn «you turned on two-step-verification … your authenticator app» → 2FA by an app; Google «Изменен номер телефона в аккаунте Google» and LinkedIn «a new email address was added to your account» → recovery contacts current; any password-changed mail → the password date, as before.
+- A 2FA mail that doesn't say whether it was turned on or off (Google «2-Step Verification turned off» among them: there is no sample of an «off» mail for a connected network) takes the old 2FA mark away and sets nothing, since that mark no longer describes the account. Google's mails about another account that names your address as its recovery one mark nothing.
+- No rule without a sample: 2FA turned off, Google's new backup codes, anything from Instagram.
+- Every mark keeps its source and day (`hygiene_<network>_<item>_by` = `mail:` or `you:` and the date); the account's checklist and each question show it: «из письма от 30.11», «отмечено тобой 12.11». A mark made before this version reads «отмечено тобой».
+
+**Score only what is known**
+- An item with neither a mail nor a mark is «не проверено», not 0 points. The report and the home screen say «🛡 Безопасность: проверено 4 из 14, проблем нет» or the worst known problem («🟠 Instagram · 2FA: SMS и ещё 1»); the score out of 10 (`MAX_SCORE`) is gone. 🛡 Безопасность says how many items are unchecked and how they get checked: by the next security mail, or connect security emails first.
+- What neither a network nor a mail can ever show is advice given once, not an item: a unique password everywhere, and backup codes outside Google (they stay an item for YouTube, marked by hand until a sample of Google's mail arrives). The checklist shows it under «💡», and the first reminder says it once.
+- The reminder still comes at most once a month, now only for a known problem, the one-time advice, or the owner's own marks unreviewed for 90 days. Unchecked items alone are no reason to write.
+- Telegram's list stays the owner's marks: Telegram sends no such mails and the Bot API shows none of it. `docs/FEATURES*.md` notes that a laptop-only Telethon script, like `scripts/clean_deleted.py`, could read `account.getPassword` and `account.getAuthorizations`; a user session is full access to the account, so it never goes into the bot, and such a script waits for the owner's yes.
+
+**Docs**
+- `docs/connect/mail*.md`: «Что письма отмечают в чек-листе», the table of mails and marks. `docs/FEATURES*.md`, `docs/WHY*.md`, both READMEs, `SECURITY.md` and `docs/RAILWAY_TEMPLATE.md` say the checklist is filled from security emails and the owner's marks, without a score.
+
+**Tests**
+- `tests/test_mail.py`: every rule on its real mail (names and addresses replaced), the other-account and passkey mails marking nothing, a direction-less 2FA mail dropping the mark, a mark only where the account's checklist has that item, the alert's line and the stored source. `tests/test_monitors.py`: unknown is not a failure, what is counted per network, the report line, the order of problems, the once-only advice and silence without a known problem, marks from before 1.19.0. `tests/test_i18n.py` renders the marks, their sources and the alert lines in English.
+
 ## 1.18.0 — 2026-11-30
 
 The weekly reputation report runs only once a source is connected in the chat. Until then the daily job skipped it without a word, so a feature the README lists could stay unseen for weeks: the owner's own bot never sent one.

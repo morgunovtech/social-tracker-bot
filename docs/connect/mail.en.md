@@ -44,6 +44,19 @@ From Search Console only the new-owner mail, not its monthly statistics: «From�
 
 Every 5 minutes the bot signs in to the separate mailbox (`imap.gmail.com` or `imap.yandex.ru`) with the app password and reads the mail that arrived since the last time. It trusts only mail the mail service vouched for (the DKIM signature checked for the sender's domain), and only from the known senders of security notifications; anything else stays unread in the box and raises nothing. Mail the bot wrote about is marked read. The password is kept in the bot's database and never reaches the backup or the log. If the mailbox stops taking the password (Gmail revokes app passwords when the account's password changes), the bot says so once.
 
+## What emails mark in the checklist
+
+A mail that says plainly what changed also sets a mark in the 🛡 Security checklist, and the alert says what it marked. The mark remembers that it came from a mail and the day: «from the email of 30.11».
+
+| Mail | Mark |
+|---|---|
+| Google: «Двухэтапная аутентификация включена» (2-Step Verification turned on) | YouTube · 2FA — on, the method not named |
+| LinkedIn: «… you turned on two-step-verification», with an authenticator app | LinkedIn · 2FA — app/key |
+| Google: «Изменен номер телефона в аккаунте Google» (the phone number changed); LinkedIn: «… a new email address was added to your account» | Recovery email and phone up to date — yes |
+| any password-changed mail | Password change — today |
+
+Every row rests on a real mail. A 2FA mail that doesn't say whether it was turned on or off takes the old mark away and sets nothing in its place. Google's mails about another account that names your address as its recovery one mark nothing. There are no rules yet for 2FA turned off, Google's new backup codes or Instagram's mails: there is no sample of any of them. Telegram sends no such mails — its items are your own marks.
+
 ## For the advanced: your own Cloudflare worker
 
 If you have a domain of your own on Cloudflare, you can deploy a mail worker instead of the mailbox — the guide is in [mail-worker/README.md](../../mail-worker/README.md). Then: ✉️ Security emails → «☁️ Your own Cloudflare worker» → the worker's address and its token; the bot checks them with a request to the worker.

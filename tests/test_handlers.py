@@ -266,7 +266,7 @@ async def test_stats_show_the_security_score_while_hygiene_is_on(make_update, ma
     insert("telegram", 1000, 0)
     update = make_update()
     await handlers.cmd_home(update, make_context())
-    assert "🛡 Безопасность: 0 из 10 — /security" in update.message.replies[0]
+    assert "🛡 Безопасность: пока ничего не проверено — /security" in update.message.replies[0]
 
     await db.set_setting("monitor_hygiene", "off")
     update = make_update()
@@ -367,25 +367,30 @@ async def test_failed_collect_keeps_the_menu(make_update, make_context, monkeypa
 async def test_checklist_is_asked_one_question_at_a_time(make_update, make_context, db):
     update = make_update()
     await handlers.cmd_security(update, make_context())
-    assert update.message.replies[0].startswith("<b>🛡 Безопасность: 0 из 10</b>")
-    assert buttons(update.message.markups[0])["sec:edit:youtube"] == "❓ YouTube · не заполнено"
+    assert update.message.replies[0].startswith("<b>🛡 Безопасность: пока ничего не проверено</b>")
+    assert buttons(update.message.markups[0])["sec:edit:youtube"] == "❓ YouTube · не проверено"
 
     query = await press(make_update, make_context, "sec:edit:youtube")
-    assert "Пароль вводить не нужно" in query.edits[0]
-    assert buttons(query.markups[0])["sec:ask:youtube:2fa"] == "❓ 2FA: не отмечено"
+    assert "Пароль вводить не нужно" in query.edits[0] and "по письмам безопасности" in query.edits[0]
+    assert "💡" in query.edits[0] and "уникальный пароль" in query.edits[0]       # advice, not a question
+    assert buttons(query.markups[0])["sec:ask:youtube:2fa"] == "❓ 2FA: не проверено"
+    assert "sec:ask:youtube:unique" not in buttons(query.markups[0])
 
     query = await press(make_update, make_context, "sec:ask:youtube:2fa")
-    assert "вопрос 1 из 5" in query.edits[0] and "Как включена двухфакторная защита?" in query.edits[0]
+    assert "вопрос 1 из 4" in query.edits[0] and "Как включена двухфакторная защита?" in query.edits[0]
+    assert "sec:set:youtube:2fa:on" not in buttons(query.markups[0])           # only a mail says «on»
 
     query = await press(make_update, make_context, "sec:set:youtube:2fa:app")
     assert query.answers[0]["text"] == "Сохранено"
-    assert "вопрос 2 из 5" in query.edits[0]                         # straight on to the next one
+    assert "вопрос 2 из 4" in query.edits[0]                         # straight on to the next one
 
-    for data in ("sec:set:youtube:backup:yes", "sec:set:youtube:recovery:no", "sec:set:youtube:unique:yes"):
+    for data in ("sec:set:youtube:backup:yes", "sec:set:youtube:recovery:no"):
         query = await press(make_update, make_context, data)
-    assert "вопрос 5 из 5" in query.edits[0]
+    assert "вопрос 4 из 4" in query.edits[0]
     query = await press(make_update, make_context, "sec:pwd:youtube:30")
-    assert query.edits[0].startswith("<b>🛡 YouTube: 8 из 10</b>")      # all marked: back to the list
+    today = f"{utcnow():%d.%m}"
+    assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")      # all marked: back to the list
+    assert f"✅ 2FA: приложение/ключ — отмечено тобой {today}" in query.edits[0]
     labels = buttons(query.markups[0])
     assert labels["sec:ask:youtube:2fa"] == "✅ 2FA: приложение/ключ"
     assert labels["sec:ask:youtube:recovery"] == "🟠 Почта и телефон актуальны: нет"
@@ -393,16 +398,17 @@ async def test_checklist_is_asked_one_question_at_a_time(make_update, make_conte
     assert await db.get_setting("hygiene_reviewed_at") == utcnow().date().isoformat()
 
     query = await press(make_update, make_context, "sec:set:youtube:2fa:sms")   # editing one: back to the list
-    assert query.edits[0].startswith("<b>🛡 YouTube: 6 из 10</b>")
+    assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")
 
     query = await press(make_update, make_context, "sec")
-    assert "🟠 YouTube (Google-аккаунт канала) — 6 из 10" in query.edits[0]
+    assert "🟠 YouTube (Google-аккаунт канала) — проверено 4 из 4, 2 проблемы" in query.edits[0]
 
 
 @pytest.mark.parametrize(
     "data",
     [
         "sec:set:youtube:2fa:maybe", "sec:set:youtube:nope:yes", "sec:pwd:youtube:7",
+        "sec:set:youtube:2fa:on", "sec:set:linkedin:backup:yes", "sec:set:youtube:unique:yes",
         "sec:edit:myspace", "sec:ask:youtube:nope", "sec:x",
     ],
 )

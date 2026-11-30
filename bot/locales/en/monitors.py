@@ -16,7 +16,10 @@ STRINGS: dict[str, str] = {
     ),
     "Telegram-канал, YouTube или Instagram": "a Telegram channel, YouTube or Instagram",
     "Чек-лист безопасности": "Security checklist",
-    "2FA и пароли: балл в отчёте, напоминание раз в месяц": "2FA and passwords: a score in the report, a monthly reminder",
+    "2FA и пароли — по письмам безопасности и твоим отметкам: в отчёте что проверено, о проблемах — не чаще раза в месяц": (
+        "2FA and passwords — from security emails and your own marks: what is checked in the report, problems at most "
+        "once a month"
+    ),
     "Отправки наружу": "Outgoing deliveries",
     "цифры на сайт, строки в TofsDevOps, отметки сторожу: сутки не доходят — скажу, где и почему":
         "the counts to your site, the lines to TofsDevOps, the watchdog's marks: a day without one landing — I say where and why",
@@ -182,6 +185,7 @@ STRINGS: dict[str, str] = {
     "Как включена двухфакторная защита?": "How is two-factor authentication set up?",
     "приложение/ключ": "app/key",
     "SMS": "SMS",
+    "включена, способ не назван": "on, the method not named",
     "включи 2FA через приложение-аутентификатор или ключ доступа — SMS перехватывают перевыпуском SIM": (
         "turn on 2FA with an authenticator app or a passkey — SMS codes are intercepted by SIM swapping"
     ),
@@ -229,24 +233,27 @@ STRINGS: dict[str, str] = {
     "около месяца назад": "about a month ago",
     "около полугода назад": "about six months ago",
     "больше года / не помню": "over a year ago / don't remember",
-    "не отмечено": "not marked",
+    "не проверено": "not checked",
     "{age} дн. назад": "{age} days ago",
-    "{label}: отметь пункты чек-листа — это пара минут": "{label}: fill in the checklist — it takes a couple of minutes",
-    "{label}: отметь, когда пароль менялся последний раз": "{label}: mark when the password was last changed",
+    "из письма от {day}": "from the email of {day}",
+    "из письма": "from an email",
+    "отмечено тобой {day}": "marked by you on {day}",
+    "отмечено тобой": "marked by you",
+    "{label} · пароль не менялся {age} дн.": "{label} · password unchanged for {age} days",
     "{label}: пароль не менялся {age} дн. — смени, если он не уникальный или где-то светился": (
         "{label}: the password has not changed in {age} days — change it if it is not unique or may have been exposed"
     ),
-    "🛡 Безопасность: {score} из {max} — /security": "🛡 Security: {score} of {max} — /security",
-    "🛡 Безопасность: {score} из {max}": "🛡 Security: {score} of {max}",
-    (
-        "Пройди короткий чек-лист по своим аккаунтам: 2FA, резервные коды, пароли. "
-        "Пароль вводить не нужно — только отметки."
-    ): (
-        "Go through a short checklist for your accounts: 2FA, backup codes, passwords. "
-        "No password is entered — only your marks."
+    "🛡 Безопасность: пока ничего не проверено": "🛡 Security: nothing checked yet",
+    "🛡 Безопасность: проверено {known} из {total}": "🛡 Security: {known} of {total} checked",
+    ", проблем нет": ", no problems",
+    "Этого не покажет ни сеть, ни письмо — совет один раз:": (
+        "Neither a network nor an email will ever show these — advice, said once:"
     ),
-    "Отметки не пересматривались {age} дн. — проверь, всё ли ещё так.": (
-        "The marks have not been reviewed in {age} days — check whether they still hold."
+    "Остальное я отмечу сам по письмам безопасности — подключи их: 🔌 Подключения → ✉️ Письма безопасности.": (
+        "I'll mark the rest myself from security emails — connect them: 🔌 Connections → ✉️ Security emails."
+    ),
+    "Твои отметки не пересматривались {age} дн. — проверь, всё ли ещё так.": (
+        "Your marks have not been reviewed in {age} days — check whether they still hold."
     ),
     "Открыть чек-лист: /security": "Open the checklist: /security",
     # bot/monitors/profile.py — profile integrity alerts
@@ -355,8 +362,10 @@ STRINGS: dict[str, str] = {
     "{icon} {network}: {title}": "{icon} {network}: {title}",
     "Восстановление доступа: {url}": "Recover access: {url}",
     "✅ Почтовый воркер снова отвечает": "✅ The mail worker is responding again",
-    "✍️ Дата смены пароля отмечена в чек-листе /security.": (
-        "✍️ The password change date has been recorded in the /security checklist."
+    "дата смены пароля": "the password change date",
+    "✍️ Отмечено в чек-листе /security ({label}): {marks}.": "✍️ Marked in the /security checklist ({label}): {marks}.",
+    "✍️ Отметку «{label}» в чек-листе /security снял: письмо не говорит, включили защиту или выключили.": (
+        '✍️ Took the "{label}" mark off the /security checklist: the email doesn\'t say whether it was turned on or off.'
     ),
     # bot/monitors/followers.py — follower anomalies
     "🟠 {label}: −{drop} подписчиков за день ({prev} → {new})": "🟠 {label}: −{drop} followers in a day ({prev} → {new})",

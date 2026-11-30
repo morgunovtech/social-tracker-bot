@@ -841,41 +841,53 @@ async def table(db: Database, config: Config, platform_id: str = "all", days: in
 # Security
 # ---------------------------------------------------------------------------
 
-def _platform_state(ans: dict[str, str], points: int) -> tuple[str, str]:
-    if not ans:
-        return monitors.UNMARKED, t("не заполнено")
-    state = t("{points} из {max}").format(points=points, max=hygiene.MAX_SCORE)
-    return (monitors.OK if points == hygiene.MAX_SCORE else monitors.WARNING), state
+def _platform_state(summary: hygiene.Summary) -> tuple[str, str]:
+    """✅ everything known and fine, 🟠 a known problem, ❓ something not checked yet."""
+    if summary.known == 0:
+        return monitors.UNMARKED, t("не проверено")
+    state = t("проверено {known} из {total}").format(known=summary.known, total=summary.total)
+    if summary.problems:
+        n = len(summary.problems)
+        return monitors.WARNING, f"{state}, {n} {plural(n, 'проблема', 'проблемы', 'проблем')}"
+    return (monitors.OK if summary.known == summary.total else monitors.UNMARKED), state
 
 
 async def security(db: Database, config: Config, top: int = 5) -> Screen:
-    """Score, each account's state, what to do first, recent security events."""
-    result = await hygiene.overall(db, config)
-    if result is None:
+    """What is known, each account's state, what to fix first, recent security events."""
+    summary = await hygiene.overall(db, config)
+    if summary is None:
         return Screen(
             t("<b>🛡 Безопасность</b>\n\nНет подключённых платформ — подключи хотя бы одну: 🔌 Подключения."),
             InlineKeyboardMarkup([_home()]),
         )
-    total, recs = result
     today = utcnow().date()
-    lines = [t("<b>🛡 Безопасность: {total} из {max}</b>").format(total=total, max=hygiene.MAX_SCORE), ""]
+    lines = [f"<b>{esc(hygiene.headline(summary))}</b>", ""]
     rows: list[list[InlineKeyboardButton]] = []
     for platform in platforms.enabled(config):
-        ans = await hygiene.answers(db, platform)
-        icon, state = _platform_state(ans, hygiene.score(platform, ans, today))
+        icon, state = _platform_state(hygiene.account(platform, await hygiene.marks(db, platform), today))
         lines.append(f"{icon} {platform.label} ({esc(t(platform.account))}) — {state}")
         rows.append([_button(f"{icon} {platform.label} · {state}", f"{SECURITY}:edit:{platform.id}")])
-    if recs:
-        lines += ["", t("<b>Что сделать в первую очередь</b>")] + [f"• {esc(t(r))}" for r in recs[:top]]
-        if len(recs) > top:
-            lines.append(t("…и ещё {n} — в чек-листах аккаунтов").format(n=len(recs) - top))
+    if summary.problems:
+        lines += ["", t("<b>Что сделать в первую очередь</b>")]
+        lines += [f"• {esc(p.todo)}" for p in summary.problems[:top]]
+        if len(summary.problems) > top:
+            lines.append(t("…и ещё {n} — в чек-листах аккаунтов").format(n=len(summary.problems) - top))
+    unknown = summary.total - summary.known
+    if unknown:
+        if await monitors.is_on(db, config, "mail"):
+            hint = t("{icon} Не проверено: {n}. Отмечу сам, когда придёт письмо безопасности, — или отметь, "
+                     "нажав на аккаунт.")
+        else:
+            hint = t("{icon} Не проверено: {n}. Подключи письма безопасности (🔌 Подключения → ✉️ Письма "
+                     "безопасности) — по ним я отмечу сам; или отметь, нажав на аккаунт.")
+        lines += ["", hint.format(icon=monitors.UNMARKED, n=unknown)]
     events = await db.recent_events(5)
     if events:
         lines += ["", t("<b>Последние события</b>")]
         for e in events:
             day = parse_utc(e["occurred_at"]).strftime("%d.%m")
             lines.append(f"• {day} {esc(security_log.line(e['detail']))}")
-    lines += ["", t("Нажми на аккаунт, чтобы отметить пункты. Сами пароли чек-листу не нужны.")]
+    lines += ["", t("Сами пароли чек-листу не нужны.")]
     rows.append([_button(t("💬 Комментарии канала"), COMMENTS)])
     rows.append(_home())
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
@@ -1012,47 +1024,61 @@ def question_keys(platform: Platform) -> list[str]:
 
 
 async def next_unanswered(db: Database, platform: Platform, after: str) -> str | None:
-    ans = await hygiene.answers(db, platform)
+    ans = await hygiene.marks(db, platform)
     keys = question_keys(platform)
     return next((key for key in keys[keys.index(after) + 1 :] if key not in ans), None)
 
 
+def _with_source(answer: str, mark: hygiene.Mark | None) -> str:
+    """«приложение/ключ — из письма от 30.11»; an unchecked item is its answer alone."""
+    where = hygiene.source(mark)
+    return f"{answer} — {where}" if where else answer
+
+
 async def checklist(db: Database, platform: Platform) -> Screen:
-    """One account: a button per item with its current answer."""
-    ans = await hygiene.answers(db, platform)
+    """One account: what is known and where from, a button per item, the advice nothing can check."""
+    ans = await hygiene.marks(db, platform)
     today = utcnow().date()
-    text = t(
-        "<b>🛡 {label}: {points} из {max}</b>\n"
-        "{account}\n\n"
-        "Нажми на пункт, чтобы отметить, как сейчас. Пароль вводить не нужно — только отметки."
-    ).format(
-        label=esc(platform.label),
-        points=hygiene.score(platform, ans, today),
-        max=hygiene.MAX_SCORE,
-        account=esc(t(platform.account)),
-    )
+    summary = hygiene.account(platform, ans, today)
+    lines = [
+        t("<b>🛡 {label}: проверено {known} из {total}</b>").format(
+            label=esc(platform.label), known=summary.known, total=summary.total
+        ),
+        esc(t(platform.account)),
+        "",
+    ]
     rows: list[list[InlineKeyboardButton]] = []
     for item in hygiene.items(platform):
         icon, answer = hygiene.item_status(item, ans)
-        rows.append([_button(f"{icon} {t(item.label)}: {t(answer)}", f"{SECURITY}:ask:{platform.id}:{item.key}")])
+        lines.append(f"{icon} {esc(t(item.label))}: {esc(_with_source(answer, ans.get(item.key)))}")
+        rows.append([_button(f"{icon} {t(item.label)}: {answer}", f"{SECURITY}:ask:{platform.id}:{item.key}")])
     icon, when = hygiene.password_status(ans, today)
+    lines.append(f"{icon} {esc(t(hygiene.PASSWORD_LABEL))}: {esc(_with_source(when, ans.get(hygiene.PASSWORD_KEY)))}")
     rows.append([
-        _button(
-            f"{icon} {t(hygiene.PASSWORD_LABEL)}: {t(when)}", f"{SECURITY}:ask:{platform.id}:{hygiene.PASSWORD_KEY}"
-        )
+        _button(f"{icon} {t(hygiene.PASSWORD_LABEL)}: {when}", f"{SECURITY}:ask:{platform.id}:{hygiene.PASSWORD_KEY}")
     ])
+    lines.append("")
+    if platform.checklist == "telegram":
+        lines.append(t("Telegram не присылает писем о защите аккаунта, а боту её не видно — здесь только твои "
+                       "отметки. Нажми на пункт, чтобы отметить. Пароль вводить не нужно."))
+    else:
+        lines.append(t("Отметки ставлю сам по письмам безопасности: 2FA, почта и телефон, смена пароля. Чего "
+                       "письма не показали — отметь кнопкой. Пароль вводить не нужно."))
+    tips = hygiene.advice(platform)
+    if tips:
+        lines += ["", t("💡 Этого не проверить ни мне, ни письмам — просто совет:")]
+        lines += [f"• {esc(t(item.advice))}" for item in tips]
     rows.append(_back(SECURITY, t("Безопасность")))
-    return Screen(text, InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
 async def question(db: Database, platform: Platform, key: str) -> Screen:
     """One checklist item: the question, why it matters, the answers as buttons."""
-    ans = await hygiene.answers(db, platform)
+    ans = await hygiene.marks(db, platform)
     keys = question_keys(platform)
     if key == hygiene.PASSWORD_KEY:
         asked, advice = t(hygiene.PASSWORD_QUESTION), t(hygiene.PASSWORD_ADVICE)
         _, current = hygiene.password_status(ans, utcnow().date())
-        current = t(current)
         choices = _rows([
             _button(_cap(t(label)), f"{SECURITY}:pwd:{platform.id}:{days}")
             for label, days in hygiene.PASSWORD_AGES.items()
@@ -1061,10 +1087,10 @@ async def question(db: Database, platform: Platform, key: str) -> Screen:
         item = next(i for i in hygiene.items(platform) if i.key == key)
         asked, advice = t(item.question), t(item.advice)
         chosen = hygiene.chosen(item, ans)
-        current = t(chosen.button) if chosen else t("не отмечено")
+        current = t(chosen.button) if chosen else t(hygiene.UNKNOWN)
         choices = [[
             _button(_picked(c is chosen, _cap(t(c.button))), f"{SECURITY}:set:{platform.id}:{key}:{c.value}")
-            for c in item.choices
+            for c in item.taps
         ]]
     text = t(
         "<b>🛡 {label} · вопрос {n} из {total}</b>\n\n"
@@ -1077,7 +1103,7 @@ async def question(db: Database, platform: Platform, key: str) -> Screen:
         total=len(keys),
         question=esc(asked),
         advice=esc(advice),
-        current=esc(current),
+        current=esc(_with_source(current, ans.get(key))),
     )
     return Screen(text, InlineKeyboardMarkup(choices + [_back(f"{SECURITY}:edit:{platform.id}", platform.label)]))
 
@@ -1643,7 +1669,8 @@ def about_screen() -> Screen:
         t("• Письма безопасности, если они подключены: новый вход, смена пароля, почты или 2FA, код входа."),
         t("• Комментарии канала, если есть ключ Claude: карточка с кнопками на то, за что блокируют группу. "
           "Сам ничего не удаляю."),
-        t("• Чек-лист 2FA и паролей — балл в отчёте. Сами пароли ему не нужны."),
+        t("• Чек-лист 2FA и паролей: отмечаю сам по письмам безопасности, в отчёте — сколько проверено и главная "
+          "проблема. Сами пароли ему не нужны."),
         "",
         t("<b>Сам за собой</b>"),
         t("• По воскресеньям присылаю бэкап базы (и по кнопке «📦 Бэкап сейчас» в настройках). Пришли файл "
