@@ -2,7 +2,7 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
-## 1.18.1 — 2026-11-30
+## 1.19.1 — 2026-11-30
 
 The reputation report's first live run, on the owner's bot, found two faults the tests could not: they checked the text the code builds and a Webmaster the tests imagined.
 
@@ -15,11 +15,33 @@ The reputation report's first live run, on the owner's bot, found two faults the
 - `webmaster:verify` also lets the token add sites to Webmaster. The bot only reads, and the 🔎 Репутация screen, the guide, `docs/FEATURES*.md` and `SECURITY.md` no longer call the Yandex token read-only: they say what it can do and that the bot never does it. The one-time offer of 1.18.0 says «ключ доступа к источнику» instead of «ключ только на чтение».
 - The key check asks Webmaster for one row of queries, not only for the list of sites, so a token without the right is refused when it is sent: «у токена нет права на запросы — в приложении на oauth.yandex.ru нужны webmaster:hostinfo и webmaster:verify, потом выпусти токен заново». A revoked or expired token says so too (`INVALID_OAUTH_TOKEN`) instead of a bare status.
 - A site Webmaster holds no queries for — not loaded yet, not indexed, not verified for this account (404 `HOST_NOT_LOADED`, `HOST_NOT_INDEXED`, `HOST_NOT_VERIFIED`) — is left out, and the other sites still count. Before, one new site failed the whole source.
+- Checked on the owner's bot before this release: with a token issued after adding `webmaster:verify`, the 403 was gone and the report said «ошибкой 404» instead — Webmaster had no data yet for the new sites, the case this release leaves out.
 
 **Setup skill** 1.1.3: the Yandex step names both rights.
 
 **Tests**
 - `tests/test_reputation.py`: the header in plain text; a site without data left out of the week and of the key check; `ACCESS_FORBIDDEN` refused at the key step with the rights named; `INVALID_OAUTH_TOKEN` said as a token to issue again; any other answer still fails the source with its status.
+## 1.19.0 — 2026-11-30
+
+The security checklist asked the owner to fill it in, and it stayed empty: on the production bot only Telegram had answers, so the home screen said «Безопасность: 2 из 10» for what was mostly not known. No network gives a third-party app the 2FA state or the password age. The security emails the bot already reads do say some of it, so the checklist now fills itself from them, and what is not known is no longer counted as a failure.
+
+**Security emails mark the checklist**
+- A mail that says plainly what changed sets the item in its account's checklist, and the alert ends with what it marked («✍️ Отмечено в чек-листе /security (LinkedIn): 2FA — приложение/ключ.»). Each rule rests on a real mail from the owner's mailbox: Google «Двухэтапная аутентификация включена» → 2FA on, «способ не назван» (Google doesn't name it); LinkedIn «you turned on two-step-verification … your authenticator app» → 2FA by an app; Google «Изменен номер телефона в аккаунте Google» and LinkedIn «a new email address was added to your account» → recovery contacts current; any password-changed mail → the password date, as before.
+- A 2FA mail that doesn't say whether it was turned on or off (Google «2-Step Verification turned off» among them: there is no sample of an «off» mail for a connected network) takes the old 2FA mark away and sets nothing, since that mark no longer describes the account. Google's mails about another account that names your address as its recovery one mark nothing.
+- No rule without a sample: 2FA turned off, Google's new backup codes, anything from Instagram.
+- Every mark keeps its source and day (`hygiene_<network>_<item>_by` = `mail:` or `you:` and the date); the account's checklist and each question show it: «из письма от 30.11», «отмечено тобой 12.11». A mark made before this version reads «отмечено тобой».
+
+**Score only what is known**
+- An item with neither a mail nor a mark is «не проверено», not 0 points. The report and the home screen say «🛡 Безопасность: проверено 4 из 14, проблем нет» or the worst known problem («🟠 Instagram · 2FA: SMS и ещё 1»); the score out of 10 (`MAX_SCORE`) is gone. 🛡 Безопасность says how many items are unchecked and how they get checked: by the next security mail, or connect security emails first.
+- What neither a network nor a mail can ever show is advice given once, not an item: a unique password everywhere, and backup codes outside Google (they stay an item for YouTube, marked by hand until a sample of Google's mail arrives). The checklist shows it under «💡», and the first reminder says it once.
+- The reminder still comes at most once a month, now only for a known problem, the one-time advice, or the owner's own marks unreviewed for 90 days. Unchecked items alone are no reason to write.
+- Telegram's list stays the owner's marks: Telegram sends no such mails and the Bot API shows none of it. `docs/FEATURES*.md` notes that a laptop-only Telethon script, like `scripts/clean_deleted.py`, could read `account.getPassword` and `account.getAuthorizations`; a user session is full access to the account, so it never goes into the bot, and such a script waits for the owner's yes.
+
+**Docs**
+- `docs/connect/mail*.md`: «Что письма отмечают в чек-листе», the table of mails and marks. `docs/FEATURES*.md`, `docs/WHY*.md`, both READMEs, `SECURITY.md` and `docs/RAILWAY_TEMPLATE.md` say the checklist is filled from security emails and the owner's marks, without a score.
+
+**Tests**
+- `tests/test_mail.py`: every rule on its real mail (names and addresses replaced), the other-account and passkey mails marking nothing, a direction-less 2FA mail dropping the mark, a mark only where the account's checklist has that item, the alert's line and the stored source. `tests/test_monitors.py`: unknown is not a failure, what is counted per network, the report line, the order of problems, the once-only advice and silence without a known problem, marks from before 1.19.0. `tests/test_i18n.py` renders the marks, their sources and the alert lines in English.
 
 ## 1.18.0 — 2026-11-30
 

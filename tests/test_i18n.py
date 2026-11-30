@@ -184,6 +184,12 @@ async def test_every_screen(config, db, insert, monkeypatch):
     await monitors.toggle(db, channel.MONITOR_ID)
     screens.append(await ui.channel_screen(db, config))
     await monitors.toggle(db, channel.MONITOR_ID)
+    # Marks from a mail and the owner's own, each with its source on the checklist and the question.
+    await hygiene.mark_from_mail(db, "youtube", "2fa", "on", utcnow().date())
+    await hygiene.mark_from_mail(db, "linkedin", hygiene.PASSWORD_KEY, "2024-01-01", utcnow().date())
+    await hygiene.set_answer(db, "youtube", "recovery", "no")
+    await db.set_setting("hygiene_linkedin_2fa", "sms")                        # a mark from before 1.19.0
+    english_only(await hygiene.report_line(db, config))
     for platform in PLATFORMS:
         screens.append(await ui.checklist(db, platform))
         for key in ui.question_keys(platform):
@@ -377,6 +383,9 @@ async def test_alerts(config, db):
     for kind in mail.KINDS:
         english_only(t(kind.title))
         english_only(t(kind.advice))
+    english_only(mail._marks_note("linkedin", {"2fa": "app", hygiene.PASSWORD_KEY: "2026-11-30"}))
+    english_only(mail._marks_note("youtube", {"recovery": "yes", "2fa": "on"}))
+    english_only(mail._marks_note("telegram", {"2fa": None}))
 
 
 async def test_digest(config, db, make_update, make_context, bot):

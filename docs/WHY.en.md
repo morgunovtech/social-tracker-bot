@@ -13,7 +13,7 @@ A personal tool, shared as is: free and open source (MIT), and I use it every da
 ## What it saves you
 
 - **Four apps, one report.** Followers on Telegram, YouTube, Instagram and LinkedIn for the day, the week and the month, a 30-day chart and a forecast to the next round number — in one message on a schedule (Saturday morning by default).
-- **A security checklist.** Two-factor protection and password age per account — a score in the report and a monthly reminder.
+- **A security checklist.** Two-factor protection and password age per account — the bot marks them itself from security emails, and the report says how much is checked and the main problem.
 - **A reputation report** for those with a site of their own: how often people searched Google and Yandex for you, and how often AI assistants opened your pages.
 
 ## How it behaves

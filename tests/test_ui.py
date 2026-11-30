@@ -109,10 +109,11 @@ async def test_security_screen_shows_accounts_advice_and_events(config, db):
     await hygiene.set_answer(db, "telegram", "2fa", "off")
     await db.add_event("e1", "Google", "new_login", "🔴 Google: новый вход <в> аккаунт\n«Security alert»")
     screen = await ui.security(db, config)
-    assert screen.text.startswith("<b>🛡 Безопасность: 0 из 10</b>")
-    assert "🟠 Telegram (аккаунт владельца канала) — 0 из 10" in screen.text
-    assert "❓ YouTube (Google-аккаунт канала) — не заполнено" in screen.text
-    assert "Что сделать в первую очередь" in screen.text and "…и ещё" in screen.text
+    assert screen.text.startswith("<b>🛡 Безопасность: проверено 1 из 11, 🟠 Telegram · Облачный пароль: нет</b>")
+    assert "🟠 Telegram (аккаунт владельца канала) — проверено 1 из 4, 1 проблема" in screen.text
+    assert "❓ YouTube (Google-аккаунт канала) — не проверено" in screen.text
+    assert "Что сделать в первую очередь" in screen.text and "включи облачный пароль" in screen.text
+    assert "❓ Не проверено: 10. Подключи письма безопасности" in screen.text      # no mails connected
     assert "🔴 Google: новый вход &lt;в&gt; аккаунт" in screen.text            # quoted mail is escaped
     assert "«Security alert»" not in screen.text
     assert set(buttons(screen.keyboard)) == {"sec:edit:telegram", "sec:edit:youtube", "sec:edit:linkedin", "cm", "home"}
@@ -120,7 +121,7 @@ async def test_security_screen_shows_accounts_advice_and_events(config, db):
 
 async def test_password_question_lists_the_ages(db):
     screen = await ui.question(db, ui.BY_ID["telegram"], hygiene.PASSWORD_KEY)
-    assert "вопрос 5 из 5" in screen.text and hygiene.PASSWORD_QUESTION in screen.text
+    assert "вопрос 4 из 4" in screen.text and hygiene.PASSWORD_QUESTION in screen.text
     assert "sec:pwd:telegram:0" in buttons(screen.keyboard)
     assert buttons(screen.keyboard)["sec:edit:telegram"] == "← Telegram"
 

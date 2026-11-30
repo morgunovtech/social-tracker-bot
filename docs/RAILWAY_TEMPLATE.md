@@ -34,7 +34,7 @@ What it costs: Railway's trial gives $5 for 30 days without a card; after that t
 - An alert within half an hour when a profile is renamed, gets a new admin or a strange link — the first signs of a hijacked account
 - The life of your Telegram channel: who joined and left, through which invite link, every post and its reactions
 - A weekly reputation report: how often your name was searched for, and how often AI assistants opened your pages
-- A security checklist per account with a score, and a weekly backup of the database sent to your chat without secrets
+- A security checklist per account, filled from your security emails, and a weekly backup of the database sent to your chat without secrets
 
 ## Dependencies for Social Tracker Bot Hosting
 
