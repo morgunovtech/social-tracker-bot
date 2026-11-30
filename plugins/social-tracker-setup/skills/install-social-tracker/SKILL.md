@@ -13,7 +13,7 @@ Talk to the person **in their language** (Russian or English — whichever they 
 ## Before you start — say this first
 
 1. It takes about 15 minutes for the bot and the first network; Instagram and security emails take longer.
-2. Hosting on Railway is free for a 30-day trial, then **$5 a month** on the Hobby plan, which needs a regular (not prepaid) card that works for payments abroad. Their own server is free, but this skill doesn't set one up — for that, point them to the guide (below) and stop.
+2. **The bot is free; hosting is what costs money, and the host is their choice.** Their own computer or server with Docker is free but takes a terminal — this skill doesn't set one up: point them to the guide (below) and stop. Railway is the easiest to launch, and this skill uses it: a 30-day trial, then **$5 a month** on the Hobby plan, which needs a regular (not prepaid) card that works for payments abroad.
 3. You will see what is on their screen, including tokens and keys on the pages you open.
 4. **They sign in themselves** — Telegram, Railway, Meta, Google, Anthropic, their mail. You never type passwords.
 5. **You never pay or enter card details.** Anything with a price is their decision and their hands.

@@ -25,10 +25,13 @@ Each step says what to do, what you should see, and what to do if you see someth
 
 ## What it costs
 
-The bot itself is free, and there is no paid version. You pay only the services it runs on, on your own bill:
+The bot itself is free, and there is no paid version. What costs money is hosting — the place where the bot runs around the clock — and you choose it:
 
-- **Railway hosting** — the first 30 days are free: $5 of credit, no card needed. After that the Hobby plan: **$5 a month**, with $5 of usage included — enough for the bot.
-- **Or your own computer or server with Docker** — free ([Your own server](#your-own-server)).
+- **Your own computer or server with Docker** — free on a machine you already have (a rented server costs what its provider charges). It takes a terminal: [Your own server](#your-own-server).
+- **Railway** — the easiest to launch: everything in the browser, no terminal, and this guide follows it. The first 30 days are free: $5 of credit, no card needed. After that the Hobby plan: **$5 a month**, with $5 of usage included — enough for the bot.
+
+Optional, on your own bill:
+
 - **The AI comment check** (optional) — on your own Claude API key, billed by Anthropic: about $0.01 per comment. You set a daily limit, and the bot shows what the week cost.
 - **Everything else** — YouTube, Instagram, LinkedIn, the watchdog, security emails, the reputation report — is free: it needs only free keys and accounts.
 
@@ -39,7 +42,7 @@ The bot itself is free, and there is no paid version. You pay only the services 
 - Hobby is paid by card only, and not a prepaid one. The card must work for payments abroad: cards of Russian banks usually don't. Railway may add your country's tax to the price.
 - Railway publishes no list of countries where it is unavailable: in some, the site itself, the payment or GitHub may not work. If it doesn't work out, the free way is [your own server](#your-own-server).
 
-**The referral link.** The Railway link in step 3 carries my referral code. Under [Railway's affiliate program](https://railway.com/affiliate-program) I get 15% of what your account pays Railway in its first 12 months; your price is the same. The same template without the code: <https://railway.com/deploy/social-tracker-bot>. Railway also pays the authors of published templates a share of their usage ([template kickbacks](https://docs.railway.com/templates/kickbacks)) — that applies to both links. If you want none of it to reach me, run the bot on [your own server](#your-own-server).
+**If you choose Railway, part of what you pay reaches me.** The Railway link in step 3 carries my referral code: under [Railway's affiliate program](https://railway.com/affiliate-program) I get 15% of what your account pays Railway in its first 12 months. As the template's author I also get a share of its usage from Railway ([template kickbacks](https://docs.railway.com/templates/kickbacks)), whichever link you use. Your price is the same either way. The template without the referral code: <https://railway.com/deploy/social-tracker-bot>. On [your own server](#your-own-server) nothing reaches me.
 
 ## Step 1. A bot in Telegram
 
@@ -52,6 +55,10 @@ Every Telegram bot has a token — a key that lets a program speak as that bot. 
 5. Copy the token from the answer. In the Telegram app, tapping it copies it.
 
 **You should see:** BotFather's answer starts with «Done! Congratulations on your new bot». It has the bot's link `t.me/<username>` and the token: digits, a colon and about 35 Latin letters and digits, like `123456789:AAH…`.
+
+<p align="center"><img src="images/botfather-token.png" width="420" alt="The chat with BotFather: the bot's name, its username and the answer «Done! Congratulations on your new bot» with the bot's link and the token"></p>
+
+The token in the picture is blurred, and that test bot was deleted long ago.
 
 **If you see something else:**
 

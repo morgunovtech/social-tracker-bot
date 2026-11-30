@@ -12,12 +12,14 @@ Reading these pages needs no GitHub account. The bot itself speaks English or Ru
 ## What it costs and what you need
 
 - **The bot is free** and open source (MIT). There is no paid version.
-- **It needs a place to run around the clock.** Railway: a 30-day trial with $5 of credit and no card, then $5 a month on the Hobby plan, paid by card (not a prepaid one). Or your own computer or server with Docker — free.
+- **Hosting is what costs money, and the host is your choice.** The bot has to run around the clock somewhere:
+  - **your own computer or server with Docker** — free on a machine you already have (a rented server costs what its provider charges); it takes a terminal;
+  - **Railway** — the easiest to launch: everything in the browser, and the guide follows it. A 30-day trial with $5 of credit and no card, then $5 a month on the Hobby plan, paid by card (not a prepaid one).
 - **The AI comment check is optional and paid:** about $0.01 per comment on your own Claude API key.
 - **You need** Telegram, a browser (a computer is easier) and an email address; a [GitHub account](docs/SETUP.en.md#step-2-a-github-account-why-railway-wants-one) to sign up to Railway.
 - **You don't need** a terminal, Docker, a server or any programming.
 
-Railway's trial terms, the card, countries where it may not work, and my referral link: [What it costs](docs/SETUP.en.md#what-it-costs).
+Railway's terms, the card, countries where it may not work, my referral link and the template author's share: [What it costs](docs/SETUP.en.md#what-it-costs).
 
 A personal tool, shared as is: I use it every day. It is not a supported service — no answer is guaranteed if you get stuck. The guide says what to do at every step, and a [Claude skill](docs/SETUP.en.md#help-from-claude) can walk you through it in the browser. If enough people need it, I'll build a hosted version with nothing to install.
 
