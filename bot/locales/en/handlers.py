@@ -207,7 +207,16 @@ STRINGS: dict[str, str] = {
     "✅ {source} подключён: {seen}": "✅ {source} is connected: {seen}",
     "✅ Брендовые слова: {words}": "✅ Brand words: {words}",
     "Брендовые слова убраны": "Brand words removed",
-    "⏳ Собираю отчёт…": "⏳ Building the report…",
+    "⏳ Уже собираю отчёт — пришлю, как будет готов": "⏳ Already building the report — it comes when ready",
+    (
+        "⏳ Собираю отчёт о репутации и пришлю его сюда. Cloudflare отдаёт данные по запросу в секунду, "
+        "так что это около двух минут на каждый сайт в нём."
+    ): (
+        "⏳ Building the reputation report; it will come here. Cloudflare gives its data one query a second, "
+        "so it takes about two minutes for each site there."
+    ),
+    "⏳ Собираю отчёт о репутации и пришлю его сюда через несколько секунд.":
+        "⏳ Building the reputation report; it will come here in a few seconds.",
     "🔎 За неделю сказать нечего: подключённые источники ничего не нашли.":
         "🔎 Nothing to say for the week: the connected sources found nothing.",
     "Сторож отключён": "The watchdog is disconnected",

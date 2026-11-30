@@ -2,6 +2,20 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.20.4 — 2026-11-30
+
+Found by the owner: «📨 Report now» on 🔎 Reputation seemed to do nothing.
+
+**«📨 Report now» says the report is coming**
+- The press answered with a toast that is gone in a second, and the report came about two minutes later: Cloudflare is asked one assistant and one day per query, one query a second, two weeks for each zone. In between the chat showed nothing.
+- Now the press writes a message that the report is being built and will come to the chat, with the two minutes per Cloudflare site when Cloudflare is connected.
+- A second press while the report is being built starts nothing and says it is on the way.
+- The report asked for by a press comes even during «🔕 Mute»: an answer to a press is not a notification and never waits, as the guide says. The weekly report still waits for the end of a mute.
+- `docs/FEATURES*.md` and `docs/connect/reputation*.md` say how long the report takes.
+
+**Tests**
+- `tests/test_reputation.py`: the press says the report is coming, a second press starts nothing, and the report is sent during a mute.
+
 ## 1.20.3 — 2026-11-30
 
 Docs and the setup skill only; the bot is unchanged. Found by the pre-launch walkthrough on a template install.

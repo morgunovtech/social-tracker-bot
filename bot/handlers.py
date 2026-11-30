@@ -1420,17 +1420,34 @@ async def _cb_linkedin(press: _Press, context, args: list[str]) -> None:
     await _show(press.query, screen)
 
 
+def _report_lock(context: ContextTypes.DEFAULT_TYPE) -> asyncio.Lock:
+    return context.bot_data.setdefault("reputation_lock", asyncio.Lock())
+
+
 async def _cb_reputation(press: _Press, context, args: list[str]) -> None:
     """rep — the screen; rep:now — this week's report at once (a check that
-    the keys work, or a report on demand)."""
+    the keys work, or a report on demand). Cloudflare answers one query a
+    second (bot/reputation/cloudflare.py, PAUSE), about two minutes a zone:
+    the press says so in a message of its own, since a toast is gone in a
+    second and the owner saw «nothing happened» (1.20.4)."""
     config, db = _deps(context)
     if args == ["now"]:
-        await press.answer(t("⏳ Собираю отчёт…"))
-        if not await reputation.send(context.bot, config, db):
-            await context.bot.send_message(
-                chat_id=config.admin_chat_id,
-                text=t("🔎 За неделю сказать нечего: подключённые источники ничего не нашли."),
-            )
+        lock = _report_lock(context)
+        if lock.locked():
+            await press.answer(t("⏳ Уже собираю отчёт — пришлю, как будет готов"))
+            return
+        async with lock:
+            await press.answer()
+            slow = await monitors.is_on(db, config, "rep_ai")
+            await context.bot.send_message(chat_id=config.admin_chat_id, text=t(
+                "⏳ Собираю отчёт о репутации и пришлю его сюда. Cloudflare отдаёт данные по запросу в секунду, "
+                "так что это около двух минут на каждый сайт в нём."
+            ) if slow else t("⏳ Собираю отчёт о репутации и пришлю его сюда через несколько секунд."))
+            if not await reputation.send(context.bot, config, db, asked=True):
+                await context.bot.send_message(
+                    chat_id=config.admin_chat_id,
+                    text=t("🔎 За неделю сказать нечего: подключённые источники ничего не нашли."),
+                )
         return
     await _show(press.query, await ui.reputation_screen(db, config))
 
