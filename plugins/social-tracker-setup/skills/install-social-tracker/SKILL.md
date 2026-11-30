@@ -41,7 +41,7 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
    - Comment check — [references/comments.md](references/comments.md)
    - Reputation report — [references/reputation.md](references/reputation.md)
 5. **The first report**: on «🏠 Главная» / «🏠 Home» the network's line shows its number — that confirms it is connected; have them pick the time zone there («🌍 Выбрать часовой пояс» / «🌍 Choose the time zone»); the scheduled report comes at «⏭», Saturday 08:00 by default (⚙️ → «📅 Дни отчёта» / «📅 Report days» for more often). Day-to-day changes start on the second day.
-6. **Wrap up**: what is connected, what is left (and its guide page), how updates work (Railway offers them in the project; the bot then says «🔄 Бот обновился»), how to remove everything (delete the Railway project; `/deletebot` at @BotFather; the keys where they were made).
+6. **Wrap up**: what is connected, what is left (and its guide page), how updates work (on Railway: the service → Settings → Source → Upstream Repo → «Check for updates» → «Update» → «Yes»; the bot then says «🔄 Бот обновился» / «🔄 The bot has been updated»), how to remove everything (delete the Railway project; `/deletebot` at @BotFather; the keys where they were made).
 
 ## Limits — always
 

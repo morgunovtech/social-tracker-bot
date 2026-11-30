@@ -194,7 +194,7 @@ Good to know beforehand:
 
 ## Updates and removal
 
-- **Updates.** When a new version is out, Railway offers to update the project right there — accept it, and after the restart the bot says «🔄 The bot has been updated». The history stays.
+- **Updates.** The project doesn't move to a new version by itself. On Railway: the service → **Settings** → **Source** → **Upstream Repo** → **Check for updates**; when it says «New version of the upstream repo available!» — **Update** → **Yes**. After the restart the bot says «🔄 The bot has been updated». The history stays.
 - **Backup.** Every Sunday the bot sends the database file to the chat — without keys or tokens. To bring the history back: `/restore`.
 - **How to remove it.** Delete the project on Railway (the project's settings → delete; the database goes with it) and the bot at @BotFather with `/deletebot`. Delete the keys you made for the connections where you made them — each `connect/` page says how.
 

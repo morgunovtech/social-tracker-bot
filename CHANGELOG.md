@@ -2,6 +2,16 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.20.3 — 2026-11-30
+
+Docs and the setup skill only; the bot is unchanged. Found by the pre-launch walkthrough on a template install.
+
+**Where a Railway install gets its updates**
+- The guides, FEATURES, the Railway listing and the skill said Railway offers an update inside the project. In practice the project stays on its version, and its settings say «You're on the latest version of this repository» until asked. The new version shows only under the service → Settings → Source → Upstream Repo after «Check for updates» («New version of the upstream repo available!» → «Update» → «Yes»).
+- All of them now give that path. The update was checked live: the test project went from 1.20.1 to 1.20.2, and the bot said «🔄 The bot has been updated: build bf27c4c → b739e67».
+
+**Setup skill 1.1.6:** the same path in the wrap-up step.
+
 ## 1.20.2 — 2026-11-30
 
 Found by the owner's pre-launch walkthrough of the guide on a fresh Railway install from the template.
