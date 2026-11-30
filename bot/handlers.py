@@ -1211,7 +1211,7 @@ async def _cb_security(press: _Press, context, args: list[str]) -> None:
         screen = await ui.question(db, platform, rest[0])
     elif action == "set" and len(rest) == 2:
         item = next((i for i in hygiene.items(platform) if i.key == rest[0]), None)
-        if item is None or rest[1] not in {c.value for c in item.choices}:
+        if item is None or rest[1] not in {c.value for c in item.taps}:   # «on» is a mail's, not a button
             return
         await hygiene.set_answer(db, platform.id, item.key, rest[1])
         screen = await _after_answer(db, platform, item.key)

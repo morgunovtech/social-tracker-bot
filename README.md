@@ -19,7 +19,7 @@ A personal tool, shared as is: free and open source (MIT), and I use it every da
 - **Security emails in Telegram.** «New sign-in», «password changed», «key added» from the social networks, GitHub, Microsoft and Yandex, within 5 minutes — forwarded to a separate mailbox the bot reads.
 - **Comments that get a group blocked.** Drugs, scams, porn in your channel's discussion group: a card with «delete» and «ban» buttons. It never deletes anything by itself, and it shows what the check costs (your own Claude key).
 - **The life of your channel.** Who joined and left and through which invite link, every post and its reactions.
-- **A security checklist and a reputation report.** 2FA and password age per account; for site owners, how often people and AI assistants find you.
+- **A security checklist and a reputation report.** 2FA, recovery contacts and password age per account, marked from your security emails; for site owners, how often people and AI assistants find you.
 - **Quiet while all is well.** One message when something breaks, one when it is fixed; only what can't wait rings. The icons are the same everywhere: 🔴 act now — it rings, even at night; 🟠 act, but not today — silent; ⚠️ couldn't check. Everything is a button; a message carrying a key is deleted at once.
 
 The bot speaks English or Russian and picks the language from your Telegram at the first `/start`. Every feature, the menu and the commands: [docs/FEATURES.en.md](docs/FEATURES.en.md). Why it exists: [docs/WHY.en.md](docs/WHY.en.md).

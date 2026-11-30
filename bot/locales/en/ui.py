@@ -54,22 +54,30 @@ STRINGS: dict[str, str] = {
     "Все": "All",
     "Динамика": "Trends",
     # Security
-    "не заполнено": "not filled in",
-    "{points} из {max}": "{points} of {max}",
+    "проверено {known} из {total}": "{known} of {total} checked",
     "<b>🛡 Безопасность</b>\n\nНет подключённых платформ — подключи хотя бы одну: 🔌 Подключения.":
         "<b>🛡 Security</b>\n\nNo platforms are connected — connect at least one: 🔌 Connections.",
-    "<b>🛡 Безопасность: {total} из {max}</b>": "<b>🛡 Security: {total} of {max}</b>",
     "<b>Что сделать в первую очередь</b>": "<b>What to do first</b>",
     "…и ещё {n} — в чек-листах аккаунтов": "…and {n} more — in the account checklists",
     "<b>Последние события</b>": "<b>Recent events</b>",
-    "Нажми на аккаунт, чтобы отметить пункты. Сами пароли чек-листу не нужны.":
-        "Tap an account to mark its items. The checklist doesn't need the passwords themselves.",
-    "<b>🛡 {label}: {points} из {max}</b>\n"
-    "{account}\n\n"
-    "Нажми на пункт, чтобы отметить, как сейчас. Пароль вводить не нужно — только отметки.":
-        "<b>🛡 {label}: {points} of {max}</b>\n"
-        "{account}\n\n"
-        "Tap an item to mark how things are now. No password needed — just the marks.",
+    "{icon} Не проверено: {n}. Отмечу сам, когда придёт письмо безопасности, — или отметь, нажав на аккаунт.":
+        "{icon} Not checked: {n}. I'll mark them when a security email comes — or mark them yourself by tapping "
+        "an account.",
+    "{icon} Не проверено: {n}. Подключи письма безопасности (🔌 Подключения → ✉️ Письма безопасности) — по ним "
+    "я отмечу сам; или отметь, нажав на аккаунт.":
+        "{icon} Not checked: {n}. Connect security emails (🔌 Connections → ✉️ Security emails) and I'll mark them "
+        "myself — or mark them yourself by tapping an account.",
+    "Сами пароли чек-листу не нужны.": "The checklist doesn't need the passwords themselves.",
+    "<b>🛡 {label}: проверено {known} из {total}</b>": "<b>🛡 {label}: {known} of {total} checked</b>",
+    "Telegram не присылает писем о защите аккаунта, а боту её не видно — здесь только твои отметки. Нажми на "
+    "пункт, чтобы отметить. Пароль вводить не нужно.":
+        "Telegram sends no emails about account protection, and a bot can't see it — these are only your own "
+        "marks. Tap an item to mark it. No password needed.",
+    "Отметки ставлю сам по письмам безопасности: 2FA, почта и телефон, смена пароля. Чего письма не показали — "
+    "отметь кнопкой. Пароль вводить не нужно.":
+        "I set the marks myself from security emails: 2FA, recovery email and phone, the password change. What "
+        "the emails haven't shown, mark with a button. No password needed.",
+    "💡 Этого не проверить ни мне, ни письмам — просто совет:": "💡 Neither I nor an email can check these — just advice:",
     "Безопасность": "Security",
     "не отмечено": "not marked",
     "<b>🛡 {label} · вопрос {n} из {total}</b>\n\n"
@@ -430,8 +438,10 @@ STRINGS: dict[str, str] = {
     "Сам ничего не удаляю.":
         "• The channel's comments, with a Claude key: a card with buttons for what gets a group blocked. "
         "I delete nothing myself.",
-    "• Чек-лист 2FA и паролей — балл в отчёте. Сами пароли ему не нужны.":
-        "• A 2FA and password checklist — a score in the report. It doesn't need the passwords themselves.",
+    "• Чек-лист 2FA и паролей: отмечаю сам по письмам безопасности, в отчёте — сколько проверено и главная "
+    "проблема. Сами пароли ему не нужны.":
+        "• A 2FA and password checklist: I mark it myself from security emails; the report says how much is "
+        "checked and the main problem. It doesn't need the passwords themselves.",
     "<b>Сам за собой</b>": "<b>Looking after myself</b>",
     "• По воскресеньям присылаю бэкап базы (и по кнопке «📦 Бэкап сейчас» в настройках). Пришли файл "
     "обратно — верну историю, уже собранное не перезапишется.":
@@ -679,6 +689,7 @@ STRINGS: dict[str, str] = {
 # Russian singular → (English singular, English plural).
 PLURALS: dict[str, tuple[str, str]] = {
     "проверка": ("check", "checks"),
+    "проблема": ("problem", "problems"),
     "дн.": ("day", "days"),
     "день": ("day", "days"),
     "час": ("hour", "hours"),
