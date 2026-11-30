@@ -19,6 +19,9 @@ Docs and the setup skill only; the bot is unchanged since 1.20.4. The public des
 
 **Setup skill 1.1.7:** the new name; it still answers to «Social Tracker».
 
+**A pictogram instead of two bars**
+- `docs/images/social-preview.png`, the repository's social preview, says SocialTracker and the new line, with the product's pictogram: a bubble outline with an orange dot (`docs/images/mark.svg`), in the style of Found You's eye. It is uploaded to the repo's settings by hand (CONTRIBUTING.md).
+
 ## 1.20.4 — 2026-11-30
 
 Found by the owner: «📨 Report now» on 🔎 Reputation seemed to do nothing.
