@@ -13,12 +13,12 @@ Talk to the person **in their language** (Russian or English — whichever they 
 ## Before you start — say this first
 
 1. It takes about 15 minutes for the bot and the first network; Instagram and security emails take longer.
-2. Hosting on Railway is free for a 30-day trial, then **$5 a month** on the Hobby plan, which needs a regular (not prepaid) card that works for payments abroad. Their own server is free, but this skill doesn't set one up — for that, point them to the guide (below) and stop.
+2. **The bot is free; hosting is what costs money, and the host is their choice.** Their own computer or server with Docker is free but takes a terminal — this skill doesn't set one up: point them to the guide (below) and stop. Railway is the easiest to launch, and this skill uses it: a 30-day trial, then **$5 a month** on the Hobby plan, which needs a regular (not prepaid) card that works for payments abroad.
 3. You will see what is on their screen, including tokens and keys on the pages you open.
 4. **They sign in themselves** — Telegram, Railway, Meta, Google, Anthropic, their mail. You never type passwords.
 5. **You never pay or enter card details.** Anything with a price is their decision and their hands.
 
-Then ask which networks they want to connect: Telegram channel, YouTube, Instagram, LinkedIn — and the extras: the watchdog (recommended), security emails, the comment check (paid Claude key), the reputation report (only if they own a site).
+Then ask which network to connect first — one is enough for the first report: Telegram channel, YouTube, Instagram, LinkedIn. Offer the extras only after the first network works: the watchdog (recommended), security emails, the comment check (paid Claude key), the reputation report (only if they own a site).
 
 ## The browser
 
@@ -29,7 +29,7 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
 ## The steps
 
 1. **A bot at @BotFather** — follow [references/botfather.md](references/botfather.md). Get the token. Ask: «Shall I paste the token into Railway for you? It will be visible to me in this session.» The default is that they paste it.
-2. **Railway** — follow [references/railway.md](references/railway.md): the template link with the author's referral code (say so: the price is the same for them; a link without the code is in that file), sign-in by them, Deploy Now → Configure → `BOT_TOKEN` → Save Config → Deploy → wait for Online → `Bot ready` in the logs.
+2. **Railway** — follow [references/railway.md](references/railway.md): the template link with the author's referral code (say so: the price is the same for them; a link without the code is in that file), sign-in by them, Deploy Social Tracker Bot → Configure → `BOT_TOKEN` → Save Config → Deploy → wait for Online → `Bot ready` in the logs.
 3. **/start** — follow the first part of [references/telegram-channel.md](references/telegram-channel.md): open the bot, press Start, see «✅ Теперь этот бот твой» / «✅ This bot is yours now».
 4. **Each network they chose**, through the bot's buttons (🔌 Подключения → «➕ …» / 🔌 Connections → «➕ …»), each by its reference:
    - Telegram channel — [references/telegram-channel.md](references/telegram-channel.md) (make the bot an admin in the channel's settings in Telegram Web; the bot then offers to connect that channel with one button)
@@ -40,7 +40,8 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
    - Security emails — [references/mail.md](references/mail.md)
    - Comment check — [references/comments.md](references/comments.md)
    - Reputation report — [references/reputation.md](references/reputation.md)
-5. **Wrap up**: what is connected, what is left (and its guide page), how updates work (Railway offers them in the project; the bot then says «🔄 Бот обновился»), how to remove everything (delete the Railway project; `/deletebot` at @BotFather; the keys where they were made).
+5. **The first report**: on «🏠 Главная» / «🏠 Home» the network's line shows its number — that confirms it is connected; have them pick the time zone there («🌍 Выбрать часовой пояс» / «🌍 Choose the time zone»); the scheduled report comes at «⏭», Saturday 08:00 by default (⚙️ → «📅 Дни отчёта» / «📅 Report days» for more often). Day-to-day changes start on the second day.
+6. **Wrap up**: what is connected, what is left (and its guide page), how updates work (Railway offers them in the project; the bot then says «🔄 Бот обновился»), how to remove everything (delete the Railway project; `/deletebot` at @BotFather; the keys where they were made).
 
 ## Limits — always
 

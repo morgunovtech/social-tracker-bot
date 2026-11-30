@@ -1,7 +1,8 @@
 """scripts/install.sh — the one-command install the READMEs offer.
 
-It must write exactly the compose file the READMEs show, keep an existing
-token, and refuse to guess when Docker is missing.
+It must write exactly the compose file the docs show for the install by hand
+(docs/FEATURES*.md, «Docker Compose»), keep an existing token, and refuse to
+guess when Docker is missing.
 """
 import os
 import re
@@ -21,14 +22,14 @@ def _script_compose() -> str:
     return "\n".join(line for line in body.splitlines() if not line.startswith("# Written by"))
 
 
-def _readme_compose(name: str) -> str:
+def _docs_compose(name: str) -> str:
     text = (ROOT / name).read_text("utf-8")
     return re.search(r"`docker-compose\.yml`:\n\n```yaml\n(.*?)\n```", text, re.S).group(1)
 
 
-@pytest.mark.parametrize("readme", ["README.md", "README.ru.md"])
-def test_the_script_writes_the_compose_file_the_readme_shows(readme):
-    assert _script_compose() == _readme_compose(readme)
+@pytest.mark.parametrize("doc", ["docs/FEATURES.md", "docs/FEATURES.en.md"])
+def test_the_script_writes_the_compose_file_the_docs_show(doc):
+    assert _script_compose() == _docs_compose(doc)
 
 
 @pytest.mark.parametrize("readme", ["README.md", "README.ru.md"])

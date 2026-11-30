@@ -44,7 +44,7 @@ What it costs: Railway's trial gives $5 for 30 days without a card; after that t
 ### Deployment Dependencies
 
 - Source code, the setup guide, changelog, privacy and security notes: [github.com/morgunovtech/social-tracker-bot](https://github.com/morgunovtech/social-tracker-bot)
-- Optional, connected later from the chat or explained in the [README](https://github.com/morgunovtech/social-tracker-bot#setup): a YouTube Data API key, an Instagram token of your own Meta app, the LinkedIn count typed in by hand, a Claude API key for the comment check (paid)
+- Optional, connected later from the chat or explained in the [setup guide](https://github.com/morgunovtech/social-tracker-bot/blob/main/docs/SETUP.en.md): a YouTube Data API key, an Instagram token of your own Meta app, the LinkedIn count typed in by hand, a Claude API key for the comment check (paid)
 - Prefer your own server? The same bot runs from a published Docker image: `ghcr.io/morgunovtech/social-tracker-bot`
 
 ### Implementation Details
