@@ -117,6 +117,61 @@ async def _platform_snapshot(
     }
 
 
+def _compact(current: int, day: int | None, week: int | None, month: int | None) -> str:
+    """The home screen's change: the day and the week when they moved, else the
+    month, else «без изменений» — one line per network fits a phone. '' while
+    there is nothing to compare with: that is not «no change»."""
+    if day is None and week is None and month is None:
+        return ""
+    moved = [
+        template.format(delta=delta)
+        for delta, template in (
+            (_delta_str(current, day), t("{delta} за день")),
+            (_delta_str(current, week), t("{delta} за неделю")),
+        )
+        if delta and delta != "0"
+    ]
+    if not moved:
+        month_delta = _delta_str(current, month)
+        if month_delta and month_delta != "0":
+            moved = [t("{delta} за месяц").format(delta=month_delta)]
+    return " · ".join(moved) or t("без изменений")
+
+
+async def home_lines(db: Database, platforms: list[str]) -> list[str]:
+    """The networks on the home screen, one line each: the number, a week of
+    sparkline, what changed (_compact); then the total's change. The full
+    report with its highlights stays the scheduled one (build_report)."""
+    today = utcnow().date()
+    lines: list[str] = []
+    total = 0
+    day_sum: int | None = 0
+    week_sum: int | None = 0
+    month_sum: int | None = 0
+    for platform in PLATFORM_IDS:
+        if platform not in platforms:
+            continue
+        label = LABELS[platform]
+        snap = await _platform_snapshot(db, platform, today)
+        latest = snap["latest"]
+        if latest is None:
+            lines.append(t("{label} — пока нет данных").format(label=label))
+            continue
+        count = latest["count"]
+        total += count
+        spark = _sparkline(snap["spark_values"][-7:])
+        head = f"{label} — {_fmt(count)}" + (f"  {spark}" if spark else "")
+        change = _compact(count, snap["day"], snap["week"], snap["month"])
+        lines.append(f"{head} · {change}" if change else head)
+        day_sum = day_sum + snap["day"] if day_sum is not None and snap["day"] is not None else None
+        week_sum = week_sum + snap["week"] if week_sum is not None and snap["week"] is not None else None
+        month_sum = month_sum + snap["month"] if month_sum is not None and snap["month"] is not None else None
+    change = _compact(total, day_sum, week_sum, month_sum) if total else ""
+    if change and len([p for p in platforms if p in PLATFORM_IDS]) > 1:
+        lines.append(t("Всего: {change}").format(change=change))
+    return lines
+
+
 async def build_report(
     db: Database,
     errors: dict[str, bool | int] | None = None,

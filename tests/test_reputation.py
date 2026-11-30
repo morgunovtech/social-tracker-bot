@@ -183,7 +183,8 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
            "не «AI Answer retrievals» из его панели" in text
     assert "👥 Подписчики: 1 120, +120 за неделю" in text
     assert "Яндекс" not in text                                            # not connected: not mentioned
-    assert keep == {}
+    assert json.loads(keep[reputation.LAST_KEY]) == {                   # for the home screen
+        "start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_google": 120, "rep_ai": 343}, "failed": {}}
     assert sources["rep_google"].calls[0][:2] == ("key-rep_google", ["foundyou", "good pass"])
 
 

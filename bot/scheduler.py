@@ -126,6 +126,9 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
         # Push finalized counts to the website (reuses the open session).
         await _push_subscribers(session, config, db, bot)
 
+    # Every collection, the daily one and «🔄 Обновить данные» alike: the home
+    # screen (bot/attention.py) and TofsDevOps read its problems from here.
+    await tofs_status.remember_errors(db, outcome.errors)
     outcome.report, outcome.has_change = await build_stats(db, config, outcome.errors)
     return outcome
 
@@ -419,8 +422,6 @@ async def _scheduled_job(
     today = local_now.date()
     if attempt == 1:
         await db.set_setting(LAST_DAILY_RUN_KEY, local_now.date().isoformat())
-    await tofs_status.remember_errors(db, outcome.errors)
-
     # Proactive alerts: sent immediately, not held for the report day.
     await send_alerts(bot, config, db, outcome)
 
