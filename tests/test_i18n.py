@@ -188,7 +188,7 @@ async def test_every_screen(config, db, insert, monkeypatch):
     await hygiene.mark_from_mail(db, "youtube", "2fa", "on", utcnow().date())
     await hygiene.mark_from_mail(db, "linkedin", hygiene.PASSWORD_KEY, "2024-01-01", utcnow().date())
     await hygiene.set_answer(db, "youtube", "recovery", "no")
-    await db.set_setting("hygiene_linkedin_2fa", "sms")                        # a mark from before 1.18.0
+    await db.set_setting("hygiene_linkedin_2fa", "sms")                        # a mark from before 1.19.0
     english_only(await hygiene.report_line(db, config))
     for platform in PLATFORMS:
         screens.append(await ui.checklist(db, platform))
@@ -553,6 +553,7 @@ async def test_reputation_report_and_screen(config, db, monkeypatch):
     for code in ("key", "no_sites", "no_words", "not_available", "rejected:403", "timeout"):
         english_only(reputation.failure_line("Яндекс", code))
     english_only(reputation.reason("no_sites", "bot@project.iam.gserviceaccount.com"))
+    english_only(t(reputation.OFFER))
     screen_english(await ui.reputation_screen(db, config))
     for kind in ("rep_words", "rep_google", "rep_yandex", "rep_ai"):
         screen_english(ui.input_prompt(kind))

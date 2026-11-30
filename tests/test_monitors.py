@@ -285,7 +285,7 @@ def test_2fa_on_from_a_mail_is_not_a_problem():
     assert hygiene.item_status(item, on) == ("✅", "включена, способ не назван")
     assert "on" not in [c.value for c in item.taps]          # a mail's answer, never a button
     assert hygiene.source(on["2fa"]) == f"из письма от {today:%d.%m}"
-    assert hygiene.source(hygiene.Mark("yes", hygiene.BY_YOU, None)) == "отмечено тобой"   # before 1.18.0
+    assert hygiene.source(hygiene.Mark("yes", hygiene.BY_YOU, None)) == "отмечено тобой"   # before 1.19.0
 
 
 async def test_overall_counts_what_is_known_and_names_the_worst_problem(config, db):

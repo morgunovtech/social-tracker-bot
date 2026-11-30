@@ -8,7 +8,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import COOKIE
 
-from bot import notifier, scheduler
+from bot import notifier, reputation, scheduler
 from bot.db import utcnow
 from bot.monitors import collection
 from bot.platforms import linkedin as linkedin_platform
@@ -218,8 +218,19 @@ async def test_quiet_mode_sends_one_liner(bot, config, db, insert, fake_collect,
     await db.set_setting("report_dow", "*")
     await db.set_setting("quiet_if_no_change", "1")
     await db.set_setting("hygiene_nudged_at", utcnow().date().isoformat())  # no reminder due
+    await db.set_setting(reputation.OFFERED_KEY, "1")    # a week of data: the reputation offer was made
     await _scheduled_job(bot, config, db, job_scheduler)
     assert bot.messages == ["😴 Без изменений за неделю — всё стабильно ✅"] and bot.photos == []
+
+
+async def test_the_daily_job_offers_the_reputation_report_once(bot, config, db, insert, fake_collect, job_scheduler):
+    insert("telegram", 1000, 8)
+    await _scheduled_job(bot, config, db, job_scheduler)
+    offers = [m for m in bot.messages if m.startswith("🔎 Есть ещё недельный отчёт о репутации")]
+    assert len(offers) == 1
+    bot.messages.clear()
+    await _scheduled_job(bot, config, db, job_scheduler)   # the next day: not again
+    assert not any(m.startswith("🔎 Есть ещё") for m in bot.messages)
 
 
 async def test_hygiene_reminder_rides_with_the_report(bot, config, db, insert, fake_collect, job_scheduler):

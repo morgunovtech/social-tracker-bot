@@ -2,7 +2,7 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
-## 1.18.0 — 2026-11-30
+## 1.19.0 — 2026-11-30
 
 The security checklist asked the owner to fill it in, and it stayed empty: on the production bot only Telegram had answers, so the home screen said «Безопасность: 2 из 10» for what was mostly not known. No network gives a third-party app the 2FA state or the password age. The security emails the bot already reads do say some of it, so the checklist now fills itself from them, and what is not known is no longer counted as a failure.
 
@@ -22,7 +22,22 @@ The security checklist asked the owner to fill it in, and it stayed empty: on th
 - `docs/connect/mail*.md`: «Что письма отмечают в чек-листе», the table of mails and marks. `docs/FEATURES*.md`, `docs/WHY*.md`, both READMEs, `SECURITY.md` and `docs/RAILWAY_TEMPLATE.md` say the checklist is filled from security emails and the owner's marks, without a score.
 
 **Tests**
-- `tests/test_mail.py`: every rule on its real mail (names and addresses replaced), the other-account and passkey mails marking nothing, a direction-less 2FA mail dropping the mark, a mark only where the account's checklist has that item, the alert's line and the stored source. `tests/test_monitors.py`: unknown is not a failure, what is counted per network, the report line, the order of problems, the once-only advice and silence without a known problem, marks from before 1.18.0. `tests/test_i18n.py` renders the marks, their sources and the alert lines in English.
+- `tests/test_mail.py`: every rule on its real mail (names and addresses replaced), the other-account and passkey mails marking nothing, a direction-less 2FA mail dropping the mark, a mark only where the account's checklist has that item, the alert's line and the stored source. `tests/test_monitors.py`: unknown is not a failure, what is counted per network, the report line, the order of problems, the once-only advice and silence without a known problem, marks from before 1.19.0. `tests/test_i18n.py` renders the marks, their sources and the alert lines in English.
+
+## 1.18.0 — 2026-11-30
+
+The weekly reputation report runs only once a source is connected in the chat. Until then the daily job skipped it without a word, so a feature the README lists could stay unseen for weeks: the owner's own bot never sent one.
+
+**The report says once that it exists**
+- A week after the first collection, while no source (Google, Yandex, Cloudflare) has a key, one silent message in the digest: what the report shows, that it needs a site of your own, brand words and a read-only key, and a «🔎 Репутация» button. No site: it is not said again. It waits a week so a fresh install hears about the networks and the watchdog first.
+- Never to someone who has already sent a key, even one switched off in `/modules` or removed later. The mark (`rep_offered`) is set only once the message went out, so a Telegram failure means it is tried again the next day.
+- `reputation.offer_once` runs from the daily job next to the report; `Database.first_collected_at` tells how long the bot has been collecting.
+
+**Docs**
+- `docs/FEATURES.md` / `.en.md`: the reputation report's paragraph and the digest row of the priorities table.
+
+**Tests**
+- `tests/test_reputation.py`: not before the first collection, not on a fresh install, once after a week with the button to 🔎 Репутация, never to someone who connected a source, the mark only after delivery. `tests/test_scheduler.py`: the daily job offers it once. `tests/test_i18n.py`: the message in English.
 
 ## 1.17.1 — 2026-11-27
 

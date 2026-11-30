@@ -16,6 +16,10 @@ rep_yandex, rep_ai), on once the owner sent its read-only key in
 the chat (🔌 Подключения → 🔎 Репутация) and switched off in /modules. The
 keys never reach a screen, a log line or the Sunday backup.
 
+While no source is connected the report is invisible, so the bot says once
+that it exists (offer_once): a week after the first collection, never to
+someone who already sent a key.
+
 What is not here on purpose: the sites' clicks and impressions as a whole,
 indexing, robots, sitemaps, canonical copies — TofsDevOps watches those as
 signs of breakage.
@@ -43,7 +47,11 @@ logger = logging.getLogger(__name__)
 
 WORDS_KEY = "rep_brand_words"
 SENT_KEY = "rep_sent_at"
+OFFERED_KEY = "rep_offered"  # the report was offered once (offer_once)
 EVERY = timedelta(days=7)
+# The offer waits this long after the first collection: a fresh install
+# already hears about the networks and the watchdog first.
+OFFER_AFTER = timedelta(days=7)
 DUE_SLACK = timedelta(hours=1)
 # Search Console and Webmaster fill a day in two or three days: the week ends
 # this many days before today, so both weeks compared are complete.
@@ -241,4 +249,35 @@ async def run(bot: Bot, config: Config, db: Database) -> bool:
     if not any([await monitors.is_on(db, config, s.monitor) for s in SOURCES]) or not await due(db):
         return False
     return await send(bot, config, db)
+
+
+# Said once ever, while no source is connected: without a key the report is
+# never seen, so it is offered once like the watchdog (BOT_PRINCIPLES §5, «ещё
+# два шага»). The facts are docs/connect/reputation.md's.
+OFFER = (
+    "🔎 Есть ещё недельный отчёт о репутации, и он пока не подключён. Раз в неделю — одно сообщение: "
+    "сколько раз тебя и твои продукты искали в Google и Яндексе и сколько раз ChatGPT, Perplexity и другие "
+    "ИИ-ассистенты открывали твои страницы. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере "
+    "или Cloudflare: брендовые слова и ключ только на чтение, 5–10 минут на источник — кнопка ниже. "
+    "Сайта нет — пропусти, больше не напомню."
+)
+
+
+async def offer_once(bot: Bot, config: Config, db: Database, now: datetime | None = None) -> bool:
+    """From the daily job: the report, once ever, a week after the first
+    collection, unless a source is connected — then it is never offered, even
+    after its key is removed. The mark is set only once the message went out
+    (BOT_PRINCIPLES §4); True when it did."""
+    if await db.get_setting(OFFERED_KEY) == "1":
+        return False
+    if any([await monitors.is_connected(db, s.monitor) for s in SOURCES]):
+        await db.set_setting(OFFERED_KEY, "1")
+        return False
+    first = await db.first_collected_at()
+    if first is None or (now or utcnow()) - first < OFFER_AFTER:
+        return False
+    if await notifier.send(bot, config, db, t(OFFER), Priority.DIGEST, actions=(callbacks.REPUTATION,)):
+        await db.set_setting(OFFERED_KEY, "1")
+        return True
+    return False
 

@@ -73,7 +73,7 @@ class Item:
 class Mark:
     value: str
     by: str  # BY_MAIL or BY_YOU
-    on: date | None  # None: marked before the date was kept (1.18.0)
+    on: date | None  # None: marked before the date was kept (1.19.0)
 
 
 @dataclass(frozen=True)
@@ -208,7 +208,7 @@ def _key(platform_id: str, item: str) -> str:
 
 
 def _source(raw: str | None) -> tuple[str, date | None]:
-    """«mail:2026-11-30» → (BY_MAIL, that day). A mark made before 1.18.0 has
+    """«mail:2026-11-30» → (BY_MAIL, that day). A mark made before 1.19.0 has
     no source: it was the owner's, and its date is not known."""
     by, _, on = (raw or "").partition(":")
     try:

@@ -514,6 +514,12 @@ async def _scheduled_job(
             logger.info("Reputation report sent")
     except Exception:
         logger.exception("Reputation report failed")
+    # While no source is connected, the report says once that it exists.
+    try:
+        if await reputation.offer_once(bot, config, db):
+            logger.info("Reputation report offered")
+    except Exception:
+        logger.exception("Reputation report offer failed")
 
 
 async def _profile_job(bot: Bot, config: Config, db: Database) -> None:
