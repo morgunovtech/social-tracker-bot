@@ -37,5 +37,21 @@ def test_the_lock_is_compiled_from_requirements_in(stem):
 def test_every_locked_package_has_a_hash(stem):
     text = (ROOT / f"{stem}.txt").read_text()
     for name in _pins(ROOT / f"{stem}.txt"):
-        block = text[text.index(f"{name}==") if f"{name}==" in text else text.lower().index(f"{name}==") :]
+        block = text[_pin_line(text, name).start() :]
         assert "--hash=sha256:" in block.split("\n\n")[0], f"{name} has no hash"
+
+
+def _pin_line(text: str, name: str) -> re.Match:
+    """Where `name` is pinned in a lock: any case, `-`, `_` or `.` between its
+    parts, and extras such as `cachecontrol[filecache]==` that pip-compile
+    writes when a package needs one of them."""
+    parts = "[-_.]".join(re.escape(part) for part in name.split("-"))
+    m = re.search(rf"^{parts}(?:\[[^\]]*\])?==", text, re.IGNORECASE | re.MULTILINE)
+    assert m, f"{name} is not pinned in the lock"
+    return m
+
+
+def test_a_pin_with_extras_is_found():
+    lock = "boolean-py==5.0 \\\n    --hash=sha256:aa\ncachecontrol[filecache]==0.15.0 \\\n    --hash=sha256:bb\n"
+    assert lock[_pin_line(lock, "cachecontrol").start() :].startswith("cachecontrol[filecache]==")
+    assert _pin_line(lock, "boolean-py").start() == 0
