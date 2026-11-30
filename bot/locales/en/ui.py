@@ -457,10 +457,10 @@ STRINGS: dict[str, str] = {
     "• Если обновление поменяло, когда и как я пишу, а ты — нет, скажу об этом один раз, с кнопкой на настройку.":
         "• If an update changed when and how I write while you didn't, I say so once, with a button to the setting.",
     "<b>Где что</b>": "<b>Where things are</b>",
-    "🏠 Главная — отчёт, «🔄 Обновить данные», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, "
-    "«🔕 Помолчать…», ⚙️ Настройки.":
-        "🏠 Home — the report, \"🔄 Refresh data\", 📈 Trends, 🛡 Security, 📣 Channel, 🔌 Connections, "
-        "\"🔕 Mute…\", ⚙️ Settings.",
+    "🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
+    "«🔄 Обновить данные», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки.":
+        "🏠 Home — what needs you first, then the networks, the channel, reputation and security; "
+        "\"🔄 Refresh data\", 📈 Trends, 🛡 Security, 📣 Channel, 🔌 Connections, \"🔕 Mute…\", ⚙️ Settings.",
     "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
         "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
     "<b>Команды</b> — короткие пути к тому же, что на кнопках:": "<b>Commands</b> — shortcuts to what the buttons do:",
@@ -689,6 +689,18 @@ STRINGS: dict[str, str] = {
         "☁️ Step 1 of 2. Send the address of your own mail worker on Cloudflare, like https://socialbot-mail.<account>.workers.dev. This is the advanced way: it needs a domain of your own on Cloudflare. Step by step: {guide}\nTo remove a worker set here, send «-».",
     "🔑 Шаг 2 из 2. Пришли токен, который ты задал воркеру при установке, одним сообщением — я проверю его запросом к воркеру и сразу удалю сообщение.":
         "🔑 Step 2 of 2. Send the token you gave the worker when you set it up, in one message — I will check it with a request to the worker and delete the message right away.",
+    # The home screen (bot/ui.py home) and what needs the owner (bot/attention.py)
+    "…и ещё {n}": "…and {n} more",
+    "{icon} Остальное в порядке": "{icon} Everything else is fine",
+    "{icon} Всё в порядке": "{icon} Everything is fine",
+    "{what} — {day}": "{what} — {day}",
+    "{what}: не доходят — {reason}": "{what}: not arriving — {reason}",
+    "Почта для писем безопасности не принимает пароль приложения":
+        "The mailbox for security emails does not accept its app password",
+    "{source}: отчёт о репутации без данных — {reason}": "{source}: the reputation report got no data — {reason}",
+    "ИИ-ассистенты — {n}": "AI assistants — {n}",
+    "поиски по бренду — {n}": "brand searches — {n}",
+    "🔎 Репутация {start}–{end}: {parts}": "🔎 Reputation {start}–{end}: {parts}",
 }
 
 # Russian singular → (English singular, English plural).

@@ -2,6 +2,49 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.20.0 — 2026-11-30
+
+The home screen was the follower report with a few lines added under it, while the bot came to watch far more. A security mail of the day sat on 🛡 Безопасность, a push the site refused in ⚙️ Настройки, a reputation source that did not answer in a message a week old. The one problem it did show, the checklist's, was the eighth block down. The owner asked for the critical things to be seen at a glance.
+
+**What needs you, first**
+- `bot/attention.py` gathers the open problems every check already keeps, one line each, 🔴 above 🟠 above ⚠️. It decides nothing new: every level is the check's own.
+  - Each network's status as TofsDevOps gets it (`tofs_status.platform_status`): a profile that cannot be read, a token or a cookie, a failed or stale collection, a drop.
+  - A 🔴/🟠 security email of the last 7 days, until 🛡 Безопасность is opened (`security_seen_at`).
+  - The checklist's worst known problem.
+  - A delivery (site, TofsDevOps, watchdog) that has not landed for a day.
+  - The mailbox refusing its app password.
+  - A reputation source that failed in the last report, until its key is sent again.
+- Three are shown, the rest are «…и ещё N». When the first is fixed on a screen the home screen's own buttons do not open, a button to it comes on top.
+- No problem: one «✅ Всё в порядке». Before the first collection there is none, since nothing was checked.
+- Left out on purpose: comment cards and alerts are messages of their own with their buttons; the home screen lists states.
+
+**The rest, shorter**
+- Each network is one line: the number, a week as a sparkline, and the day's and the week's change when they moved, else the month's. «Всего» goes out when nothing can be compared yet; «без изменений» is said only when something was compared.
+- Below: the channel's 7 days, the last reputation report's numbers («🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 · поиски по бренду — 0») and «🛡 Безопасность: проверено 4 из 14». The problem itself is on top, not repeated.
+- Milestones, the week's leader and forecasts stay in the scheduled report (`scheduler.build_stats`, unchanged), not on the dashboard.
+- The title is the TofsDevOps one: «📊 Соцсети · 6 492 подписчика».
+
+**Under the hood**
+- Every collection remembers its problems (`tofs_status.remember_errors`), «🔄 Обновить данные» too, not only the daily run. The home screen reads them from there instead of the report text, so `ui.home` has no `report` argument any more.
+- The reputation report keeps its last numbers and failed sources as codes (`rep_last`): read in the chat language of the day, and cleared for a source whose key is sent again.
+- `hygiene.score_line` and `hygiene.worst` split the security headline, which the scheduled report keeps whole.
+
+**Docs**
+- `docs/FEATURES*.md`: the menu tree and the home screen's paragraph. «📖 Что я умею» says what the home screen starts with.
+- The README's home screenshot shows the old screen until it is retaken from the deployed bot.
+
+**Tests**
+- `tests/test_home.py`:
+  - nothing is called fine before the first collection;
+  - a quiet day is one ✅ line and a line per network without highlights;
+  - a security mail stays on top until 🛡 is opened, and one older than a week does not;
+  - the checklist problem is on top with the score below;
+  - 🔴 before 🟠, three at most and «…и ещё 1»;
+  - a button only for a screen the home screen does not open;
+  - a reputation failure is cleared when its key is sent again;
+  - the mailbox's refused password is said.
+- The old home screen's tests assert the new title.
+
 ## 1.19.2 — 2026-11-30
 
 The follow-ups of 1.19.0: one more mail the checklist reads, one word for «unknown» everywhere, and screenshots of the bot as it is now.

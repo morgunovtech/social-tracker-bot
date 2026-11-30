@@ -121,6 +121,10 @@ STRINGS: dict[str, str] = {
         "since {version} the zone follows the bot's language until one is chosen. I don't know where you are — "
         "pick your zone, the report stays at the same moment, and set the time with «🕗 Report time»."
     ),
+    # --- the home screen's network lines (reporter.home_lines)
+    "без изменений": "no change",
+    "{label} — пока нет данных": "{label} — no data yet",
+    "Всего: {change}": "Total: {change}",
     # --- bot/reputation/: the weekly reputation report
     "Яндекс": "Yandex",
     "🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}":

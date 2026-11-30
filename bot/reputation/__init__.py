@@ -27,6 +27,7 @@ signs of breakage.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -48,6 +49,10 @@ logger = logging.getLogger(__name__)
 WORDS_KEY = "rep_brand_words"
 SENT_KEY = "rep_sent_at"
 OFFERED_KEY = "rep_offered"  # the report was offered once (offer_once)
+# The last report as numbers, for the home screen (bot/attention.py, bot/ui.py):
+# {"start": iso, "end": iso, "totals": {monitor: n}, "failed": {monitor: code}}.
+# Codes and numbers, never finished text, so it reads in the chat language of the day.
+LAST_KEY = "rep_last"
 EVERY = timedelta(days=7)
 # The offer waits this long after the first collection: a fresh install
 # already hears about the networks and the watchdog first.
@@ -195,7 +200,8 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
     start, end, prev_start, prev_end = window(today)
     brand = await words(db)
     lines: list[str] = []
-    keep: dict = {}
+    totals: dict[str, int] = {}
+    failed: dict[str, str] = {}
     said = False
     for source in SOURCES:
         if not await monitors.is_on(db, config, source.monitor):
@@ -210,17 +216,22 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
             except Failure:
                 before = None     # the previous week out of reach (a short retention): no change said
         except Failure as e:
+            failed[source.monitor] = e.code
             lines.append(failure_line(source.label, e.code))
             said = True
             continue
         except (aiohttp.ClientError, TimeoutError) as e:
-            lines.append(failure_line(source.label, "timeout" if isinstance(e, TimeoutError) else "connect"))
+            failed[source.monitor] = "timeout" if isinstance(e, TimeoutError) else "connect"
+            lines.append(failure_line(source.label, failed[source.monitor]))
             said = True
             continue
+        totals[source.monitor] = now.total
         if not now.total:
             continue
         said = True
         lines.append(ai_line(now, before) if source.monitor == "rep_ai" else search_line(source.label, now, before))
+    keep = {LAST_KEY: json.dumps({"start": start.isoformat(), "end": end.isoformat(),
+                                  "totals": totals, "failed": failed})}
     if not said:
         return "", keep
     followers = await followers_line(db, config, today)
@@ -286,3 +297,21 @@ async def offer_once(bot: Bot, config: Config, db: Database, now: datetime | Non
         return True
     return False
 
+
+
+async def last(db: Database) -> dict | None:
+    """The last report's numbers (LAST_KEY), None before the first one."""
+    try:
+        data = json.loads(await db.get_setting(LAST_KEY) or "null")
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+async def forget_failure(db: Database, monitor_id: str) -> None:
+    """A source's key was sent again and passed its check: its failure in the
+    last report no longer stands (the home screen stops showing it)."""
+    data = await last(db)
+    if data and monitor_id in (data.get("failed") or {}):
+        data["failed"].pop(monitor_id)
+        await db.set_setting(LAST_KEY, json.dumps(data))

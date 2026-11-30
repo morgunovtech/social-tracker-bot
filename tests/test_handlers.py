@@ -159,12 +159,12 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
         assert query.edits[0].startswith(("<b>📖", "<b>❓")) and buttons(query.markups[0]) == {"home": "🏠 Главная"}
 
 
-async def test_home_is_the_report_with_the_next_run(make_update, make_context, insert):
+async def test_home_is_the_state_with_the_next_run(make_update, make_context, insert):
     insert("telegram", 1000, 0)
     update = make_update()
     await handlers.cmd_home(update, make_context())
     text = update.message.replies[0]
-    assert text.startswith("<b>📊 Подписчики") and f"Telegram — 1{NBSP}000" in text
+    assert text.startswith(f"<b>📊 Соцсети · 1{NBSP}000 подписчиков</b>") and f"Telegram — 1{NBSP}000" in text
     assert "⏭ Следующий отчёт:" in text and "UTC" in text
     assert {"now", "dyn", "sec", "set", "mute"} <= set(buttons(update.message.markups[0]))
 
@@ -176,7 +176,7 @@ async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
     assert "Пока всё в порядке, я молчу" in greeting
     assert [b.text for b in update.message.markups[0].keyboard[0]] == ["🏠 Главная", "📖 Что я умею", "❓ Значки"]
     assert "📖 Что я умею" in greeting
-    assert home.startswith("<b>📊 Подписчики")
+    assert home.startswith("<b>📊 Соцсети")
 
 
 def test_menu_button_of_older_versions_still_works():
@@ -195,7 +195,7 @@ async def test_buttons_of_the_old_menu_open_the_new_one(make_update, make_contex
 
     query = await press(make_update, make_context, "quiet:toggle")  # gone: home, with a word why
     assert query.answers[0]["text"] == "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»"
-    assert query.edits[0].startswith("<b>📊 Подписчики")
+    assert query.edits[0].startswith("<b>📊 Соцсети")
 
 
 async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
@@ -266,7 +266,7 @@ async def test_stats_show_the_security_score_while_hygiene_is_on(make_update, ma
     insert("telegram", 1000, 0)
     update = make_update()
     await handlers.cmd_home(update, make_context())
-    assert "🛡 Безопасность: пока ничего не проверено — /security" in update.message.replies[0]
+    assert "🛡 Безопасность: пока ничего не проверено" in update.message.replies[0]
 
     await db.set_setting("monitor_hygiene", "off")
     update = make_update()
@@ -284,12 +284,12 @@ async def test_manual_collect_sends_alerts(make_update, make_context, bot, monke
     monkeypatch.setattr(handlers, "collect_and_report", collect)
     if via_button:
         query = await press(make_update, make_context, "now")
-        assert query.edits[0].startswith("⏳") and query.edits[-1].startswith("<b>📊 report</b>")
+        assert query.edits[0].startswith("⏳") and query.edits[-1].startswith("<b>📊 Соцсети")
     else:
         update = make_update()
         await handlers.cmd_now(update, make_context())
         assert update.message.replies[0].startswith("⏳")                  # then edited in place
-        assert update.message.replies[-1].startswith("<b>📊 report</b>")
+        assert update.message.replies[-1].startswith("<b>📊 Соцсети")
     assert any("наплыв ботов" in m for m in bot.messages)
 
 
@@ -502,7 +502,7 @@ async def test_cancel_returns_home(make_update, make_context):
     update = make_update(callback=ui.LI_CANCEL)
     assert await handlers.li_conv_cancel(update, make_context()) == ConversationHandler.END
     assert update.callback_query.answers[0]["text"] == "Отменено"
-    assert update.callback_query.edits[0].startswith("<b>📊 Подписчики")
+    assert update.callback_query.edits[0].startswith("<b>📊 Соцсети")
 
 
 # --- settings ----------------------------------------------------------------
@@ -998,7 +998,7 @@ async def test_a_bot_with_a_network_greets_with_the_home_screen(make_update, mak
     update = make_update()
     await handlers.cmd_start(update, make_context())
     greeting, home = update.message.replies
-    assert "С чего начать" not in greeting and home.startswith("<b>📊 Подписчики")
+    assert "С чего начать" not in greeting and home.startswith("<b>📊 Соцсети")
 
 
 async def test_an_empty_home_points_to_a_network_and_has_a_button_per_item(make_update, make_context, config, db,

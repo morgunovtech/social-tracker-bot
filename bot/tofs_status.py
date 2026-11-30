@@ -42,7 +42,7 @@ async def remember_errors(db: Database, errors: dict) -> None:
     await db.set_setting(LAST_ERRORS_KEY, json.dumps(errors))
 
 
-async def _last_errors(db: Database) -> dict:
+async def last_errors(db: Database) -> dict:
     try:
         data = json.loads(await db.get_setting(LAST_ERRORS_KEY) or "{}")
     except ValueError:
@@ -50,7 +50,7 @@ async def _last_errors(db: Database) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-async def _item(db: Database, config: Config, platform, errors: dict) -> dict:
+async def platform_status(db: Database, config: Config, platform, errors: dict) -> dict:
     """One line: is the channel there, is it read, are people coming."""
     name = platform.label
     fails = int(await db.get_setting(f"profile_fail_{platform.id}") or "0")
@@ -104,7 +104,7 @@ async def _item(db: Database, config: Config, platform, errors: dict) -> dict:
     return {"name": name, "level": "ok", "text": head}
 
 
-async def _title(db: Database, enabled) -> str:
+async def title(db: Database, enabled) -> str:
     """«Соцсети · 16 860 подписчиков» — the sum of the last known counts:
     the one thing the lines under the title do not say (TofsDevOps puts in
     a block title only that, and shows status icons only). A network with no
@@ -124,10 +124,10 @@ async def build(db: Database, config: Config, errors: dict | None = None, bot_us
     """The status payload. errors: the collection that just ran, or None to
     reuse the last one's."""
     if errors is None:
-        errors = await _last_errors(db)
+        errors = await last_errors(db)
     enabled = platforms.enabled(config)
-    items = [await _item(db, config, p, errors) for p in enabled]
-    payload: dict = {"title": await _title(db, enabled), "items": items}
+    items = [await platform_status(db, config, p, errors) for p in enabled]
+    payload: dict = {"title": await title(db, enabled), "items": items}
     if bot_username:
         payload["open_url"] = f"https://t.me/{bot_username}"
     return payload

@@ -356,17 +356,32 @@ async def overall(db: Database, config: Config) -> Summary | None:
     return Summary(known, total, _ranked(problems))
 
 
-def headline(summary: Summary) -> str:
-    """«🛡 Безопасность: проверено 4 из 14, проблем нет», or the worst known problem."""
+def score_line(summary: Summary) -> str:
+    """«🛡 Безопасность: проверено 4 из 14» — how much is known, no problem in
+    it: the home screen lists the problems above (bot/attention.py)."""
     if summary.known == 0:
         return t("🛡 Безопасность: пока ничего не проверено")
-    line = t("🛡 Безопасность: проверено {known} из {total}").format(known=summary.known, total=summary.total)
+    return t("🛡 Безопасность: проверено {known} из {total}").format(known=summary.known, total=summary.total)
+
+
+def worst(summary: Summary) -> str | None:
+    """«Telegram · пароль не менялся 393 дн. и ещё 2», None without a known problem."""
     if not summary.problems:
-        return line + t(", проблем нет")
-    line += f", {WARNING} {summary.problems[0].short}"
+        return None
+    line = summary.problems[0].short
     if len(summary.problems) > 1:
         line += t(" и ещё {n}").format(n=len(summary.problems) - 1)
     return line
+
+
+def headline(summary: Summary) -> str:
+    """«🛡 Безопасность: проверено 4 из 14, проблем нет», or the worst known problem."""
+    if summary.known == 0:
+        return score_line(summary)
+    line = score_line(summary)
+    if not summary.problems:
+        return line + t(", проблем нет")
+    return line + f", {WARNING} {worst(summary)}"
 
 
 async def report_line(db: Database, config: Config) -> str | None:

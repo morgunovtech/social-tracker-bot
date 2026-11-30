@@ -203,7 +203,7 @@ async def test_the_buttons_of_the_old_keyboard_keep_working(make_update, make_co
     monkeypatch.setattr(handlers, "collect_and_report", collect)
     update = make_update(text="🔄 Обновить")
     await handlers._reply_button(update, make_context())
-    assert update.message.replies[0].startswith("⏳") and update.message.replies[-1].startswith("<b>📊 r</b>")
+    assert update.message.replies[0].startswith("⏳") and update.message.replies[-1].startswith("<b>📊 Соцсети")
 
     update = make_update(text="🔕 Тихо 8 ч")
     await handlers._reply_button(update, make_context())

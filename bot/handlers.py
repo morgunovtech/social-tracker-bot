@@ -443,7 +443,7 @@ async def _collect_now(
                 t("⚠️ Собрать данные не получилось — подробности в логах. Ниже последние сохранённые.")
             ))
             return True
-        await show(await ui.home(db, config, report=outcome.report))
+        await show(await ui.home(db, config))
         await send_alerts(context.bot, config, db, outcome)
     return True
 
@@ -1019,6 +1019,7 @@ async def _store_rep_key(update: Update, context: ContextTypes.DEFAULT_TYPE, mon
         await chat.send_message(screen.text, **_markup(screen))
         return False
     await db.set_setting(monitors.BY_ID[monitor_id].secret, value.strip())
+    await reputation.forget_failure(db, monitor_id)
     screen = (await ui.reputation_screen(db, config)).noted(
         t("✅ {source} подключён: {seen}").format(source=t(source.label), seen=seen) + note
     )

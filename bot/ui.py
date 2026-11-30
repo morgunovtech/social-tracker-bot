@@ -22,6 +22,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
 
 from bot import (
     __version__,
+    attention,
     mailbox,
     monitors,
     notifier,
@@ -62,6 +63,7 @@ from bot.callbacks import (
     REP_WORDS,
     REPUTATION,
     RESTORE,
+    SCREEN_LABELS,
     SECURITY,
     SETTINGS,
     TABLE,
@@ -78,8 +80,8 @@ from bot.platforms import BY_ID, PLATFORMS
 from bot.platforms import instagram as ig
 from bot.platforms.base import Platform
 from bot.platforms.linkedin import COOKIE_AGING_DAYS, get_active_cookie, get_cookie_age_days
-from bot.reporter import _decimal, _fmt, build_history_all, build_history_table, build_week_report
-from bot.scheduler import build_stats, get_report_schedule, get_report_tz, is_quiet_mode, zone_chosen
+from bot.reporter import _decimal, _fmt, build_history_all, build_history_table, build_week_report, home_lines
+from bot.scheduler import get_report_schedule, get_report_tz, is_quiet_mode, zone_chosen
 
 # Callback data of the screens and actions: bot/callbacks.py, re-exported here
 # for the handlers (ui.HOME …); the two monitors name theirs the same way.
@@ -458,15 +460,70 @@ async def setup_todo(db: Database, config: Config) -> list[tuple[str, str, str]]
     return todo
 
 
-async def home(db: Database, config: Config, report: str | None = None) -> Screen:
-    """The follower report itself, the next report time and the way to everything else.
+# A problem on the home screen gets a button to the screen that fixes it,
+# unless one of the home screen's own buttons already opens that screen.
+_HOME_OWN_SCREENS = frozenset({DYNAMICS, SECURITY, CHANNEL, CONNECTIONS, SETTINGS})
+_NETWORK_LABELS = {INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn"}
 
-    report: a just-collected one, which carries that collection's failures.
-    """
-    if report is None:
-        report, _ = await build_stats(db, config)
+
+def _screen_label(screen: str) -> str:
+    return _NETWORK_LABELS.get(screen) or t(SCREEN_LABELS[screen])
+
+
+async def reputation_line(db: Database, config: Config) -> str | None:
+    """«🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 · поиски по бренду — 0»:
+    the last report's numbers while a source is on; None before the first."""
+    if not any([await monitors.is_on(db, config, s.monitor) for s in reputation.SOURCES]):
+        return None
+    data = await reputation.last(db)
+    totals = (data or {}).get("totals") or {}
+    if not data or not totals:
+        return None
+    parts = []
+    if "rep_ai" in totals:
+        parts.append(t("ИИ-ассистенты — {n}").format(n=_fmt(totals["rep_ai"])))
+    searches = [totals[m] for m in ("rep_google", "rep_yandex") if m in totals]
+    if searches:
+        parts.append(t("поиски по бренду — {n}").format(n=_fmt(sum(searches))))
+    try:
+        start, end = (datetime.fromisoformat(data[k]).strftime("%d.%m") for k in ("start", "end"))
+    except (KeyError, ValueError, TypeError):
+        return None
+    return t("🔎 Репутация {start}–{end}: {parts}").format(start=start, end=end, parts=" · ".join(parts))
+
+
+async def home(db: Database, config: Config) -> Screen:
+    """The dashboard: what needs the owner first (bot/attention.py), then the
+    networks a line each, the channel, the reputation report and the security
+    score, then when the data was collected and the report comes — and the way
+    to everything else. The full report with its highlights is the scheduled
+    one (scheduler.build_stats); the home screen is the state of things."""
+    enabled = platforms.enabled(config)
+    lines = [f"<b>📊 {esc(await tofs_status.title(db, enabled))}</b>", ""]
+    problems = await attention.items(db, config)
+    shown = problems[:attention.SHOWN]
+    lines += [esc(item.line) for item in shown]
+    if len(problems) > len(shown):
+        lines.append(t("…и ещё {n}").format(n=len(problems) - len(shown)))
+    # «Всё в порядке» only once something was checked: before the first
+    # collection nothing was, and the line would say what is not known.
+    collected_any = any([await db.get_latest(p.id) for p in enabled])
+    if collected_any:
+        lines.append(t("{icon} Остальное в порядке").format(icon=monitors.OK) if problems
+                     else t("{icon} Всё в порядке").format(icon=monitors.OK))
+        lines += ["", *(esc(line) for line in await home_lines(db, config.enabled_platforms))]
+    else:
+        if problems:
+            lines.append("")
+        lines.append(t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled
+                     else t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now."))
+    status = [line for line in (await channel.report_line(db, config), await reputation_line(db, config)) if line]
+    if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
+        status.append(hygiene.score_line(summary))
+    if status:
+        lines += ["", *(esc(line) for line in status)]
     dow, hour, minute, tz = await _schedule(db, config)
-    lines = [_titled(report), ""]
+    lines.append("")
     collected = await last_collected(db, config, tz)
     if collected:
         lines.append(t("🕒 Последний сбор: {when}").format(when=esc(collected)))
@@ -479,7 +536,11 @@ async def home(db: Database, config: Config, report: str | None = None) -> Scree
         lines += ["", t("🧭 Осталось настроить:")] + [f"• {esc(line)}" for _, line, _ in todo]
     # Without a network a refresh has nothing to collect: the first row is
     # then the way to connect one, from the list below.
-    rows = [[_button(t("🔄 Обновить данные"), NOW)]] if platforms.enabled(config) else []
+    rows = [[_button(t("🔄 Обновить данные"), NOW)]] if enabled else []
+    # The most urgent problem's screen, when no button below opens it.
+    if shown and shown[0].screen not in _HOME_OWN_SCREENS:
+        rows.insert(0, [_button(f"{attention.ICONS[shown[0].level]} {_screen_label(shown[0].screen)}",
+                                shown[0].screen)])
     rows.append([_button(t("📈 Динамика"), DYNAMICS), _button(t("🛡 Безопасность"), SECURITY)])
     middle = [_button(t("📣 Канал"), CHANNEL)] if BY_ID["telegram"].enabled(config) else []
     if not any(callback == CONNECTIONS for callback, _, _ in todo):   # else «🔌 Подключить сеть» below is the way
@@ -855,7 +916,9 @@ def _platform_state(summary: hygiene.Summary) -> tuple[str, str]:
 
 
 async def security(db: Database, config: Config, top: int = 5) -> Screen:
-    """What is known, each account's state, what to fix first, recent security events."""
+    """What is known, each account's state, what to fix first, recent security
+    events. Opening it takes those events off the home screen (bot/attention.py)."""
+    await attention.mark_security_seen(db)
     summary = await hygiene.overall(db, config)
     if summary is None:
         return Screen(
@@ -1683,8 +1746,8 @@ def about_screen() -> Screen:
         t("• Если обновление поменяло, когда и как я пишу, а ты — нет, скажу об этом один раз, с кнопкой на настройку."),
         "",
         t("<b>Где что</b>"),
-        t("🏠 Главная — отчёт, «🔄 Обновить данные», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, "
-          "«🔕 Помолчать…», ⚙️ Настройки."),
+        t("🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
+          "«🔄 Обновить данные», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки."),
         t("❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться."),
         "",
         t("<b>Команды</b> — короткие пути к тому же, что на кнопках:"),
