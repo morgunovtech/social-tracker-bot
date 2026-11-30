@@ -592,11 +592,20 @@ async def get_report_tz(db: Database, config: Config) -> ZoneInfo:
     return ZoneInfo(config.report_tz)
 
 
+# Set beside report_tz when the bot wrote the zone itself at the first /start
+# (handlers.adopt_owner_language: UTC for an English Telegram, the country's
+# zone for a few others): stored so the schedule stays put, but nobody chose it.
+AUTO_TZ_KEY = "report_tz_auto"
+
+
 async def zone_chosen(db: Database) -> bool:
     """The owner chose the report's zone: TIMEZONE (REPORT_TZ, its name
     before 1.5.0) on the host, or a zone picked in the chat. Otherwise the
-    zone is only the language's default, and the home screen asks for one."""
-    return bool((os.getenv("TIMEZONE") or os.getenv("REPORT_TZ") or "").strip() or await db.get_setting("report_tz"))
+    zone is only the language's default — the one the bot wrote at the first
+    /start included (AUTO_TZ_KEY) — and the home screen asks for one."""
+    if (os.getenv("TIMEZONE") or os.getenv("REPORT_TZ") or "").strip():
+        return True
+    return bool(await db.get_setting("report_tz")) and await db.get_setting(AUTO_TZ_KEY) != "1"
 
 
 async def save_schedule(

@@ -5,6 +5,7 @@ from collections import deque
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import ADMIN_ID, COOKIE, STRANGER_ID, buttons, labels
@@ -956,6 +957,30 @@ async def test_which_telegram_language_switches_the_bot(config, db, monkeypatch,
     switched, _ = await handlers.adopt_owner_language(code, config, db)
     assert switched == (expected == "en")
     assert config.lang == expected and i18n.language() == expected
+
+
+async def test_a_zone_the_bot_wrote_itself_is_still_asked_for(make_context, config, db, monkeypatch, insert):
+    """The first /start of an English Telegram stores UTC so the schedule stays
+    put, but nobody chose it: the home screen keeps asking for a zone until the
+    owner picks one (the guide's step 6 relies on that button)."""
+    from bot import ui
+
+    for name in ("BOT_LANG", "TIMEZONE", "REPORT_TZ"):
+        monkeypatch.delenv(name, raising=False)
+    assert await handlers.adopt_owner_language("en", config, db) == (True, True)
+    assert await db.get_setting("report_tz") == "UTC" and not await handlers.zone_chosen(db)
+    insert("telegram", 1000, 0)
+    home = await ui.home(db, config)
+    assert "🌍 Choose the time zone" in str(home.keyboard)
+    # The owner picks one in ⚙️ Settings: it counts as chosen, the line goes.
+    monkeypatch.setattr(handlers, "_apply_schedule", lambda context: _noop())
+    await handlers._set_report_tz(make_context(), ZoneInfo("Asia/Tashkent"))
+    assert await handlers.zone_chosen(db)
+    assert "🌍" not in str((await ui.home(db, config)).keyboard)
+
+
+async def _noop():
+    return None
 
 
 async def test_an_english_owner_keeps_a_zone_that_was_chosen(config, db, monkeypatch):

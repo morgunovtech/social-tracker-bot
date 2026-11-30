@@ -38,6 +38,7 @@ from bot.platforms.telegram import channel_info, collect_telegram
 from bot.platforms.youtube import collect_youtube
 from bot.reporter import _fmt
 from bot.scheduler import (
+    AUTO_TZ_KEY,
     CHART_CAPTION,
     _build_chart_png,
     _send_backup,
@@ -260,11 +261,13 @@ async def adopt_owner_language(code: str | None, config: Config, db: Database) -
         if await zone_chosen(db):
             return False, False
         await db.set_setting("report_tz", RUSSIAN_READERS[base])
+        await db.set_setting(AUTO_TZ_KEY, "1")
         return False, True
     await _switch_language(config, db, "en")
     if await zone_chosen(db):
         return True, False
     await db.set_setting("report_tz", DEFAULT_TZ["en"])
+    await db.set_setting(AUTO_TZ_KEY, "1")
     return True, True
 
 
@@ -472,6 +475,7 @@ async def _set_report_tz(context: ContextTypes.DEFAULT_TYPE, tz: ZoneInfo) -> st
     await db.set_setting("report_dow", dow)
     await db.set_setting("report_time", f"{hour:02d}:{minute:02d}")
     await db.set_setting("report_tz", tz.key)
+    await db.set_setting(AUTO_TZ_KEY, "")        # the owner chose it now
     await _apply_schedule(context)
     if tz.key == old.key:
         return t("✅ Часовой пояс: {tz}").format(tz=ui.tz_name(tz))

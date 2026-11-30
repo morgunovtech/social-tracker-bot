@@ -4,7 +4,7 @@
 
 1. Open `https://t.me/<bot username>` → «Open in Web» / open the chat in web.telegram.org.
 2. Press «Start» (sends `/start`).
-3. Expect «✅ Теперь этот бот твой» (Russian) or «✅ This bot is yours now» (English) and a second message with 🔌 Подключения / 🔌 Connections.
+3. Expect «✅ Теперь этот бот твой» (Russian) or «✅ This bot is yours now» (English) then, when the user's Telegram isn't in Russian, a note «🗣 I speak English, as your Telegram does.» with a «🗣 Language» button, then a message with 🔌 Подключения / 🔌 Connections.
    - «Это личный бот…» / «This is a personal bot…» → someone else pressed /start first. Tell the user: get their id from @userinfobot, add a variable `ADMIN_CHAT_ID` with it under the Railway service's **Variables**, wait for the redeploy, press Start again. Don't do it without asking.
    - No answer within a minute → go back to Railway logs (railway.md, step 5).
 

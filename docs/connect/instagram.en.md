@@ -24,6 +24,8 @@ Meta's interface changes often (the labels above were checked against the dashbo
 
 Once a day, the follower count and the token's term; every half hour, the @username, name, bio, profile link and post count (Meta's Graph API, with your token). Only your own account's public data. The token is kept in the bot's database and never reaches the backup or the log. If Meta rejects the token, the bot says so once and reminds you in the report until a new one arrives.
 
+Once a week the bot also opens the links in the profile's description — one request per hop, sending nothing of yours (the «Profile links» check, switched off in /modules).
+
 ## How to switch it off and remove it
 
 🔌 Connections → «✏️ Instagram» → send «-». Delete the app on developers.facebook.com: the app → «App settings» → «Advanced» → «Delete app».

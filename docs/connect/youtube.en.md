@@ -21,6 +21,8 @@ About 5 minutes, a Google account and your channel id. The YouTube key is free: 
 
 Once a day, your channel's statistics with your key (`googleapis.com`); every half hour, the title, description, avatar and video count. The key is kept in the bot's database and never reaches the backup or the log.
 
+Once a week the bot also opens the links in the profile's description — one request per hop, sending nothing of yours (the «Profile links» check, switched off in /modules).
+
 ## How to switch it off and remove it
 
 🔌 Connections → «✏️ YouTube» → send «-». Delete the key in Google Cloud: «APIs & Services» → «Credentials» → the key → «Delete»; or delete the whole project.

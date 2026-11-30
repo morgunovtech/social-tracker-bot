@@ -21,7 +21,7 @@ A link from [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot) (a «o
 
 ## What the bot sends and where
 
-After every daily collection, an empty request to the watchdog link, and one test request when you send it. To TofsDevOps it also sends a line per network with the check-in: the count and the change. The bot never shows the link on a screen, never writes it to the log and leaves it out of the backup: anyone with it could check in for the bot.
+After every daily collection, an empty request to the watchdog link, and one test request when you send it. To TofsDevOps it also sends, with the check-in, a title with the total follower count, a line per network (the count and the change, or what is wrong) and the bot's link; the lines are refreshed every 30 minutes too, after the profile check, without a check-in. The bot never shows the link on a screen, never writes it to the log and leaves it out of the backup: anyone with it could check in for the bot.
 
 ## How to switch it off
 

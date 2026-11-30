@@ -60,7 +60,7 @@ Every row rests on a real mail. A 2FA mail that doesn't say whether it was turne
 
 ## For the advanced: your own Cloudflare worker
 
-If you have a domain of your own on Cloudflare, you can deploy a mail worker instead of the mailbox — the guide is in [mail-worker/README.md](../../mail-worker/README.md). Then: ✉️ Security emails → «☁️ Your own Cloudflare worker» → the worker's address and its token; the bot checks them with a request to the worker.
+If you have a domain of your own on Cloudflare, you can deploy a mail worker instead of the mailbox — the guide is in [mail-worker/README.md](../../mail-worker/README.md). Then: ✉️ Security emails → «☁️ Your own Cloudflare worker (advanced)» → the worker's address and its token; the bot checks them with a request to the worker.
 
 ## How to switch it off and remove it
 
