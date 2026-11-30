@@ -215,6 +215,50 @@ async def test_run_is_weekly_and_needs_a_source(bot, config, db, sources):
     assert await reputation.run(bot, config, db) is False                   # switched off
 
 
+# --- offered once while nothing is connected ------------------------------------
+
+async def test_the_report_is_offered_once_a_week_after_the_first_collection(bot, config, db, insert):
+    assert await reputation.offer_once(bot, config, db) is False            # nothing collected yet
+    insert("telegram", 1000, 3)
+    assert await reputation.offer_once(bot, config, db) is False            # a fresh install: not yet
+    insert("telegram", 990, 8)
+    assert await reputation.offer_once(bot, config, db)
+    (text,) = bot.messages
+    assert text.startswith("🔎 Есть ещё недельный отчёт о репутации, и он пока не подключён.")
+    assert buttons(bot.markups[0]) == {"open:rep": "🔎 Репутация"}
+    assert await reputation.offer_once(bot, config, db) is False            # once
+    assert len(bot.messages) == 1
+
+
+async def test_no_offer_to_someone_who_connected_a_source(bot, config, db, insert):
+    insert("telegram", 1000, 30)
+    await _connect(db, "rep_yandex")
+    await monitors.set_switch(db, "rep_yandex", False)                      # connected, then switched off
+    assert await reputation.offer_once(bot, config, db) is False
+    assert await db.get_setting(reputation.OFFERED_KEY) == "1"
+    await db.set_setting(monitors.BY_ID["rep_yandex"].secret, "")           # and the key removed
+    assert await reputation.offer_once(bot, config, db) is False
+    assert bot.messages == []
+
+
+async def test_the_offer_is_marked_only_once_it_went_out(bot, config, db, insert):
+    insert("telegram", 1000, 8)
+    no_owner = dataclasses.replace(config, admin_chat_id=None)
+    assert await reputation.offer_once(bot, no_owner, db) is False         # nobody to write to yet
+    delivered = bot.send_message
+
+    async def down(chat_id, text, **kwargs):
+        raise RuntimeError("Telegram is down")
+
+    bot.send_message = down
+    with pytest.raises(RuntimeError):
+        await reputation.offer_once(bot, config, db)
+    assert await db.get_setting(reputation.OFFERED_KEY) is None
+    bot.send_message = delivered
+    assert await reputation.offer_once(bot, config, db)                     # the next day
+    assert await db.get_setting(reputation.OFFERED_KEY) == "1"
+
+
 async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, bot, config, db, sources):
     from bot import callbacks as cb
     from bot import handlers

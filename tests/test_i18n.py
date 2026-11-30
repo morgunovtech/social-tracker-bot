@@ -544,6 +544,7 @@ async def test_reputation_report_and_screen(config, db, monkeypatch):
     for code in ("key", "no_sites", "no_words", "not_available", "rejected:403", "timeout"):
         english_only(reputation.failure_line("Яндекс", code))
     english_only(reputation.reason("no_sites", "bot@project.iam.gserviceaccount.com"))
+    english_only(t(reputation.OFFER))
     screen_english(await ui.reputation_screen(db, config))
     for kind in ("rep_words", "rep_google", "rep_yandex", "rep_ai"):
         screen_english(ui.input_prompt(kind))

@@ -429,6 +429,13 @@ class Database:
             row = await cursor.fetchone()
             return dict(row) if row else None
 
+    async def first_collected_at(self) -> datetime | None:
+        """When the oldest follower row was collected, any network: how long
+        the bot has been at work. None before the first collection."""
+        async with aiosqlite.connect(self._db_path) as db:
+            first = await _scalar(db, "SELECT MIN(collected_at) FROM followers")
+        return parse_utc(first) if first else None
+
     async def get_by_date(self, platform: str, target_date: date) -> dict | None:
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
