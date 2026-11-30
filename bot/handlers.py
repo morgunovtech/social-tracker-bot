@@ -466,18 +466,26 @@ async def _set_report_time(context: ContextTypes.DEFAULT_TYPE, hour: int, minute
 
 
 async def _set_report_tz(context: ContextTypes.DEFAULT_TYPE, tz: ZoneInfo) -> str:
-    """Switch the zone, keeping the report at the same moment: its time, and its
-    days when that crosses midnight, are told in the new zone. Returns the note."""
+    """Switch the zone. A schedule the owner set keeps its moment: its time,
+    and its days when that crosses midnight, are told in the new zone. A
+    schedule nobody set — the default, Saturday 08:00 — is the time on the
+    owner's clock, so it simply moves to the new zone: the greeting and the
+    guide promise the report in the owner's morning, and keeping the moment
+    of 08:00 UTC put it at 13:00 in Tashkent and 03:00 in New York (1.20.2).
+    Returns the note."""
     config, db = _deps(context)
-    dow, hour, minute = await get_report_schedule(db, config)
     old = await get_report_tz(db, config)
-    dow, hour, minute = ui.shift_schedule(dow, hour, minute, old, tz)
-    await db.set_setting("report_dow", dow)
-    await db.set_setting("report_time", f"{hour:02d}:{minute:02d}")
+    if await db.get_setting("report_time") or await db.get_setting("report_dow"):
+        dow, hour, minute = ui.shift_schedule(*await get_report_schedule(db, config), old, tz)
+        await db.set_setting("report_dow", dow)
+        await db.set_setting("report_time", f"{hour:02d}:{minute:02d}")
+        moved = True
+    else:
+        moved = False
     await db.set_setting("report_tz", tz.key)
     await db.set_setting(AUTO_TZ_KEY, "")        # the owner chose it now
     await _apply_schedule(context)
-    if tz.key == old.key:
+    if tz.key == old.key or not moved:
         return t("✅ Часовой пояс: {tz}").format(tz=ui.tz_name(tz))
     return t(
         "✅ Часовой пояс: {tz}. Отчёт придёт в тот же момент, что и раньше, — ниже его время по этому поясу"

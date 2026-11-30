@@ -2,6 +2,19 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.20.2 — 2026-11-30
+
+Found by the owner's pre-launch walkthrough of the guide on a fresh Railway install from the template.
+
+**The report comes in your morning once you pick a zone**
+- The greeting says «🌍 Time zone — so the report comes in your morning», and the guide says the report comes on Saturday at 08:00 by default. Yet picking a zone kept the report at the moment it had: 08:00 UTC for an English Telegram, which became 13:00 in Tashkent and 03:00 in New York.
+- A schedule nobody set is now the time on the owner's clock: picking a zone keeps the report at 08:00 in that zone, and nothing about the schedule is stored.
+- A schedule the owner set (`/settime`, the time grid, the days) still keeps its moment when the zone changes, as before.
+- `docs/FEATURES*.md` say both rules.
+
+**Tests**
+- `tests/test_handlers.py`: a default schedule stays at 08:00 in the zone picked; a time the owner set keeps its moment in the next zone.
+
 ## 1.20.1 — 2026-11-30
 
 Final pass before the public launch: a check of the README, the guides, FEATURES and the setup skill against what the bot does, screenshots for the first steps and in Russian, and one defect the check found in the bot itself.
