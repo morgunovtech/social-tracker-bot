@@ -286,8 +286,11 @@ async def send(
     actions: Iterable[str] = (),
     monitor: str | None = None,
     hold_on_error: bool = False,
+    asked: bool = False,
 ) -> bool:
     """Deliver now, silently unless CRITICAL, or queue for the digest.
+    asked: the owner's own press asked for it (📨 Отчёт сейчас) — an answer,
+    not a notification, so it never waits for quiet hours or /mute.
     True when delivered or queued; a Telegram error propagates — unless
     hold_on_error: then the message waits in the queue and goes out with the
     next flush, with the time it happened above it (a comment card has no
@@ -307,7 +310,7 @@ async def send(
     else:
         stored = reply_markup.to_json() if reply_markup else None
         markup = reply_markup
-    if await deferred(db, config, priority):
+    if not asked and await deferred(db, config, priority):
         await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
         logger.info("Queued (quiet hours / mute): %s", text[:60])
         return True

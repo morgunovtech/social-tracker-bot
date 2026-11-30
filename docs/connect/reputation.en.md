@@ -33,7 +33,7 @@ First, in the bot: 🔌 Connections → 🔎 Reputation → «🏷 Brand words»
 2. Permissions: «Zone → Zone → Read» and «Zone → Analytics → Read»; «Zone Resources» — your zones.
 3. In the bot: «🔑 Cloudflare» → send the token.
 
-The bot tests every key with a trial request and deletes the message at once. «📨 Report now» shows the week right away.
+The bot tests every key with a trial request and deletes the message at once. «📨 Report now» sends the week: in seconds from Google and Yandex, in about two minutes per site from Cloudflare, since it gives its data one query a second. The bot says so while the report is being built.
 
 ## What the bot reads and where it goes
 

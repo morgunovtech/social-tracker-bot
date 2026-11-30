@@ -242,8 +242,10 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
     return "\n".join([head, "", *lines, *([followers] if followers else [])]), keep
 
 
-async def send(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession | None = None) -> bool:
-    """Build and send now; True when a report went out."""
+async def send(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession | None = None,
+               asked: bool = False) -> bool:
+    """Build and send now; True when a report went out. asked: the owner
+    pressed «📨 Отчёт сейчас» — the answer comes even during /mute."""
     own = session is None
     session = session or aiohttp.ClientSession()
     try:
@@ -257,7 +259,7 @@ async def send(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSe
     if not text:
         logger.info("Reputation report: nothing to say this week")
         return False
-    return await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(callbacks.REPUTATION,))
+    return await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(callbacks.REPUTATION,), asked=asked)
 
 
 async def run(bot: Bot, config: Config, db: Database) -> bool:

@@ -286,6 +286,54 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "📨 Отчёт сейчас" in str(screen.keyboard)
 
 
+async def test_report_now_says_it_is_on_the_way_and_answers_through_mute(make_update, make_context, bot, config,
+                                                                          db, sources):
+    """The owner pressed «📨 Отчёт сейчас» and saw nothing: the toast was gone
+    in a second, and Cloudflare took two minutes (1.20.4). Now a message says
+    the report is coming; a second press while it builds starts nothing; and
+    the report — an answer to a press — does not wait for /mute."""
+    import asyncio
+
+    from bot import callbacks as cb
+    from bot import handlers, notifier
+
+    await _connect(db, "rep_ai")
+    start, *_ = reputation.window(utcnow().date())
+    sources["rep_ai"].weeks = {start: _week(12, 0, {"ChatGPT-User": 12}, {"morgunov.tech": 12})}
+    release = asyncio.Event()
+    week = sources["rep_ai"].week
+
+    async def slow(*args, **kwargs):
+        await release.wait()
+        return await week(*args, **kwargs)
+
+    sources["rep_ai"].week = slow
+    await notifier.set_mute(db, timedelta(hours=8))
+    context = make_context()
+    first = asyncio.create_task(handlers.on_callback(make_update(callback=f"{cb.REPUTATION}:now"), context))
+    for _ in range(200):                       # the database answers from its own thread
+        if bot.messages:
+            break
+        await asyncio.sleep(0.01)
+    assert bot.messages == ["⏳ Собираю отчёт о репутации и пришлю его сюда. Cloudflare отдаёт данные по запросу "
+                            "в секунду, так что это около двух минут на каждый сайт в нём."]
+    again = make_update(callback=f"{cb.REPUTATION}:now")
+    await handlers.on_callback(again, context)
+    assert again.callback_query.answers == [{"text": "⏳ Уже собираю отчёт — пришлю, как будет готов",
+                                             "show_alert": False}]
+    release.set()
+    await first
+    assert len(bot.messages) == 2 and bot.messages[1].startswith("🔎 Репутация за неделю")
+    assert await db.peek_notifications() == []                       # sent, not held for the end of the mute
+    # Without Cloudflare the sources answer in seconds, and the message says so.
+    await db.set_setting(monitors.BY_ID["rep_ai"].secret, "")
+    await _connect(db, "rep_yandex")
+    await db.set_setting(reputation.WORDS_KEY, "foundyou")
+    await handlers.on_callback(make_update(callback=f"{cb.REPUTATION}:now"), context)
+    assert bot.messages[2] == "⏳ Собираю отчёт о репутации и пришлю его сюда через несколько секунд."
+    assert bot.messages[3] == "🔎 За неделю сказать нечего: подключённые источники ничего не нашли."
+
+
 async def test_the_keys_never_leave_in_a_backup(db, tmp_path):
     for key in ("rep_google_key", "rep_yandex_token", "rep_cloudflare_token"):
         await db.set_setting(key, "secret")
