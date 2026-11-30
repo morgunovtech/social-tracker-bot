@@ -12,7 +12,7 @@ About 15 minutes. You need a new Gmail or Yandex Mail mailbox — **just for the
 
 ### 1. A separate mailbox and an app password
 
-**Gmail.** Create a new Google account. Turn on 2-Step Verification (myaccount.google.com → «Security»), then open [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords), enter a name such as «Social Tracker» and press «Create». Copy the 16-letter password. IMAP is always on in Gmail.
+**Gmail.** Create a new Google account. Turn on 2-Step Verification (myaccount.google.com → «Security»), then open [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords), enter a name such as «SocialTracker» and press «Create». Copy the 16-letter password. IMAP is always on in Gmail.
 
 **Yandex.** Create a new Yandex ID. In Mail: «Settings» → «Email clients» → turn on «From the imap.yandex.ru server via IMAP» and «App passwords and OAuth tokens». Then [id.yandex.ru](https://id.yandex.ru) → «Security» → «App passwords» → type «Mail», a name → «Next». The password is shown once. Yandex may not switch a new password on at once — if the bot says the password was not taken, send it a bit later.
 

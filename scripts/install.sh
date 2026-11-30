@@ -1,5 +1,5 @@
 #!/bin/sh
-# Social Tracker Bot on your own server in one command:
+# SocialTracker on your own server in one command:
 #
 #   curl -fsSL https://raw.githubusercontent.com/morgunovtech/social-tracker-bot/main/scripts/install.sh | sh
 #

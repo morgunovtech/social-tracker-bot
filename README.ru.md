@@ -1,4 +1,4 @@
-# Social Tracker Bot
+# SocialTracker
 
 > Бесплатный Telegram-бот с открытым кодом для тех, кто хочет вести соцсети, но не хочет в них залипать: следит за ростом аудитории в Telegram, YouTube, Instagram и LinkedIn, замечает признаки угона, проверяет комментарии и показывает, как вас находят люди и ИИ. Пока всё в порядке — молчит.
 
@@ -85,7 +85,7 @@
 
   Вручную через `docker compose`, опубликованный образ (`ghcr.io/morgunovtech/social-tracker-bot`, amd64 и arm64), сборка своего — [FEATURES.md → Docker Compose](docs/FEATURES.md#docker-compose).
 - **Настройка.** Обязателен только `BOT_TOKEN`; всё остальное подключается в чате, и заданное в чате важнее `.env`. Все переменные с комментариями — [`.env.example`](.env.example); что делает каждая — [FEATURES.md → Настройка](docs/FEATURES.md#настройка).
-- **Установка с Claude Code** одной строкой: `/plugin install social-tracker-setup --marketplace morgunovtech/social-tracker-bot`, затем попросите «установи Social Tracker»; claude.ai и Cowork — [Помощь Claude](docs/SETUP.md#помощь-claude).
+- **Установка с Claude Code** одной строкой: `/plugin install social-tracker-setup --marketplace morgunovtech/social-tracker-bot`, затем попросите «установи SocialTracker»; claude.ai и Cowork — [Помощь Claude](docs/SETUP.md#помощь-claude).
 - **Обновления и CI/CD.** Dependabot, CI (ruff, pytest на Python 3.12–3.15, pip-audit, сборка образа), правила автослияния и слежение за деплоем — [FEATURES.md → Обновления](docs/FEATURES.md#обновления).
 - **Разработка.** `ruff check .`, `pytest -q` (без сети: фейковый Telegram, локальные HTTP-серверы для каждого API), `pip-audit -r requirements.txt --strict` — как поднять venv, где что лежит и как добавить сеть: [FEATURES.md → Разработка](docs/FEATURES.md#разработка) и [CONTRIBUTING.md](CONTRIBUTING.md).
 

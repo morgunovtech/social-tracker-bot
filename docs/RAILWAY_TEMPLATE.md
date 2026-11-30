@@ -1,6 +1,6 @@
 <!-- The listing of the Railway template social-tracker-bot (railway.com/deploy/social-tracker-bot).
      Railway keeps its own copy: after editing this file, paste the part below
-     the line into Workspace → Templates → Social Tracker Bot → Marketplace →
+     the line into Workspace → Templates → SocialTracker → Marketplace →
      Overview. Category: Bots. Icon: docs/images/template-icon.png
      (the listing); the service icon inside the template is
      docs/images/template-icon-transparent.svg.
@@ -14,13 +14,13 @@
 
 ---
 
-# Deploy and Host Social Tracker Bot on Railway
+# Deploy and Host SocialTracker on Railway
 
-Social Tracker Bot is a free, self-hosted Telegram bot for people who want to run their social media without getting stuck in it. It takes over what isn't the content but needs regular attention: your audience on Telegram, YouTube, Instagram and LinkedIn in one report, signs of a hijack and your security emails, the links in your profiles, risky comments in your channel's discussion, and how people and AI assistants find you. It never writes or publishes anything, and it stays quiet while things are fine.
+SocialTracker is a free, self-hosted Telegram bot for people who want to run their social media without getting stuck in it. It takes over what isn't the content but needs regular attention: your audience on Telegram, YouTube, Instagram and LinkedIn in one report, signs of a hijack and your security emails, the links in your profiles, risky comments in your channel's discussion, and how people and AI assistants find you. It never writes or publishes anything, and it stays quiet while things are fine.
 
 It is a personal tool, shared as is: free and open source (MIT), and its author uses it every day. It is not a supported service — you set it up yourself, and the repository has a step-by-step guide for that. If enough people need it, a hosted version with nothing to install may follow.
 
-## About Hosting Social Tracker Bot
+## About Hosting SocialTracker
 
 The template deploys one service built from the open-source repository, with a volume at `/app/data` for its SQLite database. You fill in one field: the bot token from @BotFather. Then you send the bot `/start` in Telegram — the first person to do so becomes its owner, and the bot answers nobody else. Every network is optional and is connected in the chat with buttons: the bot checks each value and starts collecting without a restart. The bot speaks English or Russian and picks the language from your Telegram at the first `/start`. It needs no public domain.
 
@@ -38,7 +38,7 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 - A card on a comment that can get your channel's discussion group blocked, with delete and ban buttons; nothing is deleted without your tap
 - A security checklist per account, filled from your security emails, and a weekly backup of the database sent to your chat without secrets
 
-## Dependencies for Social Tracker Bot Hosting
+## Dependencies for SocialTracker Hosting
 
 - A Telegram bot token from [@BotFather](https://t.me/BotFather) — the only field you fill in
 - A Railway volume at `/app/data` (already in the template) — without it the history is lost on every deploy
@@ -53,10 +53,10 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 
 Updates: the project doesn't move to a new version by itself. Open the service → Settings → Source → Upstream Repo → «Check for updates», then «Update» — the bot redeploys and tells you in the chat what changed. Removing it: delete the Railway project (the volume goes with it) and the bot at @BotFather.
 
-## Why Deploy Social Tracker Bot on Railway?
+## Why Deploy SocialTracker on Railway?
 
 <!-- Recommended: Keep this section as shown below -->
 Railway is a singular platform to deploy your infrastructure stack. Railway will host your infrastructure so you don't have to deal with configuration, while allowing you to vertically and horizontally scale it.
 
-By deploying Social Tracker Bot on Railway, you are one step closer to supporting a complete full-stack application with minimal burden. Host your servers, databases, AI agents, and more on Railway.
+By deploying SocialTracker on Railway, you are one step closer to supporting a complete full-stack application with minimal burden. Host your servers, databases, AI agents, and more on Railway.
 <!-- End recommended section -->
