@@ -249,7 +249,7 @@ One dictionary for alerts, screens, reports and the «❓ Icons» screen (`LEVEL
 | ℹ️ | a fact, not a problem | |
 | ⬜ | off | a setting, a monitor |
 | ➖ | not connected | a network or an integration without its key |
-| ❓ | not marked | a checklist item without an answer |
+| ❓ | not checked | a checklist item with neither an email nor your own mark yet |
 
 A likely hijack has no icon of its own: it is 🔴 with «looks like a hijack» in the headline. 🔴 here is a hijack sign (a new admin or owner, a link in the description, vanished videos or posts, a new sign-in, a changed password, email or 2FA), an unreadable profile, a silent mail worker and a comment the group gets blocked for; an expired cookie, a rejected or missing token, collection failures and a drop in followers are 🟠.
 

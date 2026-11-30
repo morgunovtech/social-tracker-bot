@@ -52,6 +52,7 @@ noreply@github.com OR account-security-noreply@accountprotection.microsoft.com O
 |---|---|
 | Google: «Двухэтапная аутентификация включена» | YouTube · 2FA — включена, способ не назван |
 | LinkedIn: «… you turned on two-step-verification», с приложением-аутентификатором | LinkedIn · 2FA — приложение/ключ |
+| Google: «В качестве этапа аутентификации добавлено приложение Google Authenticator» | YouTube · 2FA — приложение/ключ |
 | Google: «Изменен номер телефона в аккаунте Google»; LinkedIn: «… a new email address was added to your account» | Почта и телефон актуальны — да |
 | любое письмо о смене пароля | Смена пароля — сегодня |
 

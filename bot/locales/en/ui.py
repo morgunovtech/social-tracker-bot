@@ -79,7 +79,6 @@ STRINGS: dict[str, str] = {
         "the emails haven't shown, mark with a button. No password needed.",
     "💡 Этого не проверить ни мне, ни письмам — просто совет:": "💡 Neither I nor an email can check these — just advice:",
     "Безопасность": "Security",
-    "не отмечено": "not marked",
     "<b>🛡 {label} · вопрос {n} из {total}</b>\n\n"
     "<b>{question}</b>\n\n"
     "Совет: {advice}.\n\n"
@@ -215,7 +214,9 @@ STRINGS: dict[str, str] = {
     "попробую ещё раз сам, тревогу не поднимаю": "I will try again myself, no alarm raised",
     "жду первой проверки": "waiting for the first check",
     "факт, который не проблема": "a fact, not a problem",
-    "пункт чек-листа без ответа": "a checklist item without an answer",
+    "пункт чек-листа, о котором ещё нет ни письма, ни твоей отметки": (
+        "a checklist item with neither an email nor your own mark yet"
+    ),
     "/now — обновить данные": "/now — refresh data",
     "/week — динамика за неделю и график": "/week — the week's trends and a chart",
     "/security — безопасность аккаунтов": "/security — account security",

@@ -2,6 +2,23 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.19.2 — 2026-11-30
+
+The follow-ups of 1.19.0: one more mail the checklist reads, one word for «unknown» everywhere, and screenshots of the bot as it is now.
+
+**Google Authenticator added → 2FA by an app**
+- Google sends «Оповещение системы безопасности» with «В качестве этапа аутентификации добавлено приложение Google Authenticator» in the body (three such mails in the owner's mailbox, 2022 and 2024). It was a 🟠 «оповещение безопасности»; it is now a 2FA change, 🔴 like the others (Google's own text: if you didn't add it, someone else may be using the account), and it marks YouTube's 2FA «приложение/ключ».
+- Still no sample, so still no rule: 2FA turned off for Google, LinkedIn or Instagram, Google's new backup codes, any Instagram security mail. The owner's mailbox holds 2FA-off mails only from Yandex and GitHub, which have no checklist in the bot.
+
+**«Не проверено» everywhere**
+- The ❓ line of «❓ Значки» said «не отмечено — пункт чек-листа без ответа» while the screens say «не проверено». It now reads «не проверено — пункт чек-листа, о котором ещё нет ни письма, ни твоей отметки», in the bot, `docs/FEATURES*.md` and `~/BOT_PRINCIPLES.md` §1 (which also names SocialBot's icon dictionary, `LEVEL_ICONS` and `ICON_LEGEND` in `bot/monitors/__init__.py`, instead of saying it has none).
+
+**Screenshots**
+- `docs/images/home.png` and `security.png` retaken on the live bot (1.19.0, switched to English from ⚙️ Настройки for two minutes and back): the home line «🛡 Security: 4 of 14 checked, 🟠 Telegram · password unchanged for 393 days» and the 🛡 Security screen without a score. The alt texts in both READMEs say what they show.
+
+**Tests**
+- `tests/test_mail.py`: the Google Authenticator mail is a 2FA change and marks 2FA by an app.
+
 ## 1.19.1 — 2026-11-30
 
 The reputation report's first live run, on the owner's bot, found two faults the tests could not: they checked the text the code builds and a Webmaster the tests imagined.
@@ -21,6 +38,7 @@ The reputation report's first live run, on the owner's bot, found two faults the
 
 **Tests**
 - `tests/test_reputation.py`: the header in plain text; a site without data left out of the week and of the key check; `ACCESS_FORBIDDEN` refused at the key step with the rights named; `INVALID_OAUTH_TOKEN` said as a token to issue again; any other answer still fails the source with its status.
+
 ## 1.19.0 — 2026-11-30
 
 The security checklist asked the owner to fill it in, and it stayed empty: on the production bot only Telegram had answers, so the home screen said «Безопасность: 2 из 10» for what was mostly not known. No network gives a third-party app the 2FA state or the password age. The security emails the bot already reads do say some of it, so the checklist now fills itself from them, and what is not known is no longer counted as a failure.

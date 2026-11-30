@@ -7,8 +7,8 @@
 A personal tool, shared as is: free and open source (MIT), and I use it every day. It is not a supported service — you set it up yourself; there is a step-by-step guide and a Claude skill that walks you through it in the browser. If enough people need it, I'll build a hosted version with nothing to install.
 
 <p align="center">
-  <img src="docs/images/home.png" width="31%" alt="Home: the follower report, the security score, the next report">
-  <img src="docs/images/security.png" width="31%" alt="Security: a score per account and what to do first">
+  <img src="docs/images/home.png" width="31%" alt="Home: the follower report, what is known about security, the next report">
+  <img src="docs/images/security.png" width="31%" alt="Security: what is checked per account and what to do first">
   <img src="docs/images/week-chart.png" width="31%" alt="The week compared with the last one, and the 30-day chart">
 </p>
 

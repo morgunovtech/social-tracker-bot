@@ -134,7 +134,7 @@ async def build_stats(
     db: Database, config: Config, errors: dict[str, bool | int] | None = None
 ) -> tuple[str, bool]:
     """The follower report, the channel's week (when the channel monitor is
-    on and has data) and the security score line (when hygiene is on)."""
+    on and has data) and the security line (when hygiene is on)."""
     tz = await get_report_tz(db, config)
     report, has_change = await build_report(
         db,
