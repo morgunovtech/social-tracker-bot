@@ -36,7 +36,7 @@ PENDING = "⏳"        # waiting for the first check
 INFO = "ℹ️"           # a fact that is not a problem
 OFF = "⬜"            # switched off
 NOT_CONNECTED = "➖"  # not connected: a network or an integration without its key
-UNMARKED = "❓"       # a checklist item without an answer
+UNMARKED = "❓"       # a checklist item nothing has checked yet: no mail, no mark
 # The words a hijack sign carries in its headline (translated where shown).
 HIJACK = "похоже на взлом"
 
@@ -51,7 +51,7 @@ ICON_LEGEND: tuple[tuple[str, str, str], ...] = (
     (INFO, "факт, который не проблема", ""),
     (OFF, "выключено", ""),
     (NOT_CONNECTED, "не подключено", ""),
-    (UNMARKED, "не отмечено", "пункт чек-листа без ответа"),
+    (UNMARKED, "не проверено", "пункт чек-листа, о котором ещё нет ни письма, ни твоей отметки"),
 )
 
 

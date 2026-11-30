@@ -52,6 +52,7 @@ A mail that says plainly what changed also sets a mark in the 🛡 Security chec
 |---|---|
 | Google: «Двухэтапная аутентификация включена» (2-Step Verification turned on) | YouTube · 2FA — on, the method not named |
 | LinkedIn: «… you turned on two-step-verification», with an authenticator app | LinkedIn · 2FA — app/key |
+| Google: «В качестве этапа аутентификации добавлено приложение Google Authenticator» (Google Authenticator added as a sign-in step) | YouTube · 2FA — app/key |
 | Google: «Изменен номер телефона в аккаунте Google» (the phone number changed); LinkedIn: «… a new email address was added to your account» | Recovery email and phone up to date — yes |
 | any password-changed mail | Password change — today |
 

@@ -368,6 +368,11 @@ GOOGLE_PHONE = (  # 2014
     "Здравствуйте!\n\nДополнительный номер телефона этого аккаунта Google (user@gmail.com)\nбыл изменен. Если номер "
     "телефона изменили вы, то дальнейшие действия не\nтребуются.",
 )
+GOOGLE_AUTHENTICATOR = (  # 2022, 2024
+    "no-reply@accounts.google.com", "Оповещение системы безопасности",
+    "[image: Google]\nВ качестве этапа аутентификации добавлено приложение Google Authenticator\n\nuser@gmail.com\n"
+    "Если вы не добавляли приложение Google Authenticator, возможно, вашим\nаккаунтом пользуется кто-то ещё.",
+)
 LINKEDIN_EMAIL = (  # 2025
     "security-noreply@linkedin.com", "Alex, a new email address was added to your account",
     "Hi Alex,\n\nThe email address alex@example.com was recently added to your LinkedIn account.",
@@ -379,6 +384,7 @@ LINKEDIN_EMAIL = (  # 2025
     [
         (GOOGLE_2FA_ON, "2fa_changed", {"2fa": "on"}),        # no method named; backup codes are only advice there
         (LINKEDIN_2FA_ON, "2fa_changed", {"2fa": "app"}),
+        (GOOGLE_AUTHENTICATOR, "2fa_changed", {"2fa": "app"}),  # a generic subject: the body names the change
         (GOOGLE_PHONE, "phone_changed", {"recovery": "yes"}),
         (LINKEDIN_EMAIL, "email_changed", {"recovery": "yes"}),
         # Another account that names this address as its recovery one (2020, 2021): not this account's change.

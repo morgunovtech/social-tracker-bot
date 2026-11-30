@@ -138,7 +138,8 @@ KINDS: tuple[Kind, ...] = (
         "ты сам; если нет — угонщик убирает второй ключ",
         "Если это не ты — верни 2FA и смени пароль.",
         ("2-step verification", "two-step verification", "two-factor", "двухэтапн", "двухфакторн",
-         "passkey"),                                        # GitHub: «A passkey was removed from your account»
+         "passkey",                                         # GitHub: «A passkey was removed from your account»
+         "этапа аутентификации"),                           # Google: «В качестве этапа аутентификации добавлено…»
     ),
     Kind(
         "new_owner", "critical", "у сайта новый владелец в поиске",
@@ -205,6 +206,8 @@ _BODY_KINDS = tuple(k for k in KINDS if k.id not in ("password_reset", "security
 #     аутентификацию» — 2FA on; it names no method, so «включена, способ не назван».
 #   LinkedIn, 2024: «<name>, you turned on two-step-verification», «You've successfully
 #     turned on two-step verification… You can use your authenticator app» — 2FA on, an app.
+#   Google, 2022 and 2024: «Оповещение системы безопасности» with «В качестве этапа
+#     аутентификации добавлено приложение Google Authenticator» — 2FA on, an app.
 #   Google, 2014: «Изменен номер телефона в аккаунте Google», «Дополнительный номер
 #     телефона этого аккаунта… был изменен» (phone_changed) — the recovery phone.
 #   LinkedIn, 2025: «<name>, a new email address was added to your account»
@@ -215,9 +218,10 @@ _BODY_KINDS = tuple(k for k in KINDS if k.id not in ("password_reset", "security
 # sets neither: it drops the 2FA mark, which no longer describes the account.
 TWO_FA_ON = (
     "двухэтапная аутентификация включена", "включили двухэтапную аутентификацию",   # Google
+    "в качестве этапа аутентификации добавлено",                                    # Google
     "turned on two-step verification", "turned on two-step-verification",           # LinkedIn
 )
-TWO_FA_BY_APP = ("authenticator app",)                                               # LinkedIn
+TWO_FA_BY_APP = ("authenticator app", "google authenticator")                        # LinkedIn, Google
 # Google also writes about another account that names this address as its
 # recovery one: «Оповещение о безопасности связанного аккаунта Google» (2020),
 # «Кто-то добавил Ваш адрес электронной почты в качестве резервного» (2021).
