@@ -1,82 +1,94 @@
 # Social Tracker Bot
 
-> Social media stats for creators: your followers on Telegram, YouTube, Instagram and LinkedIn in one weekly report. The bot warns you at once if someone tries to take over an account or a comment appears that can get your group blocked.
+> A Telegram bot that keeps an eye on your social accounts so you don't have to: followers on Telegram, YouTube, Instagram and LinkedIn in one report on the day you choose, and a message only when something needs you — a stranger among your channel's admins, a sign-in you didn't make, a comment that can get your group blocked.
 
-🇷🇺 [По-русски](README.ru.md) · [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE)
+## 🇬🇧 Get started · 🇷🇺 Начать пользоваться
 
-A personal tool, shared as is: free and open source (MIT), and I use it every day. It is not a supported service — you set it up yourself; there is a step-by-step guide and a Claude skill that walks you through it in the browser. If enough people need it, I'll build a hosted version with nothing to install.
+- 🇬🇧 **[Setup guide in English →](docs/SETUP.en.md)** About 15 minutes in the browser, no terminal.
+- 🇷🇺 **[Инструкция по-русски →](docs/SETUP.md)** Около 15 минут в браузере, без терминала. [Описание по-русски](README.ru.md).
+
+Reading these pages needs no GitHub account. The bot itself speaks English or Russian — it takes the language from your Telegram.
+
+## What it costs and what you need
+
+- **The bot is free** and open source (MIT). There is no paid version.
+- **It needs a place to run around the clock.** Railway: a 30-day trial with $5 of credit and no card, then $5 a month on the Hobby plan, paid by card (not a prepaid one). Or your own computer or server with Docker — free.
+- **The AI comment check is optional and paid:** about $0.01 per comment on your own Claude API key.
+- **You need** Telegram, a browser (a computer is easier) and an email address; a [GitHub account](docs/SETUP.en.md#step-2-a-github-account-why-railway-wants-one) to sign up to Railway.
+- **You don't need** a terminal, Docker, a server or any programming.
+
+Railway's trial terms, the card, countries where it may not work, and my referral link: [What it costs](docs/SETUP.en.md#what-it-costs).
+
+A personal tool, shared as is: I use it every day. It is not a supported service — no answer is guaranteed if you get stuck. The guide says what to do at every step, and a [Claude skill](docs/SETUP.en.md#help-from-claude) can walk you through it in the browser. If enough people need it, I'll build a hosted version with nothing to install.
+
+## What it looks like
 
 <p align="center">
-  <img src="docs/images/home.png" width="31%" alt="Home: what needs you first, then the networks a line each, the channel, security and the next report">
-  <img src="docs/images/security.png" width="31%" alt="Security: what is checked per account and what to do first">
-  <img src="docs/images/week-chart.png" width="31%" alt="The week compared with the last one, and the 30-day chart">
+  <img src="docs/images/home.png" width="240" alt="Home: what needs you first, then the networks a line each, the channel, security and the next report">
+  <img src="docs/images/security.png" width="240" alt="Security: what is checked per account and what to do first">
+  <img src="docs/images/week-chart.png" width="240" alt="The week compared with the last one, and the 30-day chart">
 </p>
 
-## What you get
+Home — what needs you first, then a line per network · Security — what is checked per account · The week against the last one, and the 30-day chart.
+
+## What it does
 
 - **One report instead of four apps.** Followers on Telegram, YouTube, Instagram and LinkedIn for the day, the week and the month, a 30-day chart and a forecast to the next round number — on the days and at the hour you pick.
-- **An early warning of a hijack.** A new admin or owner, a stranger's link in the description, a new title or avatar, vanished videos: the bot compares your profiles every half hour and tells you at once, with a sound even at night.
+- **An early warning of a hijack.** A new admin or owner, a stranger's link in the description, a new title or avatar, vanished videos: the bot compares your profiles every half hour and tells you at once.
 - **Security emails in Telegram.** «New sign-in», «password changed», «key added» from the social networks, GitHub, Microsoft and Yandex, within 5 minutes — forwarded to a separate mailbox the bot reads.
-- **Comments that get a group blocked.** Drugs, scams, porn in your channel's discussion group: a card with «delete» and «ban» buttons. It never deletes anything by itself, and it shows what the check costs (your own Claude key).
+- **Comments that get a group blocked.** Drugs, scams, porn in your channel's discussion group: a card with «delete» and «ban» buttons. It never deletes anything by itself.
 - **The life of your channel.** Who joined and left and through which invite link, every post and its reactions.
 - **A security checklist and a reputation report.** 2FA, recovery contacts and password age per account, marked from your security emails; for site owners, how often people and AI assistants find you.
-- **Quiet while all is well.** One message when something breaks, one when it is fixed; only what can't wait rings. The icons are the same everywhere: 🔴 act now — it rings, even at night; 🟠 act, but not today — silent; ⚠️ couldn't check. Everything is a button; a message carrying a key is deleted at once.
 
-The bot speaks English or Russian and picks the language from your Telegram at the first `/start`. Every feature, the menu and the commands: [docs/FEATURES.en.md](docs/FEATURES.en.md). Why it exists: [docs/WHY.en.md](docs/WHY.en.md).
+Every network and feature is optional: start with one and add the rest when you want. Every feature, the menu and the commands: [docs/FEATURES.en.md](docs/FEATURES.en.md). Why it exists: [docs/WHY.en.md](docs/WHY.en.md).
 
-## Setup
+## Your attention
 
-Step by step, in clicks: **[docs/SETUP.en.md](docs/SETUP.en.md)** — a bot at @BotFather, the Railway button (one field, `BOT_TOKEN`), `/start`, the first network. Every connection has a page of its own in [docs/connect/](docs/connect/).
+The bot is built to take things off your mind, not to add another feed.
 
-**With Claude**: the setup skill walks you through it in the browser — in Claude Code `/plugin marketplace add morgunovtech/social-tracker-bot` and `/plugin install social-tracker-setup@social-tracker-bot` (or in a terminal: `claude plugin install social-tracker-setup --marketplace morgunovtech/social-tracker-bot`), then «set up Social Tracker»; for claude.ai and Cowork, the zip from the latest release: [docs/SETUP.en.md](docs/SETUP.en.md#help-from-claude).
-
-**Railway**: [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE) — the button carries my Railway referral code: Railway shares with me a part of what it bills an account created through it; your price stays the same. Without the code: <https://railway.com/deploy/social-tracker-bot>.
-
-**Your own server**, with Docker, in one command — it asks for the token, writes `.env` and `docker-compose.yml` into `~/social-tracker-bot` (another folder: `SOCIAL_TRACKER_DIR=…`) and starts the bot; run it again to update:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/morgunovtech/social-tracker-bot/main/scripts/install.sh | sh
-```
-
-**Or by hand.** Make a folder with two files — `.env` with one line, `BOT_TOKEN=<the token from @BotFather>` (every other variable is in [`.env.example`](.env.example)), and `docker-compose.yml`:
-
-```yaml
-services:
-  tracker-bot:
-    image: ghcr.io/morgunovtech/social-tracker-bot:latest
-    container_name: social-tracker-bot
-    env_file: .env
-    volumes:
-      - ./data:/app/data
-    restart: unless-stopped
-```
-
-Then `docker compose up -d`. With a clone of this repository the same is `cp .env.example .env`, the token into `BOT_TOKEN`, `docker compose up -d`.
-
-`docker-compose.yml` pulls the image every green `main` publishes to `ghcr.io/morgunovtech/social-tracker-bot` (amd64 and arm64); to run your own changes, replace `image:` with `build: .` and add `--build`.
-
-Logs: `docker compose logs -f`. Stop: `docker compose down`.
-
-## What it costs
-
-The bot is free. Railway: a 30-day trial with $5 of credit and no card, then $5 a month on the Hobby plan (a regular, not prepaid, card). Your own server: free. The comment check: about $0.01 per comment on your own Claude key. Details: [docs/SETUP.en.md](docs/SETUP.en.md#what-it-costs).
+- **Quiet while all is well.** One message when something breaks, one when it is fixed — nothing in between, nothing repeated.
+- **Only what can't wait rings.** The icons are the same everywhere: 🔴 act now — it rings, even at night; 🟠 act, but not today — silent; ⚠️ couldn't check — it tries again by itself.
+- **Quiet hours and mute.** What arrives at night or during a mute waits and comes as one digest of headlines; only 🔴 gets through.
+- **The home screen starts with what needs you**, at most three lines; when nothing does, it says «✅ Everything is fine».
+- **Everything is a button.** Three buttons under the input field, no command list to learn. The bot never posts, deletes or bans anything without your tap.
 
 ## Privacy
 
-- Everything stays on your server: the history, the channel's events, the security log — in SQLite on your volume. No analytics.
-- The bot reads only public data of your own accounts, through official APIs where they exist, and never asks for their passwords. The one password it takes is the app password of a separate mailbox made for it, if you choose that way to security emails — kept out of the backup and the logs.
+- Everything stays on your server: the history, the channel's events, the security log — in SQLite on your volume. No analytics, no trackers.
+- The bot reads only data of your own accounts, through official APIs where they exist, and never asks for their passwords. The one password it takes is the app password of a separate mailbox made for it, if you choose that way to security emails — kept out of the backup and the logs.
+- It talks to Telegram, and to other services only once you connect them: your network's API with your own key, the Claude API for the comment check (the text, without the author's name or id), your separate mailbox. What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy).
 - Keys and tokens sent in the chat are deleted from it at once, never shown or logged, and left out of the weekly backup the bot sends you.
-- Comments go to the Claude API without the author's name or id, and only if you connect the check.
-- What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy). Security notes: [SECURITY.md](SECURITY.md).
+- Security notes and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 
-## Documents
+## Limits
 
-| | |
+- **No promise of safety.** The bot notices the usual signs of a hijack and forwards security emails; it does not make an account impossible to take over, and it sees only what the networks show it.
+- **Not everything is automatic.** LinkedIn has no official API for a personal profile's follower count, so by default you type the number in; collecting it with a cookie is against LinkedIn's User Agreement and at your own risk. Telegram gives bots no views, forwards or citations. Instagram's token can expire and needs a new one by hand.
+- **Outside services can change or stop.** Railway, Telegram, Meta, Google, LinkedIn and Anthropic set their own terms and APIs; a connection can break until a new version of the bot fixes it.
+- **No guaranteed support.** Issues are read, but an answer and its timing are not promised.
+
+## For developers and self-hosting
+
+Everything below is off the path of a first install.
+
+- **Your own server with Docker**, in one command (it asks for the token, writes `.env` and `docker-compose.yml` into `~/social-tracker-bot` and starts the bot; run it again to update):
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/morgunovtech/social-tracker-bot/main/scripts/install.sh | sh
+  ```
+
+  By hand with `docker compose`, the published image (`ghcr.io/morgunovtech/social-tracker-bot`, amd64 and arm64), building your own: [FEATURES.en.md → Docker Compose](docs/FEATURES.en.md#docker-compose).
+- **Configuration.** Only `BOT_TOKEN` is required; everything else is connected in the chat, and what is set in the chat wins over `.env`. Every variable, with a comment: [`.env.example`](.env.example); what each one does: [FEATURES.en.md → Setup](docs/FEATURES.en.md#setup).
+- **Setup with Claude Code** in one line: `/plugin install social-tracker-setup --marketplace morgunovtech/social-tracker-bot`, then ask «set up Social Tracker»; claude.ai and Cowork: [Help from Claude](docs/SETUP.en.md#help-from-claude).
+- **Updates and CI/CD.** Dependabot, CI (ruff, pytest on Python 3.12–3.15, pip-audit, the image build), auto-merge rules and the deploy watch: [FEATURES.en.md → Updates](docs/FEATURES.en.md#updates).
+- **Development.** `ruff check .`, `pytest -q` (offline: a fake Telegram, local HTTP servers for every API), `pip-audit -r requirements.txt --strict` — the venv, the layout and how to add a network: [FEATURES.en.md → Development](docs/FEATURES.en.md#development) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+| Document | What is in it |
 |---|---|
-| [docs/WHY.en.md](docs/WHY.en.md) | What it is for, what it doesn't do |
 | [docs/SETUP.en.md](docs/SETUP.en.md) | Setup in clicks, costs, what to do when something goes wrong |
 | [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, watchdog, security emails, comments, reputation |
-| [docs/FEATURES.en.md](docs/FEATURES.en.md) | Every feature, the menu, the commands, the report, the schedule, when it writes, the icons, updates, development |
+| [docs/WHY.en.md](docs/WHY.en.md) | What it is for, what it doesn't do |
+| [docs/FEATURES.en.md](docs/FEATURES.en.md) | Every feature, the menu, the commands, the report, the schedule, when it writes, the icons, privacy, updates, development |
 | [mail-worker/README.md](mail-worker/README.md) | The Cloudflare mail worker — the advanced way to security emails |
 | [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) | Security, contributing, what changed |
 
@@ -93,10 +105,6 @@ The bot is free. Railway: a 30-day trial with $5 of credit and no card, then $5 
 - Optionally, for the reputation report: a Google Cloud project with a service account and its JSON key, added as a user of your Search Console properties (remove the user and delete the key to tear down); a Yandex OAuth app at oauth.yandex.ru and its token (delete the app); a Cloudflare API token with Zone Read and Analytics Read (delete it under My Profile → API Tokens).
 - Optionally, for the comments: an API key in an Anthropic Console organization (sent in the chat or `ANTHROPIC_API_KEY`), billed per comment checked; revoke it in the Console to tear down.
 - For `scripts/clean_deleted.py`: an API id and hash of an application at [my.telegram.org](https://my.telegram.org) (API development tools) and a local session file on your laptop — `~/.social-tracker-clean-bot.session`, or with `--session user` `~/.social-tracker-clean-user.session`, a signed-in session of your own account. Teardown: delete the files and end that session under Telegram → Settings → Devices; the application stays at my.telegram.org.
-
-## Development
-
-`ruff check .`, `pytest -q` (offline: a fake Telegram, local HTTP servers for every API), `pip-audit -r requirements.txt --strict` — how to set up the venv and where things live: [docs/FEATURES.en.md](docs/FEATURES.en.md#development) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Built with
 

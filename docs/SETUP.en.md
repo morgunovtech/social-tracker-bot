@@ -1,73 +1,197 @@
 # Setup
 
-🇷🇺 [По-русски](SETUP.md) · [Why](WHY.en.md) · [Every feature](FEATURES.en.md) · [README](../README.md)
+🇷🇺 [По-русски](SETUP.md) · [README](../README.md) · [Why](WHY.en.md) · [Every feature](FEATURES.en.md)
 
-A personal tool, shared as is: free and open source (MIT), and I use it every day. It is not a supported service — you set it up yourself; there is a step-by-step guide and a Claude skill that walks you through it in the browser. If enough people need it, I'll build a hosted version with nothing to install.
+By the end of this page you will have a bot of your own in Telegram: it counts your followers, watches your channel for signs of a hijack, and sends you a report on the days you choose. About 15 minutes in the browser and in Telegram — no terminal, no code. Only the six steps are required; the rest can wait until you want it, or forever.
 
-Below is the path in clicks: a bot in Telegram, Railway as the host, the first network. About ten minutes. Your own server instead of Railway is at the end.
+**The path:** 1. A bot in Telegram → 2. A GitHub account → 3. Railway → 4. The first `/start` → 5. The first network → 6. The first report.
+
+Each step says what to do, what you should see, and what to do if you see something else. If you'd rather not do it alone, go through it with Claude: [Help from Claude](#help-from-claude).
+
+## Before you start
+
+**You need:**
+
+- Telegram — on your phone or computer.
+- A browser. A phone works, but a computer is easier: the token is simpler to copy and Railway's pages easier to read.
+- An email address — for GitHub and Railway.
+- After 30 days, a payment card for Railway ([details below](#what-it-costs)). On your own server no card is needed.
+
+**You don't need:** a terminal, Docker, a server of your own, programming, or any knowledge of APIs.
+
+**What this is.** A personal tool, shared as is: free and open source (MIT), and I use it every day. It is not a service: there is no support with a guaranteed answer. If you get stuck — [If something went wrong](#if-something-went-wrong), [Claude](#help-from-claude), or a question in [Issues](https://github.com/morgunovtech/social-tracker-bot/issues) (needs a GitHub account) — I read them, but can't promise when I'll answer. If enough people need the bot, I'll build a hosted version with nothing to install.
+
+**Where your data goes.** The bot runs on your hosting and talks to Telegram. It talks to other services only if you connect them yourself: each connection's page has a section «What the bot reads and where it goes», and the full table is in [FEATURES.en.md](FEATURES.en.md#privacy).
 
 ## What it costs
 
-The bot itself is free. It has to run around the clock somewhere:
+The bot itself is free, and there is no paid version. You pay only the services it runs on, on your own bill:
 
-- **Railway.** The first 30 days are a trial: $5 of credit, no card needed. To get the full trial (with unrestricted internet access), sign in to Railway with GitHub. After that, the Hobby plan: **$5 a month**, with $5 of usage included — enough for the bot. Hobby needs a regular (not prepaid) card that works for payments abroad.
-- If you don't move to Hobby after the trial, the free plan ($1 a month) may not be enough for a bot that runs all day: it **stops without a word**, and Railway deletes a trial account's volume with the database 30 days after the trial ends.
-- **Your own server** is free: any computer or VPS with Docker (the last section).
-- **The comment check** (optional) is a paid Claude key on your own bill: about $0.01 per comment.
+- **Railway hosting** — the first 30 days are free: $5 of credit, no card needed. After that the Hobby plan: **$5 a month**, with $5 of usage included — enough for the bot.
+- **Or your own computer or server with Docker** — free ([Your own server](#your-own-server)).
+- **The AI comment check** (optional) — on your own Claude API key, billed by Anthropic: about $0.01 per comment. You set a daily limit, and the bot shows what the week cost.
+- **Everything else** — YouTube, Instagram, LinkedIn, the watchdog, security emails, the reputation report — is free: it needs only free keys and accounts.
 
-Railway's prices were checked against [docs.railway.com](https://docs.railway.com/reference/pricing/plans) on 27 Nov 2026 — check they haven't changed before you start.
+**Railway's terms** were checked against [its docs](https://docs.railway.com/reference/pricing/free-trial) on 30 Nov 2026 — check they haven't changed before you start:
+
+- The trial lasts 30 days or until the $5 is spent, whichever comes first. It needs no card.
+- When it ends, the bot **stops**, and nobody tells you in Telegram — except the ⏱ Watchdog, if you connected it. To keep the bot running, move to Hobby. Otherwise Railway deletes the volume with the bot's history 30 days after the trial ends. The free plan ($1 a month) may not be enough for a bot that runs all day.
+- Hobby is paid by card only, and not a prepaid one. The card must work for payments abroad: cards of Russian banks usually don't. Railway may add your country's tax to the price.
+- Railway publishes no list of countries where it is unavailable: in some, the site itself, the payment or GitHub may not work. If it doesn't work out, the free way is [your own server](#your-own-server).
+
+**The referral link.** The Railway link in step 3 carries my referral code. Under [Railway's affiliate program](https://railway.com/affiliate-program) I get 15% of what your account pays Railway in its first 12 months; your price is the same. The same template without the code: <https://railway.com/deploy/social-tracker-bot>. Railway also pays the authors of published templates a share of their usage ([template kickbacks](https://docs.railway.com/templates/kickbacks)) — that applies to both links. If you want none of it to reach me, run the bot on [your own server](#your-own-server).
 
 ## Step 1. A bot in Telegram
 
-1. Open [@BotFather](https://t.me/BotFather) in Telegram and press «Start».
+Every Telegram bot has a token — a key that lets a program speak as that bot. You will paste it into Railway in step 3.
+
+1. Open [@BotFather](https://t.me/BotFather) — Telegram's official bot for making bots, with a blue check mark — and press «Start».
 2. Send `/newbot`.
 3. Send the bot's name — what it is called in the chat, for example «My tracker».
-4. Send a username — Latin letters ending in `bot`, for example `my_tracker_bot`. If it is taken, BotFather asks for another.
-5. BotFather sends the token: digits, a colon and about 35 letters, like `123456789:AAH…`. Copy it. It is the key to the bot — don't show it to anyone.
+4. Send a username — Latin letters ending in `bot`, for example `my_tracker_bot`.
+5. Copy the token from the answer. In the Telegram app, tapping it copies it.
 
-## Step 2. Railway
+**You should see:** BotFather's answer starts with «Done! Congratulations on your new bot». It has the bot's link `t.me/<username>` and the token: digits, a colon and about 35 Latin letters and digits, like `123456789:AAH…`.
 
-1. Press the button [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE). The link carries my Railway referral code: Railway shares with me a part of what an account created through it pays; your price is the same. The same template without the code: <https://railway.com/deploy/social-tracker-bot>.
-2. Sign in to Railway — preferably with GitHub (see «What it costs»).
-3. Press **Deploy Now**, then **Configure** — the Deploy button stays grey until you do. Paste the token into the `BOT_TOKEN` field (it is the only field) and press **Save Config**.
-4. Press **Deploy** and wait a couple of minutes until the service shows **Online**.
-5. To check that the bot started: in the project, open the service → **Deployments** → **View Logs** — there should be a line `Bot ready`.
+**If you see something else:**
 
-## Step 3. The first /start
+- BotFather says the username is taken (`already taken`) or not valid (`invalid`) — send another one: Latin letters, digits and `_`, ending in `bot`.
+- BotFather doesn't answer — check it is @BotFather with the blue check mark, not a lookalike.
 
-Open your bot (`t.me/<the bot's username>`) and press «Start». The bot answers «✅ This bot is yours now» — the first person to press `/start` becomes the owner, and the bot answers nobody else. So do it right after the setup.
+The token is the key to the bot: don't show it to anyone. If someone else got it: at @BotFather, `/mybots` → your bot → **API Token** → **Revoke current token**, and paste the new token into Railway (the service → **Variables** → `BOT_TOKEN`).
 
-The bot takes its language from your Telegram: Russian stays Russian (so do Uzbek, Kazakh, Kyrgyz, Tajik and Belarusian — then the zone is set by the country too), any other becomes English. To change it: ⚙️ Settings → «🗣 Language».
+## Step 2. A GitHub account: why Railway wants one
 
-## Step 4. The first network
+GitHub is the site that holds this bot's code. You won't write code or need to learn GitHub: the account is only for signing in to Railway. Reading this guide doesn't need one.
 
-In its second message the bot opens 🔌 Connections. The easiest start is a Telegram channel: make the bot an admin of the channel — the bot writes by itself and offers to connect that channel with one button. Step by step: [connect/telegram.en.md](connect/telegram.en.md). Then pick your time zone (home → «🌍 Choose the time zone») so the report comes in your morning. As soon as the first network is connected, the bot offers the watchdog by itself.
+**Why.** Railway gives new accounts one of two trials. In the full one a service can reach the internet freely. In the limited one outbound connections are restricted — and the bot needs them all the time: it keeps talking to Telegram's servers. Railway decides which trial to give by the GitHub account you link: it looks at the account's age and activity. Without GitHub, Railway can't verify you, and the trial is limited.
+
+**A brand-new GitHub account may not pass** that check, and Railway doesn't answer requests to verify. If your trial turns out limited (step 3 says how to tell), there are three ways out: move to Hobby at once ($5 a month, no limits), verify later at [railway.com/verify](https://railway.com/verify), or run the bot on [your own server](#your-own-server).
+
+Already have a GitHub account? Go to step 3. If not, create one:
+
+1. Open [github.com/signup](https://github.com/signup).
+2. Enter your email, a password and a username in Latin letters. GitHub may ask you to solve a puzzle — a check that you are a person.
+3. GitHub emails you a code — enter it.
+
+**You should see:** you are signed in to GitHub, with your avatar at the top right.
+
+**If you see something else:** no email with the code — check Spam and wait a couple of minutes; GitHub can send the code again.
+
+## Step 3. Railway
+
+Railway is the hosting: a computer on the internet where the bot runs around the clock, even when yours is off. The template is set up already; you fill in one field — the token.
+
+1. Open the template: **[railway.com/deploy/social-tracker-bot](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE)**. The link carries my referral code ([what that means](#what-it-costs)); without the code: <https://railway.com/deploy/social-tracker-bot>.
+2. Press **Deploy Social Tracker Bot**. Railway asks you to sign in — choose **GitHub** (step 2) and, if GitHub asks, let Railway access the account.
+3. On the `social-tracker-bot` service, press **Configure** — until then the **Deploy** button stays grey, and the service says «1 variable value needed». The form has one field, `BOT_TOKEN`: paste the token from step 1 and press **Save Config**.
+
+   ![Railway's Configure form: the repository, the /app/data volume and the only field, BOT_TOKEN, with the Save Config and Deploy buttons below](images/railway-configure.png)
+
+4. Press **Deploy**. Railway creates the project; in a minute or two the service shows **Online**.
+5. Check the log: click the service → the **Deployments** tab → **View Logs**.
+
+**You should see:** the log has a line `Bot ready` — the bot is running.
+
+**If you see something else:**
+
+- `Telegram refused BOT_TOKEN` or `BOT_TOKEN is not a bot token` — the token was copied in part or with an extra space. Copy it again from @BotFather (`/mybots` → the bot → **API Token**) and replace it: the service → **Variables** → `BOT_TOKEN`. Railway restarts the bot by itself.
+- After `Bot starting...`, a red error with `NetworkError`, `TimedOut` or `ConnectError` — the bot couldn't reach Telegram. Most often that is the limited trial (step 2): move to Hobby or verify at [railway.com/verify](https://railway.com/verify).
+- The buttons are named differently or there is more than one field — Railway may have changed its interface. Look for the deploy button (Deploy) and the `BOT_TOKEN` field: no other field needs filling in.
+
+## Step 4. The first /start
+
+1. Open your bot — by the link `t.me/<username>` from BotFather's answer.
+2. Press «Start».
+
+**You should see:** the bot answers «✅ This bot is yours now: it answers only you.» and a greeting, and its next message opens 🔌 Connections. Under the input field there are three buttons: «🏠 Home», «📖 What I do» and «❓ Icons».
+
+Do this right after step 3: the first person to press `/start` becomes the owner, and the bot answers nobody else.
+
+The bot takes its language from your Telegram: Russian stays Russian (so do Uzbek, Kazakh, Kyrgyz, Tajik and Belarusian — then the time zone is set by the country too), any other becomes English. To change it: ⚙️ Settings → «🗣 Language».
+
+**If you see something else:**
+
+- The bot says «This is a personal bot» — someone pressed `/start` before you. Get your id from [@userinfobot](https://t.me/userinfobot), then on Railway: the service → **Variables** → **New Variable**, name `ADMIN_CHAT_ID`, value — your id. Railway restarts the bot, and it answers only you. Pick the language in ⚙️ Settings then.
+- The bot is silent — open the Railway log (step 3, item 5): what to do when there is no `Bot ready` is said there.
+
+## Step 5. The first network
+
+One network is enough for the first report. The easiest is a Telegram channel: two minutes, nothing to copy.
+
+1. Open your channel → its name at the top → «Edit» (the pencil) → «Administrators» → «Add Admin».
+2. Find your bot by its username and add it. It needs no special rights: the bot only reads.
+3. The bot writes that you made it an admin and offers the button «✅ Connect the channel» — press it.
+
+**You should see:** the bot answers «✅ The Telegram channel "Name" is connected: 1 234 now.» — with your subscriber count. The network is connected.
+
+**If you see something else:** no message with the button — in the bot, 🔌 Connections → «➕ Telegram», and send the channel's @username or a `t.me/…` link; a private channel has neither — forward the bot any post from the channel. In detail, and where these buttons are in Telegram Web: [connect/telegram.en.md](connect/telegram.en.md).
+
+No channel of your own? Start with what you have: LinkedIn — a minute, the number by hand ([connect/linkedin.en.md](connect/linkedin.en.md)); YouTube — 5 minutes and a free Google key ([connect/youtube.en.md](connect/youtube.en.md)).
+
+Right after the first network the bot offers the ⏱ Watchdog: it tells you if the bot stops — say, when Railway's trial ends. Two minutes and free, but it can wait: [connect/watchdog.en.md](connect/watchdog.en.md).
+
+## Step 6. The first report
+
+1. Press «🏠 Home» under the input field.
+2. In the «Left to set up» block, press «🌍 Choose the time zone» and pick yours — so the report comes in your morning.
+
+**You should see:** on the home screen — your network's line with the follower count, «✅ Everything is fine» and ⏭ the time of the next report. That is your first statistics: the bot works and the network is connected. From now on it collects the data every day by itself and sends the report on the days you choose — Saturday at 08:00 by default.
+
+<p align="center"><img src="images/home.png" width="300" alt="The bot's home screen: what needs you first, then the networks a line each, the channel, security and the time of the next report"></p>
+
+This is the home screen with several networks and a few weeks of history. Yours will have one line for now.
+
+**What to expect:**
+
+- On the first day — just the number. The day's change appears from the second day, the 30-day chart from the second day too, the week against the last one after a week.
+- A report more often than once a week: ⚙️ Settings → «📅 Report days» → «Every day». The time is there too, «🕗 Report time».
+- To refresh right now — «🔄 Refresh data» on the home screen.
+- While all is well, the bot is silent. That is how it should be: it writes by itself when something breaks, and once more when it is fixed.
+
+**If you see something else:** the home screen says there is no data yet — press «🔄 Refresh data»; there is no line for your network — go back to step 5.
+
+Done. Everything below is optional.
 
 ## The other connections
 
-Each one is a button in 🔌 Connections; each has a step-by-step page:
+Connect what you need, when you feel like it: each is a button in 🔌 Connections, each has a step-by-step page, and each page says what the bot reads and where it goes.
 
 | What | How long | Page |
 |---|---|---|
+| ⏱ Watchdog | 2 minutes, free; I'd do it first | [connect/watchdog.en.md](connect/watchdog.en.md) |
 | ▶️ YouTube | 5 minutes, a free Google key | [connect/youtube.en.md](connect/youtube.en.md) |
 | 📸 Instagram | about 15 minutes in Meta's dashboard | [connect/instagram.en.md](connect/instagram.en.md) |
 | 💼 LinkedIn | a minute: the number by hand | [connect/linkedin.en.md](connect/linkedin.en.md) |
-| ⏱ Watchdog | 2 minutes, free | [connect/watchdog.en.md](connect/watchdog.en.md) |
 | ✉️ Security emails | about 15 minutes, a separate mailbox | [connect/mail.en.md](connect/mail.en.md) |
 | 💬 Channel comments | 5 minutes, a paid Claude key | [connect/comments.en.md](connect/comments.en.md) |
 | 🔎 Reputation report | only for site owners | [connect/reputation.en.md](connect/reputation.en.md) |
 
+Good to know beforehand:
+
+- **LinkedIn** offers no official way to read a personal profile's follower count. So by default you type the number in yourself, once a week or whenever it suits you. Automatic collection with a cookie is possible, but LinkedIn's User Agreement prohibits automated access: the account may be restricted — that is at your own risk.
+- **Instagram** is the longest connection: it needs an app in Meta's dashboard. Meta's token can expire; the bot warns you a week ahead but cannot renew it by itself.
+- **Comments** go to the Claude API for the check — the text and the picture, without the author's name or id. The bot deletes nothing by itself: it only sends a card with buttons.
+- **Networks change their APIs.** If a connection stops working, the bot tells you — but only a new version of the bot can fix it, and I can't promise when one comes out.
+
 ## If something went wrong
 
-- **The bot says «This is a personal bot».** Someone pressed `/start` before you. Get your id from [@userinfobot](https://t.me/userinfobot), then on Railway: the service → **Variables** → **New Variable**, name `ADMIN_CHAT_ID`, value — your id. Railway restarts the bot, and it answers only you. The bot then doesn't take the language from Telegram — pick it in ⚙️ Settings.
-- **The bot is silent.** Railway → the service → **Deployments** → **View Logs**. No `Bot ready` line, but `Telegram refused BOT_TOKEN` or `BOT_TOKEN is not a bot token` — the token was copied in part or revoked: get it again from @BotFather and change it under **Variables**.
+- **The bot says «This is a personal bot».** Someone pressed `/start` before you — see step 4.
+- **The bot is silent.** Railway → the service → **Deployments** → **View Logs** — see step 3.
 - **The bot stopped answering after a month.** Most likely Railway's trial ended: open Railway → **Usage** and move to Hobby. To hear about such a stop at once, connect the ⏱ Watchdog.
-- **Updates.** When a new version is out, Railway offers to update the project right there — accept it, and after the restart the bot says «🔄 The bot has been updated».
+- **Railway doesn't open, refuses the card or says it is unavailable in your country.** The bot can't get around that: the free way is [your own server](#your-own-server).
+- **The bot hasn't sent anything for a long time.** That is by design: while all is well, it doesn't write. To see that it is alive — «🏠 Home»: it shows the time of the last collection.
+- **Nothing helped.** Go through the steps with [Claude](#help-from-claude) or describe the problem in [Issues](https://github.com/morgunovtech/social-tracker-bot/issues) — without tokens or keys. An answer is not guaranteed.
+
+## Updates and removal
+
+- **Updates.** When a new version is out, Railway offers to update the project right there — accept it, and after the restart the bot says «🔄 The bot has been updated». The history stays.
+- **Backup.** Every Sunday the bot sends the database file to the chat — without keys or tokens. To bring the history back: `/restore`.
 - **How to remove it.** Delete the project on Railway (the project's settings → delete; the database goes with it) and the bot at @BotFather with `/deletebot`. Delete the keys you made for the connections where you made them — each `connect/` page says how.
 
 ## Help from Claude
 
-If you'd rather not go through the steps alone, Claude can: the «install-social-tracker» skill walks you through the setup right in the browser (Claude in Chrome or Cowork's built-in browser) — it says what to press and checks what happened. Signing in, paying and passwords stay with you.
+If you'd rather not go through the steps alone, Claude can: the «install-social-tracker» skill walks you through the setup right in the browser (Claude in Chrome or Cowork's built-in browser) — it says what to press and checks what happened. Signing in, paying, cards and passwords stay with you. Claude Code, Claude in Chrome and skills may need a paid Claude plan — check [claude.com/pricing](https://claude.com/pricing).
 
 **Claude Code** — two commands in a session, then ask «set up Social Tracker»:
 
@@ -80,10 +204,10 @@ If you'd rather not go through the steps alone, Claude can: the «install-social
 
 ## Your own server
 
-On a computer or VPS with Docker the bot is set up with one command — it asks for the token, pulls the image and starts the bot:
+For those at home with a terminal and Docker: the bot runs for free on any computer or VPS that stays on. One command asks for the token, writes `.env` and `docker-compose.yml` into `~/social-tracker-bot` and starts the bot; run it again to update:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/morgunovtech/social-tracker-bot/main/scripts/install.sh | sh
 ```
 
-Or by hand with `docker compose` — see the [README](../README.md#setup). The rest is the same: `/start`, the first network.
+Read the script before you run it: [scripts/install.sh](../scripts/install.sh). By hand with `docker compose`, the variables and building your own image — in [FEATURES.en.md](FEATURES.en.md#docker-compose). The rest is the same: steps 4–6.

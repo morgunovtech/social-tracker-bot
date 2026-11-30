@@ -103,15 +103,13 @@ Logs: `docker compose logs -f`. Stop: `docker compose down`.
 
 ### Railway
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE)
+The template: [railway.com/deploy/social-tracker-bot](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE) — with my Railway referral code (what that means, and the link without the code: [SETUP.en.md](SETUP.en.md#what-it-costs)). Step by step, with what you should see: [SETUP.en.md](SETUP.en.md#step-3-railway).
 
-The button carries my Railway referral code: Railway shares with me a part of what it bills an account created through it; your price stays the same. The same template without the code: <https://railway.com/deploy/social-tracker-bot>.
-
-Press the button, then **Deploy Now** and **Configure** — the Deploy button stays grey until you do — paste the token into `BOT_TOKEN`, the only field, and press **Save Config**. The template creates the service from this repository with a volume at `/app/data`; the networks, the watchdog and the reputation report are connected in the chat afterwards (🔌 Connections). The comment check's Claude key and the security emails are connected in the chat too, so there is nothing more to fill in under **Variables**; the variables in `.env.example` still work as starting values.
+Open the template, press **Deploy Social Tracker Bot** and **Configure** — the Deploy button stays grey until you do — paste the token into `BOT_TOKEN`, the only field, and press **Save Config**. The template creates the service from this repository with a volume at `/app/data`; the networks, the watchdog and the reputation report are connected in the chat afterwards (🔌 Connections). The comment check's Claude key and the security emails are connected in the chat too, so there is nothing more to fill in under **Variables**; the variables in `.env.example` still work as starting values.
 
 **What it costs.** For the first 30 days Railway gives $5 and asks for no card. After that the account drops to the Free plan with $1 of usage a month, which a bot that runs around the clock can outgrow: when the credit ends the bot stops and nobody is told, and 30 days later Railway deletes the volume with the database. The Hobby plan is $5 a month and includes $5 of usage; it needs a card that works abroad. Railway's terms: [its docs](https://docs.railway.com/reference/pricing/free-trial). The free way is your own server, above.
 
-**Updates.** Deployed with the button: Railway notices a new version and offers the update inside your project — accept it, and the bot says «🔄 The bot has been updated» after the restart.
+**Updates.** Deployed from the template: Railway notices a new version and offers the update inside your project — accept it, and the bot says «🔄 The bot has been updated» after the restart.
 
 By hand: create a service from this repository, set the variables from `.env.example`, and **attach a volume at `/app/data`** — without one the database is lost on every deploy.
 
