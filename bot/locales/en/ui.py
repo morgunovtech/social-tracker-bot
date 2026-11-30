@@ -314,11 +314,15 @@ STRINGS: dict[str, str] = {
     (
         "Раз в неделю — один отчёт: сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты "
         "открывали твои страницы, рядом — рост подписчиков. "
-        "Нечего сказать — молчу. Ключи — только на чтение; я их не показываю и в бэкап не кладу."
+        "Нечего сказать — молчу. Я только читаю: ключи Google и Cloudflare ничего другого и не умеют, "
+        "токен Яндекса по его правилам умеет ещё добавлять сайты в Вебмастер. "
+        "Ключи я не показываю и в бэкап не кладу."
     ): (
         "Once a week, one report: how often you and your products were searched for and how often AI assistants "
         "opened your pages, next to the follower growth. "
-        "Nothing to say — I stay silent. The keys are read-only; I never show them or put them in the backup."
+        "Nothing to say — I stay silent. I only read: the Google and Cloudflare keys can do nothing else, "
+        "the Yandex token, by Yandex's rules, can also add sites to Webmaster. "
+        "I never show the keys or put them in the backup."
     ),
     "🏷 Брендовые слова: {words}": "🏷 Brand words: {words}",
     "{icon} Брендовые слова не заданы — без них поиски не считаются":
@@ -552,8 +556,8 @@ STRINGS: dict[str, str] = {
         "When the token is ready, press «🔑 Send the token» and send it in one message (the /igtoken command does the same). I will check it and delete the message right away.",
     "🔑 Ключ Google для Search Console, только на чтение: в Google Cloud заводится служебный аккаунт с файлом ключа, а в Search Console ему открывают доступ к сайту. Пошагово: {guide}\nПришли файл или его текст одним сообщением — я проверю ключ и сразу удалю сообщение.":
         "🔑 A Google key for Search Console, read-only: Google Cloud gets a service account with a key file, and Search Console gives it access to your site. Step by step: {guide}\nSend the file or its text in one message — I will check the key and delete the message right away.",
-    "🔑 Токен Яндекс.Вебмастера, только на чтение: делается за пару минут на oauth.yandex.ru и живёт полгода — когда истечёт, отчёт скажет. Пошагово: {guide}\nПришли его одним сообщением — я проверю и сразу удалю.":
-        "🔑 A Yandex Webmaster token, read-only: made in a couple of minutes at oauth.yandex.ru, it lives half a year — the report says when it expires. Step by step: {guide}\nSend it in one message — I will check it and delete it right away.",
+    "🔑 Токен Яндекс.Вебмастера: приложение на oauth.yandex.ru с правами webmaster:hostinfo и webmaster:verify — так велит Яндекс; второе умеет ещё добавлять сайты, я только читаю. Токен живёт полгода — когда истечёт, отчёт скажет. Пошагово: {guide}\nПришли его одним сообщением — я проверю и сразу удалю.":
+        "🔑 A Yandex Webmaster token: an app at oauth.yandex.ru with the rights webmaster:hostinfo and webmaster:verify — Yandex asks for both; the second can also add sites, I only read. The token lives half a year — the report says when it expires. Step by step: {guide}\nSend it in one message — I will check it and delete it right away.",
     "🔑 Токен Cloudflare, только на чтение: dash.cloudflare.com → My Profile → API Tokens → Create Token, права «Zone Read» и «Analytics Read». Пошагово: {guide}\nПришли токен одним сообщением — я проверю его и сразу удалю сообщение.":
         "🔑 A Cloudflare token, read-only: dash.cloudflare.com → My Profile → API Tokens → Create Token, permissions «Zone Read» and «Analytics Read». Step by step: {guide}\nSend the token in one message — I will check it and delete the message right away.",
     "🔑 Шаг 2 из 2. Ключ YouTube бесплатный, делается за 5 минут в Google Cloud: {guide}\nПришли его одним сообщением — я проверю его на твоём канале и сразу удалю сообщение.":

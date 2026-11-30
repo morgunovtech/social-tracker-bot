@@ -6,7 +6,7 @@ Once a week, one report: how often people searched Google and Yandex for you and
 
 ## How long it takes and what you need
 
-5–10 minutes per source; connect only the ones you have. Every key is read-only.
+5–10 minutes per source; connect only the ones you have. The bot only reads. The Google and Cloudflare keys can do nothing else; Webmaster gives a Yandex token the top queries only together with the right to add sites — the bot never uses that right.
 
 ## Steps
 
@@ -22,7 +22,8 @@ First, in the bot: 🔌 Connections → 🔎 Reputation → «🏷 Brand words»
 
 ### Yandex Webmaster
 
-1. [oauth.yandex.ru/client/new](https://oauth.yandex.ru/client/new) → «Web services», Redirect URI `https://oauth.yandex.ru/verification_code`, the access «Yandex.Webmaster: getting information about sites».
+1. [oauth.yandex.ru/client/new](https://oauth.yandex.ru/client/new) → «Web services», Redirect URI `https://oauth.yandex.ru/verification_code`, data access — both Webmaster rights, as [Yandex's guide](https://yandex.ru/dev/webmaster/doc/ru/tasks/how-to-get-oauth) asks: `webmaster:hostinfo` («Getting information about external links to the site») and `webmaster:verify` («Adding sites to Yandex.Webmaster, getting the indexing status»). With `webmaster:hostinfo` alone the list of sites answers and the queries answer 403; the bot checks this when you send the token.
+   The app already exists with one right — add the second in its «Settings» and issue the token again (step 2): the old token keeps the old rights.
 2. Open `https://oauth.yandex.ru/authorize?response_type=token&client_id=<the app's ClientID>` and copy the token.
 3. In the bot: «🔑 Yandex» → send the token. It lives half a year — the report says when it expires.
 

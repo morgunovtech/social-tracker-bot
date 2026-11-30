@@ -12,7 +12,7 @@ the bot already knows — and nothing when there is nothing to say.
     👥 Подписчики: 16 860, +120 за неделю
 
 Each source is a monitor of its own (bot/monitors/__init__.py: rep_google,
-rep_yandex, rep_ai), on once the owner sent its read-only key in
+rep_yandex, rep_ai), on once the owner sent its key in
 the chat (🔌 Подключения → 🔎 Репутация) and switched off in /modules. The
 keys never reach a screen, a log line or the Sunday backup.
 
@@ -165,6 +165,9 @@ def reason(code: str, seen: str = "") -> str:
         "no_sites": t("у ключа нет доступа ни к одному сайту"),
         "no_words": t("не заданы брендовые слова"),
         "not_available": t("на этом тарифе API этих данных не отдаёт"),
+        "token": t("токен не принимается — истёк или отозван, выпусти новый"),
+        "yandex_rights": t("у токена нет права на запросы — в приложении на oauth.yandex.ru нужны "
+                           "webmaster:hostinfo и webmaster:verify, потом выпусти токен заново"),
     }
     if code == "no_sites" and seen:
         return t("у ключа нет доступа ни к одному сайту — добавь {who} в пользователи ресурса").format(who=seen)
@@ -221,7 +224,9 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
     if not said:
         return "", keep
     followers = await followers_line(db, config, today)
-    head = t("🔎 <b>Репутация за неделю</b> · {start}–{end}").format(
+    # Plain text like every proactive message (notifier.send has no parse mode):
+    # a tag here reached the chat as «<b>…</b>» in the first live report.
+    head = t("🔎 Репутация за неделю · {start}–{end}").format(
         start=start.strftime("%d.%m"), end=end.strftime("%d.%m"))
     return "\n".join([head, "", *lines, *([followers] if followers else [])]), keep
 
@@ -258,7 +263,7 @@ OFFER = (
     "🔎 Есть ещё недельный отчёт о репутации, и он пока не подключён. Раз в неделю — одно сообщение: "
     "сколько раз тебя и твои продукты искали в Google и Яндексе и сколько раз ChatGPT, Perplexity и другие "
     "ИИ-ассистенты открывали твои страницы. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере "
-    "или Cloudflare: брендовые слова и ключ только на чтение, 5–10 минут на источник — кнопка ниже. "
+    "или Cloudflare: брендовые слова и ключ доступа к источнику, 5–10 минут на источник — кнопка ниже. "
     "Сайта нет — пропусти, больше не напомню."
 )
 

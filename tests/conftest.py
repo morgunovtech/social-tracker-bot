@@ -5,6 +5,7 @@ Optional integrations are set to "" on purpose: no test may push to a real
 site, ping a real watchdog or use a real cookie."""
 
 import os
+import re
 
 os.environ.update({
     "BOT_TOKEN": "123456:TEST",
@@ -59,6 +60,10 @@ STRANGER_ID = 7
 COOKIE = "AQEDA" + "x" * 80
 
 
+# The tags Telegram's HTML mode knows; outside it they reach the chat as they are.
+_HTML_TAG = re.compile(r"</?(?:b|i|u|s|code|pre|a|blockquote|tg-spoiler)(?:\s[^>]*)?>")
+
+
 class FakeBot:
     """Records what the bot would have sent; .silent says whether each message
     came without a sound (disable_notification), in the order of .messages."""
@@ -81,6 +86,10 @@ class FakeBot:
         self.fail_with: Exception | None = None
 
     async def send_message(self, chat_id, text, **kwargs):
+        # A message without a parse mode shows its tags as they are: the
+        # reputation report reached the chat as «<b>Репутация…</b>» (1.18.1).
+        if kwargs.get("parse_mode") is None:
+            assert not _HTML_TAG.search(text), f"HTML in a plain-text message: {text[:80]!r}"
         self.messages.append(text)
         self.silent.append(bool(kwargs.get("disable_notification")))
         self.markups.append(kwargs.get("reply_markup"))
