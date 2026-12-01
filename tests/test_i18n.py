@@ -76,6 +76,10 @@ def test_numbers_use_the_english_decimal_point():
     assert reporter._pct(6.66) == "+6.7%"
     i18n.set_language("ru")
     assert reporter._pct(6.66) == "+6,7%"
+    # Thousands with a no-break space in Russian, a comma in English: "4 520" reads as two numbers there.
+    assert reporter._fmt(1234567) == "1\u00a0234\u00a0567"
+    i18n.set_language("en")
+    assert reporter._fmt(1234567) == "1,234,567" and reporter._fmt(-1234) == "−1,234"
 
 
 def test_config_lang(monkeypatch):
@@ -266,7 +270,8 @@ async def test_reports_and_tables(config, db, insert):
     for errs in (errors, {"linkedin_cookie_aging": 340, "instagram_token_expired": True}, {"instagram_token_expiring": 1}):
         await tofs_status.remember_errors(db, errs)
         english_only(await summary.build(db, config))                       # the weekly report, problems first
-    english_only("\n".join(await reporter.week_lines(db, config.enabled_platforms)))
+    english_only((await reporter.audience_week(db, config.enabled_platforms)).forecast)
+    english_only(reporter.mark_legend())
     english_only(await reporter.build_week_report(db))
     english_only(await reporter.build_month_report(db))
     english_only(await reporter.build_history_all(db, 7))
@@ -566,7 +571,7 @@ async def test_reputation_report_and_screen(config, db, monkeypatch):
         screen_english(ui.input_prompt(kind))
 
 
-async def test_week_in_review(config, db, insert):
+async def test_weekly_summary(config, db, insert):
     """«🧾 Итоги недели» with every part filled, then a quiet week and no data, in English."""
     import json
 
@@ -583,11 +588,12 @@ async def test_week_in_review(config, db, insert):
                                    site_ingest_token="t")
     await hygiene.set_answer(db, "telegram", "2fa", "off")
     now = utcnow()
-    await db.add_channel_event(-100, "join", 1, "Ivan", "From IG", now)
-    await db.add_channel_event(-100, "join", 2, "Anna", "", now)
-    await db.add_channel_post(-100, 10, "photo", now)
-    await db.set_post_reactions(-100, 10, 4, '{"👍": 3, "❤": 1}', now)
-    await db.set_post_reactions(-100, 11, 9, '{"🔥": 9}', now)                 # a post from before the bot watched
+    day = now - timedelta(days=1)                                               # in the week and in its count
+    await db.add_channel_event(-100, "join", 1, "Ivan", "From IG", day)
+    await db.add_channel_event(-100, "join", 2, "Anna", "", day)
+    await db.add_channel_post(-100, 10, "photo", day)
+    await db.set_post_reactions(-100, 10, 4, '{"👍": 3, "❤": 1}', day)
+    await db.set_post_reactions(-100, 11, 9, '{"🔥": 9}', day)                 # a post from before the bot watched
     await db.set_setting("rep_cloudflare_token", "cf")
     await db.set_setting("rep_google_key", "{}")
     await db.set_setting(reputation.LAST_KEY, json.dumps({"start": "2026-11-21", "end": "2026-11-27",
@@ -604,7 +610,10 @@ async def test_week_in_review(config, db, insert):
     await outgoing.record(None, with_all, db, outgoing.SITE, "rejected:401")
     text = await summary.build(db, with_all)
     english_only(text)
-    assert "<b>🧾 Week in review</b> · " in text and "⚠️ Collection gaps: Telegram — 2 days" in text
+    assert "<b>🧾 Weekly summary</b> · " in text and "⚠️ Missed collections: Telegram — 2 days" in text
+    assert "↳ joined 2, left 0, +19 more without a notice" in text and "Total — 1,206 · +21 (+1.8%)" in text
+    assert "<b>📣 Channel</b>\n1 post · 4 reactions\n" in text and "/11" not in text    # the week's best post
+    assert "↳ for Nov\xa021–27: the search engines give their data late" in text
     assert "1 doesn't open, 1 through a redirect, 1 to a technical address" in text and " · ≈ $0.0" in text
     await watchdog.record(db, "not_found")
     await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))
@@ -614,7 +623,10 @@ async def test_week_in_review(config, db, insert):
     # «🩺 All statuses» in its states: waiting, late, failing, off, fine.
     from bot.monitors import mail, profile
 
-    screen_english(await ui.status_screen(db, with_all))
+    screen = await ui.status_screen(db, with_all)
+    screen_english(screen)
+    assert ", 1 problem" in screen.text and "problems 1" not in screen.text
+    assert re.search(r"Total — \d,\d{3} · \+", text) and " %)" not in text      # 1,206; (+12%) as everywhere
     late = (utcnow() - timedelta(days=3)).isoformat()
     for key in (profile.checked_key("telegram"), mail.POLLED_KEY, links.CHECKED_KEY, reputation.SENT_KEY):
         await db.set_setting(key, late)

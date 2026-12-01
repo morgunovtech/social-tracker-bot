@@ -219,8 +219,11 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
         logger.info("Quiet mode: sent no-change one-liner")
         return
     held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
-    await notifier.send(bot, config, db, await summary.build(db, config), Priority.DIGEST,
-                        actions=_report_actions(config), no_preview=True, asked=asked, html=True)
+    explain = not await db.get_setting(summary.MARK_EXPLAINED_KEY)
+    text = await summary.build(db, config, explain=explain)
+    if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=_report_actions(config),
+                           no_preview=True, asked=asked, html=True) and explain and summary.MARK in text:
+        await db.set_setting(summary.MARK_EXPLAINED_KEY, "1")    # 🎯 is said once, then ❓ Значки has it
     chart = None if held else await _build_chart_png(db)
     if chart:
         await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))
@@ -448,6 +451,13 @@ async def _scheduled_job(
     # Report push on configured day(s)
     dow = await db.get_setting("report_dow") or config.report_dow
     if _today_matches_dow(dow, local_now):
+        # The report's «🔎 Репутация» is of its own week: the sources are asked
+        # first (about two minutes a Cloudflare zone, once a day at most).
+        try:
+            if await reputation.refresh(config, db):
+                logger.info("Reputation numbers refreshed for the report")
+        except Exception:
+            logger.exception("Reputation refresh failed — the report shows the last numbers")
         try:
             await send_report(bot, config, db)
             logger.info("Scheduled report sent to admin")
@@ -496,13 +506,7 @@ async def _scheduled_job(
     except Exception:
         logger.exception("Profile link check failed")
 
-    # Weekly, counted from the last one: the reputation report (bot/reputation/).
-    try:
-        if await reputation.run(bot, config, db):
-            logger.info("Reputation report sent")
-    except Exception:
-        logger.exception("Reputation report failed")
-    # While no source is connected, the report says once that it exists.
+    # While no source is connected, the reputation says once that it exists.
     try:
         if await reputation.offer_once(bot, config, db):
             logger.info("Reputation report offered")

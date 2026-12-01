@@ -2,6 +2,43 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.22.0 — 2026-12-01
+
+The owner read the English preview of «🧾 Итоги недели» and found what a reader trips on: one fact told three times by three methods, dates that disagree with the title, a sign whose meaning was a guess, a zero nobody could explain. This release makes the report say each thing once, by one method, for the days in its title.
+
+**One week, said in words**
+- The report covers seven whole days that ended yesterday, and the title says them in words: «🧾 Итоги недели · 24–30 ноя», «Nov 24–30» in English, where it is called «Weekly summary». Whatever carries a date — the best post, the security events — is of those days; an event of today waits for the next report.
+- Dates are words everywhere the report and «🩺 Все статусы» show one: «24 ноя», «25 ноя – 1 дек» (`reporter.day_month`, `reporter.period`).
+
+**👥 Аудитория: one group, one number per network**
+- A network a line with its change and percent, the most grown first (by followers gained); «Всего» closes the group and «Неделей раньше» gives the week before for comparison. «🏆 Лидер недели» and the «⚡ … быстрее обычного» lines are gone: the order and the percent say it.
+- 🎯 marks a network that passed a round number this week, on its line. The first report that has one explains it under the group, once; «❓ Значки» keeps the legend, with «↳».
+- A forecast only when the round number is less than a month away (`reporter.FORECAST_WEEKS`).
+- Under Telegram, «↳ пришли 3, ушли 7» and where they came from — counted between the same two follower counts the line compares, so the breakdown explains the number instead of telling another one. What the events do not explain (days the bot was not the channel's admin, or was down longer than Telegram keeps updates) is «ещё N без уведомления»: the breakdown adds up to the number. The separate «+3 подписки · −6 отписок» and «Пришли: …» lines are gone.
+
+**📣 Канал**
+- Posts, reactions and the best post of the title's days; the best post is one of the week's own (a post from before the bot watched has no date, and its reactions are not in the sum). «Постов не было» when there were none.
+- The comment check moved here from security: the comments are the channel's.
+
+**🔎 Репутация: in the weekly report, with the report's week**
+- No separate weekly reputation message: its numbers are in «🧾 Итоги недели». On the report days the bot asks the sources right before the report, once a day at most (`reputation.refresh`); the detailed report stays on «📨 Отчёт сейчас».
+- The AI assistants' week is the report's (Cloudflare gives yesterday); the searches' week ends three days ago, as the search engines give their data late, and the report says so under its line. The kept record holds each source's own week; a record of 1.21 still reads.
+- A figure of zero is left out: a zero every week said nothing.
+- Brand words match «е» and «ё» as one letter and joined or apart: a week of «семен моргунов» counted 0 because the word was «семён». The 🔎 Репутация screen says why a personal name can still show 0: Google hides queries fewer than a few dozen people asked in 2–3 months.
+- The one-time offer says reputation lives in «🧾 Итоги недели».
+
+**🛡 Безопасность, 🤖 Как я работал**
+- Security a fact a line: «Чек-лист: 4 из 14, 1 проблема», «События: 1» with a dated line per event (or «Событий не было»), «Ссылки в профилях: все 5 открываются».
+- «🤖 Бот» is «🤖 Как я работал», in plain words: «✅ Собирал данные каждый день», «✅ Если я остановлюсь, healthchecks.io напишет», «➖ Сторожа нет: мой сбой никто не заметит», «✅ Число подписчиков на сайте обновляется». The watchdog is «Сторож» there and on «🩺 Все статусы», as its button calls it.
+- «🩺 Все статусы» names deliveries by what they carry and a failing one «сбой с …», which reads with any of them.
+
+**English and numbers** (found on the same preview; unreleased as 1.21.2)
+- Thousands with a comma in English: «6 493» is two numbers to an English reader. The bot groups digits by a no-break space in Russian and by a comma in English (`reporter._fmt`), on every screen and report; the reputation report's own number format, with a space a line could break at, is gone.
+- One percent sign: «(+12%)» everywhere, no space.
+- «4 из 14, 1 проблема» on «🩺 Все статусы», as in the report: the English said «problems 1».
+
+**Tests:** `tests/test_summary.py` checks every section line by line, the one-time 🎯 explanation and the zero reputation figures; `tests/test_channel.py` that the joins and leaves count between the two follower counts and add up to the change, and that the posts are of the title's days; `tests/test_reporter.py` the order, the week before and the forecast; `tests/test_reputation.py` each source's week, the old record, the brand pattern and the once-a-day refresh; `tests/test_i18n.py` the English summary, the grouping and the percent sign.
+
 ## 1.21.1 — 2026-12-01
 
 Found by the owner on the first live «🧾 Итоги недели»: it said everything and read like nothing. The facts were joined by «·» into lines of 70–85 characters, and a phone, which shows about 32 of them, broke the lines in the middle of a network and its number; the best post was an address two lines long, its seven reactions another line.

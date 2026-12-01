@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 
@@ -13,6 +14,16 @@ class Failure(Exception):
         super().__init__(code)
         self.code = code
         self.api = api  # the provider's own error code, when its answer carried one
+
+
+def brand_pattern(words: list[str]) -> str:
+    """One regular expression for the brand words, in the syntax Search
+    Console's RE2 and Python's re share: a space inside a word matches a
+    space or nothing («good pass» finds «goodpass»), and «е» and «ё» are one
+    letter — people type «семен» for «Семён». Case is the caller's flag."""
+    def piece(text: str) -> str:
+        return "".join("[её]" if ch in "её" else re.escape(ch) for ch in text)
+    return "|".join(r"\s*".join(piece(part) for part in word.split()) for word in words if word.strip())
 
 
 @dataclass

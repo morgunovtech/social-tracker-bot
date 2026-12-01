@@ -44,7 +44,7 @@ STRINGS: dict[str, str] = {
     # Home and followers
     "⏭ Следующий отчёт: {next}": "⏭ Next report: {next}",
     "🔄 Обновить данные": "🔄 Refresh data",
-    "🧾 Итоги недели": "🧾 Week in review",
+    "🧾 Итоги недели": "🧾 Weekly summary",
     "🩺 Все статусы": "🩺 All statuses",
     "📈 Динамика": "📈 Trends",
     "🛡 Безопасность": "🛡 Security",
@@ -433,11 +433,11 @@ STRINGS: dict[str, str] = {
     "• Каждый день собираю подписчиков Telegram, YouTube, Instagram и LinkedIn — тех сетей, что подключены.":
         "• Every day I collect the followers of Telegram, YouTube, Instagram and LinkedIn — the networks connected.",
     "• Еженедельный отчёт «🧾 Итоги недели» — по расписанию и кнопкой на главной в любой момент: что "
-    "требует тебя, подписчики за неделю с круглыми числами, лидером и прогнозом, канал, репутация, события "
-    "безопасности, ссылки, комментарии и как работал я сам; за ним — график за 30 дней. 1-го числа — итоги месяца.":
-        "• The weekly report «🧾 Week in review» — on schedule, and by a button on the home screen at any moment: "
-        "what needs you, the week's followers with milestones, the leader and a forecast, the channel, reputation, "
-        "security events, links, comments and how I worked myself; then a 30-day chart. On the 1st — the month's "
+    "требует тебя, аудитория — сети по росту за неделю, с круглыми числами и прошлой неделей, канал, "
+    "репутация, безопасность и как работал я сам; за ним — график за 30 дней. 1-го числа — итоги месяца.":
+        "• The weekly report «🧾 Weekly summary» — on schedule, and by a button on the home screen at any moment: "
+        "what needs you, the audience — the networks by the week's growth, with milestones and the week before —, "
+        "the channel, reputation, security and how I worked myself; then a 30-day chart. On the 1st — the month's "
         "results.",
     "• Сразу пишу о падении подписчиков, наплыве ботов, круглом числе и о том, что сбор не работает.":
         "• I write at once about a drop in followers, a bot influx, a milestone and a collection that fails.",
@@ -470,7 +470,7 @@ STRINGS: dict[str, str] = {
     "«🔄 Обновить данные», «🧾 Итоги недели», 🩺 Все статусы, 📈 Динамика, 🛡 Безопасность, 📣 Канал, "
     "🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки.":
         "🏠 Home — what needs you first, then the networks, the channel, reputation and security; "
-        "\"🔄 Refresh data\", \"🧾 Week in review\", 🩺 All statuses, 📈 Trends, 🛡 Security, 📣 Channel, "
+        "\"🔄 Refresh data\", \"🧾 Weekly summary\", 🩺 All statuses, 📈 Trends, 🛡 Security, 📣 Channel, "
         "🔌 Connections, \"🔕 Mute…\", ⚙️ Settings.",
     "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
         "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
@@ -710,11 +710,32 @@ STRINGS: dict[str, str] = {
         "The mailbox for security emails does not accept its app password",
     "{source}: отчёт о репутации без данных — {reason}": "{source}: the reputation report got no data — {reason}",
     # --- bot/status.py and its screen: «🩺 Все статусы»
+    "Число подписчиков на сайте": "The follower count on the site",
+    "Сторож {who}": "Watchdog {who}",
+    "Сторожа нет: мой сбой никто не заметит": "No watchdog: nobody will notice if I stop",
+    "<b>В «🧾 Итоги недели»</b>": "<b>In «🧾 Weekly summary»</b>",
+    "↳ — подробности строки над ней: кто пришёл и ушёл, за какие дни данные":
+        "↳ — details of the line above: who joined and left, which days the data covers",
+    "Раз в неделю, в «🧾 Итоги недели»: сколько раз тебя и твои продукты искали и сколько раз "
+    "ИИ-ассистенты открывали твои страницы. «📨 Отчёт сейчас» — подробно: какие запросы, какие "
+    "ассистенты, какой сайт. Я только читаю: ключи Google и Cloudflare ничего другого и не умеют, "
+    "токен Яндекса по его правилам умеет ещё добавлять сайты в Вебмастер. "
+    "Ключи я не показываю и в бэкап не кладу.":
+        "Once a week, in «🧾 Weekly summary»: how many times people searched for you and your products and how "
+        "many times AI assistants opened your pages. «📨 Report now» — in detail: which queries, which "
+        "assistants, which site. I only read: the Google and Cloudflare keys can do nothing else, and the "
+        "Yandex token, by Yandex's rules, can also add sites to Webmaster. I never show the keys or put them "
+        "in the backup.",
+    "Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой. Google не "
+    "показывает редкие запросы — те, что за 2–3 месяца задали меньше нескольких десятков человек, — "
+    "поэтому поиски по личному имени часто дают 0. «е» и «ё» в брендовых словах — одна буква.":
+        "Searches are for the week that ended three days ago: the search engines give their data late. Google "
+        "does not show rare queries — those fewer than a few dozen people asked in 2–3 months —, so searches for "
+        "a personal name often come out as 0. In the brand words, Cyrillic ye and yo count as one letter.",
     "без пропусков": "no gaps",
     "сбор {when}": "collected {when}",
     ", правок: {n}": ", changes: {n}",
     "проверка {when}": "checked {when}",
-    ", проблем {n}": ", problems {n}",
     "Выключено: {names}": "Off: {names}",
     "Не подключено: {names}": "Not connected: {names}",
     "{what} — ещё не было": "{what} — none yet",
@@ -735,12 +756,12 @@ STRINGS: dict[str, str] = {
     "воркер {when}": "worker {when}",
     ", тревог за неделю: {n}": ", alarms this week: {n}",
     "без данных: {reason}": "no data: {reason}",
-    "{n}, отчёт {day}": "{n}, report {day}",
+    "{n}, обновлено {day}": "{n}, updated {day}",
     "событий ещё не было": "no events yet",
     "событие {when}": "event {when}",
     "{n} за неделю": "{n} this week",
     "{label} — не заданы": "{label} — none set",
-    "{what} — не доходят с {when}": "{what} — not arriving since {when}",
+    "{what} — сбой с {when}": "{what} — failing since {when}",
     "Сторож — не подключён": "Watchdog — not connected",
     "Пишу сразу, без тишины": "I write at once, no silence",
     ", ждут: {n}": ", waiting: {n}",

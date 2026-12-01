@@ -87,7 +87,7 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
     found = await status.sections(db, cfg)
     rows = [row.line for row in found["Проверки"]]
     hhmm = r"\d\d:\d\d"                                               # today: the time alone
-    assert any(re.fullmatch(f"✅ Цифры на сайт — {hhmm}", line) for line in rows)
+    assert any(re.fullmatch(f"✅ Число подписчиков на сайте — {hhmm}", line) for line in rows)
     assert any(re.fullmatch(f"✅ Письма безопасности — воркер {hhmm}", line) for line in rows)
 
     # A day without a delivery is 🟠; a worker silent for six polls is 🔴.
@@ -95,7 +95,7 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
     await db.set_setting(outgoing._key(outgoing.SITE), json.dumps(state))
     await db.set_setting("mail_fail_streak", str(mail.UNREACHABLE_AFTER))
     rows = [row.line for row in (await status.sections(db, cfg))["Проверки"]]
-    assert any(line.startswith("🟠 Цифры на сайт — не доходят с ") for line in rows)
+    assert any(line.startswith("🟠 Число подписчиков на сайте — сбой с ") for line in rows)
     assert "🔴 Письма безопасности — воркер молчит 6 опросов" in rows
 
 

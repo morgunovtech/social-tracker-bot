@@ -506,16 +506,17 @@ class Database:
             )
             return [dict(r) for r in await cursor.fetchall()]
 
-    async def events_since(self, since: datetime) -> list[dict]:
-        """The security log since the moment, the newest first; a mail without
-        signs of alarm ('info') is not an event."""
+    async def events_since(self, since: datetime, until: datetime | None = None) -> list[dict]:
+        """The security log of [since, until) — until now by default —, the
+        newest first; a mail without signs of alarm ('info') is not an event."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
-                "SELECT * FROM security_events WHERE kind != 'info' AND occurred_at >= ? "
+                "SELECT * FROM security_events WHERE kind != 'info' AND occurred_at >= ? AND occurred_at < ? "
                 "ORDER BY occurred_at DESC, id DESC",
-                (stamp,),
+                (stamp, end),
             )
             return [dict(r) for r in await cursor.fetchall()]
 
@@ -802,52 +803,61 @@ class Database:
             posts = await _scalar(db, "SELECT COUNT(*) FROM channel_posts")
             return bool(events or posts)
 
-    async def channel_counts(self, since: datetime) -> dict[str, int]:
-        """Joins, leaves and posts since the moment, and the reactions the
-        posts of that period have gathered."""
+    async def channel_counts(self, since: datetime, until: datetime | None = None) -> dict[str, int]:
+        """Joins, leaves and posts in [since, until) — until now by default —
+        and the reactions the posts of that period have gathered. The weekly
+        report counts the joins between the two follower counts it compares."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             joins = await _scalar(
-                db, "SELECT COUNT(*) FROM channel_events WHERE kind = 'join' AND occurred_at >= ?", (stamp,)
+                db, "SELECT COUNT(*) FROM channel_events WHERE kind = 'join' AND occurred_at >= ? AND occurred_at < ?",
+                (stamp, end),
             )
             leaves = await _scalar(
-                db, "SELECT COUNT(*) FROM channel_events WHERE kind = 'leave' AND occurred_at >= ?", (stamp,)
+                db, "SELECT COUNT(*) FROM channel_events WHERE kind = 'leave' AND occurred_at >= ? AND occurred_at < ?",
+                (stamp, end),
             )
             posts, reactions = await (
                 await db.execute(
-                    "SELECT COUNT(*), COALESCE(SUM(reactions), 0) FROM channel_posts WHERE posted_at >= ?", (stamp,)
+                    "SELECT COUNT(*), COALESCE(SUM(reactions), 0) FROM channel_posts WHERE posted_at >= ? AND posted_at < ?",
+                    (stamp, end),
                 )
             ).fetchone()
         return {"joins": joins, "leaves": leaves, "posts": posts, "reactions": reactions}
 
-    async def channel_sources(self, since: datetime) -> list[tuple[str, int]]:
-        """Where the joins came from: (via, count), most first."""
+    async def channel_sources(self, since: datetime, until: datetime | None = None) -> list[tuple[str, int]]:
+        """Where the joins of [since, until) came from: (via, count), most first."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             rows = await (
                 await db.execute(
                     """
                     SELECT via, COUNT(*) AS n FROM channel_events
-                    WHERE kind = 'join' AND occurred_at >= ?
+                    WHERE kind = 'join' AND occurred_at >= ? AND occurred_at < ?
                     GROUP BY via ORDER BY n DESC, via ASC
                     """,
-                    (stamp,),
+                    (stamp, end),
                 )
             ).fetchall()
         return [(row[0], row[1]) for row in rows]
 
-    async def channel_top_posts(self, since: datetime, limit: int) -> list[dict]:
+    async def channel_top_posts(self, since: datetime, limit: int, until: datetime | None = None) -> list[dict]:
+        """The posts of [since, until) — until now by default — with the most reactions."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await (
                 await db.execute(
                     """
                     SELECT * FROM channel_posts
-                    WHERE reactions > 0 AND (posted_at >= ? OR (posted_at IS NULL AND reacted_at >= ?))
+                    WHERE reactions > 0
+                      AND ((posted_at >= ? AND posted_at < ?) OR (posted_at IS NULL AND reacted_at >= ? AND reacted_at < ?))
                     ORDER BY reactions DESC, message_id DESC LIMIT ?
                     """,
-                    (stamp, stamp, limit),
+                    (stamp, end, stamp, end, limit),
                 )
             ).fetchall()
         return [dict(r) for r in rows]

@@ -15,14 +15,13 @@ from __future__ import annotations
 
 import base64
 import json
-import re
 import time
 from datetime import date
 from urllib.parse import quote
 
 import aiohttp
 
-from bot.reputation.base import Failure, Week
+from bot.reputation.base import Failure, Week, brand_pattern
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 API = "https://www.googleapis.com/webmasters/v3"
@@ -90,10 +89,8 @@ async def sites(session: aiohttp.ClientSession, token: str) -> list[str]:
 
 
 def brand_regex(words: list[str]) -> str:
-    """One RE2 expression for the brand words, case-insensitive; a space in a
-    word matches a space or nothing («good pass» finds «goodpass» too)."""
-    parts = [r"\s*".join(re.escape(piece) for piece in word.split()) for word in words if word.strip()]
-    return "(?i)(" + "|".join(parts) + ")"
+    """The brand words as one case-insensitive RE2 expression (base.brand_pattern)."""
+    return "(?i)(" + brand_pattern(words) + ")"
 
 
 async def week(session: aiohttp.ClientSession, secret: str, words: list[str], start: date, end: date) -> Week:

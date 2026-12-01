@@ -31,6 +31,7 @@ from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
 from bot.monitors import defang
 from bot.monitors.comments import message_link
+from bot.reporter import day_month
 
 logger = logging.getLogger(__name__)
 
@@ -245,34 +246,58 @@ async def report_line(db: Database, config: Config) -> str | None:
     return t("📣 Канал за {days} дн.: {parts}").format(days=REPORT_DAYS, parts=" · ".join(parts))
 
 
-# «🧾 Итоги недели»: where the joins came from, the first this many.
+# «🧾 Итоги недели»: where the joins came from, the first this many; the
+# best post is looked for among this many with the most reactions.
 WEEK_SOURCES = 2
+WEEK_TOP_POOL = 10
 
 
-async def week_lines(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
-    """«🧾 Итоги недели» (bot/summary.py), Telegram HTML, a fact a line: the
-    week's joins and leaves, its posts and reactions, the post with the most
-    reactions behind a link (its address would take two lines of a phone)
-    with their sum — the emoji are on the 📣 Канал screen —, where the joins
-    came from. A link's name is the owner's text, defanged.
-    [] while there is nothing to tell."""
+async def week_moves(db: Database, config: Config, since: datetime, until: datetime, delta: int | None) -> list[str]:
+    """Under the Telegram line of «🧾 Итоги недели»: who came and left between
+    the two follower counts the line compares — one window, so the events
+    explain the number rather than tell another one —, and where the joins
+    came from. What the events do not explain (the days the bot was not an
+    admin or was down longer than Telegram keeps updates) is said as such, so
+    the breakdown adds up to the number. Plain text; [] while the channel
+    monitor is off or has nothing."""
     if not await monitors.is_on(db, config, MONITOR_ID) or not await has_data(db):
         return []
-    since = utcnow() - timedelta(days=REPORT_DAYS)
-    counts = await db.channel_counts(since)
+    counts = await db.channel_counts(since, until)
+    if not counts["joins"] and not counts["leaves"]:
+        return []
+    line = t("пришли {joins}, ушли {leaves}").format(joins=counts["joins"], leaves=counts["leaves"])
+    if delta is not None and (rest := delta - counts["joins"] + counts["leaves"]):
+        line += t(", ещё {n} без уведомления").format(n=f"{rest:+d}".replace("-", "−"))
+    lines = [line]
+    sources = (await db.channel_sources(since, until))[:WEEK_SOURCES]
+    if sources:
+        lines.append(", ".join(f"{n} {defang(via_label(via))}" for via, n in sources))
+    return lines
+
+
+async def week_lines(db: Database, config: Config, tz: ZoneInfo, since: datetime, until: datetime) -> list[str]:
+    """«📣 Канал» of «🧾 Итоги недели», Telegram HTML, a fact a line: the
+    posts of the report's week [since, until) — a best post dated outside the
+    dates of the title would contradict it — and their reactions, the post
+    with the most reactions behind a link (its address would take two lines of
+    a phone) with their sum — the emoji are on the 📣 Канал screen. The joins
+    and leaves are under the Telegram line (week_moves). [] while there is
+    nothing to tell."""
+    if not await monitors.is_on(db, config, MONITOR_ID) or not await has_data(db):
+        return []
+    counts = await db.channel_counts(since, until)
+    if not counts["posts"] and not counts["reactions"]:
+        return [esc(t("Постов не было"))]
     posts = _posts(counts["posts"]) + (f" · {_reactions(counts['reactions'])}" if counts["reactions"] else "")
-    lines = [esc(f"{_joins(counts['joins'])} · {_leaves(counts['leaves'])}"), esc(posts)]
-    top = await db.channel_top_posts(since, 1)
+    lines = [esc(posts)]
+    # Of the week's posts only: one from before the bot watched has no date,
+    # and its reactions are not in the sum above.
+    top = [p for p in await db.channel_top_posts(since, WEEK_TOP_POOL, until) if p["posted_at"]]
     if top:
         post = top[0]
-        day = parse_utc(post["posted_at"]).astimezone(tz).strftime("%d.%m") if post["posted_at"] else ""
+        day = day_month(parse_utc(post["posted_at"]).astimezone(tz).date())
         link = html.escape(post_link(config, post["chat_id"], post["message_id"]))
-        lines.append(f'<a href="{link}">{esc(t("Лучший пост"))}</a>' + (f" {day}" if day else "")
-                     + f" — {esc(_reactions(post['reactions']))}")
-    sources = (await db.channel_sources(since))[:WEEK_SOURCES]
-    if sources:
-        lines.append(esc(t("Пришли: {sources}").format(
-            sources=", ".join(f"{n} {via_label(via)}" for via, n in sources))))
+        lines.append(f'<a href="{link}">{esc(t("Лучший пост"))}</a> {day} — {esc(_reactions(post["reactions"]))}')
     return lines
 
 

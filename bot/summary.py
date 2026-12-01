@@ -1,55 +1,57 @@
-"""«🧾 Итоги недели», the weekly report: everything the bot watched over seven
-days, in one message — on the report days (scheduler.send_report) and at any
-moment by the button on the home screen or /summary.
+"""«🧾 Итоги недели» (Weekly summary), the weekly report: everything the bot
+watched over the week, in one message — on the report days
+(scheduler.send_report) and at any moment by the button on the home screen
+or /summary.
 
-The home screen is the state of things now, and each check speaks for itself
-when it has something to say: a mail, a profile change, the weekly links
-check, the reputation report. Nobody reads them as one week. This is that
-week, built from what the checks already keep — no request to a network or
-an API, so the button answers at once:
+The week is the seven whole days that ended yesterday: the follower counts
+are collected in the morning, so «now against a week ago» is that week, and
+Cloudflare's numbers are of the same days. Built from what the checks keep —
+no request to a network or an API on a press, so the button answers at once:
 
-    🧾 Итоги недели · 25.11–01.12
+    🧾 Итоги недели · 24–30 ноя
 
     🟠 Telegram · пароль не менялся 394 дн.
 
-    👥 Подписчики — 6 493
-    +37 за неделю (+0,6%)
-    Telegram — 1 153 · −4
-    LinkedIn — 5 033 · +41
-    🏆 Лидер недели: LinkedIn, +0,8%
+    👥 Аудитория
+    LinkedIn — 5 033 · +41 (+0,8%) 🎯
+    Instagram — 181 · ±0
+    Telegram — 1 153 · −4 (−0,3%)
+    ↳ пришли 3, ушли 6
+    ↳ 2 напрямую, 1 через папку
+    Всего — 6 493 · +37 (+0,6%)
+    Неделей раньше: +20
 
     📣 Канал
-    +3 подписки · −6 отписок
     12 постов · 29 реакций
-    Лучший пост 25.11 — 25 реакций
-    Пришли: 2 напрямую, 1 через папку
+    Лучший пост 25 ноя — 25 реакций
+    💬 Комментарии: 40, отмечено 0
 
-    🔎 Репутация · 21.11–27.11
-    ИИ-ассистенты — 223 (+12 %)
+    🔎 Репутация
+    ИИ-ассистенты — 223 (+12%)
+    Поиски по бренду — 4
+    ↳ за 21–27 ноя: поисковики отдают данные с задержкой
 
     🛡 Безопасность
     Чек-лист: 4 из 14, 1 проблема
-    💬 Комментарии: 40, отмечено 0
-    ✅ Без происшествий: письма безопасности, профили
+    Событий не было
+    Ссылки в профилях: все 5 открываются
 
-    🤖 Бот
-    ✅ Сбор без пропусков
-    ✅ Сторож на связи
+    🤖 Как я работал
+    ✅ Собирал данные каждый день
+    ✅ Если я остановлюсь, TofsDevOps напишет
 
-Telegram HTML, a fact a line: a phone shows about 35 characters, and a line
-of «·»-joined facts broke in the middle of a network and its number (the
-first version, 1.21.0). Section titles are bold; the best post is a link
-under its words, not an address two lines long. What needs the owner comes
-first (bot/attention.py), then the audience, then security, then the bot
-itself. A check with nothing to tell is a word in «Без происшествий» rather
-than a line of its own, so a quiet week is short and still says what was
-checked; a check that is off or not connected is not mentioned.
+Telegram HTML, a fact a line (a phone shows about 32 characters), section
+titles bold. One number per network and one method: the stored counts
+against a week ago, networks by followers gained; the channel's joins and
+leaves explain the Telegram line in the same window instead of telling a
+number of their own. A source with nothing (a zero) is left out; a check
+that is off or not connected is not mentioned.
 """
 
 from __future__ import annotations
 
 import html
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from bot import (
     attention,
@@ -77,13 +79,27 @@ from bot.monitors import (
     links,
     outgoing,
 )
-from bot.reporter import changed, usd, week_lines
+from bot.reporter import (
+    AudienceWeek,
+    _fmt,
+    audience_week,
+    change,
+    changed,
+    day_month,
+    mark_legend,
+    period,
+    usd,
+)
 
 DAYS = 7
 PROBLEMS_SHOWN = 5
 EVENTS_SHOWN = 3
 # A profile change quotes the text before and after: the report keeps the start.
 EVENT_LEN = 60
+# Set once the report has said what 🎯 means; it says so the first time a 🎯 is in it.
+MARK_EXPLAINED_KEY = "summary_mark_explained"
+MARK = "🎯"
+SUB = "↳"
 
 
 def esc(value: object) -> str:
@@ -100,6 +116,11 @@ def _section(title: str, lines: list[str]) -> list[str]:
     return [f"<b>{esc(title)}</b>", *lines] if lines else []
 
 
+def week_of(today: date) -> tuple[date, date]:
+    """The report's week: the seven whole days that ended yesterday."""
+    return today - timedelta(days=DAYS), today - timedelta(days=1)
+
+
 async def _problems(db: Database, config: Config) -> list[str]:
     """What needs the owner now, as the home screen lists it — without the
     security events, which have a section of their own below."""
@@ -112,91 +133,73 @@ async def _problems(db: Database, config: Config) -> list[str]:
     return lines
 
 
-async def _followers(db: Database, config: Config) -> list[str]:
-    lines = await week_lines(db, config.enabled_platforms)
-    return [f"<b>{esc(lines[0])}</b>", *(esc(line) for line in lines[1:])] if lines else []
-
-
-async def _reputation(db: Database, config: Config) -> list[str]:
-    found = await reputation.figures(db, config)
-    if found is None:
+async def _audience(db: Database, config: Config, audience: AudienceWeek | None, explain: bool) -> list[str]:
+    """A network a line, the most grown first, with 🎯 on one that crossed a
+    round number this week; under Telegram, who came and left in the same
+    window; the total and the week before; the nearest milestone within a month."""
+    if audience is None:
         return []
-    start, end, parts = found
-    return [f"<b>{esc(t('🔎 Репутация'))}</b> · {start}–{end}", *(esc(part[:1].upper() + part[1:]) for part in parts)]
+    lines = []
+    for network in audience.networks:
+        delta = change(network.delta, network.pct)
+        line = f"{network.label} — {_fmt(network.count)}" + (f" · {delta}" if delta else "")
+        lines.append(esc(line + (f" {MARK}" if network.milestone else "")))
+        if network.id == "telegram" and network.until is not None:
+            since = network.since or network.until - timedelta(days=DAYS)
+            moves = await channel.week_moves(db, config, since, network.until, network.delta)
+            lines += [esc(f"{SUB} {move}") for move in moves]
+    if len(audience.networks) > 1:
+        total = change(audience.delta, audience.pct)
+        lines.append(esc(t("Всего — {total}").format(total=_fmt(audience.total)) + (f" · {total}" if total else "")))
+    if audience.previous is not None:
+        lines.append(esc(t("Неделей раньше: {delta}").format(delta=change(audience.previous, None))))
+    if audience.forecast:
+        lines.append(esc(audience.forecast))
+    if explain and any(n.milestone for n in audience.networks):
+        lines.append(esc(mark_legend()))
+    return _section(t("👥 Аудитория"), lines)
 
 
-async def _events(db: Database, config: Config, tz, quiet: list[str]) -> list[str]:
-    """The week's security mails and profile changes, 🔴 first, then the
-    newest; «Без происшествий» names the checks that saw none."""
-    events = await db.events_since(utcnow() - timedelta(days=DAYS))
-    if not events:
-        if await monitors.is_on(db, config, "mail"):
-            quiet.append(t("письма безопасности"))
-        if await monitors.is_on(db, config, "profile"):
-            quiet.append(t("профили"))
-        return []
-    rows = [(security_log.line(event["detail"]), event) for event in events]
-    rows.sort(key=lambda row: not row[0].startswith(CRITICAL))    # stable: the newest first within a level
-    lines = [esc(t("🔐 События за неделю — {n}:").format(n=len(events)))]
-    for text, event in rows[:EVENTS_SHOWN]:
-        try:
-            day = parse_utc(event["occurred_at"]).astimezone(tz).strftime("%d.%m")
-        except (ValueError, TypeError):
-            day = "?"
-        lines.append(esc(f"• {day} {_short(text)}"))
-    if len(rows) > EVENTS_SHOWN:
-        lines.append(esc(t("• …и ещё {n} — в 🛡 Безопасности").format(n=len(rows) - EVENTS_SHOWN)))
-    return lines
+async def _channel(db: Database, config: Config, tz, since: datetime, until: datetime) -> list[str]:
+    """The channel's week: posts and reactions, the best post, the comments."""
+    lines = await channel.week_lines(db, config, tz, since, until)
+    if await monitors.is_on(db, config, comments.MONITOR_ID):
+        stats = await db.review_stats(DAYS)
+        if not stats["checked"]:
+            lines.append(esc(t("💬 Комментариев не было")))
+        else:
+            categories = stats["categories"]
+            flagged = sum(row["flagged"] for row in categories.values())
+            line = t("💬 Комментарии: {checked}, отмечено {flagged}").format(checked=stats["checked"], flagged=flagged)
+            if flagged:
+                line += " (" + ", ".join(
+                    f"{t(comments.LABELS.get(category, category))} — {row['flagged']}"
+                    for category, row in sorted(categories.items(), key=lambda kv: -kv[1]["flagged"])
+                ) + ")"
+            cost = classifier.spent(await db.api_usage(DAYS))
+            if cost is not None:
+                line += " · ≈ " + usd(cost)
+            lines.append(esc(line))
+    return _section(t("📣 Канал"), lines)
 
 
-async def _links(db: Database, config: Config, quiet: list[str]) -> list[str]:
-    """The last weekly check of the links in the profiles."""
-    if not await monitors.is_on(db, config, links.MONITOR_ID):
-        return []
-    counts, checked = await links.last_check(db)
-    total = sum(counts.values())
-    if checked is None or not total:
-        return []
-    parts = []
-    if n := counts.get(links.BROKEN, 0):
-        parts.append(f"{n} {plural(n, 'не открывается', 'не открываются', 'не открываются')}")
-    if n := counts.get(links.REDIRECT, 0):
-        parts.append(t("{n} через переадресацию").format(n=n))
-    if n := counts.get(links.TECHNICAL, 0):
-        parts.append(t("{n} на технический адрес").format(n=n))
-    if not parts:
-        quiet.append(t("ссылки в профилях ({n})").format(n=total))
-        return []
-    icon = WARNING if counts.get(links.BROKEN) else monitors.INFO
-    return [esc(t("{icon} Ссылки в профилях: {parts}").format(icon=icon, parts=", ".join(parts)))]
+async def _reputation(db: Database, config: Config, week: tuple[date, date]) -> list[str]:
+    """The last reputation numbers that are not zero — a zero every week says
+    nothing; a source whose week is not the report's says which it is."""
+    lines = []
+    for figure in await reputation.figures(db, config):
+        if not figure.total:
+            continue
+        lines.append(esc(f"{figure.name[:1].upper()}{figure.name[1:]} — {_fmt(figure.total)}{figure.change}"))
+        if (figure.start, figure.end) != week:
+            note = t("за {period}: поисковики отдают данные с задержкой") if figure.search else t("за {period}")
+            lines.append(esc(f"{SUB} " + note.format(period=period(figure.start, figure.end))))
+    return _section(t("🔎 Репутация"), lines)
 
 
-async def _comments(db: Database, config: Config, quiet: list[str]) -> list[str]:
-    """What the comment check looked at, flagged and cost over the week."""
-    if not await monitors.is_on(db, config, comments.MONITOR_ID):
-        return []
-    stats = await db.review_stats(DAYS)
-    if not stats["checked"]:
-        quiet.append(t("комментарии"))
-        return []
-    categories = stats["categories"]
-    flagged = sum(row["flagged"] for row in categories.values())
-    line = t("💬 Комментарии: {checked}, отмечено {flagged}").format(checked=stats["checked"], flagged=flagged)
-    if flagged:
-        line += " (" + ", ".join(
-            f"{t(comments.LABELS.get(category, category))} — {row['flagged']}"
-            for category, row in sorted(categories.items(), key=lambda kv: -kv[1]["flagged"])
-        ) + ")"
-    cost = classifier.spent(await db.api_usage(DAYS))
-    if cost is not None:
-        line += " · ≈ " + usd(cost)
-    return [esc(line)]
-
-
-async def _security(db: Database, config: Config, tz) -> list[str]:
-    """The checklist, the week's events, the links, the comments — and
-    the checks that saw nothing, in one last line."""
-    quiet: list[str] = []
+async def _security(db: Database, config: Config, tz, since: datetime, until: datetime) -> list[str]:
+    """Three lines: the checklist, the week's security mails and profile
+    changes (🔴 first, the newest), the links in the profiles."""
     lines = []
     if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
         if summary.known:
@@ -206,11 +209,37 @@ async def _security(db: Database, config: Config, tz) -> list[str]:
         if n := len(summary.problems):
             line += f", {n} {plural(n, 'проблема', 'проблемы', 'проблем')}"
         lines.append(esc(line))
-    lines += await _events(db, config, tz, quiet)
-    lines += await _links(db, config, quiet)
-    lines += await _comments(db, config, quiet)
-    if quiet:
-        lines.append(esc(t("{icon} Без происшествий: {what}").format(icon=OK, what=", ".join(quiet))))
+    events = await db.events_since(since, until)
+    if events:
+        rows = [(security_log.line(event["detail"]), event) for event in events]
+        rows.sort(key=lambda row: not row[0].startswith(CRITICAL))    # stable: the newest first within a level
+        lines.append(esc(t("События: {n}").format(n=len(events))))
+        for text, event in rows[:EVENTS_SHOWN]:
+            try:
+                day = day_month(parse_utc(event["occurred_at"]).astimezone(tz).date())
+            except (ValueError, TypeError):
+                day = "?"
+            lines.append(esc(f"• {day} {_short(text)}"))
+        if len(rows) > EVENTS_SHOWN:
+            lines.append(esc(t("• …и ещё {n} — в 🛡 Безопасности").format(n=len(rows) - EVENTS_SHOWN)))
+    elif await monitors.is_on(db, config, "mail") or await monitors.is_on(db, config, "profile"):
+        lines.append(esc(t("Событий не было")))
+    if await monitors.is_on(db, config, links.MONITOR_ID):
+        counts, checked = await links.last_check(db)
+        total = sum(counts.values())
+        if checked is not None and total:
+            parts = []
+            if n := counts.get(links.BROKEN, 0):
+                parts.append(f"{n} {plural(n, 'не открывается', 'не открываются', 'не открываются')}")
+            if n := counts.get(links.REDIRECT, 0):
+                parts.append(t("{n} через переадресацию").format(n=n))
+            if n := counts.get(links.TECHNICAL, 0):
+                parts.append(t("{n} на технический адрес").format(n=n))
+            if parts:
+                icon = WARNING if counts.get(links.BROKEN) else monitors.INFO
+                lines.append(esc(t("{icon} Ссылки в профилях: {parts}").format(icon=icon, parts=", ".join(parts))))
+            else:
+                lines.append(esc(t("Ссылки в профилях: все {n} открываются").format(n=total)))
     return _section(t("🛡 Безопасность"), lines)
 
 
@@ -243,40 +272,44 @@ async def collection_gaps(db: Database, config: Config) -> list[tuple[str, int]]
     return gaps if checked else None
 
 
-def _delivery(what: str, state: dict) -> str:
-    """«✅ Цифры на сайт доходят», «⚠️ … не доходят», «⏳ … ещё не отправлялись»."""
+def _delivered(state: dict, fine: str, failing: str, pending: str) -> str:
+    """The line of one delivery: it lands, it does not, it has not gone yet."""
     if state.get("fail_since"):
-        return t("{icon} {what} не доходят").format(icon=UNCHECKED, what=what)
-    if state.get("ok_at"):
-        return t("{icon} {what} доходят").format(icon=OK, what=what)
-    return t("{icon} {what} ещё не отправлялись").format(icon=PENDING, what=what)
+        return f"{UNCHECKED} {failing}"
+    return f"{OK} {fine}" if state.get("ok_at") else f"{PENDING} {pending}"
 
 
 async def _bot(db: Database, config: Config) -> list[str]:
-    """How the bot itself worked, a state a line, its icon first."""
+    """How the bot itself worked, in the owner's words, a state a line."""
     lines = []
     gaps = await collection_gaps(db, config)
     if gaps:
         missed = ", ".join(f"{label} — {n} {plural(n, 'дн.', 'дн.', 'дн.')}" for label, n in gaps)
-        lines.append(t("{icon} Пропуски сбора: {missed}").format(icon=UNCHECKED, missed=missed))
+        lines.append(t("{icon} Пропускал сбор: {missed}").format(icon=UNCHECKED, missed=missed))
     elif gaps is not None:
-        lines.append(t("{icon} Сбор без пропусков").format(icon=OK))
+        lines.append(t("{icon} Собирал данные каждый день").format(icon=OK))
     address = await watchdog.url(db, config)
     if not address:
-        lines.append(t("{icon} Сторож не подключён").format(icon=monitors.NOT_CONNECTED))
+        lines.append(t("{icon} Сторожа нет: мой сбой никто не заметит").format(
+            icon=monitors.NOT_CONNECTED))
     else:
+        who = watchdog.name(address)
         rec = await watchdog.last(db)
         if rec.get("error"):
-            lines.append(t("{icon} Сторож: {reason}").format(icon=UNCHECKED, reason=watchdog.reason(rec["error"])))
+            lines.append(t("{icon} Сторож {who}: {reason}").format(
+                icon=UNCHECKED, who=who, reason=watchdog.reason(rec["error"])))
         elif rec.get("at"):
-            lines.append(t("{icon} Сторож на связи").format(icon=OK))
+            lines.append(t("{icon} Если я остановлюсь, {who} напишет").format(icon=OK, who=who))
         else:
-            lines.append(t("{icon} Сторож: первая отметка впереди").format(icon=PENDING))
+            lines.append(t("{icon} Сторож {who}: первая отметка впереди").format(icon=PENDING, who=who))
         if tofs_status.is_tofs_url(address):
-            lines.append(_delivery(t("Строки в TofsDevOps"), await outgoing.state(db, outgoing.TOFS)))
+            lines.append(_delivered(await outgoing.state(db, outgoing.TOFS), t("TofsDevOps показывает мои строки"),
+                                    t("TofsDevOps не получает мои строки"), t("TofsDevOps ещё не получал строк")))
     if config.site_ingest_url and config.site_ingest_token:
-        lines.append(_delivery(t("Цифры на сайт"), await outgoing.state(db, outgoing.SITE)))
-    return _section(t("🤖 Бот"), [esc(line) for line in lines])
+        lines.append(_delivered(await outgoing.state(db, outgoing.SITE), t("Число подписчиков на сайте обновляется"),
+                                t("Число подписчиков на сайте не обновляется"),
+                                t("Число подписчиков на сайт ещё не отправлялось")))
+    return _section(t("🤖 Как я работал"), [esc(line) for line in lines])
 
 
 async def is_quiet(db: Database, config: Config) -> bool:
@@ -290,12 +323,13 @@ async def is_quiet(db: Database, config: Config) -> bool:
     return not await db.events_since(utcnow() - timedelta(days=DAYS))
 
 
-async def build(db: Database, config: Config, now: datetime | None = None) -> str:
-    """The week as one message of Telegram HTML, in the chat language."""
+async def build(db: Database, config: Config, now: datetime | None = None, explain: bool = False) -> str:
+    """The week as one message of Telegram HTML, in the chat language.
+    explain: say what 🎯 means — the first time one is in a report."""
     tz = await notifier.owner_tz(db, config)
     today = (now or utcnow()).astimezone(tz).date()
-    title = f"<b>{esc(t('🧾 Итоги недели'))}</b> · " + \
-        f"{(today - timedelta(days=DAYS - 1)).strftime('%d.%m')}–{today.strftime('%d.%m')}"
+    week = week_of(today)
+    title = f"<b>{esc(t('🧾 Итоги недели'))}</b> · {esc(period(*week))}"
     enabled = platforms.enabled(config)
     if not any([await db.get_latest(p.id) for p in enabled]):
         # Nothing collected yet: why, when a check knows (no token, a failed
@@ -304,12 +338,16 @@ async def build(db: Database, config: Config, now: datetime | None = None) -> st
         empty = t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled \
             else t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now.")
         return "\n\n".join([title, *(["\n".join(esc(item.line) for item in problems)] if problems else []), esc(empty)])
+    audience = await audience_week(db, config.enabled_platforms)
+    # Whatever carries a date is of the title's days, local midnight to midnight.
+    since = datetime.combine(week[0], datetime.min.time(), tz)
+    until = datetime.combine(week[1] + timedelta(days=1), datetime.min.time(), tz)
     blocks = [
         await _problems(db, config),
-        await _followers(db, config),
-        _section(t("📣 Канал"), await channel.week_lines(db, config, tz)),
-        await _reputation(db, config),
-        await _security(db, config, tz),
+        await _audience(db, config, audience, explain),
+        await _channel(db, config, tz, since, until),
+        await _reputation(db, config, week),
+        await _security(db, config, tz, since, until),
         await _bot(db, config),
     ]
     return "\n\n".join([title, *("\n".join(block) for block in blocks if block)])

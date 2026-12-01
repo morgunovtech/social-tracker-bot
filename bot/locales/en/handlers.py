@@ -291,6 +291,6 @@ STRINGS: dict[str, str] = {
         "⚠️ The worker did not answer. Check the address and send the token again — or press «✖️ Cancel».",
     "✅ Воркер подключён: забираю у него письма раз в 5 минут.":
         "✅ The worker is connected: I fetch its mail every 5 minutes.",
-    "🧾 Итоги недели — ниже": "🧾 The week in review — below",
+    "🧾 Итоги недели — ниже": "🧾 The weekly summary — below",
 }
 PLURALS: dict[str, tuple[str, str]] = {}

@@ -4,7 +4,7 @@ import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from bot.db import Database, utcnow
+from bot.db import Database, parse_utc, utcnow
 from bot.i18n import language, t
 from bot.platforms import BY_ID, LABELS, PLATFORM_IDS
 
@@ -29,9 +29,13 @@ MINUS = "\u2212"
 
 
 def _fmt(n: int) -> str:
-    """1234567 → «1 234 567». Russian groups digits with a (no-break) space:
-    «4,520» reads as a decimal fraction there."""
-    return f"{n:,}".replace(",", NBSP).replace("-", MINUS)
+    """1234567 → «1 234 567» in Russian, "1,234,567" in English. Russian
+    groups digits with a (no-break) space — «4,520» reads as a decimal
+    fraction there —, English with a comma: "4 520" reads as two numbers."""
+    grouped = f"{n:,}"
+    if language() == "ru":
+        grouped = grouped.replace(",", NBSP)
+    return grouped.replace("-", MINUS)
 
 
 def _signed(diff: int) -> str:
@@ -49,6 +53,28 @@ def _delta_str(current: int, previous: int | None) -> str:
 def _decimal(text: str) -> str:
     """The decimal separator of the chat language: «6,7» in Russian, "6.7" in English."""
     return text.replace(".", ",") if language() == "ru" else text
+
+
+_MONTHS = {
+    "ru": ("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"),
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+}
+
+
+def day_month(day: date) -> str:
+    """«25 ноя» / "Nov 25": a date a reader reads at once — "01.12" is
+    the 12th of January to an American — and never broken in two."""
+    month = _MONTHS["en" if language() == "en" else "ru"][day.month - 1]
+    return f"{month}{NBSP}{day.day}" if language() == "en" else f"{day.day}{NBSP}{month}"
+
+
+def period(start: date, end: date) -> str:
+    """«25 ноя – 1 дек», «1–7 дек»; "Nov 25 – Dec 1", "Dec 1–7"."""
+    if (start.year, start.month) == (end.year, end.month):
+        if language() == "en":
+            return f"{day_month(start)}–{end.day}"
+        return f"{start.day}–{day_month(end)}"
+    return f"{day_month(start)} – {day_month(end)}"
 
 
 def usd(value: float) -> str:
@@ -79,70 +105,6 @@ def _crossed_milestone(prev: int | None, current: int) -> int | None:
         return None
     crossed = [m for m in MILESTONES if prev < m <= current]
     return max(crossed) if crossed else None
-
-
-@dataclass(frozen=True)
-class Trend:
-    """What a week says about one network, beyond its numbers: the scheduled
-    report and «🧾 Итоги недели» read the same."""
-
-    label: str
-    milestone: int | None = None     # crossed within the week
-    growth: float | None = None      # the week's change, % of the week-ago count
-    forecast: str = ""               # the next milestone at this week's rate
-    weeks_left: int | None = None
-    pace: str = ""                   # faster or slower than the month's average
-
-
-def trend(label: str, count: int, week_count: int | None, month_count: int | None) -> Trend:
-    """The highlights of one network: a milestone vs the week-ago count (so a
-    weekly report surfaces fresh crossings), the growth for the leader, the
-    forecast and the pace."""
-    if week_count is None:
-        return Trend(label)
-    growth = (count - week_count) / week_count * 100 if week_count > 0 else None
-    forecast, weeks_left, pace = "", None, ""
-    rate = count - week_count
-    next_m = next((m for m in MILESTONES if m > count), None)
-    if rate > 0 and next_m is not None:
-        weeks = math.ceil((next_m - count) / rate)
-        if weeks <= 26:  # beyond half a year the estimate is noise
-            weeks_left = weeks
-            forecast = t("🔮 {label}: {goal} через ~{weeks} нед.").format(label=label, goal=_fmt(next_m), weeks=weeks)
-    # Acceleration vs the average weekly rate over the prior ~3 weeks
-    if month_count is not None:
-        prev_avg = (week_count - month_count) / 3.3  # 23 days ≈ 3.3 weeks
-        if prev_avg >= 3:  # too small a base gives meaningless ratios
-            if rate >= 2 * prev_avg:
-                pace = t("⚡ {label}: рост в {ratio} раза быстрее обычного").format(
-                    label=label, ratio=_decimal(f"{rate / prev_avg:.1f}")
-                )
-            elif rate <= 0.5 * prev_avg:
-                pace = t("🐌 {label}: рост медленнее — {rate} против ~{avg:.0f}").format(
-                    label=label, rate=_signed(rate), avg=prev_avg
-                )
-    return Trend(label, _crossed_milestone(week_count, count), growth, forecast, weeks_left, pace)
-
-
-def highlights(trends: list[Trend], forecasts: int | None = None) -> list[str]:
-    """The lines a report closes with: the milestones crossed, the leader of
-    the week, who sped up or slowed down, then the forecasts — the nearest
-    `forecasts` of them, every one when None."""
-    lines = [
-        t("🎯 {label} перешагнул {milestone}!").format(label=tr.label, milestone=_fmt(tr.milestone))
-        for tr in trends
-        if tr.milestone is not None
-    ]
-    growing = [tr for tr in trends if tr.growth is not None]
-    if growing:
-        leader = max(growing, key=lambda tr: tr.growth)
-        if leader.growth > 0:
-            lines.append(t("🏆 Лидер недели: {label}, {pct}").format(label=leader.label, pct=_pct(leader.growth)))
-    lines += [tr.pace for tr in trends if tr.pace]
-    ahead = [tr for tr in trends if tr.forecast]
-    if forecasts is not None:
-        ahead = sorted(ahead, key=lambda tr: tr.weeks_left)[:forecasts]
-    return lines + [tr.forecast for tr in ahead]
 
 
 async def _platform_snapshot(
@@ -198,7 +160,7 @@ def _compact(current: int, day: int | None, week: int | None, month: int | None)
 async def home_lines(db: Database, platforms: list[str]) -> list[str]:
     """The networks on the home screen, one line each: the number, a week of
     sparkline, what changed (_compact); then the total's change. The weekly
-    report with its highlights is bot/summary.py."""
+    report is bot/summary.py."""
     today = utcnow().date()
     lines: list[str] = []
     total = 0
@@ -229,41 +191,104 @@ async def home_lines(db: Database, platforms: list[str]) -> list[str]:
     return lines
 
 
-async def week_lines(db: Database, platforms: list[str]) -> list[str]:
-    """«🧾 Итоги недели» (bot/summary.py), plain text, a fact a line so a
-    phone never breaks one in the middle: the total, the week's change under
-    it, a line per network with its own («Telegram — 1 153 · −4»; one network is
-    the total itself and gets none), then the highlights — the nearest
-    forecast only. [] before any data."""
+# The weekly report names the next milestone only when it is this close: a
+# forecast half a year out is noise.
+FORECAST_WEEKS = 4
+
+
+@dataclass(frozen=True)
+class NetworkWeek:
+    """One network over the week, as «🧾 Итоги недели» shows it."""
+
+    id: str
+    label: str
+    count: int
+    delta: int | None          # against the week-ago count; None without one
+    pct: float | None
+    milestone: int | None      # a round number crossed within the week (🎯)
+    since: datetime | None     # when the week-ago count was collected …
+    until: datetime | None     # … and the latest: the window the channel's joins are counted in
+
+
+@dataclass(frozen=True)
+class AudienceWeek:
+    networks: list[NetworkWeek]   # the most grown first, by followers gained
+    total: int
+    delta: int | None             # None unless every network has a week-ago count
+    pct: float | None
+    previous: int | None          # the week before's change, when every network has both counts
+    forecast: str                 # the nearest milestone within FORECAST_WEEKS, or ''
+
+
+def _at(row: dict | None) -> datetime | None:
+    try:
+        return parse_utc(row["collected_at"]) if row else None
+    except (ValueError, TypeError):
+        return None
+
+
+async def audience_week(db: Database, platforms: list[str]) -> AudienceWeek | None:
+    """The audience of the weekly report, one method for every number: the
+    stored counts against the ones of a week ago (the day-ago baseline slack
+    of the old report). Networks in the order of followers gained — absolute,
+    not %: a large network gains people a small one cannot. None before any data."""
     today = utcnow().date()
-    shown: list[str] = []
-    trends: list[Trend] = []
-    total = week_total = 0
-    complete = True    # the total's change only when every network has a week-ago count
+    found: list[NetworkWeek] = []
+    week_total = fortnight_total = 0
+    complete = fortnight_complete = True
+    nearest: tuple[int, str] | None = None
     for platform in PLATFORM_IDS:
         if platform not in platforms:
             continue
-        snap = await _platform_snapshot(db, platform, today)
-        latest = snap["latest"]
+        latest = await db.get_latest(platform)
         if latest is None:
             continue
-        label, count, week = LABELS[platform], latest["count"], snap["week"]
-        total += count
+        count = latest["count"]
+        week_row = await db.get_on_or_before(platform, today - timedelta(days=7), WEEK_BASELINE_SLACK_DAYS)
+        fortnight_row = await db.get_on_or_before(platform, today - timedelta(days=14), WEEK_BASELINE_SLACK_DAYS)
+        week = week_row["count"] if week_row else None
         if week is None:
             complete = False
-            shown.append(f"{label} — {_fmt(count)}")
         else:
             week_total += week
-            shown.append(f"{label} — {_fmt(count)} · {_signed(count - week) if count != week else '±0'}")
-        trends.append(trend(label, count, week, snap["month"]))
-    if not shown:
-        return []
-    head = [t("👥 Подписчики — {total}").format(total=_fmt(total))]
-    if complete and week_total > 0:
-        delta = total - week_total
-        change = t("{delta} за неделю").format(delta=_signed(delta) if delta else "±0")
-        head.append(change + (f" ({_pct(delta / week_total * 100)})" if delta else ""))
-    return [*head, *(shown if len(shown) > 1 else []), *highlights(trends, forecasts=1)]
+        if week is None or fortnight_row is None:
+            fortnight_complete = False
+        else:
+            fortnight_total += fortnight_row["count"]
+        delta = count - week if week is not None else None
+        pct = delta / week * 100 if delta is not None and week else None
+        if delta and delta > 0:
+            goal = next((m for m in MILESTONES if m > count), None)
+            weeks = math.ceil((goal - count) / delta) if goal else None
+            if weeks is not None and weeks <= FORECAST_WEEKS and (nearest is None or weeks < nearest[0]):
+                nearest = (weeks, t("🔮 {label}: {goal} через ~{weeks} нед.").format(
+                    label=LABELS[platform], goal=_fmt(goal), weeks=weeks))
+        found.append(NetworkWeek(platform, LABELS[platform], count, delta, pct, _crossed_milestone(week, count),
+                                 _at(week_row), _at(latest)))
+    if not found:
+        return None
+    found.sort(key=lambda n: (n.delta is None, -(n.delta or 0), -n.count))
+    total = sum(n.count for n in found)
+    delta = total - week_total if complete else None
+    previous = week_total - fortnight_total if complete and fortnight_complete else None
+    pct = delta / week_total * 100 if delta is not None and week_total else None
+    return AudienceWeek(found, total, delta, pct, previous, nearest[1] if nearest else "")
+
+
+def mark_legend() -> str:
+    """What 🎯 means, said once under the audience of «🧾 Итоги недели» and
+    kept on «❓ Значки»: one sentence for both."""
+    examples = ", ".join(_fmt(n) for n in (1000, 5000, 10000))
+    return t("🎯 — сеть перешагнула круглое число на этой неделе: {examples}…").format(examples=examples)
+
+
+def change(delta: int | None, pct: float | None) -> str:
+    """«+41 (+0,8%)», «±0», '' without a baseline."""
+    if delta is None:
+        return ""
+    if not delta:
+        return "±0"
+    return f"{_signed(delta)} ({_pct(pct)})" if pct is not None else _signed(delta)
 
 
 async def changed(db: Database, platforms: list[str]) -> bool:

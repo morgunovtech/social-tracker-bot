@@ -11,13 +11,10 @@ STRINGS: dict[str, str] = {
     "🟠 Instagram подключён, но токена нет — пришли его через /igtoken":
         "🟠 Instagram is connected but there is no token — send it with /igtoken",
     "🔮 {label}: {goal} через ~{weeks} нед.": "🔮 {label}: {goal} in ~{weeks} wk.",
-    "⚡ {label}: рост в {ratio} раза быстрее обычного": "⚡ {label}: growing {ratio}× faster than usual",
-    "🐌 {label}: рост медленнее — {rate} против ~{avg:.0f}": "🐌 {label}: slower growth — {rate} against ~{avg:.0f}",
     "Данных пока нет — нажми «🔄 Обновить данные» или отправь /now.":
         'No data yet — tap "🔄 Refresh data" or send /now.',
     "📈 Всего — {total}": "📈 Total — {total}",
     "🎯 {label} перешагнул {milestone}!": "🎯 {label} passed {milestone}!",
-    "🏆 Лидер недели: {label}, {pct}": "🏆 Leader of the week: {label}, {pct}",
     # --- the weekly report
     "📅 Неделя {start} — {end}": "📅 Week {start} — {end}",
     "В сравнении с концом прошлой недели": "Compared with the end of last week",
@@ -106,33 +103,16 @@ STRINGS: dict[str, str] = {
     "без изменений": "no change",
     "{label} — пока нет данных": "{label} — no data yet",
     "Всего: {change}": "Total: {change}",
-    # --- bot/summary.py: «🧾 Итоги недели» (and reporter.week_lines)
+    # --- bot/summary.py: «🧾 Итоги недели» (and reporter.audience_week)
     "💬 Комментарии: {checked}, отмечено {flagged}": "💬 Comments: {checked}, flagged {flagged}",
     "Чек-лист: {known} из {total}": "Checklist: {known} of {total}",
-    "🔐 События за неделю — {n}:": "🔐 Events this week — {n}:",
     "{icon} Ссылки в профилях: {parts}": "{icon} Profile links: {parts}",
     "Чек-лист: пока ничего не проверено": "Checklist: nothing checked yet",
-    "🤖 Бот": "🤖 Bot",
-    "{icon} Сбор без пропусков": "{icon} Collected every day",
-    "{icon} Пропуски сбора: {missed}": "{icon} Collection gaps: {missed}",
-    "{icon} Сторож не подключён": "{icon} No watchdog",
-    "{icon} Сторож на связи": "{icon} The watchdog hears me",
-    "{icon} Сторож: {reason}": "{icon} Watchdog: {reason}",
-    "{icon} Сторож: первая отметка впереди": "{icon} Watchdog: the first mark is ahead",
-    "{icon} {what} доходят": "{icon} {what}: arriving",
-    "{icon} {what} не доходят": "{icon} {what}: not arriving",
-    "{icon} {what} ещё не отправлялись": "{icon} {what}: not sent yet",
-    "👥 Подписчики — {total}": "👥 Followers — {total}",
-    "письма безопасности": "security emails",
-    "профили": "profiles",
     "• …и ещё {n} — в 🛡 Безопасности": "• …and {n} more — in 🛡 Security",
     "{n} через переадресацию": "{n} through a redirect",
     "{n} на технический адрес": "{n} to a technical address",
-    "ссылки в профилях ({n})": "profile links ({n})",
-    "комментарии": "comments",
     "строки в TofsDevOps": "lines to TofsDevOps",
     "цифры на сайт": "counts to the site",
-    "{icon} Без происшествий: {what}": "{icon} Nothing to report: {what}",
     # --- bot/reputation/: the weekly reputation report
     "Яндекс": "Yandex",
     "🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}":
@@ -149,26 +129,54 @@ STRINGS: dict[str, str] = {
     "у ключа нет доступа ни к одному сайту — добавь {who} в пользователи ресурса":
         "the key has access to no site — add {who} as a user of the property",
     "⚠️ {source}: не смог получить данные — {reason}": "⚠️ {source}: could not get the data — {reason}",
-    "🔎 Репутация за неделю · {start}–{end}": "🔎 Reputation this week · {start}–{end}",
-    "ИИ-ассистенты — {n}": "AI assistants — {n}",
-    "поиски по бренду — {n}": "brand searches — {n}",
-    "🔎 Репутация {start}–{end}: {parts}": "🔎 Reputation {start}–{end}: {parts}",
     "токен не принимается — истёк или отозван, выпусти новый":
         "the token is not accepted — it expired or was revoked, issue a new one",
     "у токена нет права на запросы — в приложении на oauth.yandex.ru нужны "
     "webmaster:hostinfo и webmaster:verify, потом выпусти токен заново":
         "the token has no right to the queries — the app at oauth.yandex.ru needs "
         "webmaster:hostinfo and webmaster:verify, then issue the token again",
-    "🔎 Есть ещё недельный отчёт о репутации, и он пока не подключён. Раз в неделю — одно сообщение: "
+    "🔎 Есть ещё репутация, и она пока не подключена. Раз в неделю в «🧾 Итоги недели»: "
     "сколько раз тебя и твои продукты искали в Google и Яндексе и сколько раз ChatGPT, Perplexity и другие "
     "ИИ-ассистенты открывали твои страницы. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере "
     "или Cloudflare: брендовые слова и ключ доступа к источнику, 5–10 минут на источник — кнопка ниже. "
     "Сайта нет — пропусти, больше не напомню.":
-        "🔎 There is also a weekly reputation report, and it is not connected yet. Once a week, one message: "
+        "🔎 There is also reputation, and it is not connected yet. Once a week in «🧾 Weekly summary»: "
         "how many times people searched for you and your products in Google and Yandex, and how many times "
         "ChatGPT, Perplexity and other AI assistants opened your pages. It needs a site of your own in Google "
         "Search Console, Yandex Webmaster or Cloudflare: brand words and an access key to the source, 5–10 minutes per "
         "source — button below. No site — skip it, I won't remind you again.",
+    "🔎 Репутация за неделю · {period}": "🔎 Reputation this week · {period}",
+    "🔎 Репутация {period}: {parts}": "🔎 Reputation {period}: {parts}",
+    "поиски по бренду": "brand searches",
+    "Поиски — за {period}: поисковики отдают данные с задержкой в {n} дня":
+        "Searches — for {period}: the search engines give their data {n} days late",
+    # --- bot/summary.py: the weekly summary, 1.22
+    "👥 Аудитория": "👥 Audience",
+    "Всего — {total}": "Total — {total}",
+    "Неделей раньше: {delta}": "The week before: {delta}",
+    "🎯 — сеть перешагнула круглое число на этой неделе: {examples}…":
+        "🎯 — a network passed a round number this week: {examples}…",
+    "пришли {joins}, ушли {leaves}": "joined {joins}, left {leaves}",
+    ", ещё {n} без уведомления": ", {n} more without a notice",
+    "💬 Комментариев не было": "💬 No comments",
+    "за {period}: поисковики отдают данные с задержкой": "for {period}: the search engines give their data late",
+    "за {period}": "for {period}",
+    "События: {n}": "Events: {n}",
+    "Событий не было": "No events",
+    "Ссылки в профилях: все {n} открываются": "Profile links: all {n} open",
+    "🤖 Как я работал": "🤖 How I worked",
+    "{icon} Собирал данные каждый день": "{icon} Collected every day",
+    "{icon} Пропускал сбор: {missed}": "{icon} Missed collections: {missed}",
+    "{icon} Сторожа нет: мой сбой никто не заметит": "{icon} No watchdog: nobody will notice if I stop",
+    "{icon} Если я остановлюсь, {who} напишет": "{icon} If I stop, {who} will tell you",
+    "{icon} Сторож {who}: {reason}": "{icon} Watchdog {who}: {reason}",
+    "{icon} Сторож {who}: первая отметка впереди": "{icon} Watchdog {who}: the first ping is ahead",
+    "TofsDevOps показывает мои строки": "TofsDevOps shows my lines",
+    "TofsDevOps не получает мои строки": "TofsDevOps does not get my lines",
+    "TofsDevOps ещё не получал строк": "TofsDevOps has had no lines yet",
+    "Число подписчиков на сайте обновляется": "The follower count on the site is updated",
+    "Число подписчиков на сайте не обновляется": "The follower count on the site is not updated",
+    "Число подписчиков на сайт ещё не отправлялось": "The follower count has not been sent to the site yet",
     # --- bot/updates.py: the bot's own updates
     "  • сборка {old} → {new}": "  • build {old} → {new}",
     "🔄 Бот обновился:\n": "🔄 The bot has been updated:\n",

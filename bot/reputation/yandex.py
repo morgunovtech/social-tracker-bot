@@ -21,7 +21,7 @@ from urllib.parse import quote
 import aiohttp
 
 from bot.db import utcnow
-from bot.reputation.base import Failure, Week
+from bot.reputation.base import Failure, Week, brand_pattern
 
 API = "https://api.webmaster.yandex.net/v4"
 TIMEOUT = aiohttp.ClientTimeout(total=30)
@@ -74,9 +74,8 @@ async def hosts(session: aiohttp.ClientSession, token: str) -> tuple[str, list[t
 
 
 def matcher(words: list[str]) -> re.Pattern:
-    """The same brand match as Search Console's: a space inside a word matches a space or nothing."""
-    parts = [r"\s*".join(re.escape(piece) for piece in word.split()) for word in words if word.strip()]
-    return re.compile("|".join(parts), re.IGNORECASE)
+    """The same brand match as Search Console's (base.brand_pattern)."""
+    return re.compile(brand_pattern(words), re.IGNORECASE)
 
 
 async def _popular(session: aiohttp.ClientSession, token: str, user: str, host_id: str, start: date, end: date,
