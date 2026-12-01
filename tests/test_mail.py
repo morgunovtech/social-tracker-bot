@@ -315,6 +315,7 @@ async def test_unreachable_worker_alerted_once_then_recovery(bot, mail_config, d
     worker["status"] = 500
     for _ in range(mail.UNREACHABLE_AFTER + 2):
         await _check(bot, mail_config, db)
+    assert await db.get_setting(mail.POLLED_KEY) is None                         # a failed poll is no answer
     assert len(bot.messages) == 1 and bot.messages[0].startswith("🔴 Почтовый воркер не отвечает")
     # 🔴: while the worker is silent a hijack sign reaches nobody — the alert rings.
     assert bot.silent == [False]
@@ -323,6 +324,7 @@ async def test_unreachable_worker_alerted_once_then_recovery(bot, mail_config, d
     await db.set_setting("mail_fail_since", since.isoformat())                    # the first failed poll
     worker["status"] = 200
     await _check(bot, mail_config, db)
+    assert await db.get_setting(mail.POLLED_KEY) == now.isoformat()             # «🩺 Все статусы» reads it
     # One message with how long it was silent; after a 🔴 silence the return rings too.
     assert re.fullmatch(r"✅ Почтовый воркер снова отвечает\. Молчал 40 мин \(\d\d:\d\d–\d\d:\d\d\)\. "
                         r"Ничего делать не нужно\.", bot.messages[-1]), bot.messages[-1]

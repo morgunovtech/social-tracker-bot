@@ -40,6 +40,8 @@ logger = logging.getLogger(__name__)
 POLL_INTERVAL = timedelta(minutes=5)
 # Consecutive failed polls before the worker is reported unreachable (~30 min).
 UNREACHABLE_AFTER = 6
+# When the worker last answered a poll: «🩺 Все статусы» shows it.
+POLLED_KEY = "mail_polled_at"
 SUBJECT_LEN = 150
 # Only the start of the body is searched: footers say "if this wasn't you,
 # reset your password" under every kind of notice.
@@ -482,6 +484,7 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
     fails = int(await db.get_setting("mail_fail_streak") or "0")
     now = utcnow()
     if error is None:
+        await db.set_setting(POLLED_KEY, now.isoformat())
         if fails:
             await db.set_setting("mail_fail_streak", "0")
         if fails >= UNREACHABLE_AFTER:

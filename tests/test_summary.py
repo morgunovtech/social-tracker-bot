@@ -184,7 +184,7 @@ async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
     assert update.callback_query.edits == []                    # the home screen stays as it is
     (text,) = bot.messages
     assert text.startswith("🧾 Итоги недели · ") and bot.silent == [True]
-    assert set(buttons(bot.markups[0])) == {"open:dyn", "open:sec", "open:ch"}   # the scheduled report's row
+    assert set(buttons(bot.markups[0])) == {"open:st", "open:dyn", "open:sec"}   # the scheduled report's row
     assert len(bot.photos) == 1                                  # and its chart: the same report, asked for
 
     await handlers.cmd_summary(make_update(text="/summary"), make_context())

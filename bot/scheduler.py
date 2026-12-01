@@ -17,14 +17,14 @@ from apscheduler.triggers.interval import IntervalTrigger
 from telegram import Bot
 
 from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
-from bot.callbacks import CHANNEL, CONNECTIONS, DYNAMICS, SECURITY, WATCHDOG
+from bot.callbacks import CONNECTIONS, DYNAMICS, SECURITY, STATUS, WATCHDOG
 from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
 from bot.monitors import collection, followers, hygiene, links, mail, outgoing, profile
 from bot.notifier import Priority
-from bot.platforms import BY_ID, LABELS, PLATFORM_IDS
+from bot.platforms import LABELS, PLATFORM_IDS
 from bot.platforms.base import Context
 from bot.reporter import _crossed_milestone, build_month_report
 from bot.updates import run_dependency_watch, run_deploy_watch
@@ -215,7 +215,7 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
     out with the digest, and the chart, which a digest can't hold, stays out;
     asked for, nothing waits."""
     if not asked and await is_quiet_mode(db, config) and await summary.is_quiet(db, config):
-        await notifier.send(bot, config, db, t(NO_CHANGE), Priority.DIGEST, actions=(DYNAMICS,))
+        await notifier.send(bot, config, db, t(NO_CHANGE), Priority.DIGEST, actions=(STATUS, DYNAMICS))
         logger.info("Quiet mode: sent no-change one-liner")
         return
     held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
@@ -228,9 +228,11 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
 
 def _report_actions(config: Config) -> tuple[str, ...]:
     """The row under the report: the screens it leads to — 🔌 Подключения
-    first while no network is connected (the report then says «кнопка ниже»)."""
+    first while no network is connected (the report then says «кнопка ниже»),
+    then 🩺 Все статусы: the report names the problems, the statuses show
+    the green ones too."""
     first = () if config.enabled_platforms else (CONNECTIONS,)
-    return first + (DYNAMICS, SECURITY) + ((CHANNEL,) if BY_ID["telegram"].enabled(config) else ())
+    return first + (STATUS, DYNAMICS, SECURITY)
 
 
 async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOutcome) -> None:

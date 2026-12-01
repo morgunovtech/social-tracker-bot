@@ -169,6 +169,11 @@ def change_alert(changes: list[str]) -> str:
     return humanize.alert(ordered, key, _every())
 
 
+def checked_key(platform_id: str) -> str:
+    """When the profile was last read: «🩺 Все статусы» tells a quiet check from a dead one by it."""
+    return f"profile_checked_{platform_id}"
+
+
 def _when(raw: str | None) -> datetime | None:
     try:
         return parse_utc(raw) if raw else None
@@ -233,6 +238,7 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         if new_fails != fails:
             await db.set_setting(fail_key, str(new_fails))
         if current is not None:
+            await db.set_setting(checked_key(platform.id), now.isoformat())
             # Merged: a field missing from this fetch keeps its last known value.
             merged = {**(baseline or {}), **current}
             if merged != baseline:

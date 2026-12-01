@@ -608,6 +608,12 @@ async def cmd_summary(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 @_admin_only
+async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    config, db = _deps(context)
+    await _reply(update, await ui.status_screen(db, config))
+
+
+@_admin_only
 async def cmd_security(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     config, db = _deps(context)
     await _reply(update, await ui.security(db, config))
@@ -1208,6 +1214,11 @@ async def _cb_dynamics(press: _Press, context, args: list[str]) -> None:
     await _show(press.query, await ui.dynamics(db))
 
 
+async def _cb_status(press: _Press, context, args: list[str]) -> None:
+    config, db = _deps(context)
+    await _show(press.query, await ui.status_screen(db, config))
+
+
 async def _cb_summary(press: _Press, context, args: list[str]) -> None:
     await press.answer(t("🧾 Итоги недели — ниже"))
     await _send_summary(context)
@@ -1543,6 +1554,7 @@ async def _screen(context, screen_id: str) -> ui.Screen | None:
     config, db = _deps(context)
     builders = {
         cb.HOME: lambda: ui.home(db, config),
+        cb.STATUS: lambda: ui.status_screen(db, config),
         cb.DYNAMICS: lambda: ui.dynamics(db),
         cb.SECURITY: lambda: ui.security(db, config),
         cb.CHANNEL: lambda: ui.channel_screen(db, config),
@@ -1656,6 +1668,7 @@ _ROUTES: dict[str, Route] = {
     cb.WATCHDOG: _cb_watchdog,
     cb.REPUTATION: _cb_reputation,
     cb.SUMMARY: _cb_summary,
+    cb.STATUS: _cb_status,
     cb.MAIL: _cb_mail,
     cb.OPEN: _cb_open,
     cb.DIGEST: _cb_digest,
@@ -2132,6 +2145,7 @@ COMMANDS = {
     "now": cmd_now,
     "week": cmd_week,
     "summary": cmd_summary,
+    "status": cmd_status,
     "security": cmd_security,
     "settings": cmd_settings,
     "modules": cmd_modules,

@@ -610,3 +610,23 @@ async def test_week_in_review(config, db, insert):
     await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))
     english_only(await summary.build(db, with_all))
     screen_english(await ui.home(db, with_all))
+
+    # «🩺 All statuses» in its states: waiting, late, failing, off, fine.
+    from bot.monitors import mail, profile
+
+    screen_english(await ui.status_screen(db, with_all))
+    late = (utcnow() - timedelta(days=3)).isoformat()
+    for key in (profile.checked_key("telegram"), mail.POLLED_KEY, links.CHECKED_KEY, reputation.SENT_KEY):
+        await db.set_setting(key, late)
+    await db.set_setting("mail_fail_streak", "1")
+    await db.set_setting(comments.API_FAIL_KEY, str(comments.API_FAIL_AFTER))
+    await db.set_setting(comments.API_FAIL_SINCE_KEY, late)
+    await db.set_setting(ig.EXPIRES_KEY, ig.NEVER)
+    mail_on = dataclasses.replace(with_all, security_mail_url="https://mail.example", security_mail_token="s",
+                                  mailbox_address="bot@example.com", mailbox_password="p", instagram_username="x")
+    screen_english(await ui.status_screen(db, mail_on))
+    await db.set_setting("mail_fail_streak", str(mail.UNREACHABLE_AFTER))
+    await monitors.set_switch(db, "links", False)
+    await notifier.set_mute(db, timedelta(hours=1))
+    screen_english(await ui.status_screen(db, mail_on))
+    await notifier.set_mute(db, None)

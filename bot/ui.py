@@ -29,6 +29,7 @@ from bot import (
     platforms,
     reputation,
     security_log,
+    status,
     tofs_status,
     watchdog,
 )
@@ -66,6 +67,7 @@ from bot.callbacks import (
     SCREEN_LABELS,
     SECURITY,
     SETTINGS,
+    STATUS,
     SUMMARY,
     TABLE,
     TZ_OTHER,
@@ -523,9 +525,10 @@ async def home(db: Database, config: Config) -> Screen:
     # Without a network a refresh has nothing to collect: the first row is
     # then the way to connect one, from the list below.
     rows = [[_button(t("🔄 Обновить данные"), NOW)]] if enabled else []
-    # The whole week in one message: what the screens below show one by one.
+    # The weekly report now, and every status with the green ones: what the
+    # screens below show one by one.
     if collected_any:
-        rows.append([_button(t("🧾 Итоги недели"), SUMMARY)])
+        rows.append([_button(t("🧾 Итоги недели"), SUMMARY), _button(t("🩺 Все статусы"), STATUS)])
     # The most urgent problem's screen, when no button below opens it.
     if shown and shown[0].screen not in _HOME_OWN_SCREENS:
         rows.insert(0, [_button(f"{attention.ICONS[shown[0].level]} {_screen_label(shown[0].screen)}",
@@ -547,6 +550,22 @@ async def home(db: Database, config: Config) -> Screen:
         silence_button = _button(t("🔕 Помолчать…"), MUTE)
     rows.append([silence_button, _button(t("⚙️ Настройки"), SETTINGS)])
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+
+
+async def status_screen(db: Database, config: Config) -> Screen:
+    """🩺 Все статусы (bot/status.py): the count first, then every network,
+    check and delivery a line each, the green ones too, with when it last ran."""
+    found = await status.sections(db, config)
+    now = utcnow().astimezone(await get_report_tz(db, config))
+    lines = [
+        t("<b>🩺 Все статусы</b> · {time}").format(time=now.strftime("%H:%M")),
+        esc(status.tally(found)),
+        t("<i>Зелёное — проверка запускалась вовремя и ничего не нашла.</i>"),
+    ]
+    for title, rows in found.items():
+        if rows:
+            lines += ["", f"<b>{esc(t(title))}</b>", *(esc(row.line) for row in rows)]
+    return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
 
 
 def mute_picker() -> Screen:
@@ -1672,6 +1691,7 @@ COMMAND_LINES = (
     "/now — обновить данные",
     "/week — динамика за неделю и график",
     "/summary — еженедельный отчёт сейчас, не дожидаясь расписания",
+    "/status — все статусы, зелёные тоже: каждая сеть, проверка и отправка, когда запускалась",
     "/history [платформа] [дни] — таблица по дням, до 90 дней",
     "/channel — жизнь канала: подписки и отписки, откуда пришли, посты и реакции",
     "/security — безопасность аккаунтов",
@@ -1732,8 +1752,8 @@ def about_screen() -> Screen:
         "",
         t("<b>Где что</b>"),
         t("🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
-          "«🔄 Обновить данные», «🧾 Итоги недели», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, "
-          "«🔕 Помолчать…», ⚙️ Настройки."),
+          "«🔄 Обновить данные», «🧾 Итоги недели», 🩺 Все статусы, 📈 Динамика, 🛡 Безопасность, 📣 Канал, "
+          "🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки."),
         t("❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться."),
         "",
         t("<b>Команды</b> — короткие пути к тому же, что на кнопках:"),

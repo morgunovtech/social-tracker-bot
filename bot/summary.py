@@ -179,12 +179,13 @@ async def _security(db: Database, config: Config, tz, quiet: list[str]) -> list[
     return lines
 
 
-async def _collection(db: Database, config: Config) -> str | None:
-    """Whether every network was collected every day of the week — since it
-    was connected, today only once today's collection ran. A number typed in
-    by hand has no days to miss. None when nothing is collected by itself."""
+async def collection_gaps(db: Database, config: Config) -> list[tuple[str, int]] | None:
+    """The networks that missed days of the week, (label, days missed) —
+    counted since each was connected, today only once today's collection ran.
+    A number typed in by hand has no days to miss. None when nothing is
+    collected by itself; [] when nothing was missed."""
     today = utcnow().date()
-    gaps: list[str] = []
+    gaps: list[tuple[str, int]] = []
     checked = False
     for platform in platforms.enabled(config):
         latest = await db.get_latest(platform.id)
@@ -203,10 +204,16 @@ async def _collection(db: Database, config: Config) -> str | None:
         if today in present:
             expected.add(today)
         if missed := len(expected - present):
-            gaps.append(f"{platform.label} — {missed} {plural(missed, 'дн.', 'дн.', 'дн.')}")
-    if not checked:
-        return None
-    return t("пропуски сбора: {gaps}").format(gaps=", ".join(gaps)) if gaps else t("сбор без пропусков")
+            gaps.append((platform.label, missed))
+    return gaps if checked else None
+
+
+def gaps_text(gaps: list[tuple[str, int]]) -> str:
+    """«сбор без пропусков» or «пропуски сбора: Instagram — 2 дн.»."""
+    if not gaps:
+        return t("сбор без пропусков")
+    return t("пропуски сбора: {gaps}").format(
+        gaps=", ".join(f"{label} — {n} {plural(n, 'дн.', 'дн.', 'дн.')}" for label, n in gaps))
 
 
 def _delivered(what: str, state: dict) -> str:
@@ -219,8 +226,9 @@ def _delivered(what: str, state: dict) -> str:
 async def _bot(db: Database, config: Config) -> list[str]:
     """How the bot itself worked: the daily collection, the watchdog, what it sends out."""
     parts = []
-    if collection := await _collection(db, config):
-        parts.append(collection)
+    gaps = await collection_gaps(db, config)
+    if gaps is not None:
+        parts.append(gaps_text(gaps))
     address = await watchdog.url(db, config)
     if address:
         rec = await watchdog.last(db)

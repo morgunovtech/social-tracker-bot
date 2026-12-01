@@ -852,6 +852,17 @@ class Database:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    async def channel_last_activity(self) -> str | None:
+        """When the channel last showed a sign of life — a join or a leave, a
+        post, a reaction — as stored; None before the first."""
+        async with aiosqlite.connect(self._db_path) as db:
+            return await _scalar(db, """
+                SELECT MAX(at) FROM (
+                    SELECT MAX(occurred_at) AS at FROM channel_events
+                    UNION ALL SELECT MAX(posted_at) FROM channel_posts
+                    UNION ALL SELECT MAX(reacted_at) FROM channel_posts
+                )""")
+
     async def channel_recent_events(self, limit: int) -> list[dict]:
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row

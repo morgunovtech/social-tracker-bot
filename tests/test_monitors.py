@@ -159,6 +159,7 @@ def watch(monkeypatch):
 async def test_first_look_is_baseline_then_changes_are_alerted_once(bot, config, db, watch):
     watch += [CHANNEL, {**CHANNEL, "title": "Hacked"}, {**CHANNEL, "title": "Hacked"}]
     assert await profile.check(bot, config, db, None) == 0
+    assert await db.get_setting(profile.checked_key("telegram"))               # read: «🩺 Все статусы» says when
     assert await profile.check(bot, config, db, None) == 1
     line = "🟠 Telegram: название канала — «Мой канал» → «Hacked»"
     # The one shape: headline, what it means and usually is, what to do, the technical line last.

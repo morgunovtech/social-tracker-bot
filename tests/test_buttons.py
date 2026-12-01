@@ -100,7 +100,8 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     insert("telegram", 1000, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, scheduler.AsyncIOScheduler(timezone=scheduler.UTC))
-    assert buttons(bot.markups[0]) == {"open:dyn": "📈 Динамика", "open:sec": "🛡 Безопасность", "open:ch": "📣 Канал"}
+    # The report names the problems; «🩺 Все статусы» shows the green ones too.
+    assert buttons(bot.markups[0]) == {"open:st": "🩺 Все статусы", "open:dyn": "📈 Динамика", "open:sec": "🛡 Безопасность"}
 
     bot.messages.clear()
     bot.markups.clear()

@@ -45,6 +45,7 @@ STRINGS: dict[str, str] = {
     "⏭ Следующий отчёт: {next}": "⏭ Next report: {next}",
     "🔄 Обновить данные": "🔄 Refresh data",
     "🧾 Итоги недели": "🧾 Week in review",
+    "🩺 Все статусы": "🩺 All statuses",
     "📈 Динамика": "📈 Trends",
     "🛡 Безопасность": "🛡 Security",
     "✏️ Ввести число LinkedIn": "✏️ Enter LinkedIn count",
@@ -222,6 +223,8 @@ STRINGS: dict[str, str] = {
     "/week — динамика за неделю и график": "/week — the week's trends and a chart",
     "/summary — еженедельный отчёт сейчас, не дожидаясь расписания":
         "/summary — the weekly report now, without waiting for the schedule",
+    "/status — все статусы, зелёные тоже: каждая сеть, проверка и отправка, когда запускалась":
+        "/status — all statuses, the green ones too: every network, check and delivery, and when it last ran",
     "/security — безопасность аккаунтов": "/security — account security",
     "/settings — настройки": "/settings — settings",
     "/history [платформа] [дни] — таблица по дням, до 90 дней": "/history [platform] [days] — day-by-day table, up to 90 days",
@@ -464,11 +467,11 @@ STRINGS: dict[str, str] = {
         "• If an update changed when and how I write while you didn't, I say so once, with a button to the setting.",
     "<b>Где что</b>": "<b>Where things are</b>",
     "🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
-    "«🔄 Обновить данные», «🧾 Итоги недели», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, "
-    "«🔕 Помолчать…», ⚙️ Настройки.":
+    "«🔄 Обновить данные», «🧾 Итоги недели», 🩺 Все статусы, 📈 Динамика, 🛡 Безопасность, 📣 Канал, "
+    "🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки.":
         "🏠 Home — what needs you first, then the networks, the channel, reputation and security; "
-        "\"🔄 Refresh data\", \"🧾 Week in review\", 📈 Trends, 🛡 Security, 📣 Channel, 🔌 Connections, "
-        "\"🔕 Mute…\", ⚙️ Settings.",
+        "\"🔄 Refresh data\", \"🧾 Week in review\", 🩺 All statuses, 📈 Trends, 🛡 Security, 📣 Channel, "
+        "🔌 Connections, \"🔕 Mute…\", ⚙️ Settings.",
     "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
         "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
     "<b>Команды</b> — короткие пути к тому же, что на кнопках:": "<b>Commands</b> — shortcuts to what the buttons do:",
@@ -706,6 +709,66 @@ STRINGS: dict[str, str] = {
     "Почта для писем безопасности не принимает пароль приложения":
         "The mailbox for security emails does not accept its app password",
     "{source}: отчёт о репутации без данных — {reason}": "{source}: the reputation report got no data — {reason}",
+    # --- bot/status.py and its screen: «🩺 Все статусы»
+    "<b>🩺 Все статусы</b> · {time}": "<b>🩺 All statuses</b> · {time}",
+    "<i>Зелёное — проверка запускалась вовремя и ничего не нашла.</i>":
+        "<i>Green — the check ran on time and found nothing.</i>",
+    "Сети": "Networks",
+    "Проверки": "Checks",
+    "Сам бот": "The bot itself",
+    "{icon} {n} в порядке": "{icon} {n} fine",
+    "собрано {when}": "collected {when}",
+    "введено вручную {when}": "entered by hand {when}",
+    "токен до {date}": "token until {date}",
+    "токен бессрочный": "token without an end date",
+    "cookie {age} дн.": "cookie {age} days old",
+    "сверяю при каждом сборе — сбора ещё не было": "checked at every collection — there has been none yet",
+    "сверяю при каждом сборе, последний — {when}": "checked at every collection, the last one {when}",
+    "сверяю при каждом сборе — последний был {when}, больше суток назад":
+        "checked at every collection — the last one was {when}, more than a day ago",
+    "сбора по расписанию ещё не было": "no scheduled collection yet",
+    "без пропусков за неделю": "no gaps this week",
+    "пропуски за неделю: {missed}": "gaps this week: {missed}",
+    "; последний ежедневный запуск — {date}": "; the last daily run — {date}",
+    "первая сверка — в течение 30 мин": "the first check within 30 min",
+    "каждые 30 мин, последний раз {when}": "every 30 min, the last one {when}",
+    "каждые 30 мин, но {labels} не сверялись с {when}": "every 30 min, but {labels} not checked since {when}",
+    "; изменений за неделю: {n}": "; changes this week: {n}",
+    "первая проверка — с ежедневным сбором": "the first check comes with the daily collection",
+    "все {n} открываются": "all {n} open",
+    "{broken} из {n} не открываются": "{broken} of {n} do not open",
+    "ссылок в профилях нет": "no links in the profiles",
+    "{found}; проверка {when}, следующая {next}": "{found}; checked {when}, next {next}",
+    "нет подключённых аккаунтов": "no accounts connected",
+    "ящик не принимает пароль приложения": "the mailbox does not accept the app password",
+    "ящик — первая проверка в течение 5 минут": "mailbox — the first check within 5 minutes",
+    "ящик проверен {when}": "mailbox checked {when}",
+    "воркер не отвечает, {n} опросов подряд": "the worker does not answer, {n} polls in a row",
+    "воркер — первый опрос в течение 5 минут": "worker — the first poll within 5 minutes",
+    "воркер ответил {when}": "the worker answered {when}",
+    "; тревожных писем за неделю: {n}": "; alarming emails this week: {n}",
+    "последний отчёт без данных — {reason}": "the last report got no data — {reason}",
+    "первый отчёт — с ежедневным сбором": "the first report comes with the daily collection",
+    "отчёт {when}: {n}": "report {when}: {n}",
+    "событий ещё не было — первые придут с подпиской, постом или реакцией":
+        "no events yet — the first come with a join, a post or a reaction",
+    "последнее событие {when}": "the last event {when}",
+    "Claude не отвечает с {when}": "Claude has not answered since {when}",
+    "лимит {n} в сутки": "a limit of {n} a day",
+    "проверено за неделю: {n}; {cap}": "checked this week: {n}; {cap}",
+    "{label} — не подключено": "{label} — not connected",
+    "{label} — нет ключа": "{label} — no key",
+    "{label} — выключено": "{label} — off",
+    "включено — пишет только о проблеме": "on — writes only about a problem",
+    "отправлять некуда: ни сайт, ни сторож не заданы": "nowhere to send: neither a site nor a watchdog is set",
+    "{what}: не доходят с {when} — {reason}": "{what}: not arriving since {when} — {reason}",
+    "{what}: последняя удачная {when}": "{what}: the last one landed {when}",
+    "{what}: ещё не отправлялись": "{what}: not sent yet",
+    "Сторож — не подключён: если я остановлюсь, никто не скажет":
+        "Watchdog — not connected: if I stop, nobody will say so",
+    "Пишу сразу: тишина и тихие часы сейчас не действуют": "I write at once: no mute and no quiet hours right now",
+    "; ждут сводки: {n}": "; waiting for the digest: {n}",
+    ", сборка {commit}": ", build {commit}",
 }
 
 # Russian singular → (English singular, English plural).
