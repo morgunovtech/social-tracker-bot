@@ -231,7 +231,7 @@ async def test_the_screen_says_what_a_week_cost(config, db):
     await db.add_api_usage("claude-opus-5-5", 100_000, 30_000)
     text = (await ui.comments_screen(db, config)).text
     assert "Платно: каждый комментарий — запрос к Claude по твоему ключу." in text
-    assert "За 7 дней: 2 проверки, ≈ $2,00 (Opus 5.5)." in text          # 200K in × $4 + 60K out × $20
+    assert "За 7 дней: 2 запроса, ≈ $2,00 (Opus 5.5)." in text           # requests to Claude; 200K in × $4 + 60K out × $20
     await db.add_api_usage("claude-future-9", 1500, 500)
     text = (await ui.comments_screen(db, config)).text
     assert "claude-future-9: 1\u00a0500 токенов на входе, 500 на выходе — цену этой модели я не знаю." in text

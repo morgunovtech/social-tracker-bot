@@ -161,6 +161,12 @@ STRINGS: dict[str, str] = {
     # bot/main.py: the / menu
     # bot/scheduler.py
     "📉 Подписчики за 30 дней": "📉 Followers over 30 days",
+    "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
+    "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
+    "восстановления пришли их заново через /setcookie и /igtoken.":
+        "📦 Database backup on request. To bring the history back from it, reply /restore to this message. "
+        "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
+        "send them again with /setcookie and /igtoken.",
     "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
     "восстановления пришли их заново через /setcookie и /igtoken.":

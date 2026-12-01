@@ -699,17 +699,23 @@ async def watchdog_screen(db: Database, config: Config) -> Screen:
         "",
         t("Если я остановлюсь — упадёт сервер, кончится место, отзовут токен бота — написать об этом я уже не смогу. "
           "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам."),
-        "",
-        t("<b>Как подключить</b> (бесплатно, 2 минуты):"),
-        t("1. Зарегистрируйся на healthchecks.io и нажми «Add Check»."),
-        t("2. В «Period» поставь 1 day, в «Grace Time» — 3 hours: сторож подождёт 3 часа после пропущенной "
-          "отметки и только потом напишет тебе."),
-        t("3. Скопируй ссылку вида https://hc-ping.com/… и нажми «🔗 Прислать ссылку» — я сразу отмечусь по ней "
-          "и скажу, дошло ли."),
-        t("Ссылка из TofsDevOps (задача «раз в сутки») тоже подходит — тогда на его главном экране появятся "
-          "строки по сетям."),
-        t("Пошагово: {guide}").format(guide=guide("watchdog")),
     ]
+    if where:
+        # Set: the how-to of a first connection would only push the state off the screen (until 1.23.0 it stayed).
+        lines += ["", t("Пошагово: {guide}").format(guide=guide("watchdog"))]
+    else:
+        lines += [
+            "",
+            t("<b>Как подключить</b> (бесплатно, 2 минуты):"),
+            t("1. Зарегистрируйся на healthchecks.io и нажми «Add Check»."),
+            t("2. В «Period» поставь 1 day, в «Grace Time» — 3 hours: сторож подождёт 3 часа после пропущенной "
+              "отметки и только потом напишет тебе."),
+            t("3. Скопируй ссылку вида https://hc-ping.com/… и нажми «🔗 Прислать ссылку» — я сразу отмечусь по ней "
+              "и скажу, дошло ли."),
+            t("Ссылка из TofsDevOps (задача «раз в сутки») тоже подходит — тогда на его главном экране появятся "
+              "строки по сетям."),
+            t("Пошагово: {guide}").format(guide=guide("watchdog")),
+        ]
     rows = [[_button(t("🔗 Прислать ссылку"), WD_URL)]]
     if where:
         rows.append([_button(t("🔄 Проверить снова"), f"{WATCHDOG}:test")])
@@ -1034,7 +1040,8 @@ async def _spending(db: Database, config: Config) -> list[str]:
         return lines
     calls = sum(row["calls"] for row in rows)
     known = [row for row in rows if row["model"] in price.PRICES]
-    checks = f"{calls} {plural(calls, 'проверка', 'проверки', 'проверок')}"
+    # Requests to Claude, not comments: one request may carry several (until 1.23.0 «7 проверок» next to «14 комментариев»).
+    checks = f"{calls} {plural(calls, 'запрос', 'запроса', 'запросов')}"
     if known:
         total = price.spent(rows)
         lines.append(t("За {days} дней: {checks}, ≈ {usd} ({models}).").format(
@@ -1520,6 +1527,7 @@ async def instagram(db: Database, config: Config) -> Screen:
     token = await ig.get_active_token(db, config)
     age = await ig.get_token_age_days(db)
     expiry = await ig.get_expiry(db)
+    working = False
     if not token:
         lines.append(t("🟠 Токена нет: без него число не собирается."))
     elif await db.get_setting("instagram_token_alerted") == "1":
@@ -1533,6 +1541,7 @@ async def instagram(db: Database, config: Config) -> Screen:
             ).format(date=date)
         )
     else:
+        working = True
         lines.append(
             t("✅ Число собирается само по токену из настроек хостинга.")
             if age is None
@@ -1557,7 +1566,11 @@ async def instagram(db: Database, config: Config) -> Screen:
             )
     lines += [
         "",
+        # A working token is replaced, not «ready» (until 1.23.0 the screen asked for it all the same).
         t(
+            "Заменить токен — «🔑 Прислать токен» и новый одним сообщением (то же — командой /igtoken). "
+            "Я проверю его и сразу удалю сообщение."
+        ) if working else t(
             "Когда токен готов, нажми «🔑 Прислать токен» и пришли его одним сообщением (то же — командой /igtoken). "
             "Я проверю его и сразу удалю сообщение."
         ),

@@ -1656,7 +1656,7 @@ async def _cb_backup(press: _Press, context, args: list[str]) -> None:
     """The database file now — before a migration or an experiment, not on Sunday."""
     config, db = _deps(context)
     await press.answer(t("📦 Отправляю бэкап…"))
-    await _send_backup(context.bot, config, db)
+    await _send_backup(context.bot, config, db, weekly=False)
 
 
 _ROUTES: dict[str, Route] = {

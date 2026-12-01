@@ -531,6 +531,10 @@ STRINGS: dict[str, str] = {
     "Ни одного письма: {networks} — если они пишут на другой ящик, перешли и его.": (
         "Not a single email: {networks} — if they write to another mailbox, forward that one too."
     ),
+    "Заменить токен — «🔑 Прислать токен» и новый одним сообщением (то же — командой /igtoken). "
+    "Я проверю его и сразу удалю сообщение.":
+        "To replace the token — «🔑 Send the token» and the new one in one message (/igtoken does the same). "
+        "I will check it and delete the message right away.",
     "<b>Как подключить</b> (бесплатно, 2 минуты):": "<b>How to connect it</b> (free, 2 minutes):",
     "🔗 Прислать ссылку": "🔗 Send the link",
     "🔄 Проверить снова": "🔄 Check again",
@@ -804,6 +808,7 @@ STRINGS: dict[str, str] = {
 # Russian singular → (English singular, English plural).
 PLURALS: dict[str, tuple[str, str]] = {
     "проверка": ("check", "checks"),
+    "запрос": ("request", "requests"),
     "проблема": ("problem", "problems"),
     "дн.": ("day", "days"),
     "день": ("day", "days"),
