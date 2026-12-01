@@ -2,6 +2,19 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.25.4 — 2026-12-01
+
+Docs and the setup skill only; the bot is unchanged since 1.25.3. What 1.24 and 1.25 added — 🔓 Утечки почты and 🔗 Проверка ссылок — was in the README's feature list and in its own guides, but not everywhere the bot is described.
+
+- **The one sentence** (`README.md`, `README.ru.md`, the GitHub description) names the email breaches and the link check: «spots signs of a hijack and your email in data breaches, checks comments and suspicious links».
+- **Privacy, said exactly** (`README*.md`, `docs/SETUP*.md`, `SECURITY.md`): Yandex gets the address without the part after «?», URLhaus the site's name, VirusTotal the domain; two requests go out with nothing connected — the domain of a link you send to rdap.org, and the weekly requests to the sites your profiles link to. `SECURITY.md` lists the HIBP key and the four link-check keys among the secrets and has a paragraph on what the two checks send.
+- **What it costs** (`docs/SETUP*.md`, `docs/WHY*.md`, the Railway listing): the weekly breach check is a paid HIBP key, from $4.39 a month; HIBP's own emails and the link check are free.
+- **`docs/FEATURES*.md`**: the secrets kept in the database include the Claude key, the mailbox password, the mail-worker token, the HIBP key and the link-check keys; «When it writes» has the breach alerts; the report example shows a password marked by a button as «больше года», as 1.22.2 reads it.
+- **`docs/connect/linkcheck*.md`**: 🟠 also when URLhaus sees malware handed out from the site or VirusTotal's engines doubt the domain, and only the exact link counts on GitHub, Dropbox and other shared sites (1.25.3); the domain's age comes from VirusTotal too; Google's answers stay in memory as long as Google allows.
+- **`docs/RAILWAY_TEMPLATE.md`**: both checks in the description, the use cases and the optional keys. Railway keeps its own copy — paste it into the template's Marketplace → Overview.
+- **The setup skill 1.1.8** offers the email breaches and the link check after the first network, with a reference page for each.
+- The tests fake HIBP and the link databases with a session object, not a local server: `README*.md`, `CLAUDE.md` and `CONTRIBUTING.md` say so.
+
 ## 1.25.3 — 2026-12-01
 
 - **🔗 Проверка ссылок: github.com is not «suspicious».** URLhaus is asked about the host. For github.com it answered with 100 malware files of other users, so the owner's own GitHub link read 🟠 «с этого сайта сейчас раздают вредоносные программы». On a platform anyone uploads to, only the exact link counts now. That covers the brands' own sites, GitHub, Dropbox, Discord, Mega, file hosts and shorteners. A dedicated site with malware files online still reads 🟠.

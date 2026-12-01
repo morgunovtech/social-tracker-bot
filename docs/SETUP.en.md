@@ -21,7 +21,7 @@ Each step says what to do, what you should see, and what to do if you see someth
 
 **What this is.** A personal tool, shared as is: free and open source (MIT), and I use it every day. It is not a service: there is no support with a guaranteed answer. If you get stuck — [If something went wrong](#if-something-went-wrong), [Claude](#help-from-claude), or a question in [Issues](https://github.com/morgunovtech/social-tracker-bot/issues) (needs a GitHub account) — I read them, but can't promise when I'll answer. If enough people need the bot, I'll build a hosted version with nothing to install.
 
-**Where your data goes.** The bot runs on your hosting and talks to Telegram. It talks to other services only if you connect them yourself: each connection's page has a section «What the bot reads and where it goes», and the full table is in [FEATURES.en.md](FEATURES.en.md#privacy).
+**Where your data goes.** The bot runs on your hosting and talks to Telegram. Other services get something only once you connect them yourself: each connection's page has a section «What the bot reads and where it goes». Two requests go out with nothing connected: rdap.org gets the domain of a link you send to check, for the site's age, and once a week each site your profile descriptions link to gets one request. The full table is in [FEATURES.en.md](FEATURES.en.md#privacy).
 
 ## What it costs
 
@@ -33,7 +33,8 @@ The bot itself is free, and there is no paid version. What costs money is hostin
 Optional, on your own bill:
 
 - **The AI comment check** (optional) — on your own Claude API key, billed by Anthropic: about $0.01 per comment. You set a daily limit, and the bot shows what the week cost.
-- **Everything else** — YouTube, Instagram, LinkedIn, the watchdog, security emails, the reputation report — is free: it needs only free keys and accounts.
+- **The weekly email breach check** (optional) — a Have I Been Pwned API key, from $4.39 a month. HIBP's emails about new breaches the bot reads for free.
+- **Everything else** — YouTube, Instagram, LinkedIn, the watchdog, security emails, the reputation report, the link check — is free: it needs only free keys and accounts.
 
 **Railway's terms** were checked against [its docs](https://docs.railway.com/reference/pricing/free-trial) on 30 Nov 2026 — check they haven't changed before you start:
 

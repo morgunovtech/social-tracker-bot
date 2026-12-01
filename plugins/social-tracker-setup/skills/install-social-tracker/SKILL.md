@@ -6,7 +6,7 @@ license: MIT
 
 # Install SocialTracker
 
-SocialTracker is a self-hosted Telegram bot: followers on Telegram, YouTube, Instagram and LinkedIn in one report, hijack signs, security emails, risky comments. It is **a personal tool shared as is** — free and open source, not a supported service. You guide the person through setting it up in their own browser; they keep control of every account.
+SocialTracker is a self-hosted Telegram bot: followers on Telegram, YouTube, Instagram and LinkedIn in one report, hijack signs, security emails, email breaches, a check of suspicious links, risky comments. It is **a personal tool shared as is** — free and open source, not a supported service. You guide the person through setting it up in their own browser; they keep control of every account.
 
 Talk to the person **in their language** (Russian or English — whichever they write in). Keep messages short: one step, what you see, what they need to do.
 
@@ -15,10 +15,10 @@ Talk to the person **in their language** (Russian or English — whichever they 
 1. It takes about 15 minutes for the bot and the first network; Instagram and security emails take longer.
 2. **The bot is free; hosting is what costs money, and the host is their choice.** Their own computer or server with Docker is free but takes a terminal — this skill doesn't set one up: point them to the guide (below) and stop. Railway is the easiest to launch, and this skill uses it: a 30-day trial, then **$5 a month** on the Hobby plan, which needs a regular (not prepaid) card that works for payments abroad.
 3. You will see what is on their screen, including tokens and keys on the pages you open.
-4. **They sign in themselves** — Telegram, Railway, Meta, Google, Anthropic, their mail. You never type passwords.
+4. **They sign in themselves** — Telegram, Railway, Meta, Google, Yandex, Anthropic, Have I Been Pwned, abuse.ch, VirusTotal, their mail. You never type passwords.
 5. **You never pay or enter card details.** Anything with a price is their decision and their hands.
 
-Then ask which network to connect first — one is enough for the first report: Telegram channel, YouTube, Instagram, LinkedIn. Offer the extras only after the first network works: the watchdog (recommended), security emails, the comment check (paid Claude key), the reputation report (only if they own a site).
+Then ask which network to connect first — one is enough for the first report: Telegram channel, YouTube, Instagram, LinkedIn. Offer the extras only after the first network works: the watchdog (recommended), security emails, email breaches (free through security emails, or a paid HIBP key for the weekly check), the link check (works without keys; free database keys), the comment check (paid Claude key), the reputation report (only if they own a site).
 
 ## The browser
 
@@ -38,6 +38,8 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
    - LinkedIn — [references/linkedin.md](references/linkedin.md)
    - Watchdog — [references/watchdog.md](references/watchdog.md)
    - Security emails — [references/mail.md](references/mail.md)
+   - Email breaches — [references/leaks.md](references/leaks.md)
+   - Link check — [references/linkcheck.md](references/linkcheck.md)
    - Comment check — [references/comments.md](references/comments.md)
    - Reputation report — [references/reputation.md](references/reputation.md)
 5. **The first report**: on «🏠 Главная» / «🏠 Home» the network's line shows its number — that confirms it is connected; have them pick the time zone there («🌍 Выбрать часовой пояс» / «🌍 Choose the time zone»); the scheduled report comes at «⏭», Saturday 08:00 by default (⚙️ → «📅 Дни отчёта» / «📅 Report days» for more often). Day-to-day changes start on the second day.

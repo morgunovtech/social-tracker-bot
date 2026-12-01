@@ -18,7 +18,7 @@ python3 -m venv .venv
 .venv/bin/pytest -q
 ```
 
-The tests never touch the network: Telegram is a fake bot, every API is a local HTTP server. CI runs the same on Python 3.12–3.15 (3.15 is the image's Python), plus `pip-audit`, a build of the production image and the mail-worker tests.
+The tests never touch the network: Telegram is a fake bot, every API is a local HTTP server or a fake session. CI runs the same on Python 3.12–3.15 (3.15 is the image's Python), plus `pip-audit`, a build of the production image and the mail-worker tests.
 
 - A new network is one module in `bot/platforms/` (a `Platform` subclass) plus an entry in `PLATFORMS`.
 - Monitors live in `bot/monitors/`; every alert goes through a monitor the user can switch off in `/modules` — the failed deploy and the weekly OSV/PR list too (monitor «Для разработчика», off by default on a new install: `Monitor.default_on`). Two messages are about the bot itself and have no switch: «🔄 Бот обновился» after a deploy and the one-time «ℹ️ После обновления я работаю иначе». Nor do the messages that are not alerts: the scheduled report, the monthly digest, the Sunday backup and the one-time watchdog offer.

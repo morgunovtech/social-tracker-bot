@@ -1,6 +1,6 @@
 # SocialTracker
 
-> A free, open-source Telegram bot for people who want to run their social media without getting stuck in it: it tracks your audience on Telegram, YouTube, Instagram and LinkedIn, spots signs of a hijack, checks comments and shows how people and AI find you. Quiet while all is well.
+> A free, open-source Telegram bot for people who want to run their social media without getting stuck in it: it tracks your audience on Telegram, YouTube, Instagram and LinkedIn, spots signs of a hijack and your email in data breaches, checks comments and suspicious links, and shows how people and AI find you. Quiet while all is well.
 
 It takes over what isn't the content but needs regular attention. The posts stay yours: the bot never writes or publishes anything. Its principles are those of [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): free, self-hosted, open source, privacy first and attention last.
 
@@ -63,7 +63,7 @@ The bot is built to take things off your mind, not to add another feed.
 
 - Everything stays on your server: the history, the channel's events, the security log — in SQLite on your volume. No analytics, no trackers.
 - The bot reads only data of your own accounts, through official APIs where they exist, and never asks for their passwords. The one password it takes is the app password of a separate mailbox made for it, if you choose that way to security emails — kept out of the backup and the logs.
-- It talks to Telegram, and to other services only once you connect them: your network's API with your own key, the Claude API for the comment check (the text, without the author's name or id), your separate mailbox, Have I Been Pwned (only the email addresses you gave it, with your key), databases of dangerous sites when you send a link to check (Google gets only 4 bytes of the address's hash, VirusTotal and URLhaus only the domain); and once a week the sites the links in your profile descriptions lead to — one request per hop, nothing of yours sent. What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy).
+- It talks to Telegram, and to other services only once you connect them: your network's API with your own key, the Claude API for the comment check (the text, without the author's name or id), your separate mailbox, Have I Been Pwned (only the email addresses you gave it, with your key), the databases of dangerous sites you added keys for, when you send a link to check (Google gets only 4 bytes of the address's hash, Yandex the address without the part after «?», URLhaus the site's name, VirusTotal the domain). Two go out with nothing connected: rdap.org gets the domain of a link you send to check, for the site's age, and once a week each site your profile descriptions link to gets one request per hop, nothing of yours sent. What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy).
 - Keys and tokens sent in the chat are deleted from it at once, never shown or logged, and left out of the weekly backup the bot sends you.
 - Security notes and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 
@@ -71,7 +71,7 @@ The bot is built to take things off your mind, not to add another feed.
 
 - **No promise of safety.** The bot notices the usual signs of a hijack and forwards security emails; it does not make an account impossible to take over, and it sees only what the networks show it.
 - **Not everything is automatic.** LinkedIn has no official API for a personal profile's follower count, so by default you type the number in; collecting it with a cookie is against LinkedIn's User Agreement and at your own risk. Telegram gives bots no views, forwards or citations. Instagram's token can expire and needs a new one by hand.
-- **Outside services can change or stop.** Railway, Telegram, Meta, Google, LinkedIn and Anthropic set their own terms and APIs; a connection can break until a new version of the bot fixes it.
+- **Outside services can change or stop.** Railway, Telegram, Meta, Google, Yandex, LinkedIn, Cloudflare, Anthropic, Have I Been Pwned, URLhaus and VirusTotal set their own terms and APIs; a connection can break until a new version of the bot fixes it.
 - **No guaranteed support.** Issues are read, but an answer and its timing are not promised.
 
 ## For developers and self-hosting
@@ -88,7 +88,7 @@ Everything below is off the path of a first install.
 - **Configuration.** Only `BOT_TOKEN` is required; everything else is connected in the chat, and what is set in the chat wins over `.env`. Every variable, with a comment: [`.env.example`](.env.example); what each one does: [FEATURES.en.md → Setup](docs/FEATURES.en.md#setup).
 - **Setup with Claude Code** in one line: `/plugin install social-tracker-setup --marketplace morgunovtech/social-tracker-bot`, then ask «set up SocialTracker»; claude.ai and Cowork: [Help from Claude](docs/SETUP.en.md#help-from-claude).
 - **Updates and CI/CD.** Dependabot, CI (ruff, pytest on Python 3.12–3.15, pip-audit, the image build), auto-merge rules and the deploy watch: [FEATURES.en.md → Updates](docs/FEATURES.en.md#updates).
-- **Development.** `ruff check .`, `pytest -q` (offline: a fake Telegram, local HTTP servers for every API), `pip-audit -r requirements.txt --strict` — the venv, the layout and how to add a network: [FEATURES.en.md → Development](docs/FEATURES.en.md#development) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Development.** `ruff check .`, `pytest -q` (offline: a fake Telegram, a local HTTP server or a fake session for every API), `pip-audit -r requirements.txt --strict` — the venv, the layout and how to add a network: [FEATURES.en.md → Development](docs/FEATURES.en.md#development) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Document | What is in it |
 |---|---|
