@@ -50,6 +50,12 @@ def _delta_str(current: int, previous: int | None) -> str:
     return "" if previous is None else _signed(current - previous)
 
 
+def _week_delta(current: int, previous: int | None) -> str:
+    """📅 Неделя's change: «±0» for none, as «🧾 Итоги недели» says it."""
+    delta = _delta_str(current, previous)
+    return "±0" if delta == "0" else delta
+
+
 def _decimal(text: str) -> str:
     """The decimal separator of the chat language: «6,7» in Russian, "6.7" in English."""
     return text.replace(".", ",") if language() == "ru" else text
@@ -350,7 +356,7 @@ async def build_week_report(db: Database) -> str:
             total_prev += count_prev
             lines.append(
                 t("{label} — {count} ({delta}, было {prev})").format(
-                    label=label, count=_fmt(count_now), delta=_delta_str(count_now, count_prev), prev=_fmt(count_prev)
+                    label=label, count=_fmt(count_now), delta=_week_delta(count_now, count_prev), prev=_fmt(count_prev)
                 )
             )
         else:
@@ -363,7 +369,8 @@ async def build_week_report(db: Database) -> str:
     lines.append("")
     total_line = t("📈 Всего — {total}").format(total=_fmt(total_now))
     if prev_complete:
-        total_line += t(" ({delta} за неделю)").format(delta=_delta_str(total_now, total_prev))
+        # This week is since Monday — the home screen's «за неделю» is the last 7 days (until 1.23.0 both read so).
+        total_line += t(" ({delta} с понедельника)").format(delta=_week_delta(total_now, total_prev))
     lines.append(total_line)
 
     return "\n".join(lines)

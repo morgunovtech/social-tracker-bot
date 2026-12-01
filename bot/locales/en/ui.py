@@ -779,7 +779,7 @@ STRINGS: dict[str, str] = {
     "{label} — не заданы": "{label} — none set",
     "{what} — сбой с {when}": "{what} — failing since {when}",
     "Сторож — не подключён": "Watchdog — not connected",
-    "Пишу сразу, без тишины": "I write at once, no silence",
+    "Пишу сразу: паузы и тихих часов нет": "I write right away: no mute, no quiet hours",
     ", ждут: {n}": ", waiting: {n}",
     "<b>🩺 Все статусы</b> · {time}": "<b>🩺 All statuses</b> · {time}",
     "<i>Зелёное — проверка запускалась вовремя и ничего не нашла.</i>":

@@ -205,6 +205,7 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
     previous: dict[str, int] = {}
     failed: dict[str, str] = {}
     said = False
+    zero: list[str] = []
     for source in SOURCES:
         if not await monitors.is_on(db, config, source.monitor):
             continue
@@ -233,9 +234,13 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
         if before is not None:
             previous[source.monitor] = before.total
         if not now.total:
+            zero.append(t(source.label))
             continue
         said = True
         lines.append(ai_line(now, before) if source.monitor == "rep_ai" else search_line(source.label, now, before))
+    if said and zero:
+        # A zero is said once the report says anything: until 1.23.0 «Поиски — за …» stood over nothing.
+        lines.append(t("🔍 {sources}: 0 показов по брендовым запросам").format(sources=", ".join(zero)))
     keep = {LAST_KEY: json.dumps({
         "windows": {m: [a.isoformat(), b.isoformat()] for m, (a, b) in windows.items()},
         "totals": totals, "before": previous, "failed": failed})}

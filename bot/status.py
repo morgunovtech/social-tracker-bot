@@ -334,7 +334,7 @@ async def _bot(db: Database, config: Config) -> list[Row]:
     if silence:
         rows.append(Row(INFO, silence + (t(", ждут: {n}").format(n=held) if held else "")))
     else:
-        rows.append(Row(INFO, t("Пишу сразу, без тишины")))
+        rows.append(Row(INFO, t("Пишу сразу: паузы и тихих часов нет")))
     build = t(", сборка {commit}").format(commit=config.app_commit[:7]) if config.app_commit else ""
     rows.append(Row(INFO, t("Версия {version}").format(version=version) + build))
     return rows
