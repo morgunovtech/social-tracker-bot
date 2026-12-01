@@ -97,6 +97,9 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
     rows = [row.line for row in (await status.sections(db, cfg))["Проверки"]]
     assert any(line.startswith("🟠 Число подписчиков на сайте — сбой с ") for line in rows)
     assert "🔴 Письма безопасности — воркер молчит 6 опросов" in rows
+    # Each line that is not green leads to where it is looked into, each screen once.
+    looks = buttons((await ui.status_screen(db, cfg)).keyboard)
+    assert {cb.SETTINGS, cb.MAIL, cb.SECURITY} <= set(looks) and looks[cb.MAIL] == "✉️ Письма безопасности"
 
 
 async def test_the_screen_the_button_and_the_command(make_update, make_context, db, insert):
@@ -108,7 +111,8 @@ async def test_the_screen_the_button_and_the_command(make_update, make_context, 
     await handlers.on_callback(update, make_context())
     text = update.callback_query.edits[0]
     assert text.startswith("<b>🩺 Все статусы</b> · ") and "\n✅ " in text and "<b>Проверки</b>" in text
-    assert buttons(update.callback_query.markups[0]) == {"home": "🏠 Главная"}
+    # A line that is not green leads to where it is looked into: here the checklist nobody filled.
+    assert buttons(update.callback_query.markups[0]) == {"sec": "🛡 Безопасность", "home": "🏠 Главная"}
     command = make_update(text="/status")
     await handlers.cmd_status(command, make_context())
     assert command.message.replies[0] == text

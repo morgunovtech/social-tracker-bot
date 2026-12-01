@@ -572,7 +572,17 @@ async def status_screen(db: Database, config: Config) -> Screen:
     for title, rows in found.items():
         if rows:
             lines += ["", f"<b>{esc(t(title))}</b>", *(esc(row.line) for row in rows)]
-    return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
+    # A button to where each line that is not green is looked into (until 1.23.0, only 🏠 Главная).
+    look = [_button(t(_SCREEN_LABELS[screen]), screen) for screen in status.fixes(found) if screen in _SCREEN_LABELS]
+    return Screen("\n".join(lines), InlineKeyboardMarkup([*_rows(look), _home()]))
+
+
+# The screens a line of 🩺 Все статусы may lead to, by their buttons' words elsewhere.
+_SCREEN_LABELS = {
+    SECURITY: "🛡 Безопасность", MAIL: "✉️ Письма безопасности", REPUTATION: "🔎 Репутация",
+    COMMENTS: "💬 Комментарии", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
+    DYNAMICS: "📈 Динамика", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
+}
 
 
 def mute_picker() -> Screen:
