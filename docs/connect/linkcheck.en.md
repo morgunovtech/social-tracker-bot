@@ -22,7 +22,7 @@ For the bot to also check links against databases of dangerous sites, it needs k
 Send the link to the bot's chat or forward a message with it, up to three links at a time. Or use «🔗 Check a link» on 🔌 Connections → 🔗 Link check. The answer is one of:
 
 - 🔴 **dangerous**: a database lists it, or it is code instead of an address;
-- 🟠 **suspicious**: the address poses as a known service, the domain is less than a month old, or the link's text shows one site while it leads to another;
+- 🟠 **suspicious**: the address poses as a known service, the domain is less than a month old, the link's text shows one site while it leads to another, or a database doubts the site — URLhaus sees malware handed out from it right now, or VirusTotal's engines doubt the domain — one calls it malicious, or two call it suspicious. On a site anyone uploads to — GitHub, Dropbox, file hosts, shorteners — only the exact link counts: other people's files there say nothing about yours;
 - ✅ **not found in the databases** — not "safe": new phishing pages reach the databases hours later;
 - ℹ️ without keys, «nothing suspicious in the address itself»; for a shortened link (bit.ly, clck.ru) the real address can't be seen, and the bot asks for the full one.
 
@@ -71,9 +71,9 @@ Only when you send a link, one request to each connected database:
 - **Yandex** gets the address without the part after «?» and after «#».
 - **URLhaus** gets the site's name.
 - **VirusTotal** gets the domain.
-- **rdap.org** (no key) gets the domain, for its registration date. For .ru and some other zones it doesn't know the date, and the age line is then left out.
+- **rdap.org** (no key) gets the domain, for its registration date; with a VirusTotal key the date comes from VirusTotal too. For .ru and some other zones it doesn't know the date, and the age line is then left out.
 
-The keys are stored in the bot's database and never go into a backup or the log. The bot keeps neither the links nor the answers.
+The keys are stored in the bot's database and never go into a backup or the log. The bot writes down neither the links nor the answers; Google's answers stay in memory only as long as Google allows.
 
 ## How to turn it off and delete it
 
