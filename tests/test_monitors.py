@@ -1,7 +1,7 @@
 import dataclasses
 import json
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -327,6 +327,24 @@ def test_a_range_stored_as_a_day_before_1_22_2_is_read_as_the_range():
     # A mail's day and a day no button gave stay days.
     mail = {hygiene.PASSWORD_KEY: hygiene.Mark((today - timedelta(days=183)).isoformat(), hygiene.BY_MAIL, today)}
     assert hygiene.password_status(mail, today)[1] == "183 дн. назад"
+
+
+def test_an_undated_mark_from_before_1_19_0_is_read_as_the_one_button_that_fits():
+    """Before 1.19.0 a mark kept no day, but it was tapped between 03.11 and 30.11
+    2026 — the owner's Telegram: «больше года» on 03.11, «394 дн.» on 01.12."""
+    today = utcnow().date()
+
+    def undated(day):
+        return {hygiene.PASSWORD_KEY: hygiene.Mark(day.isoformat(), hygiene.BY_YOU, None)}
+
+    telegram = hygiene.password(undated(date(2026, 11, 3) - timedelta(days=366)), today)
+    assert (telegram.day, telegram.age.value, telegram.since) == (None, "year", (today - date(2026, 11, 3)).days)
+    half = hygiene.password(undated(date(2026, 11, 20) - timedelta(days=180)), today)
+    assert (half.age.value, half.since) == ("half", (today - date(2026, 11, 20)).days)
+    tapped_today = hygiene.password(undated(date(2026, 11, 10)), today)          # «сегодня» on 10.11: a day
+    assert tapped_today == hygiene.Password(date(2026, 11, 10), None, 0)
+    older = hygiene.password(undated(date(2025, 1, 1)), today)                  # no button fits: a day
+    assert older == hygiene.Password(date(2025, 1, 1), None, 0)
 
 
 def test_the_password_buttons_store_a_day_or_a_range():

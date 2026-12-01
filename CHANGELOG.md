@@ -2,6 +2,12 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.22.3 — 2026-12-01
+
+- **An undated password mark is read as its range too.** 1.22.2 read an old «около месяца / полугода / больше года» tap as its range only when the mark kept the day of the tap — marks have kept it since 1.19.0. One made earlier still showed days: the owner's Telegram said «пароль не менялся 394 дн.» after the update. Such a tap happened between 03.11.2026, when the password buttons came (#16), and 30.11.2026, when marks began keeping their day — fewer days than lie between any two buttons — so only one button fits the stored day, and the mark is read as that range from that day: the owner's Telegram is «больше года назад», tapped 03.11. A day no button fits stays a day.
+
+**Tests:** `tests/test_monitors.py` — an undated «больше года» and «около полугода» are read as ranges, an undated «сегодня» and a day no button fits stay days.
+
 ## 1.22.2 — 2026-12-01
 
 - **The password question's answer stays the range you picked.** «около месяца назад», «около полугода назад» and «больше года / не помню» were stored as a day — 30, 180 or 366 days before the tap — and every screen then counted days from it: «около полугода» read «180 дн. назад» and turned into the one-year advice only 185 days later; «больше года» read «366 дн.», and «394 дн.» a month on. Now such an answer is kept as its range — 1–90, 91–365 or over 365 days on the day of the answer — and shown as one: in the answer's words, after a month in months («4–14 мес. назад»), later «больше года назад». 🟠 «пароль, похоже, не менялся больше года» comes when the middle of the range passes a year, «пароль не менялся больше года» when all of it has. A date from a security mail, and «сегодня», are known to the day and still counted in days. Found while filling the checklist from the accounts' own security pages: a password changed 11 months before had only «около полугода» to answer, and the screens said «180 дн.».
