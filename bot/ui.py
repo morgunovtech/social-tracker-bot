@@ -90,6 +90,7 @@ from bot.reporter import (
     build_week_report,
     home_lines,
     mark_legend,
+    round_examples,
     usd,
 )
 from bot.scheduler import get_report_schedule, get_report_tz, is_quiet_mode, zone_chosen
@@ -200,15 +201,20 @@ def welcome(claimed: bool = False, fresh: bool = False) -> str:
     """The /start greeting in the chat language; claimed — this /start just
     made the sender the owner; fresh — no network is connected yet, so the
     greeting says where to start. The watchdog is offered by itself after
-    the first collection (BOT_PRINCIPLES §6); step 3 only says so."""
+    the first collection (BOT_PRINCIPLES §6); step 3 only says so. The two
+    marks of «🧾 Итоги недели» are taught here, before the first report has
+    them; the report explains 🎯 once more the first time it carries one."""
     head = t("✅ Теперь этот бот твой: он отвечает только тебе.") + "\n\n" if claimed else ""
     text = head + t(
         "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\n"
         "Пока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок "
-        "или админов и о письмах про новые входы пишу сразу, а сводку присылаю по расписанию.\n\n"
+        "или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». "
+        "В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), "
+        "а ↳ — подробности строки над ней.\n\n"
         "Под полем ввода — три кнопки: «{home}» — главный экран, «{about}» — что я делаю и все команды, "
         "«{icons}» — что значат значки и что звонит."
-    ).format(home=t(HOME_BUTTON_TEXT), about=t(ABOUT_BUTTON_TEXT), icons=t(ICONS_BUTTON_TEXT))
+    ).format(home=t(HOME_BUTTON_TEXT), about=t(ABOUT_BUTTON_TEXT), icons=t(ICONS_BUTTON_TEXT),
+             examples=round_examples())
     if fresh:
         text += "\n\n" + t(
             "С чего начать:\n"
@@ -1727,7 +1733,7 @@ def about_screen() -> Screen:
         t("<b>📖 Что я умею</b>"),
         "",
         t(
-            "Пока всё в порядке — молчу; о проблеме пишу сразу, а сводку присылаю по расписанию. "
+            "Пока всё в порядке — молчу; о проблеме пишу сразу, а «🧾 Итоги недели» присылаю по расписанию. "
             "Сети, ключи и расписание — кнопками, без правки файлов."
         ),
         "",

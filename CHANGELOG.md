@@ -2,6 +2,13 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.22.1 — 2026-12-01
+
+- **🎯 and ↳ are taught at the start.** The `/start` greeting says what «🧾 Итоги недели» is and what its two marks mean — 🎯 a network that passed a round number this week, ↳ the details of the line above — before the first report has them; the report still explains 🎯 once the first time it carries one, and «❓ Значки» keeps both. Asked by the owner: a mark is worth keeping only if the reader is taught it.
+- The greeting and «📖 Что я умею» no longer call the report «сводка»: it is «🧾 Итоги недели», as the button.
+
+**Tests:** `tests/test_handlers.py` checks the greeting teaches both marks; `tests/test_i18n.py` and `tests/test_plain_language.py` render it in English and plainly, as before.
+
 ## 1.22.0 — 2026-12-01
 
 The owner read the English preview of «🧾 Итоги недели» and found what a reader trips on: one fact told three times by three methods, dates that disagree with the title, a sign whose meaning was a guess, a zero nobody could explain. This release makes the report say each thing once, by one method, for the days in its title.
