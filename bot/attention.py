@@ -150,13 +150,15 @@ async def _reputation(db: Database, config: Config) -> list[Item]:
     return found
 
 
-async def items(db: Database, config: Config) -> list[Item]:
+async def items(db: Database, config: Config, events: bool = True) -> list[Item]:
     """Every open problem, 🔴 first, then 🟠, then ⚠️; within a level in the
     order above: the networks, the security mails, the checklist, the
-    deliveries, the mailbox, the reputation report."""
+    deliveries, the mailbox, the reputation report. events=False leaves the
+    security mails and profile changes out: «🧾 Итоги недели» lists the
+    week's in a section of their own."""
     found = [
         *await _networks(db, config),
-        *await _security_events(db),
+        *(await _security_events(db) if events else []),
         *await _hygiene(db, config),
         *await _outgoing(db, config),
         *await _mailbox(db, config),

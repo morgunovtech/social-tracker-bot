@@ -10,7 +10,19 @@ from zoneinfo import ZoneInfo
 import pytest
 from conftest import COOKIE, FakeBot
 
-from bot import handlers, humanize, i18n, monitors, notifier, reporter, scheduler, tofs_status, ui, watchdog
+from bot import (
+    handlers,
+    humanize,
+    i18n,
+    monitors,
+    notifier,
+    reporter,
+    scheduler,
+    summary,
+    tofs_status,
+    ui,
+    watchdog,
+)
 from bot.config import Config
 from bot.db import utcnow
 from bot.i18n import plural, t
@@ -251,13 +263,10 @@ async def test_reports_and_tables(config, db, insert):
         "linkedin_cookie_expired": True,
         "instagram_token_missing": True,
     }
-    text, _ = await reporter.build_report(db, errors=errors, platforms=config.enabled_platforms)
-    english_only(text)
-    text, _ = await reporter.build_report(db, errors={"linkedin_cookie_aging": 340, "instagram_token_expired": True})
-    english_only(text)
-    text, _ = await reporter.build_report(db, errors={"instagram_token_expiring": 1})
-    english_only(text)
-    english_only((await reporter.build_report(db, platforms=["tiktok"]))[0])
+    for errs in (errors, {"linkedin_cookie_aging": 340, "instagram_token_expired": True}, {"instagram_token_expiring": 1}):
+        await tofs_status.remember_errors(db, errs)
+        english_only(await summary.build(db, config))                       # the weekly report, problems first
+    english_only("\n".join(await reporter.week_lines(db, config.enabled_platforms)))
     english_only(await reporter.build_week_report(db))
     english_only(await reporter.build_month_report(db))
     english_only(await reporter.build_history_all(db, 7))
@@ -277,9 +286,7 @@ async def test_reports_and_tables(config, db, insert):
 
 
 async def test_alerts(config, db):
-    outcome = CollectOutcome(
-        report="", has_change=True,
-        drops={"telegram": (1000, 900)}, spikes={"youtube": (100, 600)}, milestones=[("instagram", 1000)],
+    outcome = CollectOutcome(drops={"telegram": (1000, 900)}, spikes={"youtube": (100, 600)}, milestones=[("instagram", 1000)],
         errors={"linkedin_cookie_expired": True, "youtube": True},
     )
     for line in followers.alert_lines(outcome):
@@ -287,11 +294,11 @@ async def test_alerts(config, db):
     await db.set_setting("fail_streak_youtube", "1")
     for line in await collection.alert_lines(db, outcome):
         english_only(line)
-    missing = CollectOutcome(report="", has_change=False, errors={"instagram_token_missing": True})
+    missing = CollectOutcome(errors={"instagram_token_missing": True})
     for line in await collection.alert_lines(db, missing):
         english_only(line)
     await db.set_setting(ig.EXPIRES_KEY, (utcnow() + timedelta(days=5)).isoformat())
-    expiring = CollectOutcome(report="", has_change=False, errors={"instagram_token_expiring": 5})
+    expiring = CollectOutcome(errors={"instagram_token_expiring": 5})
     lines = await collection.alert_lines(db, expiring)
     assert lines
     for line in lines:
@@ -333,7 +340,7 @@ async def test_alerts(config, db):
     await db.set_setting("run_fail_since", (now - timedelta(days=2)).isoformat())
     await db.set_setting("fail_streak_telegram", "3")
     await db.set_setting("fail_since_telegram", (now - timedelta(days=3)).isoformat())
-    back = CollectOutcome(report="", has_change=False, collected={"telegram": (1000, "api")})
+    back = CollectOutcome(collected={"telegram": (1000, "api")})
     for line in await collection.alert_lines(db, back, ZoneInfo("Europe/Moscow")):
         english_only(line)
     await db.set_setting("run_fail_last_date", "")
@@ -557,3 +564,69 @@ async def test_reputation_report_and_screen(config, db, monkeypatch):
     screen_english(await ui.reputation_screen(db, config))
     for kind in ("rep_words", "rep_google", "rep_yandex", "rep_ai"):
         screen_english(ui.input_prompt(kind))
+
+
+async def test_week_in_review(config, db, insert):
+    """«🧾 Итоги недели» with every part filled, then a quiet week and no data, in English."""
+    import json
+
+    from bot import reputation
+    from bot.monitors import links, outgoing
+
+    english_only(await summary.build(db, config))                               # no data yet
+    for day in range(30, -1, -1):
+        if day not in (3, 4):                                                   # two missed days
+            insert("telegram", 990 + (30 - day) * 3, day)
+        insert("youtube", 126, day)
+    english_only(await summary.build(db, config))                               # a quiet week
+    with_all = dataclasses.replace(config, anthropic_api_key="k", site_ingest_url="https://s.example/api",
+                                   site_ingest_token="t")
+    await hygiene.set_answer(db, "telegram", "2fa", "off")
+    now = utcnow()
+    await db.add_channel_event(-100, "join", 1, "Ivan", "From IG", now)
+    await db.add_channel_event(-100, "join", 2, "Anna", "", now)
+    await db.add_channel_post(-100, 10, "photo", now)
+    await db.set_post_reactions(-100, 10, 4, '{"👍": 3, "❤": 1}', now)
+    await db.set_post_reactions(-100, 11, 9, '{"🔥": 9}', now)                 # a post from before the bot watched
+    await db.set_setting("rep_cloudflare_token", "cf")
+    await db.set_setting("rep_google_key", "{}")
+    await db.set_setting(reputation.LAST_KEY, json.dumps({"start": "2026-11-21", "end": "2026-11-27",
+        "totals": {"rep_ai": 223, "rep_google": 4}, "before": {"rep_ai": 199, "rep_google": 2}, "failed": {}}))
+    await db.add_event("profile:youtube:1", "YouTube", "profile", humanize.dump(
+        humanize.phrase("🟠 {platform}: новая {field}", platform="YouTube", field=humanize.phrase("аватарка канала"))))
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "broken"},
+        "https://b.tech": {"state": "redirect"}, "https://c.tech": {"state": "technical"}}))
+    await db.set_setting(links.CHECKED_KEY, now.isoformat())
+    for i, category in enumerate(["ok", "fraud", "spam"]):
+        await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
+    await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900)     # a model with a price: «≈ $…»
+    await watchdog.save(db, "https://hc-ping.com/1b2c3d4e-5f60-7182")
+    await outgoing.record(None, with_all, db, outgoing.SITE, "rejected:401")
+    text = await summary.build(db, with_all)
+    english_only(text)
+    assert "🧾 Week in review · " in text and "collection gaps: Telegram — 2 days" in text
+    assert "1 doesn't open, 1 through a redirect, 1 to a technical address" in text and " · ≈ $0.0" in text
+    await watchdog.record(db, "not_found")
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))
+    english_only(await summary.build(db, with_all))
+    screen_english(await ui.home(db, with_all))
+
+    # «🩺 All statuses» in its states: waiting, late, failing, off, fine.
+    from bot.monitors import mail, profile
+
+    screen_english(await ui.status_screen(db, with_all))
+    late = (utcnow() - timedelta(days=3)).isoformat()
+    for key in (profile.checked_key("telegram"), mail.POLLED_KEY, links.CHECKED_KEY, reputation.SENT_KEY):
+        await db.set_setting(key, late)
+    await db.set_setting("mail_fail_streak", "1")
+    await db.set_setting(comments.API_FAIL_KEY, str(comments.API_FAIL_AFTER))
+    await db.set_setting(comments.API_FAIL_SINCE_KEY, late)
+    await db.set_setting(ig.EXPIRES_KEY, ig.NEVER)
+    mail_on = dataclasses.replace(with_all, security_mail_url="https://mail.example", security_mail_token="s",
+                                  mailbox_address="bot@example.com", mailbox_password="p", instagram_username="x")
+    screen_english(await ui.status_screen(db, mail_on))
+    await db.set_setting("mail_fail_streak", str(mail.UNREACHABLE_AFTER))
+    await monitors.set_switch(db, "links", False)
+    await notifier.set_mute(db, timedelta(hours=1))
+    screen_english(await ui.status_screen(db, mail_on))
+    await notifier.set_mute(db, None)

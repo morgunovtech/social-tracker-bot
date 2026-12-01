@@ -65,19 +65,19 @@ def test_recovery_is_one_message_with_how_long():
 
 
 async def test_an_alerted_collection_streak_ends_with_how_long_it_lasted(db):
-    failed = CollectOutcome(report="", has_change=False, errors={"youtube": True})
+    failed = CollectOutcome(errors={"youtube": True})
     assert await collection.alert_lines(db, failed) == []                       # day 1
     await db.set_setting("fail_last_date_youtube", (utcnow().date() - timedelta(days=1)).isoformat())
     (alert,) = await collection.alert_lines(db, failed)                          # day 2: alerted
     assert alert.startswith("🟠 YouTube: не удаётся собрать данные 2 дн. подряд\n\n")
     await db.set_setting("fail_since_youtube", (utcnow() - timedelta(days=2, hours=1)).isoformat())
-    working = CollectOutcome(report="", has_change=False, collected={"youtube": (130, "api")})
+    working = CollectOutcome(collected={"youtube": (130, "api")})
     (back,) = await collection.alert_lines(db, working, MSK)
     assert back.startswith("✅ YouTube: данные снова собираются. Не собирались 2 дн. 1 ч (")
     assert await collection.alert_lines(db, working, MSK) == []                 # told once
 
 
 async def test_a_streak_that_was_never_alerted_ends_quietly(db):
-    await collection.alert_lines(db, CollectOutcome(report="", has_change=False, errors={"youtube": True}))
-    working = CollectOutcome(report="", has_change=False, collected={"youtube": (130, "api")})
+    await collection.alert_lines(db, CollectOutcome(errors={"youtube": True}))
+    working = CollectOutcome(collected={"youtube": (130, "api")})
     assert await collection.alert_lines(db, working) == []

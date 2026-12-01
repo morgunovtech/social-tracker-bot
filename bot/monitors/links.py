@@ -301,6 +301,21 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
     return sent
 
 
+async def last_check(db: Database) -> tuple[dict[str, int], datetime | None]:
+    """How many links the last check found in each state ({'ok': 4,
+    'broken': 1}) and when it ran; ({}, None) before the first check."""
+    try:
+        state = json.loads(await db.get_setting(STATE_KEY) or "{}")
+    except ValueError:
+        state = {}
+    counts: dict[str, int] = {}
+    for entry in state.values() if isinstance(state, dict) else ():
+        kind = entry.get("state") if isinstance(entry, dict) else None
+        if kind:
+            counts[kind] = counts.get(kind, 0) + 1
+    return counts, _when(await db.get_setting(CHECKED_KEY))
+
+
 async def run(bot: Bot, config: Config, db: Database) -> int:
     """The weekly check, from the daily job: when it is due and switched on."""
     if not await monitors.is_on(db, config, MONITOR_ID) or not await due(db):

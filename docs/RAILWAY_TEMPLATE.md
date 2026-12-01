@@ -30,7 +30,7 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 
 ## Common Use Cases
 
-- One daily collection and one weekly report of your follower counts across four networks, with deltas, a 30-day chart, milestones and a forecast
+- One daily collection and one short weekly report — on schedule, or on a button whenever you like — of everything the bot saw: followers across four networks with milestones and a forecast, the channel, reputation, security and how the bot itself worked, then a 30-day chart
 - An alert within half an hour when a profile is renamed, gets a new admin or a strange link — the first signs of a hijacked account
 - The life of your Telegram channel: who joined and left, through which invite link, every post and its reactions
 - A weekly reputation report: how often your name was searched for, and how often AI assistants opened your pages

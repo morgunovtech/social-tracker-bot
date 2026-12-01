@@ -8,8 +8,8 @@ The bot is modular: connect only the platforms you have, and switch monitors on 
 
 **Followers**
 
-- **Daily collection, weekly report**: deltas for the day / week / month, a 14-day sparkline, a 30-day PNG chart, the week's leader by growth, a monthly digest on the 1st. The report comes on the days and at the time you choose, in your time zone (Saturday, 08:00 by default, in the zone of the interface language: `Europe/Moscow` with `BOT_LANG=ru`, UTC with `en`). Every platform is optional — connect only the ones you have.
-- **Life of the channel** (Telegram, the bot as a channel admin): who joined and who left for 24 hours, 7 and 30 days, through which invite link they came, every post and the reactions it gathered, the most reacted posts of the month, the latest events with names — the part of TGStat an admin bot can do by itself, on your own server. One line of it in every report. Views, forwards and the citation index are not in the Bot API: those stay in Telegram's own statistics.
+- **Daily collection, a weekly report — and on a button at any moment.** The report «🧾 Week in review» comes on the days and at the time you choose, in your time zone (Saturday, 08:00 by default, in the zone of the interface language: `Europe/Moscow` with `BOT_LANG=ru`, UTC with `en`), and the «🧾 Week in review» button on the home screen and `/summary` send it now. One short message about everything the bot saw over the week: first what needs you, then the followers (the total and each network over the week, milestones, the leader, speeding up or slowing down, the nearest forecast), the channel (the week's best post, where people came from), the last reputation report with its change against the week before, security (the checklist, the week's security emails and profile changes, the links in the profiles, the comments and what they cost) and how the bot itself worked (collection gaps, the watchdog, deliveries). A check with nothing to tell is a word in the last line, «✅ Nothing to report: …», not a line of its own. A 30-day PNG chart follows the report; on the 1st, the month in review. Each network's change for the day and the month is in 📈 Trends and `/history`. Every platform is optional — connect only the ones you have.
+- **🩺 All statuses — to see for yourself.** The report and the home screen say what is wrong and keep quiet about what is fine; from outside, a quiet check and a dead one look the same. The «🩺 All statuses» button on the home screen and under the weekly report (and `/status`) shows all of it: every network, every check and every delivery, a line each, with when it last ran and what it saw — the green ones too. Green means «ran on time and found nothing», not «switched on»: a check past its time (a profile check older than 1.5 h, mail older than 30 min, a daily one older than 26 h, a weekly one older than 8 days) is ⚠️ with when it last ran; one that has not run yet is ⏳; off is ⬜, not connected ➖, and those are not counted. The first line is the answer: «✅ 15 fine · 🟠 1».
 - **Signals, not noise**: milestones (100, 250, 500, 1,000, 2,500, 5,000, 10,000…) on the day they're crossed, a forecast to the next one, growth speeding up or slowing down, a bot-influx detector (a day's gain of 30 or more that is ×5 the usual daily gain; with under three days of history, 30 or more and at least 3 %).
 - **Problems arrive at once**: a revoked Instagram token or an expired LinkedIn cookie, an Instagram token whose term ends in a week, collection failing 2+ days in a row, a drop in followers (20 or more, or at least 1%), data that has gone stale.
 - **Self-recovering**: a failed platform is retried hourly, 3 attempts in all, a run missed while the bot was down is caught up on start, a dead man's switch tells you when the bot itself dies — set from the chat (🔌 Connections → ⏱ Watchdog) with a live test ping that reads the answer, or with `HEALTHCHECK_URL`. Point it at a [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot) heartbeat address and the ping also carries a line per network («✅ Telegram · 12 340, +18 today», «🔴 LinkedIn · profile unreadable») to TofsDevOps's main screen, next to your sites; refreshed after every profile check.
@@ -122,6 +122,7 @@ Everything is a button away. Three buttons live under the input field: «🏠 Ho
 ```
 🏠 Home — what needs you (🔴, 🟠, ⚠️ of every check), the networks a line each, the channel, reputation, security, 🕒 the last collection, ⏭ the next report; on a fresh install «🧭 Left to set up»
 ├── 🔄 Refresh data — only once a network is connected
+├── 🧾 Week in review · 🩺 All statuses — the weekly report now, as a message of its own below the home screen; every network, check and delivery with the green ones, and when it last ran (both after the first collection)
 ├── 📈 Trends · 🛡 Security
 │   ├── 📈 → 🖼 30-day chart · 📋 By day (platform and period switched on the same screen)
 │   └── 🛡 → a button per account → its checklist → one question at a time; 💬 Channel comments
@@ -148,7 +149,7 @@ Everything is a button away. Three buttons live under the input field: «🏠 Ho
 📖 What I do · ❓ Icons — under the input field, as screens
 ```
 
-The home screen starts with what needs you: the open problems of every check, a line each, 🔴 above 🟠 above ⚠️ — a profile that cannot be read, a token or a cookie, a failed collection, a security email of the last week (until you open 🛡 Security), the checklist's worst known problem, a delivery that has not landed for a day, a mailbox that refuses its app password, a reputation source that did not answer. Three are shown, the rest are «…and N more»; when the first is fixed on a screen the home screen's own buttons do not open (📸 Instagram, 💼 LinkedIn, ⏱ Watchdog, 🔎 Reputation, ✉️ Security emails), a button to it comes on top. No problem — one line, «✅ Everything is fine»; before the first collection there is none, since nothing has been checked yet. Below: the networks a line each (the number, a week as a sparkline, what changed over the day and the week, else the month), the channel's 7 days, the last reputation report's numbers and how much of the checklist is checked. Milestones, the week's leader and forecasts are in the scheduled report, not on the home screen. The home screen also says when the data was last collected and, on a fresh install, what is left to set up — a first network, the time zone, the Instagram token, the first LinkedIn number — with a button for each; until a network is connected there is no «🔄 Refresh data», since there is nothing to collect. A tap answers right away with a short confirmation («Saved», «Short when unchanged: on»), a menu message is edited in place instead of piling up, and a button of an older version's menu opens the current one. A cookie, a token or a time zone that is not in the presets (a city — «Tashkent», «New York» — or a zone name) is asked for as the next message («🔑 Send the cookie» → paste it → the bot checks it and deletes the message), the same way the LinkedIn number is.
+The home screen starts with what needs you: the open problems of every check, a line each, 🔴 above 🟠 above ⚠️ — a profile that cannot be read, a token or a cookie, a failed collection, a security email of the last week (until you open 🛡 Security), the checklist's worst known problem, a delivery that has not landed for a day, a mailbox that refuses its app password, a reputation source that did not answer. Three are shown, the rest are «…and N more»; when the first is fixed on a screen the home screen's own buttons do not open (📸 Instagram, 💼 LinkedIn, ⏱ Watchdog, 🔎 Reputation, ✉️ Security emails), a button to it comes on top. No problem — one line, «✅ Everything is fine»; before the first collection there is none, since nothing has been checked yet. Below: the networks a line each (the number, a week as a sparkline, what changed over the day and the week, else the month), the channel's 7 days, the last reputation report's numbers and how much of the checklist is checked. Milestones, the week's leader and forecasts are in the weekly report «🧾 Week in review», not on the home screen; the reputation line shows the change against the week before when the report knew it. The home screen also says when the data was last collected and, on a fresh install, what is left to set up — a first network, the time zone, the Instagram token, the first LinkedIn number — with a button for each; until a network is connected there is no «🔄 Refresh data», since there is nothing to collect. A tap answers right away with a short confirmation («Saved», «Short when unchanged: on»), a menu message is edited in place instead of piling up, and a button of an older version's menu opens the current one. A cookie, a token or a time zone that is not in the presets (a city — «Tashkent», «New York» — or a zone name) is asked for as the next message («🔑 Send the cookie» → paste it → the bot checks it and deletes the message), the same way the LinkedIn number is.
 
 ## Commands
 
@@ -159,6 +160,8 @@ No ☰ command list is published: the three buttons under the input field are th
 | `/start` | Greeting and the home screen; a bot without a network opens 🔌 Connections instead |
 | `/now` | Collect now and show the refreshed home screen |
 | `/week` | This week vs last week, with the chart |
+| `/summary` | The weekly report now — the same as the «🧾 Week in review» button on the home screen |
+| `/status` | All statuses, the green ones too: every network, check and delivery, when it last ran and what it saw — the «🩺 All statuses» screen |
 | `/security` | What is known about security, the checklist per account, recent security events |
 | `/settings` | Report schedule, time zone, 🗣 Language, short when unchanged, when to write, monitors, connections, backup now, the running build |
 | `/connections` | Every network: connected or not, collected by itself or waiting for a token, a cookie, the first number; «➕»/«✏️» per network; the Instagram and LinkedIn screens |
@@ -172,7 +175,7 @@ No ☰ command list is published: the three buttons under the input field are th
 | `/linkedin <number>` | Enter the LinkedIn number by hand; also how you confirm the first number read by cookie, which the bot shows but does not store on its own |
 | `/settime HH:MM`, `/setday <days>` | Report time and day(s) in your time zone: `sat`, `mon,thu`, `mon-fri`, `daily`; without an argument, the hour buttons and the day checkboxes |
 | `/settz <zone>` | Your time zone: a city (`/settz Berlin`, `/settz New York`) or a zone name such as `Europe/Moscow`; without an argument, a list of common ones |
-| `/setshort on\|off` | Short when unchanged: one line instead of the report when a week brought no change |
+| `/setshort on\|off` | Short when unchanged: one line instead of the scheduled report when the week was quiet — no network moved, nothing needs you, no security event. The button and `/summary` send the report whole |
 | `/mute <time>`, `/unmute` | Pause everything but the critical for `1h`, `8h` (the default), `30m`, `1d`, up to 7 days; what was held arrives as one digest when it ends. Also «🔕 Mute…» on the home screen and «🔕 Quiet for 8 h» under any alert |
 | `/setcookie [li_at]`, `/cookieage` | Set the LinkedIn cookie (checked with a live request), check its age; without the value the bot asks for it as the next message, with «✖️ Cancel» |
 | `/igtoken [token]` | Set the Instagram token (checked against the API, the message is deleted); without the value the bot asks for it as the next message |
@@ -184,31 +187,30 @@ All commands are owner-only — the first `/start`, or `ADMIN_CHAT_ID` when set.
 ## What a report looks like
 
 ```
-📊 Followers · 23.11.2026
+🧾 Week in review · 25.11–01.12
 
-Telegram — 1 156  ▁▁▂▂▃▃▄▄▅▅▆▆▇█
-+2 today · +14 this week · +60 this month
+🟠 Telegram · password unchanged for 394 days
 
-YouTube — 126  ▁▁▂▂▂▄▄▄▆▆▆███
-0 today · +2 this week · +10 this month
+👥 Followers — 6 493 · +37 this week (+0.6%)
+Telegram 1 153 (−4) · YouTube 126 (±0) · Instagram 181 (±0) · LinkedIn 5 033 (+41)
+🎯 LinkedIn passed 5 000!
+🏆 Leader of the week: LinkedIn, +0.8%
 
-Instagram — 180  ▁▁▂▂▃▃▄▄▅▅▆▆▇█
-+1 today · +7 this week · +30 this month
+📣 Channel, last 7 days: +3 joins · −6 leaves · 12 posts · 28 reactions
+🏅 Best post — 30.11, 🔥 16: https://t.me/channel/1206
+Where they came from: directly — 2, by the link "site" — 1
+🔎 Reputation 21.11–27.11: AI assistants — 223 (+12 %) · brand searches — 0
 
-LinkedIn — 4 981
-entered by hand on 20.11
+🛡 Security: 4 of 11 checked, 1 problem
+🔐 Security events this week — 1:
+• 01.12 🟠 YouTube: new channel avatar
+💬 Comments: 40 checked, 0 flagged · ≈ $0.04
 
-📈 Total — 6 443
-
-🏆 Leader of the week: Instagram, +4.0%
-🔮 Instagram: 250 in about 10 wk. (+7 a week)
-
-📣 Channel, last 7 days: +14 joins · −3 leaves · 4 posts · 37 reactions
-
-🛡 Security: 7 of 14 checked, 🟠 Instagram · 2FA: SMS — /security
+🤖 Bot: collection gaps: Instagram — 2 days · watchdog ✅ · lines to TofsDevOps ✅ · counts to the site ✅
+✅ Nothing to report: profile links (5)
 ```
 
-Problems come first («🟠 Instagram rejected the token — send a new one via /igtoken»), a milestone crossed that day gets its own line («🎯 Telegram passed 1 000!»), and with «Short when unchanged» on, a week without changes is one line.
+Problems come first — the same as on the home screen: a token, a cookie, a collection that fails, a delivery that does not arrive; more than five end in «…and N more». More than three security events put 🔴 first and the rest in «…and N more — in 🛡 Security». A collection gap is a day the network was already connected and has no row; today counts only once today's collection ran, and a LinkedIn number typed by hand has no gaps. A check that is off or not connected is not mentioned. The report is built from what the bot already keeps, with no request to a network or an API, so the button answers at once and «🔕 Mute» does not hold it: it answers a press. With «Short when unchanged» on, a quiet week on schedule is one line.
 
 ## Schedule
 

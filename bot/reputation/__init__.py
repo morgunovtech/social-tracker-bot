@@ -41,6 +41,7 @@ from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
 from bot.notifier import Priority
+from bot.reporter import _fmt as grouped
 from bot.reputation import cloudflare, google, yandex
 from bot.reputation.base import Failure, Week
 
@@ -49,9 +50,11 @@ logger = logging.getLogger(__name__)
 WORDS_KEY = "rep_brand_words"
 SENT_KEY = "rep_sent_at"
 OFFERED_KEY = "rep_offered"  # the report was offered once (offer_once)
-# The last report as numbers, for the home screen (bot/attention.py, bot/ui.py):
-# {"start": iso, "end": iso, "totals": {monitor: n}, "failed": {monitor: code}}.
-# Codes and numbers, never finished text, so it reads in the chat language of the day.
+# The last report as numbers, for the home screen (bot/attention.py, bot/ui.py)
+# and «🧾 Итоги недели» (bot/summary.py): {"start": iso, "end": iso,
+# "totals": {monitor: n}, "before": {monitor: n} — the week before, when the
+# source still had it —, "failed": {monitor: code}}. Codes and numbers, never
+# finished text, so it reads in the chat language of the day.
 LAST_KEY = "rep_last"
 EVERY = timedelta(days=7)
 # The offer waits this long after the first collection: a fresh install
@@ -201,6 +204,7 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
     brand = await words(db)
     lines: list[str] = []
     totals: dict[str, int] = {}
+    previous: dict[str, int] = {}
     failed: dict[str, str] = {}
     said = False
     for source in SOURCES:
@@ -226,12 +230,14 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
             said = True
             continue
         totals[source.monitor] = now.total
+        if before is not None:
+            previous[source.monitor] = before.total
         if not now.total:
             continue
         said = True
         lines.append(ai_line(now, before) if source.monitor == "rep_ai" else search_line(source.label, now, before))
     keep = {LAST_KEY: json.dumps({"start": start.isoformat(), "end": end.isoformat(),
-                                  "totals": totals, "failed": failed})}
+                                  "totals": totals, "before": previous, "failed": failed})}
     if not said:
         return "", keep
     followers = await followers_line(db, config, today)
@@ -308,6 +314,35 @@ async def last(db: Database) -> dict | None:
     except ValueError:
         return None
     return data if isinstance(data, dict) else None
+
+
+async def line(db: Database, config: Config) -> str | None:
+    """«🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 (+12 %) · поиски по бренду — 0»:
+    the last report's numbers, against the week before when it was kept,
+    while a source is on; None before the first report. The home screen and
+    «🧾 Итоги недели» show it; neither asks the sources again. Digits are
+    grouped by a no-break space, as on the rest of the home screen."""
+    if not any([await monitors.is_on(db, config, s.monitor) for s in SOURCES]):
+        return None
+    data = await last(db)
+    totals = (data or {}).get("totals") or {}
+    if not data or not totals:
+        return None
+    before = data.get("before") or {}
+    parts = []
+    if "rep_ai" in totals:
+        parts.append(t("ИИ-ассистенты — {n}").format(n=grouped(totals["rep_ai"]))
+                     + _pct(totals["rep_ai"], before.get("rep_ai")))
+    searches = [m for m in ("rep_google", "rep_yandex") if m in totals]
+    if searches:
+        now = sum(totals[m] for m in searches)
+        was = sum(before[m] for m in searches) if all(m in before for m in searches) else None
+        parts.append(t("поиски по бренду — {n}").format(n=grouped(now)) + _pct(now, was))
+    try:
+        start, end = (datetime.fromisoformat(data[k]).strftime("%d.%m") for k in ("start", "end"))
+    except (KeyError, ValueError, TypeError):
+        return None
+    return t("🔎 Репутация {start}–{end}: {parts}").format(start=start, end=end, parts=" · ".join(parts))
 
 
 async def forget_failure(db: Database, monitor_id: str) -> None:

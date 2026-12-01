@@ -184,7 +184,12 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
     assert "👥 Подписчики: 1 120, +120 за неделю" in text
     assert "Яндекс" not in text                                            # not connected: not mentioned
     assert json.loads(keep[reputation.LAST_KEY]) == {                   # for the home screen
-        "start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_google": 120, "rep_ai": 343}, "failed": {}}
+        "start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_google": 120, "rep_ai": 343},
+        "before": {"rep_google": 92, "rep_ai": 76}, "failed": {}}
+    # The home screen and «🧾 Итоги недели» read it with the change, asking no source again.
+    await db.set_setting(reputation.LAST_KEY, keep[reputation.LAST_KEY])
+    assert await reputation.line(db, config) == \
+        "🔎 Репутация 15.11–21.11: ИИ-ассистенты — 343 (+351 %) · поиски по бренду — 120 (+30 %)"
     assert sources["rep_google"].calls[0][:2] == ("key-rep_google", ["foundyou", "good pass"])
 
 

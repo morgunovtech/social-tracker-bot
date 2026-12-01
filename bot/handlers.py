@@ -26,7 +26,17 @@ from telegram.ext import (
 )
 
 from bot import callbacks as cb
-from bot import classifier, connections, mailbox, monitors, notifier, platforms, reputation, ui, watchdog
+from bot import (
+    classifier,
+    connections,
+    mailbox,
+    monitors,
+    notifier,
+    platforms,
+    reputation,
+    ui,
+    watchdog,
+)
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
 from bot.db import HELD_KEEP_DAYS, Database, utcnow
 from bot.i18n import LANGUAGES, set_language, t
@@ -50,6 +60,7 @@ from bot.scheduler import (
     reschedule,
     save_schedule,
     send_alerts,
+    send_report,
     zone_chosen,
 )
 
@@ -582,6 +593,24 @@ async def cmd_week(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     chart = await _build_chart_png(db)
     if chart:
         await update.message.reply_photo(chart, caption=t(CHART_CAPTION))
+
+
+async def _send_summary(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """«🧾 Итоги недели» and /summary: the weekly report now, as messages of
+    their own below the home screen — the same as on the report days."""
+    config, db = _deps(context)
+    await send_report(context.bot, config, db, asked=True)
+
+
+@_admin_only
+async def cmd_summary(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await _send_summary(context)
+
+
+@_admin_only
+async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    config, db = _deps(context)
+    await _reply(update, await ui.status_screen(db, config))
 
 
 @_admin_only
@@ -1185,6 +1214,16 @@ async def _cb_dynamics(press: _Press, context, args: list[str]) -> None:
     await _show(press.query, await ui.dynamics(db))
 
 
+async def _cb_status(press: _Press, context, args: list[str]) -> None:
+    config, db = _deps(context)
+    await _show(press.query, await ui.status_screen(db, config))
+
+
+async def _cb_summary(press: _Press, context, args: list[str]) -> None:
+    await press.answer(t("🧾 Итоги недели — ниже"))
+    await _send_summary(context)
+
+
 async def _cb_chart(press: _Press, context, args: list[str]) -> None:
     config, db = _deps(context)
     chart = await _build_chart_png(db)
@@ -1515,6 +1554,7 @@ async def _screen(context, screen_id: str) -> ui.Screen | None:
     config, db = _deps(context)
     builders = {
         cb.HOME: lambda: ui.home(db, config),
+        cb.STATUS: lambda: ui.status_screen(db, config),
         cb.DYNAMICS: lambda: ui.dynamics(db),
         cb.SECURITY: lambda: ui.security(db, config),
         cb.CHANNEL: lambda: ui.channel_screen(db, config),
@@ -1627,6 +1667,8 @@ _ROUTES: dict[str, Route] = {
     cb.CONNECTIONS: _cb_connections,
     cb.WATCHDOG: _cb_watchdog,
     cb.REPUTATION: _cb_reputation,
+    cb.SUMMARY: _cb_summary,
+    cb.STATUS: _cb_status,
     cb.MAIL: _cb_mail,
     cb.OPEN: _cb_open,
     cb.DIGEST: _cb_digest,
@@ -2102,6 +2144,8 @@ COMMANDS = {
     "icons": cmd_icons,
     "now": cmd_now,
     "week": cmd_week,
+    "summary": cmd_summary,
+    "status": cmd_status,
     "security": cmd_security,
     "settings": cmd_settings,
     "modules": cmd_modules,

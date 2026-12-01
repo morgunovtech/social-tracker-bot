@@ -169,9 +169,9 @@ async def test_check_again_and_switch_off_after_a_question(make_update, make_con
 # --- offered once ---------------------------------------------------------------
 
 async def test_the_watchdog_is_offered_once_after_the_first_collection(bot, config, db):
-    await send_alerts(bot, config, db, CollectOutcome(report="", has_change=False))   # nothing collected yet
+    await send_alerts(bot, config, db, CollectOutcome())   # nothing collected yet
     assert bot.messages == []
-    first = CollectOutcome(report="", has_change=False, collected={"telegram": (1000, "api")})
+    first = CollectOutcome(collected={"telegram": (1000, "api")})
     await send_alerts(bot, config, db, first)
     assert len(bot.messages) == 1 and bot.messages[0].startswith("⏱ Ещё один шаг — сторож")
     assert buttons(bot.markups[0]) == {"open:wd": "⏱ Сторож"}
@@ -181,7 +181,7 @@ async def test_the_watchdog_is_offered_once_after_the_first_collection(bot, conf
 
 async def test_no_offer_when_a_watchdog_is_already_set(bot, config, db):
     with_env = dataclasses.replace(config, healthcheck_url="https://hc-ping.com/already-there")
-    outcome = CollectOutcome(report="", has_change=False, collected={"telegram": (1000, "api")})
+    outcome = CollectOutcome(collected={"telegram": (1000, "api")})
     await send_alerts(bot, with_env, db, outcome)
     assert bot.messages == []
     assert json.loads(await db.get_setting(watchdog.LAST_KEY) or "{}") == {}

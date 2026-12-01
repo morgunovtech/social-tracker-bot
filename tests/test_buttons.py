@@ -94,23 +94,23 @@ async def test_info_n_under_a_digest_sends_the_item_below_it(make_update, make_c
 
 async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, insert, monkeypatch):
     async def _collect(b, c, database):
-        report, has_change = await scheduler.build_report(database)
-        return CollectOutcome(report=report, has_change=has_change)
+        return CollectOutcome()
 
     monkeypatch.setattr(scheduler, "collect_and_report", _collect)
     insert("telegram", 1000, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, scheduler.AsyncIOScheduler(timezone=scheduler.UTC))
-    assert buttons(bot.markups[0]) == {"open:dyn": "📈 Динамика", "open:sec": "🛡 Безопасность", "open:ch": "📣 Канал"}
+    # The report names the problems; «🩺 Все статусы» shows the green ones too.
+    assert buttons(bot.markups[0]) == {"open:st": "🩺 Все статусы", "open:dyn": "📈 Динамика", "open:sec": "🛡 Безопасность"}
 
     bot.messages.clear()
     bot.markups.clear()
-    drop = CollectOutcome(report="", has_change=True, drops={"telegram": (1000, 900)})
+    drop = CollectOutcome(drops={"telegram": (1000, 900)})
     await send_alerts(bot, config, db, drop)
     assert buttons(bot.markups[0]) == {
         "open:dyn": "📈 Динамика", "mute:8h": "🔕 Тихо 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
     }
-    mixed = CollectOutcome(report="", has_change=True, drops={"youtube": (100, 50)}, errors={"linkedin_cookie_expired": True})
+    mixed = CollectOutcome(drops={"youtube": (100, 50)}, errors={"linkedin_cookie_expired": True})
     await send_alerts(bot, config, db, mixed)
     # One message per problem, each with its own monitor's switch-off (BOT_PRINCIPLES §3).
     assert len(bot.messages) == 3 and bot.messages[1].startswith("🟠 LinkedIn cookie истёк")
@@ -198,7 +198,7 @@ async def test_the_three_reply_buttons_act(make_update, make_context, db):
 
 async def test_the_buttons_of_the_old_keyboard_keep_working(make_update, make_context, db, monkeypatch):
     async def collect(*args, **kwargs):
-        return CollectOutcome(report="📊 r", has_change=False)
+        return CollectOutcome()
 
     monkeypatch.setattr(handlers, "collect_and_report", collect)
     update = make_update(text="🔄 Обновить")
