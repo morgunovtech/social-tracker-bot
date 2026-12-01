@@ -2,6 +2,32 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.25.0 — 2026-12-01
+
+**🔗 Проверка ссылок.** Send the bot a link, or forward a message with one, and it answers whether the link is safe to open (the owner's request, 2026-12-01). It checks plain links, links hidden under text, and the URL buttons under a forwarded message, where scams hide them — up to three at a time. Outside an input step, any message with a link is now a link to check; text without one still gets «Не понял».
+
+**The bot never opens the link** (the owner's choice): a one-time link would burn, and a phisher would learn about the tap. So the answer never says «safe»:
+
+- 🔴 a database lists it, or it is code (`javascript:`) instead of an address;
+- 🟠 the address poses as a known service, the domain is under a month old, or the link's text shows another site;
+- ✅ «not found in the databases», with the note that new phishing reaches them hours later;
+- ℹ️ «nothing suspicious in the address itself» without keys, or «can't see where it leads» for a shortener.
+
+**The address itself**, with no key (`bot/linkcheck/address.py`):
+- 24 brands phishing dresses up as, from Google, Telegram and PayPal to Госуслуги, Сбер, Т-Банк, Uzum and Payme. It catches digits for letters («paypa1»), Cyrillic for Latin («раураl»), one letter off («gooogle»), the brand plus a word («telegram-premium»), and the brand as a subdomain of someone else's site («accounts.google.com.verify-login.ru»).
+- Letters of two alphabets in one name, an IP instead of a name, an «@» for show.
+- Shorteners and free hosting are noted. The domain's age comes from RDAP (`rdap.org`); under 30 days is 🟠.
+
+**The databases**, all free, each on the owner's own key sent in the chat on 🔌 Подключения → 🔗 Проверка ссылок. Each key is tried with a test request and deleted from the chat; «⏏» removes it. Each database gets the least it needs:
+- **Google Safe Browsing**, v5 `hashes:search`: only four-byte prefixes of the SHA-256 of the address's expressions. Canonicalization follows Google's spec, tested on its examples. Answers are cached for Google's `cacheDuration`. Details marked CANARY or FRAME_ONLY are disregarded, as the spec says. Under a Google warning: Google does not guarantee its data.
+- **Yandex Safe Browsing**: the address without its query and fragment, with «Проверено Яндексом» as its terms require.
+- **URLhaus**: the host only. Whether the exact link is among its malware links is compared in the bot. Its Spamhaus DBL listing counts too.
+- **VirusTotal**: the domain only, since it adds whatever it is asked about to its dataset. 2+ engines is 🔴, 1 is 🟠.
+
+A database that doesn't answer is named under the verdict (⚠️). The keys are secrets like the others, out of the backup and the log. Links and answers are not stored.
+
+Also: «📖 Что я умею» names 🔓 Утечки почты (1.24.0) and the link check. New guide: [docs/connect/linkcheck.md](docs/connect/linkcheck.md) ([English](docs/connect/linkcheck.en.md)). The privacy table names the five hosts; the setup table, README and FEATURES name the feature.
+
 ## 1.24.0 — 2026-12-01
 
 **🔓 Утечки почты — Have I Been Pwned.** Whether the owner's email addresses are in a database leaked from a hacked site, by [Have I Been Pwned](https://haveibeenpwned.com) (HIBP). Two ways in, and they work together:

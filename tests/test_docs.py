@@ -89,6 +89,10 @@ def _bot_texts() -> str:
     from bot.platforms import PLATFORMS
     texts += [f"{sign} {p.label}" for p in PLATFORMS for sign in ("➕", "✏️")]
     texts += [f"🔑 {label}" for s in reputation.SOURCES for label in (s.label, STRINGS.get(s.label, s.label))]
+    # 🔗 Проверка ссылок: «🔑 VirusTotal», «⏏ Яндекс».
+    from bot.ui import LC_SHORT
+    texts += [f"{sign} {label}" for name in LC_SHORT.values() for label in (name, STRINGS.get(name, name))
+              for sign in ("🔑", "⏏")]
     joined = "\n".join(texts)
     return joined + "\n" + re.sub(r"</?[bi]>", "", joined)     # «📤 <b>Отправки</b>» reads «📤 Отправки»
 

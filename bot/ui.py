@@ -23,6 +23,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
 from bot import (
     __version__,
     attention,
+    linkcheck,
     mailbox,
     monitors,
     notifier,
@@ -49,12 +50,15 @@ from bot.callbacks import (
     IG_TOKEN,
     INPUT_CANCEL,
     INSTAGRAM,
+    LC_KEYS,
+    LC_URL,
     LEAK_EMAILS,
     LEAK_KEY,
     LEAKS,
     LI_CANCEL,
     LI_COOKIE,
     LI_ENTER,
+    LINKCHECK,
     LINKEDIN,
     MAIL,
     MAIL_BOX,
@@ -585,7 +589,7 @@ _SCREEN_LABELS = {
     SECURITY: "🛡 Безопасность", MAIL: "✉️ Письма безопасности", REPUTATION: "🔎 Репутация",
     COMMENTS: "💬 Комментарии", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
     DYNAMICS: "📈 Динамика", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
-    LEAKS: "🔓 Утечки почты",
+    LEAKS: "🔓 Утечки почты", LINKCHECK: "🔗 Проверка ссылок",
 }
 
 
@@ -659,9 +663,12 @@ async def connections(db: Database, config: Config) -> Screen:
         lines.append(t("{icon} 🔓 Утечки почты — ключ HIBP задан").format(icon=ON))
     else:
         lines.append(t("{icon} 🔓 Утечки почты — ключа HIBP нет (платный)").format(icon=UNAVAILABLE))
+    bases = len(await linkcheck.keys(db))
+    lines.append(t("{icon} 🔗 Проверка ссылок — баз подключено: {n} из {total}").format(
+        icon=ON if bases else UNAVAILABLE, n=bases, total=len(linkcheck.KEYS)))
     rows.append([_button(t("⏱ Сторож"), WATCHDOG), _button(t("🔎 Репутация"), REPUTATION)])
     rows.append([_button(t("💬 Комментарии"), COMMENTS), _button(t("✉️ Письма безопасности"), MAIL)])
-    rows.append([_button(t("🔓 Утечки почты"), LEAKS)])
+    rows.append([_button(t("🔓 Утечки почты"), LEAKS), _button(t("🔗 Проверка ссылок"), LINKCHECK)])
     # Only the buttons on the screen: with every network connected there is no «➕» (until 1.23.0 the hint named it).
     lines += ["", t("«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.") if add
               else t("«✏️» меняет сеть или убирает её.")]
@@ -876,6 +883,48 @@ async def leaks_screen(db: Database, config: Config) -> Screen:
     rows = [[_button(t("🔑 Ключ HIBP"), LEAK_KEY), _button(t("📧 Почты"), LEAK_EMAILS)]]
     if key and addresses:
         rows.append([_button(t("🔄 Проверить сейчас"), f"{LEAKS}:now")])
+    rows.append(_back(CONNECTIONS, t("Подключения")))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+
+
+_LC_LEAVES = {
+    "google": "уходит не ссылка, а 4 байта её хеша",
+    "yandex": "адрес без части после «?», где бывают токены и почта",
+    "urlhaus": "только имя сайта",
+    "virustotal": "только домен — VirusTotal сохраняет всё, о чём его спросили",
+}
+LC_SHORT = {"google": "Google", "yandex": "Яндекс", "urlhaus": "URLhaus", "virustotal": "VirusTotal"}
+
+
+async def linkcheck_screen(db: Database, config: Config) -> Screen:
+    """🔗 Проверка ссылок (bot/linkcheck/): how to check a link, and the
+    databases with what each one gets."""
+    have = await linkcheck.keys(db)
+    lines = [
+        t("<b>🔗 Проверка ссылок</b>"),
+        "",
+        t("Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку я не "
+          "открываю: одноразовая ссылка не сгорит, а мошенник не узнает, что по ней нажали."),
+        "",
+        t("Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, нет ли в нём букв разных "
+          "алфавитов, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:"),
+    ]
+    for source in linkcheck.KEYS:
+        icon = ON if source in have else UNAVAILABLE
+        lines.append(f"{icon} {esc(t(linkcheck.LABELS[source]))} — {esc(t(_LC_LEAVES[source]))}")
+    lines += [
+        "",
+        t("<i>Telegram сам открывает ссылку, чтобы показать её превью, когда ты её отправляешь. Чтобы не "
+          "открывал — убери превью перед отправкой или перешли сообщение.</i>"),
+        t("Пошагово: {guide}").format(guide=guide("linkcheck")),
+    ]
+    rows = [[_button(t("🔗 Проверить ссылку"), LC_URL)]]
+    keys = [_button(t("🔑 {source}").format(source=t(LC_SHORT[s])), LC_KEYS[s]) for s in linkcheck.KEYS]
+    rows += [keys[:2], keys[2:]]
+    off = [_button(t("⏏ {source}").format(source=t(LC_SHORT[s])), f"{LINKCHECK}:off:{s}") for s in linkcheck.KEYS
+           if s in have]
+    if off:
+        rows.append(off)
     rows.append(_back(CONNECTIONS, t("Подключения")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
@@ -1656,6 +1705,27 @@ INPUT_PROMPTS = {
         "Пошагово: {guide}\n"
         "Пришли ключ одним сообщением — я проверю его и сразу удалю сообщение."
     ),
+    "lc_url": "🔗 Пришли ссылку или перешли сообщение с ней — до трёх ссылок за раз. Открывать её я не буду.",
+    "lc_google": (
+        "🔑 Ключ API Google: console.cloud.google.com → APIs & Services → включи «Safe Browsing API» → "
+        "Credentials → «Create credentials» → «API key». Бесплатно, для некоммерческого использования. "
+        "Пошагово: {guide}\n"
+        "Пришли ключ одним сообщением — я проверю его и сразу удалю сообщение."
+    ),
+    "lc_yandex": (
+        "🔑 Ключ Яндекс Safe Browsing API: developer.tech.yandex.ru → «Подключить API» → «Safe Browsing API». "
+        "Пошагово: {guide}\n"
+        "Пришли ключ одним сообщением — я проверю его и сразу удалю сообщение."
+    ),
+    "lc_urlhaus": (
+        "🔑 Auth-Key URLhaus: войди на auth.abuse.ch и скопируй ключ — он бесплатный. Пошагово: {guide}\n"
+        "Пришли ключ одним сообщением — я проверю его и сразу удалю сообщение."
+    ),
+    "lc_virustotal": (
+        "🔑 Ключ API VirusTotal: virustotal.com → войди → меню профиля → «API key». Бесплатный ключ — 4 запроса "
+        "в минуту и 500 в сутки. Пошагово: {guide}\n"
+        "Пришли ключ одним сообщением — я проверю его и сразу удалю сообщение."
+    ),
     "leak_emails": (
         "📧 Пришли через запятую почты, которые проверять, — до 10. Наружу они уйдут только на haveibeenpwned.com."
     ),
@@ -1753,6 +1823,7 @@ _PROMPT_GUIDES = {
     "rep_google": "reputation", "rep_yandex": "reputation", "rep_ai": "reputation",
     "conn_anthropic": "comments",
     "leak_key": "leaks",
+    "lc_google": "linkcheck", "lc_yandex": "linkcheck", "lc_urlhaus": "linkcheck", "lc_virustotal": "linkcheck",
     "mail_box": "mail", "mail_worker": "mail",
 }
 
@@ -1897,6 +1968,10 @@ def about_screen() -> Screen:
           "Сам ничего не удаляю."),
         t("• Чек-лист 2FA и паролей: отмечаю сам по письмам безопасности, в отчёте — сколько проверено и главная "
           "проблема. Сами пароли ему не нужны."),
+        t("• 🔓 Утечки почты — по Have I Been Pwned: его письма об утечках бесплатно, а с ключом раз в неделю "
+          "проверяю твои адреса сам."),
+        t("• 🔗 Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку "
+          "не открываю."),
         "",
         t("<b>Сам за собой</b>"),
         t("• По воскресеньям присылаю бэкап базы (и по кнопке «📦 Бэкап сейчас» в настройках). Пришли файл "

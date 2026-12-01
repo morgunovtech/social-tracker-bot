@@ -36,6 +36,7 @@ CHANNEL = "ch"
 WATCHDOG = "wd"          # ⏱ Сторож: wd | wd:test | wd:off[:yes]
 REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now
 LEAKS = "leak"           # 🔓 Утечки почты (bot/monitors/leaks.py): leak | leak:now
+LINKCHECK = "lc"        # 🔗 Проверка ссылок (bot/linkcheck/): lc | lc:off:<source>
 SUMMARY = "sum"          # 🧾 Итоги недели: the weekly report now, below the home screen
 STATUS = "st"            # 🩺 Все статусы: every network, check and delivery, the green ones too
 MAIL = "mail"            # ✉️ Письма безопасности: mail | mail:off:<box|wk>[:yes]
@@ -75,9 +76,13 @@ MAIL_WORKER = "mail:wk"
 # Have I Been Pwned: its API key and the addresses to look up.
 LEAK_KEY = "leak:key"
 LEAK_EMAILS = "leak:emails"
+# 🔗 Проверка ссылок: a link to check, and each database's key.
+LC_URL = "lc:url"
+LC_KEYS = {source: f"lc:key:{source}" for source in ("google", "yandex", "urlhaus", "virustotal")}
 INPUT_CANCEL = "input:cancel"
 CONVERSATION_ENTRIES = frozenset({LI_ENTER, LI_COOKIE, IG_TOKEN, TZ_OTHER, WD_URL, REP_WORDS, *REP_KEYS.values(),
-                                  *CONN_ADD.values(), CLAUDE_KEY, MAIL_BOX, MAIL_WORKER, LEAK_KEY, LEAK_EMAILS})
+                                  *CONN_ADD.values(), CLAUDE_KEY, MAIL_BOX, MAIL_WORKER, LEAK_KEY, LEAK_EMAILS, LC_URL,
+                                  *LC_KEYS.values()})
 
 # The screens an alert or a report may open, with their labels (translated when built).
 SCREEN_LABELS = {
@@ -92,6 +97,7 @@ SCREEN_LABELS = {
     REPUTATION: "🔎 Репутация",
     MAIL: "✉️ Письма безопасности",
     LEAKS: "🔓 Утечки почты",
+    LINKCHECK: "🔗 Проверка ссылок",
     SETTINGS: "⚙️ Настройки",
     MONITORS: "🧩 Мониторинги",
     OPEN_TIME: "🕗 Время отчёта",

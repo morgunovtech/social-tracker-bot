@@ -167,7 +167,9 @@ _SECRET_SETTINGS = ("linkedin_li_at", "instagram_token", "watchdog_url",
                     "conn_youtube_api_key", "conn_anthropic_api_key", "conn_mailbox_password",
                     "conn_security_mail_token",
                     # Have I Been Pwned's paid key (bot/monitors/leaks.py)
-                    "hibp_api_key")
+                    "hibp_api_key",
+                    # the link checker's databases (bot/linkcheck/)
+                    "lc_google_key", "lc_yandex_key", "lc_urlhaus_key", "lc_virustotal_key")
 # Each secret with the settings that describe it (when it was set, when it dies).
 _SECRET_KEYS: dict[str, tuple[str, ...]] = {
     "linkedin_li_at": ("linkedin_li_at", "linkedin_li_at_set_at"),
@@ -182,6 +184,10 @@ _SECRET_KEYS: dict[str, tuple[str, ...]] = {
     "conn_mailbox_password": ("conn_mailbox_password",),
     "conn_security_mail_token": ("conn_security_mail_token",),
     "hibp_api_key": ("hibp_api_key",),
+    "lc_google_key": ("lc_google_key",),
+    "lc_yandex_key": ("lc_yandex_key",),
+    "lc_urlhaus_key": ("lc_urlhaus_key",),
+    "lc_virustotal_key": ("lc_virustotal_key",),
 }
 
 # Every secret value the bot has stored, read or loaded at start, for the log
