@@ -345,3 +345,9 @@ async def test_no_watchdog_offer_when_one_is_set(make_update, ctx, bot, bare, db
 
 async def _async(value):
     return value
+
+
+async def test_editing_a_connected_network_says_what_the_next_message_would_replace(make_update, make_context, config):
+    start, _, _ = await _send(make_update, make_context(), "conn:tg")            # «✏️ Telegram»: .env says @test_channel
+    assert start.callback_query.edits[0].startswith("Сейчас: @test_channel\n\n📣 Пришли @username канала")
+    assert "пришли «-»" in start.callback_query.edits[0]                          # and how to remove it

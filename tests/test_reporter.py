@@ -120,7 +120,7 @@ async def test_week_report_total_needs_every_baseline(db, insert):
 
     insert("linkedin", 4500, last_sunday)
     text = await build_week_report(db)
-    assert "(+30 за неделю)" in _line(text, "📈 Всего")
+    assert "(+30 с понедельника)" in _line(text, "📈 Всего")
 
 
 async def test_month_report_total_needs_every_baseline(db, insert):

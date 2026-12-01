@@ -306,7 +306,7 @@ async def _build_chart_png(db: Database, days: int = 30) -> bytes | None:
     return await asyncio.to_thread(render_chart, series)
 
 
-async def _send_backup(bot: Bot, config: Config, db: Database, today: date | None = None) -> None:
+async def _send_backup(bot: Bot, config: Config, db: Database, today: date | None = None, weekly: bool = True) -> None:
     """Weekly DB backup straight into the admin chat — free offsite storage;
     today (the owner's local date) names the file.
 
@@ -323,6 +323,10 @@ async def _send_backup(bot: Bot, config: Config, db: Database, today: date | Non
             bot, config, db, data, f"followers-{(today or utcnow().date()).isoformat()}.db",
             t(
                 "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
+                "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
+                "восстановления пришли их заново через /setcookie и /igtoken."
+            ) if weekly else t(
+                "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
                 "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
                 "восстановления пришли их заново через /setcookie и /igtoken."
             ),

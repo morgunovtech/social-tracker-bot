@@ -22,7 +22,7 @@ STRINGS: dict[str, str] = {
     "{label} — {count} (за прошлую неделю данных нет)": "{label} — {count} (no data for last week)",
     "📅 Неделя\n\nДанных пока нет — недельное сравнение появится после первых сборов.":
         "📅 Week\n\nNo data yet — the weekly comparison appears after the first collections.",
-    " ({delta} за неделю)": " ({delta} this week)",
+    " ({delta} с понедельника)": " ({delta} since Monday)",
     # --- the month digest
     "январь": "January",
     "февраль": "February",
@@ -42,11 +42,11 @@ STRINGS: dict[str, str] = {
     "🐌 Слабее всех: {label}, {pct}": "🐌 Weakest: {label}, {pct}",
     "📈 Всего — {total} ({delta} за месяц)": "📈 Total — {total} ({delta} this month)",
     # --- history tables
-    "<b>📋 Все платформы · {days} дн.</b>": "<b>📋 All platforms · {days} d.</b>",
+    "<b>📋 Все платформы · {days} дн.</b>": "<b>📋 All platforms · {days} days</b>",
     "За последние {days} дн. данных нет.": "No data for the last {days} days.",
     "Дата": "Date",
     " (поместились последние {n} дн.)": " (only the last {n} days fit)",
-    "<b>📋 {label} · {days} дн.</b>": "<b>📋 {label} · {days} d.</b>",
+    "<b>📋 {label} · {days} дн.</b>": "<b>📋 {label} · {days} days</b>",
     "Подписчики": "Followers",
     "Изменение": "Change",
     # --- bot/tofs_status.py: the lines on the TofsDevOps main screen
@@ -148,6 +148,7 @@ STRINGS: dict[str, str] = {
     "🔎 Репутация за неделю · {period}": "🔎 Reputation this week · {period}",
     "🔎 Репутация {period}: {parts}": "🔎 Reputation {period}: {parts}",
     "поиски по бренду": "brand searches",
+    "🔍 {sources}: 0 показов по брендовым запросам": "🔍 {sources}: 0 impressions for brand queries",
     "Поиски — за {period}: поисковики отдают данные с задержкой в {n} дня":
         "Searches — for {period}: the search engines give their data {n} days late",
     # --- bot/summary.py: the weekly summary, 1.22

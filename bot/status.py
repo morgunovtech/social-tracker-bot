@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from bot import __version__ as version
+from bot import callbacks as cb
 from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
@@ -59,6 +60,8 @@ _LEVEL_ICONS = {"critical": CRITICAL, "warning": WARNING, "unknown": PENDING, "o
 class Row:
     icon: str
     text: str
+    fix: str = ""  # the screen where it is looked into (a callback), "" — none: a line that is not green gets its button
+
 
     @property
     def line(self) -> str:
@@ -107,7 +110,8 @@ async def _network(db: Database, config: Config, platform, errors: dict) -> Row:
         age = await get_cookie_age_days(db)
         if age is not None:
             parts.append(t("cookie {age} дн.").format(age=age))
-    return Row(_LEVEL_ICONS.get(status["level"], PENDING), f"{platform.label} — " + " · ".join(parts))
+    fix = {"instagram": cb.INSTAGRAM, "linkedin": cb.LINKEDIN}.get(platform.id, cb.CONNECTIONS)
+    return Row(_LEVEL_ICONS.get(status["level"], PENDING), f"{platform.label} — " + " · ".join(parts), fix)
 
 
 # ── Checks, one per monitor ─────────────────────────────────────────────────
@@ -255,7 +259,8 @@ async def _check(db: Database, config: Config, monitor: monitors.Monitor, now: d
         rows = [await builder(db, config, now)]
     else:
         rows = [Row(INFO, t("включено — пишет только о проблеме"))]
-    return [Row(row.icon, f"{label} — {row.text}") for row in rows]
+    fix = cb.REPUTATION if monitor.id.startswith("rep_") else _FIX.get(monitor.id, "")
+    return [Row(row.icon, f"{label} — {row.text}", fix) for row in rows]
 
 
 async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
@@ -278,13 +283,32 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
         if failed:
             icon = WARNING if now - failed >= outgoing.ALERT_AFTER else UNCHECKED
             rows.append(Row(icon, t("{what} — сбой с {when}").format(
-                what=what, when=await _local(db, config, failed))))
+                what=what, when=await _local(db, config, failed)), _DELIVERY_FIX[target]))
         elif landed:
             icon = UNCHECKED if _late(landed, DAILY_LATE, now) else OK
-            rows.append(Row(icon, f"{what} — {await _local(db, config, landed)}"))
+            rows.append(Row(icon, f"{what} — {await _local(db, config, landed)}", _DELIVERY_FIX[target]))
         else:
             rows.append(Row(PENDING, t("{what} — ещё не было").format(what=what)))
     return rows
+
+
+# Where a line that is not green is looked into. The site's address and token
+# are the hosting's settings: ⚙️ Настройки shows the deliveries.
+_FIX = {"followers": cb.DYNAMICS, "collection": cb.CONNECTIONS, "hygiene": cb.SECURITY, "mail": cb.MAIL,
+        "channel": cb.CHANNEL, "comments": cb.COMMENTS}
+_DELIVERY_FIX = {outgoing.SITE: cb.SETTINGS, outgoing.TOFS: cb.WATCHDOG, outgoing.WATCHDOG: cb.WATCHDOG}
+# The lines that ask for a look: the problems, and what could not be checked or is not checked yet.
+NEEDS_A_LOOK = frozenset({CRITICAL, WARNING, UNCHECKED, UNMARKED})
+
+
+def fixes(found: dict[str, list[Row]]) -> list[str]:
+    """The screens of the lines that are not green, each once, in the order of the lines."""
+    seen: list[str] = []
+    for rows in found.values():
+        for row in rows:
+            if row.icon in NEEDS_A_LOOK and row.fix and row.fix not in seen:
+                seen.append(row.fix)
+    return seen
 
 
 _BUILDERS = {
@@ -304,13 +328,13 @@ async def _bot(db: Database, config: Config) -> list[Row]:
     rows = []
     address = await watchdog.url(db, config)
     if not address:
-        rows.append(Row(NOT_CONNECTED, t("Сторожа нет: мой сбой никто не заметит")))
+        rows.append(Row(NOT_CONNECTED, t("Сторожа нет: мой сбой никто не заметит"), cb.WATCHDOG))
     held = len(await db.peek_notifications())
     silence = await notifier.silence_status(db, config)
     if silence:
         rows.append(Row(INFO, silence + (t(", ждут: {n}").format(n=held) if held else "")))
     else:
-        rows.append(Row(INFO, t("Пишу сразу, без тишины")))
+        rows.append(Row(INFO, t("Пишу сразу: паузы и тихих часов нет")))
     build = t(", сборка {commit}").format(commit=config.app_commit[:7]) if config.app_commit else ""
     rows.append(Row(INFO, t("Версия {version}").format(version=version) + build))
     return rows

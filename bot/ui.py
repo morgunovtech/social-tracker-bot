@@ -572,7 +572,17 @@ async def status_screen(db: Database, config: Config) -> Screen:
     for title, rows in found.items():
         if rows:
             lines += ["", f"<b>{esc(t(title))}</b>", *(esc(row.line) for row in rows)]
-    return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
+    # A button to where each line that is not green is looked into (until 1.23.0, only 🏠 Главная).
+    look = [_button(t(_SCREEN_LABELS[screen]), screen) for screen in status.fixes(found) if screen in _SCREEN_LABELS]
+    return Screen("\n".join(lines), InlineKeyboardMarkup([*_rows(look), _home()]))
+
+
+# The screens a line of 🩺 Все статусы may lead to, by their buttons' words elsewhere.
+_SCREEN_LABELS = {
+    SECURITY: "🛡 Безопасность", MAIL: "✉️ Письма безопасности", REPUTATION: "🔎 Репутация",
+    COMMENTS: "💬 Комментарии", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
+    DYNAMICS: "📈 Динамика", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
+}
 
 
 def mute_picker() -> Screen:
@@ -603,6 +613,8 @@ async def connections(db: Database, config: Config) -> Screen:
             continue
         change.append(_button(f"✏️ {platform.label}", CONN_ADD[platform.id]))
         target = esc(platform.target(config))
+        if platform.id == "linkedin":            # the address without its scheme: the line fits a phone
+            target = target.removeprefix("https://").removeprefix("www.").rstrip("/")
         if platform.id == "telegram" and (title := await chat_connections.telegram_title(db, config)):
             target = f"«{esc(title)}»"
         latest = await db.get_latest(platform.id)
@@ -641,7 +653,9 @@ async def connections(db: Database, config: Config) -> Screen:
         lines.append(t("{icon} ✉️ Письма безопасности — не подключены").format(icon=UNAVAILABLE))
     rows.append([_button(t("⏱ Сторож"), WATCHDOG), _button(t("🔎 Репутация"), REPUTATION)])
     rows.append([_button(t("💬 Комментарии"), COMMENTS), _button(t("✉️ Письма безопасности"), MAIL)])
-    lines += ["", t("«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.")]
+    # Only the buttons on the screen: with every network connected there is no «➕» (until 1.23.0 the hint named it).
+    lines += ["", t("«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.") if add
+              else t("«✏️» меняет сеть или убирает её.")]
     rows = [add[i:i + 2] for i in range(0, len(add), 2)] + rows + [change[i:i + 2] for i in range(0, len(change), 2)]
     rows.append(_home())
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
@@ -689,17 +703,23 @@ async def watchdog_screen(db: Database, config: Config) -> Screen:
         "",
         t("Если я остановлюсь — упадёт сервер, кончится место, отзовут токен бота — написать об этом я уже не смогу. "
           "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам."),
-        "",
-        t("<b>Как подключить</b> (бесплатно, 2 минуты):"),
-        t("1. Зарегистрируйся на healthchecks.io и нажми «Add Check»."),
-        t("2. В «Period» поставь 1 day, в «Grace Time» — 3 hours: сторож подождёт 3 часа после пропущенной "
-          "отметки и только потом напишет тебе."),
-        t("3. Скопируй ссылку вида https://hc-ping.com/… и нажми «🔗 Прислать ссылку» — я сразу отмечусь по ней "
-          "и скажу, дошло ли."),
-        t("Ссылка из TofsDevOps (задача «раз в сутки») тоже подходит — тогда на его главном экране появятся "
-          "строки по сетям."),
-        t("Пошагово: {guide}").format(guide=guide("watchdog")),
     ]
+    if where:
+        # Set: the how-to of a first connection would only push the state off the screen (until 1.23.0 it stayed).
+        lines += ["", t("Пошагово: {guide}").format(guide=guide("watchdog"))]
+    else:
+        lines += [
+            "",
+            t("<b>Как подключить</b> (бесплатно, 2 минуты):"),
+            t("1. Зарегистрируйся на healthchecks.io и нажми «Add Check»."),
+            t("2. В «Period» поставь 1 day, в «Grace Time» — 3 hours: сторож подождёт 3 часа после пропущенной "
+              "отметки и только потом напишет тебе."),
+            t("3. Скопируй ссылку вида https://hc-ping.com/… и нажми «🔗 Прислать ссылку» — я сразу отмечусь по ней "
+              "и скажу, дошло ли."),
+            t("Ссылка из TofsDevOps (задача «раз в сутки») тоже подходит — тогда на его главном экране появятся "
+              "строки по сетям."),
+            t("Пошагово: {guide}").format(guide=guide("watchdog")),
+        ]
     rows = [[_button(t("🔗 Прислать ссылку"), WD_URL)]]
     if where:
         rows.append([_button(t("🔄 Проверить снова"), f"{WATCHDOG}:test")])
@@ -782,6 +802,30 @@ async def _worker_state(db: Database) -> str:
     return t("{icon} отвечает").format(icon=ON)
 
 
+# The senders whose mails speak of a connected network's account (bot/monitors/mail.py
+# SENDERS). Telegram mails nothing about the account's protection.
+MAIL_SENDERS = {"youtube": ("Google", "YouTube"), "instagram": ("Instagram",), "linkedin": ("LinkedIn",)}
+
+
+async def _mail_senders(db: Database, config: Config) -> list[str]:
+    """Whose mails have reached the bot, and which connected network's never
+    did — the forwarding filter not set on the mailbox that network writes to
+    shows nowhere else (the owner's Instagram writes to another mailbox)."""
+    last = await db.last_mail_by_sender()
+    tz = await get_report_tz(db, config)
+    lines = [""]
+    if last:
+        newest = sorted(last.items(), key=lambda kv: kv[1], reverse=True)[:6]
+        lines.append(t("Последние письма: {senders}").format(senders=" · ".join(
+            f"{esc(sender)} {parse_utc(at).astimezone(tz):%d.%m}" for sender, at in newest)))
+    silent = [p.label for p in platforms.enabled(config)
+              if p.id in MAIL_SENDERS and not any(s in last for s in MAIL_SENDERS[p.id])]
+    if silent:
+        lines.append(t("Ни одного письма: {networks} — если они пишут на другой ящик, перешли и его.").format(
+            networks=", ".join(silent)))
+    return lines if len(lines) > 1 else []
+
+
 async def mail_screen(db: Database, config: Config) -> Screen:
     """✉️ Письма безопасности: a separate mailbox (the simple way) or one's own
     mail-worker on Cloudflare (for the advanced), each with its state."""
@@ -809,6 +853,8 @@ async def mail_screen(db: Database, config: Config) -> Screen:
         rows.append([_button(t("☁️ Свой воркер на Cloudflare (для продвинутых)"), MAIL_WORKER)])
     if monitors.BY_ID["mail"].requires(config) and not await monitors.is_switched_on(db, "mail"):
         lines += ["", t("⬜ Проверка писем выключена: ⚙️ Настройки → 🧩 Мониторинги.")]
+    if monitors.BY_ID["mail"].requires(config):
+        lines += await _mail_senders(db, config)
     lines += [
         "",
         t("Как это устроено: заведи отдельный ящик только для бота, в основном ящике настрой фильтр, который "
@@ -998,7 +1044,8 @@ async def _spending(db: Database, config: Config) -> list[str]:
         return lines
     calls = sum(row["calls"] for row in rows)
     known = [row for row in rows if row["model"] in price.PRICES]
-    checks = f"{calls} {plural(calls, 'проверка', 'проверки', 'проверок')}"
+    # Requests to Claude, not comments: one request may carry several (until 1.23.0 «7 проверок» next to «14 комментариев»).
+    checks = f"{calls} {plural(calls, 'запрос', 'запроса', 'запросов')}"
     if known:
         total = price.spent(rows)
         lines.append(t("За {days} дней: {checks}, ≈ {usd} ({models}).").format(
@@ -1092,7 +1139,9 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                 )
             else:
                 lines.append(t("Отмечай карточки кнопками — из отметок складывается точность."))
-    rows.append(_back(SECURITY, t("Безопасность")))
+    # Reached from 🛡 Безопасность and from 🔌 Подключения: a way back to each
+    # (until 1.23.0 only «← Безопасность», also from Подключения).
+    rows.append(_back(SECURITY, t("Безопасность")) + _back(CONNECTIONS, t("Подключения")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -1194,6 +1243,27 @@ def language_note() -> Screen:
     """Once, right after a claim that switched the bot to English."""
     return Screen(t("🗣 Говорю по-английски, как твой Telegram. Перейти на русский — кнопка ниже."),
                   InlineKeyboardMarkup([[_button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")]]))
+
+
+# Each language by its own name, so it can be found in either.
+LANG_CHOICES = (("ru", "Русский"), ("en", "English"))
+
+
+def language_screen(config: Config) -> Screen:
+    """«🗣 Язык / Language»: the two languages to pick from, the current one
+    marked. A choice, not a switch: until 1.23.0 one tap on the button turned
+    the whole chat to the other language, and a stray tap did."""
+    text = "\n".join([
+        t("<b>🗣 Язык / Language</b>"),
+        "",
+        t("Сейчас: {current}").format(current=t(LANG_NAMES[config.lang])),
+        t("На этом языке — кнопки, отчёты и тревоги."),
+    ])
+    rows = [
+        [_button(_picked(code == config.lang, name), f"{SETTINGS}:lang:{code}") for code, name in LANG_CHOICES],
+        _back(SETTINGS, t("Настройки")),
+    ]
+    return Screen(text, InlineKeyboardMarkup(rows))
 
 
 async def settings(db: Database, config: Config) -> Screen:
@@ -1461,6 +1531,7 @@ async def instagram(db: Database, config: Config) -> Screen:
     token = await ig.get_active_token(db, config)
     age = await ig.get_token_age_days(db)
     expiry = await ig.get_expiry(db)
+    working = False
     if not token:
         lines.append(t("🟠 Токена нет: без него число не собирается."))
     elif await db.get_setting("instagram_token_alerted") == "1":
@@ -1474,6 +1545,7 @@ async def instagram(db: Database, config: Config) -> Screen:
             ).format(date=date)
         )
     else:
+        working = True
         lines.append(
             t("✅ Число собирается само по токену из настроек хостинга.")
             if age is None
@@ -1498,7 +1570,11 @@ async def instagram(db: Database, config: Config) -> Screen:
             )
     lines += [
         "",
+        # A working token is replaced, not «ready» (until 1.23.0 the screen asked for it all the same).
         t(
+            "Заменить токен — «🔑 Прислать токен» и новый одним сообщением (то же — командой /igtoken). "
+            "Я проверю его и сразу удалю сообщение."
+        ) if working else t(
             "Когда токен готов, нажми «🔑 Прислать токен» и пришли его одним сообщением (то же — командой /igtoken). "
             "Я проверю его и сразу удалю сообщение."
         ),
@@ -1624,9 +1700,14 @@ def prompt_text(kind: str) -> str:
     return text.format(guide=guide(_PROMPT_GUIDES[kind])) if kind in _PROMPT_GUIDES else text
 
 
-def input_prompt(kind: str) -> Screen:
-    """«Send it in one message» with a cancel button; the answer is the next message."""
-    return Screen(esc(prompt_text(kind)), InlineKeyboardMarkup([[_cancel(INPUT_CANCEL)]]))
+def input_prompt(kind: str, current: str | None = None) -> Screen:
+    """«Send it in one message» with a cancel button; the answer is the next
+    message. current: what is set now — «✏️ Telegram» asks for a new channel,
+    so it says first which one the next message would replace."""
+    text = esc(prompt_text(kind))
+    if current:
+        text = esc(t("Сейчас: {current}").format(current=current)) + "\n\n" + text
+    return Screen(text, InlineKeyboardMarkup([[_cancel(INPUT_CANCEL)]]))
 
 
 def input_retry(note: str) -> Screen:

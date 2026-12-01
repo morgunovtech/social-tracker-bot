@@ -80,8 +80,11 @@ async def gsc(rsa_key, monkeypatch):
 def test_brand_words_and_the_regex():
     """«ё» is typed as «е» more often than not, and a name as one word: the
     pattern takes both, or a week of «семен моргунов» counted 0 (1.22.0)."""
-    words = reputation.parse_words("Семён Моргунов, FoundYou; good pass\nfoundyou, x")
-    assert words == ["семён моргунов", "foundyou", "good pass"]
+    words = reputation.parse_words("Семён Моргунов, FoundYou; good pass\nfoundyou, x, семен моргунов")
+    assert words == ["семён моргунов", "foundyou", "good pass"]          # «семен» after «семён» is a repeat
+    many = ", ".join(f"word{i}" for i in range(25))
+    assert len(reputation.parse_words(many)) == reputation.MAX_WORDS
+    assert len(reputation.parse_words(many, limit=None)) == 25
     assert google.brand_regex(words) == r"(?i)(с[её]м[её]н\s*моргунов|foundyou|good\s*pass)"
     match = re.compile(brand_pattern(words), re.IGNORECASE).search
     for query in ("семен моргунов", "Семён Моргунов", "семёнморгунов", "goodpass", "Good Pass app"):
@@ -209,6 +212,22 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
     assert sources["rep_google"].calls[0][:2] == ("key-rep_google", ["foundyou", "good pass"])
 
 
+async def test_a_zero_is_said_once_the_report_says_anything(bot, config, db, sources):
+    """Until 1.23.0 a week without brand searches left «Поиски — за …» standing over nothing."""
+    today = date(2026, 11, 24)
+    start, _, prev_start, _ = reputation.window(today)
+    ai_start, _, ai_prev, _ = reputation.window(today, reputation.AI_LAG_DAYS)
+    await _connect(db, "rep_google", "rep_ai")
+    await db.set_setting(reputation.WORDS_KEY, "semyon morgunov")
+    sources["rep_google"].weeks = {start: _week(0, 0), prev_start: _week(0, 0)}
+    sources["rep_ai"].weeks = {ai_start: _week(179, 0, {"ChatGPT-User": 94}, {"s.example": 179}), ai_prev: _week(120)}
+    async with aiohttp.ClientSession() as session:
+        text, _ = await reputation.build(db, config, session, today)
+    lines = text.splitlines()
+    assert "🔍 Google: 0 показов по брендовым запросам" in lines
+    assert lines.index("🔍 Google: 0 показов по брендовым запросам") < lines.index("Поиски — за 15–21\xa0ноя: поисковики отдают данные с задержкой в 3 дня")
+
+
 async def test_a_record_kept_before_the_windows_still_reads(db, config):
     """A record of 1.21 has one start and end for every source."""
     await _connect(db, "rep_ai")
@@ -306,6 +325,11 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     context = make_context()
     update = make_update(callback=cb.REP_WORDS)
     assert await handlers.input_conv_start(update, context) == handlers.AWAITING_INPUT
+    update = make_update(text=", ".join(f"word{i}" for i in range(22)))       # over the twenty: said, not dropped silently
+    await handlers.input_conv_value(update, context)
+    assert any("Не вошли — больше 20 слов не беру: word20, word21" in text for text in update.message.replies)
+    update = make_update(callback=cb.REP_WORDS)
+    await handlers.input_conv_start(update, context)
     update = make_update(text="FoundYou, Good Pass")
     await handlers.input_conv_value(update, context)
     assert await db.get_setting(reputation.WORDS_KEY) == "foundyou, good pass"

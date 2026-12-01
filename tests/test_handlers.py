@@ -140,9 +140,9 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
         if data in cb.CONVERSATION_ENTRIES:                         # answered by the next message
             continue
         photos = len(bot.photos)
-        if data == "set:lang":                                      # a switch: there (English) and back,
-            await press(make_update, make_context, data)            # so the walk goes on in Russian
         query = await press(make_update, make_context, data)
+        if data == "set:lang:en":                                   # English: back, so the walk goes on in Russian
+            await press(make_update, make_context, "set:lang:ru")
         assert len(query.answers) == 1, data                        # answered exactly once
         assert query.edits or query.answers[0]["text"] or len(bot.photos) > photos, f"{data} did nothing"
         for text, markup in zip(query.edits, query.markups, strict=True):
@@ -150,7 +150,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
             targets = buttons(markup)
             # The home screen and what returns to it (…:home) are the root of the tree.
             if markup is not None and data not in (ui.HOME, ui.NOW) and not data.endswith(f":{ui.HOME}"):
-                assert any(label.startswith("← ") or label == "🏠 Главная" for label in targets.values()), (
+                assert any(label.startswith("← ") or label in ("🏠 Главная", "🏠 Home") for label in targets.values()), (
                     f"{data}: no way back"
                 )
             queue.extend(targets)
@@ -211,6 +211,10 @@ async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
     update = make_update(text="/foo")
     await handlers.on_unknown_command(update, make_context())
     assert update.message.replies == ["Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода."]
+
+    update = make_update(text="/cancel")                              # listed in «📖 Что я умею»: not «no such command»
+    await handlers.on_unknown_command(update, make_context())
+    assert update.message.replies == ["Отменять нечего: сейчас я ничего не жду."]
 
 
 # --- followers ---------------------------------------------------------------
@@ -1008,13 +1012,23 @@ async def test_an_english_owner_keeps_a_zone_that_was_chosen(config, db, monkeyp
     assert await db.get_setting("report_tz") is None
 
 
-async def test_the_language_button_switches_there_and_back(make_update, make_context, config, db, bot):
-    query = await press(make_update, make_context, "set:lang")
+async def test_the_language_button_is_a_choice_not_a_switch(make_update, make_context, config, db, bot):
+    query = await press(make_update, make_context, "set:lang")                # one tap: the choice, nothing changed
+    assert i18n.language() == "ru" and await db.get_setting(handlers.LANG_SETTING) is None
+    assert "Сейчас: русский" in query.edits[0]
+    assert buttons(query.markups[0]) == {"set:lang:ru": "✅ Русский", "set:lang:en": "English", "set": "← Настройки"}
+    sent = len(bot.messages)
+    query = await press(make_update, make_context, "set:lang:ru")             # the language it speaks: no change
+    assert i18n.language() == "ru" and len(bot.messages) == sent
+    query = await press(make_update, make_context, "set:lang:en")
     assert i18n.language() == "en" and await db.get_setting(handlers.LANG_SETTING) == "en"
     assert "🗣 Language: English" in query.edits[0]
     assert bot.messages[-1] == "Language: English. The buttons under the input field are updated."
     query = await press(make_update, make_context, "set:lang")
-    assert i18n.language() == "ru" and "🗣 Язык: русский" in query.edits[0]
+    assert buttons(query.markups[0])["set:lang:ru"] == "Русский"              # each language by its own name
+    assert buttons(query.markups[0])["set:lang:en"] == "✅ English"
+    await press(make_update, make_context, "set:lang:ru")
+    assert i18n.language() == "ru"
 
 
 # ── The first five minutes (1.12.0) ─────────────────────────────────────────

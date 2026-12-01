@@ -2,6 +2,38 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.23.0 — 2026-12-01
+
+What a manual pass through every screen of the owner's live bot found (2026-12-01), fixed.
+
+**What the bot said wrong**
+- **An album is one post.** Telegram sends each photo of an album as a message of its own, and the bot counted each: one publication of 10 photos on 30.11 read «12 постов» for 24 hours, 7 and 30 days on 📣 Канал and in «🧾 Итоги недели». Posts are counted by their second, which an album's photos share — the stored history reads right without a migration.
+- **«🧾 Итоги недели» counts comments for the days in its title.** «💬 Комментарии: 14, отмечено 4 … ≈ $0,04» was the last seven days up to the moment the report was built, not the week of its title — against 1.22.0's «each thing for the days in its title». The comments and their cost are now of the title's days.
+- **«🗣 Язык / Language» is a choice, not a switch.** One tap turned the whole chat to the other language — that is how the owner's bot spoke English from 11:24 that day. The button opens the two languages, each by its own name («Русский», «English»), the current one marked; only picking the other one changes it.
+- 💬 Комментарии opened from 🔌 Подключения led back to 🛡 Безопасность: it has a way back to both now.
+- The 30-day chart's axis is whole numbers: a flat 180–181 of Instagram had ticks of 180.25, 180.50…
+- On 📣 Канал, a post from before the bot watched (no date, among «Больше всего реакций» by its reactions of these days) reads «старый пост» instead of a bare «пост» — the weekly report skips such posts, which is why its best post differed.
+
+**Where to look**
+- 🩺 Все статусы: under the list, a button to where each line that is not green is looked into — 🛡 Безопасность for the checklist, ✉️ Письма безопасности, ⏱ Сторож, 🔎 Репутация, 💬 Комментарии, a network's own screen. Until now the screen had only 🏠 Главная.
+- ✉️ Письма безопасности says whose mails have reached the bot («Последние письма: Google 30.11 · GitHub 28.11») and which connected network's never did («Ни одного письма: Instagram — если они пишут на другой ящик, перешли и его»). A mailbox that does not forward showed nowhere: the owner's Instagram writes to a second mailbox, and its login code of that day never arrived.
+- «✏️ Telegram» (and every «✏️ <network>») says first what the next message would replace: «Сейчас: @channel».
+- `/cancel` outside an input step answers «Отменять нечего: сейчас я ничего не жду» — it is listed in «📖 Что я умею», so «Такой команды нет» read as a mistake.
+- 🏷 Брендовые слова: past twenty words the rest was dropped without a word — adding two to the owner's twenty lost «mrgsoctrackbot». Now the reply says which did not fit, and «семен …» after «семён …» is a repeat (matching counts ё and е as one letter), so it no longer takes a place.
+
+**Words**
+- ⏱ Сторож, once set, folds the how-to of a first connection to a link to the guide.
+- «📦 Бэкап сейчас» sends «📦 Бэкап базы по кнопке», not «Еженедельный».
+- 📸 Instagram with a working token: «Заменить токен — …», not «Когда токен готов…».
+- 💬 Комментарии counts requests to Claude as requests («7 запросов»), not «проверок» next to «14 комментариев».
+- 📅 Неделя: «+7 с понедельника» — the home screen's «за неделю» is the last seven days — and «±0» for no change, as the weekly report says it.
+- «📨 Отчёт сейчас» says a zero of brand searches («🔍 Google: 0 показов по брендовым запросам») instead of leaving «Поиски — за …» over nothing.
+- 🩺 Все статусы: «Пишу сразу: паузы и тихих часов нет» (was «без тишины»).
+- 🔌 Подключения: the hint names only the buttons on the screen; LinkedIn is `linkedin.com/in/…`, not the whole address.
+- English: one quote style («…», as the English docs), «7 days» in the day-by-day titles, no Russian «—,» in «📖 What I do».
+
+**Tests:** `tests/test_handlers.py` (the language choice, `/cancel`), `tests/test_status.py` (the buttons), `tests/test_mailbox.py` (the senders), `tests/test_connections.py` (what «✏️» replaces), `tests/test_reputation.py` (the zero, the brand words over twenty), `tests/test_summary.py` and `tests/test_i18n.py` (comments of the title's week), `tests/test_comments.py`, `tests/test_buttons.py`, `tests/test_reporter.py`, `tests/test_claude_from_chat.py` follow.
+
 ## 1.22.3 — 2026-12-01
 
 - **An undated password mark is read as its range too.** 1.22.2 read an old «около месяца / полугода / больше года» tap as its range only when the mark kept the day of the tap — marks have kept it since 1.19.0. One made earlier still showed days: the owner's Telegram said «пароль не менялся 394 дн.» after the update. Such a tap happened between 03.11.2026, when the password buttons came (#16), and 30.11.2026, when marks began keeping their day — fewer days than lie between any two buttons — so only one button fits the stored day, and the mark is read as that range from that day: the owner's Telegram is «больше года назад», tapped 03.11. A day no button fits stays a day.

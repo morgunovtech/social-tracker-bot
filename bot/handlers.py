@@ -1160,9 +1160,12 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 @_admin_only
 async def on_unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(
-        t("Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода."), reply_markup=ui.persistent_keyboard()
-    )
+    # /cancel is a command only inside an input step; outside one it is listed
+    # in «📖 Что я умею» all the same, so «no such command» would read as a lie.
+    command = (update.message.text or "").split()[0].split("@")[0].lower()
+    text = t("Отменять нечего: сейчас я ничего не жду.") if command == "/cancel" \
+        else t("Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода.")
+    await update.message.reply_text(text, reply_markup=ui.persistent_keyboard())
 
 
 @_admin_only
@@ -1291,7 +1294,7 @@ async def _after_answer(db: Database, platform, key: str) -> ui.Screen:
 
 async def _cb_settings(press: _Press, context, args: list[str]) -> None:
     """set | set:quiet | set:days[:<preset>] | set:day:<day> | set:time | set:hour:<h> | set:tz[:<zone>]
-    | set:when | set:qh:<preset|off> | set:mute:<duration|off>."""
+    | set:lang[:<ru|en>] | set:when | set:qh:<preset|off> | set:mute:<duration|off>."""
     config, db = _deps(context)
     action = args[0] if args else ""
     value = args[1] if len(args) == 2 else None
@@ -1303,14 +1306,20 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
         await press.answer(t("Коротко без изменений: включено") if quiet else t("Коротко без изменений: выключено"))
         screen = await ui.settings(db, config)
     elif action == "lang" and len(args) == 1:
-        # Two languages: the button is a switch. The three buttons under the
-        # input field keep their old words until a message brings new ones.
-        await _switch_language(config, db, "en" if config.lang == "ru" else "ru")
-        await press.answer(t("Сохранено"))
-        await context.bot.send_message(
-            chat_id=config.admin_chat_id, text=t("Язык: {lang}. Кнопки под полем ввода обновил.").format(lang=t(ui.LANG_NAMES[config.lang])),
-            reply_markup=ui.persistent_keyboard())
-        screen = await ui.settings(db, config)
+        screen = ui.language_screen(config)
+    elif action == "lang" and value in ui.LANG_NAMES:
+        if value == config.lang:                 # the language it already speaks: nothing to change
+            screen = ui.language_screen(config)
+        else:
+            # The three buttons under the input field keep their old words
+            # until a message brings new ones.
+            await _switch_language(config, db, value)
+            await press.answer(t("Сохранено"))
+            await context.bot.send_message(
+                chat_id=config.admin_chat_id,
+                text=t("Язык: {lang}. Кнопки под полем ввода обновил.").format(lang=t(ui.LANG_NAMES[config.lang])),
+                reply_markup=ui.persistent_keyboard())
+            screen = await ui.settings(db, config)
     elif action == "when" and len(args) == 1:
         screen = await ui.when_to_write(db, config)
     elif action == "qh" and (value == "off" or value in notifier.QUIET_PRESETS):
@@ -1647,7 +1656,7 @@ async def _cb_backup(press: _Press, context, args: list[str]) -> None:
     """The database file now — before a migration or an experiment, not on Sunday."""
     config, db = _deps(context)
     await press.answer(t("📦 Отправляю бэкап…"))
-    await _send_backup(context.bot, config, db)
+    await _send_backup(context.bot, config, db, weekly=False)
 
 
 _ROUTES: dict[str, Route] = {
@@ -1780,7 +1789,10 @@ async def input_conv_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if kind is None:
         return ConversationHandler.END
     context.user_data["awaiting"] = kind
-    await _show(query, ui.input_prompt(kind))
+    # «✏️ <network>»: what the next message would replace.
+    platform = BY_ID.get(kind.removeprefix("conn_")) if kind.startswith("conn_") else None
+    current = platform.target(config) if platform and platform.enabled(config) else None
+    await _show(query, ui.input_prompt(kind, current))
     return AWAITING_INPUT
 
 
@@ -1810,9 +1822,13 @@ async def input_conv_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         context.user_data["awaiting"] = "watchdog"
         return AWAITING_INPUT
     elif kind == "rep_words":
-        words = reputation.parse_words(value)
+        sent = reputation.parse_words(value, limit=None)
+        words = sent[:reputation.MAX_WORDS]
         await db.set_setting(reputation.WORDS_KEY, ", ".join(words))
         note = t("✅ Брендовые слова: {words}").format(words=", ".join(words)) if words else t("Брендовые слова убраны")
+        if len(sent) > len(words):          # until 1.23.0 the rest was dropped without a word
+            note += "\n" + t("Не вошли — больше {n} слов не беру: {rest}").format(
+                n=reputation.MAX_WORDS, rest=", ".join(sent[len(words):]))
         await _reply(update, (await ui.reputation_screen(db, config)).noted(note))
     elif kind in reputation.BY_MONITOR and not await _store_rep_key(update, context, kind, value):
         context.user_data["awaiting"] = kind

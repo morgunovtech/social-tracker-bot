@@ -506,6 +506,15 @@ class Database:
             )
             return [dict(r) for r in await cursor.fetchall()]
 
+    async def last_mail_by_sender(self) -> dict[str, str]:
+        """{sender's network: when its last security mail was handled}, every
+        mail counted (the plain ones too): shows whose mails reach the bot."""
+        async with aiosqlite.connect(self._db_path) as db:
+            rows = await (await db.execute(
+                "SELECT platform, MAX(occurred_at) FROM security_events WHERE uid LIKE 'mail:%' GROUP BY platform"
+            )).fetchall()
+        return {platform: at for platform, at in rows}
+
     async def events_since(self, since: datetime, until: datetime | None = None) -> list[dict]:
         """The security log of [since, until) — until now by default —, the
         newest first; a mail without signs of alarm ('info') is not an event."""
@@ -719,17 +728,19 @@ class Database:
             await db.commit()
 
     async def api_usage(self, days: int, today: date | None = None) -> list[dict]:
-        """Per model, the calls and tokens of the last `days` UTC days (today included)."""
-        since = ((today or utcnow().date()) - timedelta(days=days - 1)).isoformat()
+        """Per model, the calls and tokens of the `days` UTC days up to `today`
+        (included; the current day by default) — a past week for the report."""
+        last = today or utcnow().date()
+        since = (last - timedelta(days=days - 1)).isoformat()
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await (await db.execute(
                 """
                 SELECT model, SUM(calls) AS calls, SUM(input_tokens) AS input_tokens,
                        SUM(output_tokens) AS output_tokens
-                FROM api_usage WHERE day >= ? GROUP BY model ORDER BY SUM(calls) DESC, model
+                FROM api_usage WHERE day >= ? AND day <= ? GROUP BY model ORDER BY SUM(calls) DESC, model
                 """,
-                (since,),
+                (since, last.isoformat()),
             )).fetchall()
         return [dict(row) for row in rows]
 
@@ -806,7 +817,10 @@ class Database:
     async def channel_counts(self, since: datetime, until: datetime | None = None) -> dict[str, int]:
         """Joins, leaves and posts in [since, until) — until now by default —
         and the reactions the posts of that period have gathered. The weekly
-        report counts the joins between the two follower counts it compares."""
+        report counts the joins between the two follower counts it compares.
+        An album is one post: Telegram sends each of its photos as a message
+        of its own, all with the album's second — so posts are counted by
+        their second (until 1.23.0 a 10-photo album read «12 постов»)."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
@@ -820,7 +834,8 @@ class Database:
             )
             posts, reactions = await (
                 await db.execute(
-                    "SELECT COUNT(*), COALESCE(SUM(reactions), 0) FROM channel_posts WHERE posted_at >= ? AND posted_at < ?",
+                    "SELECT COUNT(DISTINCT posted_at), COALESCE(SUM(reactions), 0) FROM channel_posts "
+                    "WHERE posted_at >= ? AND posted_at < ?",
                     (stamp, end),
                 )
             ).fetchone()
@@ -883,13 +898,17 @@ class Database:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    async def review_stats(self, days: int = 30) -> dict:
+    async def review_stats(self, days: int = 30, since: datetime | None = None, until: datetime | None = None) -> dict:
         """The accuracy table: how many comments were checked, and per category
-        how many were flagged, acted on, confirmed and marked false."""
-        since = (utcnow() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        how many were flagged, acted on, confirmed and marked false — over the
+        last `days`, or over [since, until) (the weekly report's dates)."""
+        start = (since or utcnow() - timedelta(days=days)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
-            total = await _scalar(db, "SELECT COUNT(*) FROM comment_reviews WHERE reviewed_at >= ?", (since,))
+            total = await _scalar(
+                db, "SELECT COUNT(*) FROM comment_reviews WHERE reviewed_at >= ? AND reviewed_at < ?", (start, end)
+            )
             rows = await (
                 await db.execute(
                     """
@@ -899,10 +918,10 @@ class Database:
                            SUM(label = 'confirmed') AS confirmed,
                            SUM(label = 'false_positive') AS false_positive
                     FROM comment_reviews
-                    WHERE reviewed_at >= ? AND category != 'ok'
+                    WHERE reviewed_at >= ? AND reviewed_at < ? AND category != 'ok'
                     GROUP BY category
                     """,
-                    (since,),
+                    (start, end),
                 )
             ).fetchall()
         return {"checked": total, "categories": {r["category"]: dict(r) for r in rows}}

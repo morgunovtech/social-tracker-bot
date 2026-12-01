@@ -93,14 +93,21 @@ SOURCES: tuple[Source, ...] = (
 BY_MONITOR = {s.monitor: s for s in SOURCES}
 
 
-def parse_words(text: str) -> list[str]:
-    """«Семён Моргунов, FoundYou, good pass» → the brand words, lower case, no repeats."""
-    seen: dict[str, None] = {}
+# How many brand words are kept: the sources are asked about each.
+MAX_WORDS = 20
+
+
+def parse_words(text: str, limit: int | None = MAX_WORDS) -> list[str]:
+    """«Семён Моргунов, FoundYou, good pass» → the brand words, lower case, no
+    repeats. Matching counts ё and е as one letter, so «семен моргунов» after
+    «семён моргунов» is a repeat (until 1.23.0 it took a place of the twenty)."""
+    seen: dict[str, str] = {}
     for part in text.replace("\n", ",").replace(";", ",").split(","):
         word = " ".join(part.split()).lower()
         if 2 <= len(word) <= 60:
-            seen.setdefault(word, None)
-    return list(seen)[:20]
+            seen.setdefault(word.replace("ё", "е"), word)
+    words = list(seen.values())
+    return words if limit is None else words[:limit]
 
 
 async def words(db: Database) -> list[str]:
@@ -205,6 +212,7 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
     previous: dict[str, int] = {}
     failed: dict[str, str] = {}
     said = False
+    zero: list[str] = []
     for source in SOURCES:
         if not await monitors.is_on(db, config, source.monitor):
             continue
@@ -233,9 +241,13 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
         if before is not None:
             previous[source.monitor] = before.total
         if not now.total:
+            zero.append(t(source.label))
             continue
         said = True
         lines.append(ai_line(now, before) if source.monitor == "rep_ai" else search_line(source.label, now, before))
+    if said and zero:
+        # A zero is said once the report says anything: until 1.23.0 «Поиски — за …» stood over nothing.
+        lines.append(t("🔍 {sources}: 0 показов по брендовым запросам").format(sources=", ".join(zero)))
     keep = {LAST_KEY: json.dumps({
         "windows": {m: [a.isoformat(), b.isoformat()] for m, (a, b) in windows.items()},
         "totals": totals, "before": previous, "failed": failed})}

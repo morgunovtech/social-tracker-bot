@@ -239,6 +239,9 @@ async def test_a_broken_link_is_a_security_line_and_the_comments_are_the_channel
     with_claude = dataclasses.replace(config, anthropic_api_key="k")
     for i, category in enumerate(["ok", "ok", "fraud"]):
         await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
+    with sqlite3.connect(db._db_path) as conn:                                   # the report's week ended yesterday
+        conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
+    await db.add_review(-200, 9, 9, "x", "", "", "", "spam", 90, "")              # today: next week's
     text = await summary.build(db, with_claude)
     assert "🟠 Ссылки в профилях: 1 не открывается, 1 через переадресацию" in _section(text, "🛡 Безопасность")
     assert _section(text, "📣 Канал") == ["<b>📣 Канал</b>", "1 пост", "💬 Комментарии: 3, отмечено 1 (мошенничество — 1)"]
