@@ -2,6 +2,14 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.22.2 — 2026-12-01
+
+- **The password question's answer stays the range you picked.** «около месяца назад», «около полугода назад» and «больше года / не помню» were stored as a day — 30, 180 or 366 days before the tap — and every screen then counted days from it: «около полугода» read «180 дн. назад» and turned into the one-year advice only 185 days later; «больше года» read «366 дн.», and «394 дн.» a month on. Now such an answer is kept as its range — 1–90, 91–365 or over 365 days on the day of the answer — and shown as one: in the answer's words, after a month in months («4–14 мес. назад»), later «больше года назад». 🟠 «пароль, похоже, не менялся больше года» comes when the middle of the range passes a year, «пароль не менялся больше года» when all of it has. A date from a security mail, and «сегодня», are known to the day and still counted in days. Found while filling the checklist from the accounts' own security pages: a password changed 11 months before had only «около полугода» to answer, and the screens said «180 дн.».
+- Marks made with 1.22.1 and earlier are read as their range, without asking again, and the question's buttons in old messages still work.
+- `docs/FEATURES.md` / `.en.md` say how a password date is shown.
+
+**Tests:** `tests/test_monitors.py` — a range is shown and warned about as a range, an old mark is read as its range, the buttons store a day or a range; `tests/test_handlers.py`, `tests/test_ui.py` and `tests/test_i18n.py` follow the new buttons.
+
 ## 1.22.1 — 2026-12-01
 
 - **🎯 and ↳ are taught at the start.** The `/start` greeting says what «🧾 Итоги недели» is and what its two marks mean — 🎯 a network that passed a round number this week, ↳ the details of the line above — before the first report has them; the report still explains 🎯 once the first time it carries one, and «❓ Значки» keeps both. Asked by the owner: a mark is worth keeping only if the reader is taught it.

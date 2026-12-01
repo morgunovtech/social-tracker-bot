@@ -1246,7 +1246,8 @@ async def _cb_table(press: _Press, context, args: list[str]) -> None:
 
 async def _cb_security(press: _Press, context, args: list[str]) -> None:
     """sec | sec:edit:<platform> | sec:ask:<platform>:<item>
-    | sec:set:<platform>:<item>:<value> | sec:pwd:<platform>:<days ago>.
+    | sec:set:<platform>:<item>:<value> | sec:pwd:<platform>:<today | a range: month, half, year>
+    (1.22.1's buttons carried days ago — 0, 30, 180, 366 — and still work).
 
     Values are checked against the checklist: callback data comes from the client.
     """
@@ -1268,10 +1269,10 @@ async def _cb_security(press: _Press, context, args: list[str]) -> None:
         await hygiene.set_answer(db, platform.id, item.key, rest[1])
         screen = await _after_answer(db, platform, item.key)
     elif action == "pwd" and len(rest) == 1:
-        if not rest[0].isdigit() or int(rest[0]) not in hygiene.PASSWORD_AGES.values():
+        value = hygiene.password_answer(rest[0], utcnow().date())
+        if value is None:
             return
-        changed = utcnow().date() - timedelta(days=int(rest[0]))
-        await hygiene.set_answer(db, platform.id, hygiene.PASSWORD_KEY, changed.isoformat())
+        await hygiene.set_answer(db, platform.id, hygiene.PASSWORD_KEY, value)
         screen = await _after_answer(db, platform, hygiene.PASSWORD_KEY)
     else:
         return

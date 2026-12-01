@@ -122,7 +122,9 @@ async def test_security_screen_shows_accounts_advice_and_events(config, db):
 async def test_password_question_lists_the_ages(db):
     screen = await ui.question(db, ui.BY_ID["telegram"], hygiene.PASSWORD_KEY)
     assert "вопрос 4 из 4" in screen.text and hygiene.PASSWORD_QUESTION in screen.text
-    assert "sec:pwd:telegram:0" in buttons(screen.keyboard)
+    labels = buttons(screen.keyboard)
+    assert [labels[f"sec:pwd:telegram:{v}"] for v in ("today", "month", "half", "year")] == [
+        "Сегодня", "Около месяца назад", "Около полугода назад", "Больше года / не помню"]
     assert buttons(screen.keyboard)["sec:edit:telegram"] == "← Telegram"
 
 

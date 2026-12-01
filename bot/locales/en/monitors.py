@@ -235,6 +235,8 @@ STRINGS: dict[str, str] = {
     "больше года / не помню": "over a year ago / don't remember",
     "не проверено": "not checked",
     "{age} дн. назад": "{age} days ago",
+    "больше года назад": "over a year ago",
+    "{low}–{high} мес. назад": "{low}–{high} months ago",
     "из письма от {day}": "from the email of {day}",
     "из письма": "from an email",
     "отмечено тобой {day}": "marked by you on {day}",
@@ -242,6 +244,15 @@ STRINGS: dict[str, str] = {
     "{label} · пароль не менялся {age} дн.": "{label} · password unchanged for {age} days",
     "{label}: пароль не менялся {age} дн. — смени, если он не уникальный или где-то светился": (
         "{label}: the password has not changed in {age} days — change it if it is not unique or may have been exposed"
+    ),
+    "{label} · пароль не менялся больше года": "{label} · password unchanged for over a year",
+    "{label}: пароль не менялся больше года — смени, если он не уникальный или где-то светился": (
+        "{label}: the password has not changed in over a year — change it if it is not unique or may have been exposed"
+    ),
+    "{label} · пароль, похоже, не менялся больше года": "{label} · password probably unchanged for over a year",
+    "{label}: пароль, похоже, не менялся больше года — смени, если он не уникальный или где-то светился": (
+        "{label}: the password has probably not changed in over a year — change it if it is not unique or may have "
+        "been exposed"
     ),
     "🛡 Безопасность: пока ничего не проверено": "🛡 Security: nothing checked yet",
     "🛡 Безопасность: проверено {known} из {total}": "🛡 Security: {known} of {total} checked",

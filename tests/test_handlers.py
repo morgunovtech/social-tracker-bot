@@ -391,15 +391,23 @@ async def test_checklist_is_asked_one_question_at_a_time(make_update, make_conte
     for data in ("sec:set:youtube:backup:yes", "sec:set:youtube:recovery:no"):
         query = await press(make_update, make_context, data)
     assert "вопрос 4 из 4" in query.edits[0]
-    query = await press(make_update, make_context, "sec:pwd:youtube:30")
+    query = await press(make_update, make_context, "sec:pwd:youtube:month")
     today = f"{utcnow():%d.%m}"
     assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")      # all marked: back to the list
     assert f"✅ 2FA: приложение/ключ — отмечено тобой {today}" in query.edits[0]
     labels = buttons(query.markups[0])
     assert labels["sec:ask:youtube:2fa"] == "✅ 2FA: приложение/ключ"
     assert labels["sec:ask:youtube:recovery"] == "🟠 Почта и телефон актуальны: нет"
-    assert labels["sec:ask:youtube:pwd"] == "✅ Смена пароля: 30 дн. назад"
+    assert labels["sec:ask:youtube:pwd"] == "✅ Смена пароля: около месяца назад"   # the range, not «30 дн.»
+    assert f"✅ Смена пароля: около месяца назад — отмечено тобой {today}" in query.edits[0]
+    assert await db.get_setting("hygiene_youtube_pwd") == "month"
     assert await db.get_setting("hygiene_reviewed_at") == utcnow().date().isoformat()
+
+    query = await press(make_update, make_context, "sec:pwd:youtube:180")   # a 1.22.1 button in an old message
+    assert await db.get_setting("hygiene_youtube_pwd") == "half"
+    assert buttons(query.markups[0])["sec:ask:youtube:pwd"] == "✅ Смена пароля: около полугода назад"
+    query = await press(make_update, make_context, "sec:pwd:youtube:today")
+    assert await db.get_setting("hygiene_youtube_pwd") == utcnow().date().isoformat()   # a day: known exactly
 
     query = await press(make_update, make_context, "sec:set:youtube:2fa:sms")   # editing one: back to the list
     assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")
