@@ -29,9 +29,13 @@ MINUS = "\u2212"
 
 
 def _fmt(n: int) -> str:
-    """1234567 → «1 234 567». Russian groups digits with a (no-break) space:
-    «4,520» reads as a decimal fraction there."""
-    return f"{n:,}".replace(",", NBSP).replace("-", MINUS)
+    """1234567 → «1 234 567» in Russian, "1,234,567" in English. Russian
+    groups digits with a (no-break) space — «4,520» reads as a decimal
+    fraction there —, English with a comma: "4 520" reads as two numbers."""
+    grouped = f"{n:,}"
+    if language() == "ru":
+        grouped = grouped.replace(",", NBSP)
+    return grouped.replace("-", MINUS)
 
 
 def _signed(diff: int) -> str:

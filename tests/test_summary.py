@@ -92,7 +92,7 @@ async def test_a_busy_week_a_fact_a_line(db, config, insert):
         f'<a href="https://t.me/test_channel/10">Лучший пост</a> {now.strftime("%d.%m")} — 12 реакций',
         "Пришли: 1 по ссылке «site»",
     ]
-    assert _section(text, "🔎 Репутация") == ["<b>🔎 Репутация</b> · 21.11–27.11", "ИИ-ассистенты — 223 (+12 %)"]
+    assert _section(text, "🔎 Репутация") == ["<b>🔎 Репутация</b> · 21.11–27.11", "ИИ-ассистенты — 223 (+12%)"]
     assert _section(text, "🛡 Безопасность") == [
         "<b>🛡 Безопасность</b>",
         "Чек-лист: 1 из 11, 1 проблема",

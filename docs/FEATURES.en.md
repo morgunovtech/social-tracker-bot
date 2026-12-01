@@ -191,13 +191,13 @@ All commands are owner-only — the first `/start`, or `ADMIN_CHAT_ID` when set.
 
 🟠 Telegram · password unchanged for 394 days
 
-👥 Followers — 6 493
+👥 Followers — 6,493
 +37 this week (+0.6%)
-Telegram — 1 153 · −4
+Telegram — 1,153 · −4
 YouTube — 126 · ±0
 Instagram — 181 · ±0
-LinkedIn — 5 033 · +41
-🎯 LinkedIn passed 5 000!
+LinkedIn — 5,033 · +41
+🎯 LinkedIn passed 5,000!
 🏆 Leader of the week: LinkedIn, +0.8%
 
 📣 Channel
@@ -207,7 +207,7 @@ Best post 25.11 — 25 reactions
 Joined: 2 directly, 1 via a chat folder
 
 🔎 Reputation · 21.11–27.11
-AI assistants — 223 (+12 %)
+AI assistants — 223 (+12%)
 Brand searches — 0
 
 🛡 Security

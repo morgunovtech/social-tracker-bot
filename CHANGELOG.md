@@ -2,6 +2,16 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.21.2 — 2026-12-01
+
+Found on the English preview of the weekly report.
+
+- **Thousands with a comma in English.** «6 493» is two numbers to an English reader: the bot groups digits by a no-break space in Russian and by a comma in English (`reporter._fmt`), on every screen and report. The reputation report had a number format of its own, with an ordinary space a line could break at; it uses the bot's now.
+- **One percent sign.** The reputation report wrote «(+12 %)», the follower lines «+0,6%»: both without a space now.
+- **«4 из 14, 1 проблема»** on «🩺 Все статусы», as in the weekly report: the English said «problems 1».
+
+**Tests:** `tests/test_i18n.py` checks the grouping in both languages, the plural and the percent sign in English.
+
 ## 1.21.1 — 2026-12-01
 
 Found by the owner on the first live «🧾 Итоги недели»: it said everything and read like nothing. The facts were joined by «·» into lines of 70–85 characters, and a phone, which shows about 32 of them, broke the lines in the middle of a network and its number; the best post was an address two lines long, its seven reactions another line.

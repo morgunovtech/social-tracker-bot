@@ -5,9 +5,9 @@ one message with what the connected sources saw, next to the follower growth
 the bot already knows — and nothing when there is nothing to say.
 
     🔎 Репутация за неделю · 15.11–21.11
-    🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30 %) · «good pass» 40, «foundyou» 30
+    🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30
     🔍 Яндекс: 15 показов, 2 клика · «foundyou» 10
-    🤖 ИИ-ассистенты открывали страницы 343 раза (+351 %) · ChatGPT-User 200, Perplexity-User 100
+    🤖 ИИ-ассистенты открывали страницы 343 раза (+351%) · ChatGPT-User 200, Perplexity-User 100
        подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, не «AI Answer retrievals» из его панели
     👥 Подписчики: 16 860, +120 за неделю
 
@@ -107,25 +107,21 @@ def _pct(now: int, before: int | None) -> str:
     if not before:
         return ""
     change = round((now - before) / before * 100)
-    return f" ({'+' if change >= 0 else '−'}{abs(change)} %)"
-
-
-def _fmt(n: int) -> str:
-    return f"{n:,}".replace(",", " ")
+    return f" ({'+' if change >= 0 else '−'}{abs(change)}%)"
 
 
 def _quoted(pairs: list[tuple[str, int]]) -> str:
-    return ", ".join(f"«{name}» {_fmt(count)}" for name, count in pairs)
+    return ", ".join(f"«{name}» {grouped(count)}" for name, count in pairs)
 
 
 def _plain(pairs: list[tuple[str, int]]) -> str:
-    return ", ".join(f"{name} {_fmt(count)}" for name, count in pairs)
+    return ", ".join(f"{name} {grouped(count)}" for name, count in pairs)
 
 
 def search_line(label: str, now: Week, before: Week | None) -> str:
     head = t("🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}").format(
-        source=t(label), shows=_fmt(now.total), shows_word=plural(now.total, "показ", "показа", "показов"),
-        clicks=_fmt(now.clicks), clicks_word=plural(now.clicks, "клик", "клика", "кликов"),
+        source=t(label), shows=grouped(now.total), shows_word=plural(now.total, "показ", "показа", "показов"),
+        clicks=grouped(now.clicks), clicks_word=plural(now.clicks, "клик", "клика", "кликов"),
         change=_pct(now.total, before.total if before else None),
     )
     return head + (f" · {_quoted(now.top())}" if now.by else "")
@@ -136,7 +132,7 @@ def ai_line(now: Week, before: Week | None) -> str:
     «AI Assistant», not the dashboard's «AI Answer retrievals», which the API
     does not give."""
     head = t("🤖 ИИ-ассистенты открывали твои страницы {n} {times}{change}").format(
-        n=_fmt(now.total), times=plural(now.total, "раз", "раза", "раз"),
+        n=grouped(now.total), times=plural(now.total, "раз", "раза", "раз"),
         change=_pct(now.total, before.total if before else None),
     )
     parts = [_plain(now.top())] if now.by else []
@@ -160,7 +156,7 @@ async def followers_line(db: Database, config: Config, today: date) -> str:
         return ""
     delta = now_total - before_total
     return t("👥 Подписчики: {total}, {delta} за неделю").format(
-        total=_fmt(now_total), delta=f"{'+' if delta >= 0 else '−'}{_fmt(abs(delta))}")
+        total=grouped(now_total), delta=f"{'+' if delta >= 0 else '−'}{grouped(abs(delta))}")
 
 
 def reason(code: str, seen: str = "") -> str:
@@ -318,9 +314,9 @@ async def last(db: Database) -> dict | None:
 
 async def figures(db: Database, config: Config) -> tuple[str, str, list[str]] | None:
     """The last report's numbers while a source is on, against the week before
-    when it was kept: (start, end, ["ИИ-ассистенты — 223 (+12 %)", "поиски по
+    when it was kept: (start, end, ["ИИ-ассистенты — 223 (+12%)", "поиски по
     бренду — 0"]); None before the first report. Nothing is asked of the
-    sources again. Digits are grouped by a no-break space, as on the home screen."""
+    sources again. Digits are grouped as everywhere in the bot (reporter._fmt)."""
     if not any([await monitors.is_on(db, config, s.monitor) for s in SOURCES]):
         return None
     data = await last(db)
@@ -345,7 +341,7 @@ async def figures(db: Database, config: Config) -> tuple[str, str, list[str]] | 
 
 
 async def line(db: Database, config: Config) -> str | None:
-    """«🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 (+12 %) · поиски по
+    """«🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 (+12%) · поиски по
     бренду — 0»: the home screen's line; None before the first report."""
     found = await figures(db, config)
     if found is None:

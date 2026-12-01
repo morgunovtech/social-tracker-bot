@@ -171,7 +171,8 @@ async def _hygiene(db: Database, config: Config, now: datetime) -> Row:
         return Row(PENDING, t("нет подключённых аккаунтов"))
     line = t("{known} из {total}").format(known=s.known, total=s.total)
     if s.problems:
-        return Row(WARNING, line + t(", проблем {n}").format(n=len(s.problems)))
+        n = len(s.problems)
+        return Row(WARNING, f"{line}, {n} {plural(n, 'проблема', 'проблемы', 'проблем')}")
     return Row(OK if s.known == s.total else UNMARKED, line)
 
 

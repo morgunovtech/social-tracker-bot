@@ -177,11 +177,11 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
     async with aiohttp.ClientSession() as session:
         text, keep = await reputation.build(db, config, session, today)
     assert text.splitlines()[0] == "🔎 Репутация за неделю · 15.11–21.11"           # plain: no parse mode
-    assert "🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30 %) · «good pass» 40, «foundyou» 30" in text
-    assert "🤖 ИИ-ассистенты открывали твои страницы 343 раза (+351 %) · ChatGPT-User 200, Perplexity-User 100 · " \
+    assert "🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30" in text
+    assert "🤖 ИИ-ассистенты открывали твои страницы 343 раза (+351%) · ChatGPT-User 200, Perplexity-User 100 · " \
            "чаще всего — foundyou.morgunov.tech\n   подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, " \
            "не «AI Answer retrievals» из его панели" in text
-    assert "👥 Подписчики: 1 120, +120 за неделю" in text
+    assert "👥 Подписчики: 1\xa0120, +120 за неделю" in text        # a number never breaks
     assert "Яндекс" not in text                                            # not connected: not mentioned
     assert json.loads(keep[reputation.LAST_KEY]) == {                   # for the home screen
         "start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_google": 120, "rep_ai": 343},
@@ -189,7 +189,7 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
     # The home screen and «🧾 Итоги недели» read it with the change, asking no source again.
     await db.set_setting(reputation.LAST_KEY, keep[reputation.LAST_KEY])
     assert await reputation.line(db, config) == \
-        "🔎 Репутация 15.11–21.11: ИИ-ассистенты — 343 (+351 %) · поиски по бренду — 120 (+30 %)"
+        "🔎 Репутация 15.11–21.11: ИИ-ассистенты — 343 (+351%) · поиски по бренду — 120 (+30%)"
     assert sources["rep_google"].calls[0][:2] == ("key-rep_google", ["foundyou", "good pass"])
 
 

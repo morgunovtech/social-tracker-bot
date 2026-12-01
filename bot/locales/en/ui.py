@@ -714,7 +714,6 @@ STRINGS: dict[str, str] = {
     "сбор {when}": "collected {when}",
     ", правок: {n}": ", changes: {n}",
     "проверка {when}": "checked {when}",
-    ", проблем {n}": ", problems {n}",
     "Выключено: {names}": "Off: {names}",
     "Не подключено: {names}": "Not connected: {names}",
     "{what} — ещё не было": "{what} — none yet",

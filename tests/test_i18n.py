@@ -76,6 +76,10 @@ def test_numbers_use_the_english_decimal_point():
     assert reporter._pct(6.66) == "+6.7%"
     i18n.set_language("ru")
     assert reporter._pct(6.66) == "+6,7%"
+    # Thousands with a no-break space in Russian, a comma in English: "4 520" reads as two numbers there.
+    assert reporter._fmt(1234567) == "1\u00a0234\u00a0567"
+    i18n.set_language("en")
+    assert reporter._fmt(1234567) == "1,234,567" and reporter._fmt(-1234) == "−1,234"
 
 
 def test_config_lang(monkeypatch):
@@ -614,7 +618,10 @@ async def test_week_in_review(config, db, insert):
     # «🩺 All statuses» in its states: waiting, late, failing, off, fine.
     from bot.monitors import mail, profile
 
-    screen_english(await ui.status_screen(db, with_all))
+    screen = await ui.status_screen(db, with_all)
+    screen_english(screen)
+    assert ", 1 problem" in screen.text and "problems 1" not in screen.text
+    assert re.search(r"Followers — \d,\d{3}</b>", text) and " %)" not in text      # 1,206; (+12%) as everywhere
     late = (utcnow() - timedelta(days=3)).isoformat()
     for key in (profile.checked_key("telegram"), mail.POLLED_KEY, links.CHECKED_KEY, reputation.SENT_KEY):
         await db.set_setting(key, late)
