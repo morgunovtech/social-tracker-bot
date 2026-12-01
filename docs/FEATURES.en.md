@@ -191,26 +191,40 @@ All commands are owner-only — the first `/start`, or `ADMIN_CHAT_ID` when set.
 
 🟠 Telegram · password unchanged for 394 days
 
-👥 Followers — 6 493 · +37 this week (+0.6%)
-Telegram 1 153 (−4) · YouTube 126 (±0) · Instagram 181 (±0) · LinkedIn 5 033 (+41)
+👥 Followers — 6 493
++37 this week (+0.6%)
+Telegram — 1 153 · −4
+YouTube — 126 · ±0
+Instagram — 181 · ±0
+LinkedIn — 5 033 · +41
 🎯 LinkedIn passed 5 000!
 🏆 Leader of the week: LinkedIn, +0.8%
 
-📣 Channel, last 7 days: +3 joins · −6 leaves · 12 posts · 28 reactions
-🏅 Best post — 30.11, 🔥 16: https://t.me/channel/1206
-Where they came from: directly — 2, by the link "site" — 1
-🔎 Reputation 21.11–27.11: AI assistants — 223 (+12 %) · brand searches — 0
+📣 Channel
++3 joins · −6 leaves
+12 posts · 29 reactions
+Best post 25.11 — 25 reactions
+Joined: 2 directly, 1 via a chat folder
 
-🛡 Security: 4 of 11 checked, 1 problem
-🔐 Security events this week — 1:
+🔎 Reputation · 21.11–27.11
+AI assistants — 223 (+12 %)
+Brand searches — 0
+
+🛡 Security
+Checklist: 4 of 14, 1 problem
+🔐 Events this week — 1:
 • 01.12 🟠 YouTube: new channel avatar
-💬 Comments: 40 checked, 0 flagged · ≈ $0.04
-
-🤖 Bot: collection gaps: Instagram — 2 days · watchdog ✅ · lines to TofsDevOps ✅ · counts to the site ✅
+💬 Comments: 40, flagged 0
 ✅ Nothing to report: profile links (5)
+
+🤖 Bot
+✅ Collected every day
+✅ The watchdog hears me
+✅ Lines to TofsDevOps: arriving
+✅ Counts to the site: arriving
 ```
 
-Problems come first — the same as on the home screen: a token, a cookie, a collection that fails, a delivery that does not arrive; more than five end in «…and N more». More than three security events put 🔴 first and the rest in «…and N more — in 🛡 Security». A collection gap is a day the network was already connected and has no row; today counts only once today's collection ran, and a LinkedIn number typed by hand has no gaps. A check that is off or not connected is not mentioned. The report is built from what the bot already keeps, with no request to a network or an API, so the button answers at once and «🔕 Mute» does not hold it: it answers a press. With «Short when unchanged» on, a quiet week on schedule is one line.
+Section titles are bold, «Best post» is a link to the post; one fact a line, so a phone never breaks a line between a network and its number. Problems come first — the same as on the home screen: a token, a cookie, a collection that fails, a delivery that does not arrive; more than five end in «…and N more». More than three security events put 🔴 first and the rest in «…and N more — in 🛡 Security». A collection gap is a day the network was already connected and has no row; today counts only once today's collection ran, and a LinkedIn number typed by hand has no gaps. A check that is off or not connected is not mentioned. The report is built from what the bot already keeps, with no request to a network or an API, so the button answers at once and «🔕 Mute» does not hold it: it answers a press. With «Short when unchanged» on, a quiet week on schedule is one line.
 
 ## Schedule
 

@@ -391,9 +391,8 @@ STRINGS: dict[str, str] = {
         "I collect it myself from then on"
     ),
     # bot/monitors/channel.py — life of the channel
-    "🏅 Лучший пост — {day}, {reactions}: {link}": "🏅 Best post — {day}, {reactions}: {link}",
-    "🏅 Лучший пост — {reactions}: {link}": "🏅 Best post — {reactions}: {link}",
-    "Откуда пришли: {sources}": "Where they came from: {sources}",
+    "Лучший пост": "Best post",
+    "Пришли: {sources}": "Joined: {sources}",
     "Жизнь канала": "Life of the channel",
     "подписки и отписки, откуда пришли, посты и реакции — экран 📣 Канал и строка в отчёте": (
         "joins and leaves, where they came from, posts and reactions — the 📣 Channel screen and a line in the report"

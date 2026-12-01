@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from bot import __version__ as version
-from bot import mailbox, monitors, notifier, platforms, reputation, scheduler, summary, tofs_status, watchdog
+from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
@@ -43,6 +43,7 @@ from bot.monitors import (
 )
 from bot.platforms import instagram as ig
 from bot.platforms.linkedin import get_active_cookie, get_cookie_age_days
+from bot.reporter import _fmt
 
 # How late a check may be before its line turns ⚠️: a few of its intervals,
 # so one slow run is not a false alarm.
@@ -72,8 +73,11 @@ def _at(raw: str | None) -> datetime | None:
 
 
 async def _local(db: Database, config: Config, at: datetime) -> str:
-    """«сегодня 08:45» / «28.11 06:00» in the owner's zone."""
-    return outgoing._local(at, await notifier.owner_tz(db, config))
+    """«08:45» today, «28.11» before, in the owner's zone: a phone shows about
+    35 characters of a line, and the date of an hour-old check says nothing."""
+    tz = await notifier.owner_tz(db, config)
+    local = at.astimezone(tz)
+    return local.strftime("%H:%M") if local.date() == utcnow().astimezone(tz).date() else local.strftime("%d.%m")
 
 
 def _late(at: datetime | None, every: timedelta, now: datetime) -> bool:
@@ -83,20 +87,19 @@ def _late(at: datetime | None, every: timedelta, now: datetime) -> bool:
 # ── Networks ────────────────────────────────────────────────────────────────
 
 async def _network(db: Database, config: Config, platform, errors: dict) -> Row:
-    """Its state as TofsDevOps shows it, when its number was collected, and
-    what expires: the Instagram token, the LinkedIn cookie."""
+    """Its state as TofsDevOps shows it and what expires: the Instagram token,
+    the LinkedIn cookie. When it was collected is the «Подписчики» line's."""
     status = await tofs_status.platform_status(db, config, platform, errors)
-    parts = [status["text"]]
     latest = await db.get_latest(platform.id)
-    if latest is not None and (at := _at(latest["collected_at"])):
-        when = await _local(db, config, at)
-        parts.append(t("введено вручную {when}").format(when=when) if latest["source"] == "manual"
-                     else t("собрано {when}").format(when=when))
+    # A fine network is its number; a problem keeps its words.
+    parts = [_fmt(latest["count"]) if status["level"] == "ok" and latest else status["text"]]
+    if latest is not None and latest["source"] == "manual" and (at := _at(latest["collected_at"])):
+        parts.append(t("вручную {when}").format(when=await _local(db, config, at)))
     if platform.id == "instagram":
         expiry = await ig.get_expiry(db)
         if isinstance(expiry, datetime):
             parts.append(t("токен до {date}").format(date=expiry.astimezone(await notifier.owner_tz(db, config))
-                                                     .strftime("%d.%m.%Y")))
+                                                     .strftime("%d.%m.%y")))
         elif expiry == ig.NEVER:
             parts.append(t("токен бессрочный"))
     if platform.id == "linkedin" and await get_active_cookie(db, config):
@@ -117,41 +120,36 @@ async def _newest_collection(db: Database, config: Config) -> datetime | None:
 async def _followers(db: Database, config: Config, now: datetime) -> Row:
     newest = await _newest_collection(db, config)
     if newest is None:
-        return Row(PENDING, t("сверяю при каждом сборе — сбора ещё не было"))
+        return Row(PENDING, t("сбора ещё не было"))
     when = await _local(db, config, newest)
     if _late(newest, DAILY_LATE, now):
-        return Row(UNCHECKED, t("сверяю при каждом сборе — последний был {when}, больше суток назад").format(when=when))
-    return Row(OK, t("сверяю при каждом сборе, последний — {when}").format(when=when))
+        return Row(UNCHECKED, t("последний сбор {when}").format(when=when))
+    return Row(OK, t("сбор {when}").format(when=when))
 
 
 async def _collection(db: Database, config: Config, now: datetime) -> Row:
     gaps = await summary.collection_gaps(db, config)
     if gaps is None:
-        return Row(PENDING, t("сбора по расписанию ещё не было"))
-    run = await db.get_setting(scheduler.LAST_DAILY_RUN_KEY)
-    tail = t("; последний ежедневный запуск — {date}").format(
-        date=datetime.fromisoformat(run).strftime("%d.%m")) if run else ""
+        return Row(PENDING, t("сбора ещё не было"))
     if gaps:
-        missed = ", ".join(f"{label} — {n} {plural(n, 'дн.', 'дн.', 'дн.')}" for label, n in gaps)
-        return Row(UNCHECKED, t("пропуски за неделю: {missed}").format(missed=missed) + tail)
-    return Row(OK, t("без пропусков за неделю") + tail)
+        missed = ", ".join(f"{label} {n} {plural(n, 'дн.', 'дн.', 'дн.')}" for label, n in gaps)
+        return Row(UNCHECKED, t("пропуски: {missed}").format(missed=missed))
+    return Row(OK, t("без пропусков"))
 
 
 async def _profile(db: Database, config: Config, now: datetime) -> Row:
     watched = [p for p in platforms.enabled(config) if p.profile_fields]
     read = {p.label: _at(await db.get_setting(profile.checked_key(p.id))) for p in watched}
     if not any(read.values()):
-        return Row(PENDING, t("первая сверка — в течение 30 мин"))
+        return Row(PENDING, t("первая сверка за 30 мин"))
     changes = [e for e in await db.events_since(now - timedelta(days=summary.DAYS)) if e["kind"] == "profile"]
-    tail = t("; изменений за неделю: {n}").format(n=len(changes))
+    tail = t(", правок: {n}").format(n=len(changes)) if changes else ""
     late = [label for label, at in read.items() if at is None or _late(at, PROFILE_LATE, now)]
-    oldest = min(at for at in read.values() if at)
-    when = await _local(db, config, oldest)
     if late:
-        return Row(UNCHECKED, t("каждые 30 мин, но {labels} не сверялись с {when}").format(
-            labels=", ".join(late), when=when) + tail)
-    return Row(OK, t("каждые 30 мин, последний раз {when}").format(
-        when=await _local(db, config, max(at for at in read.values() if at))) + tail)
+        when = await _local(db, config, min(at for at in read.values() if at))
+        return Row(UNCHECKED, t("{labels}: не сверялся с {when}").format(labels=", ".join(late), when=when))
+    return Row(OK, t("сверен {when}").format(when=await _local(db, config, max(at for at in read.values() if at)))
+               + tail)
 
 
 async def _links(db: Database, config: Config, now: datetime) -> Row:
@@ -161,50 +159,47 @@ async def _links(db: Database, config: Config, now: datetime) -> Row:
     total = sum(counts.values())
     broken = counts.get(links.BROKEN, 0)
     found = t("{broken} из {n} не открываются").format(broken=broken, n=total) if broken else \
-        t("все {n} открываются").format(n=total) if total else t("ссылок в профилях нет")
-    when = await _local(db, config, checked)
-    nxt = (checked + links.EVERY).astimezone(await notifier.owner_tz(db, config)).strftime("%d.%m")
-    text = t("{found}; проверка {when}, следующая {next}").format(found=found, when=when, next=nxt)
+        t("все {n} открываются").format(n=total) if total else t("ссылок нет")
     if _late(checked, links.EVERY + timedelta(days=1), now):
-        return Row(UNCHECKED, text)
-    return Row(WARNING if broken else OK, text)
+        return Row(UNCHECKED, t("проверка {when}").format(when=await _local(db, config, checked)))
+    return Row(WARNING if broken else OK, found)
 
 
 async def _hygiene(db: Database, config: Config, now: datetime) -> Row:
     s = await hygiene.overall(db, config)
     if s is None:
         return Row(PENDING, t("нет подключённых аккаунтов"))
-    line = t("проверено {known} из {total}").format(known=s.known, total=s.total)
+    line = t("{known} из {total}").format(known=s.known, total=s.total)
     if s.problems:
-        return Row(WARNING, f"{line}; {hygiene.worst(s)}")
-    return Row(OK if s.known == s.total else UNMARKED, line + (t(", проблем нет") if s.known else ""))
+        return Row(WARNING, line + t(", проблем {n}").format(n=len(s.problems)))
+    return Row(OK if s.known == s.total else UNMARKED, line)
 
 
 async def _mail(db: Database, config: Config, now: datetime) -> list[Row]:
     rows = []
     week = [e for e in await db.events_since(now - timedelta(days=summary.DAYS)) if e["kind"] != "profile"]
-    tail = t("; тревожных писем за неделю: {n}").format(n=len(week))
+    tail = t(", тревог за неделю: {n}").format(n=len(week)) if week else ""
     if mailbox.connected(config):
         checked = _at(await db.get_setting(mailbox.CHECKED_KEY))
         error = await db.get_setting(mailbox.ERROR_KEY)
         if error == mailbox.AUTH:
-            rows.append(Row(WARNING, t("ящик не принимает пароль приложения")))
+            rows.append(Row(WARNING, t("ящик не принимает пароль")))
         elif checked is None:
-            rows.append(Row(PENDING, t("ящик — первая проверка в течение 5 минут")))
+            rows.append(Row(PENDING, t("ящик — первая проверка за 5 мин")))
         else:
             when = await _local(db, config, checked)
             icon = UNCHECKED if error or _late(checked, MAIL_LATE, now) else OK
-            rows.append(Row(icon, t("ящик проверен {when}").format(when=when) + tail))
+            rows.append(Row(icon, t("ящик {when}").format(when=when) + tail))
     if config.security_mail_url and config.security_mail_token:
         polled = _at(await db.get_setting(mail.POLLED_KEY))
         fails = int(await db.get_setting("mail_fail_streak") or "0")
         if fails >= mail.UNREACHABLE_AFTER:
-            rows.append(Row(CRITICAL, t("воркер не отвечает, {n} опросов подряд").format(n=fails)))
+            rows.append(Row(CRITICAL, t("воркер молчит {n} опросов").format(n=fails)))
         elif polled is None:
-            rows.append(Row(PENDING, t("воркер — первый опрос в течение 5 минут")))
+            rows.append(Row(PENDING, t("воркер — первый опрос за 5 мин")))
         else:
             icon = UNCHECKED if fails or _late(polled, MAIL_LATE, now) else OK
-            rows.append(Row(icon, t("воркер ответил {when}").format(when=await _local(db, config, polled)) + tail))
+            rows.append(Row(icon, t("воркер {when}").format(when=await _local(db, config, polled)) + tail))
     return rows
 
 
@@ -213,18 +208,19 @@ async def _reputation(db: Database, config: Config, monitor_id: str, now: dateti
     sent = _at(await db.get_setting(reputation.SENT_KEY))
     code = (data.get("failed") or {}).get(monitor_id)
     if code:
-        return Row(WARNING, t("последний отчёт без данных — {reason}").format(reason=reputation.reason(code)))
+        return Row(WARNING, t("без данных: {reason}").format(reason=reputation.reason(code)))
     if sent is None or monitor_id not in (data.get("totals") or {}):
         return Row(PENDING, t("первый отчёт — с ежедневным сбором"))
-    text = t("отчёт {when}: {n}").format(when=await _local(db, config, sent), n=data["totals"][monitor_id])
+    day = sent.astimezone(await notifier.owner_tz(db, config)).strftime("%d.%m")
+    text = t("{n}, отчёт {day}").format(n=data["totals"][monitor_id], day=day)
     return Row(UNCHECKED if _late(sent, WEEKLY_LATE, now) else OK, text)
 
 
 async def _channel(db: Database, config: Config, now: datetime) -> Row:
     last = _at(await db.channel_last_activity())
     if last is None:
-        return Row(PENDING, t("событий ещё не было — первые придут с подпиской, постом или реакцией"))
-    return Row(OK, t("последнее событие {when}").format(when=await _local(db, config, last)))
+        return Row(PENDING, t("событий ещё не было"))
+    return Row(OK, t("событие {when}").format(when=await _local(db, config, last)))
 
 
 async def _comments(db: Database, config: Config, now: datetime) -> Row:
@@ -234,24 +230,23 @@ async def _comments(db: Database, config: Config, now: datetime) -> Row:
         when = await _local(db, config, since) if since else "?"
         return Row(WARNING, t("Claude не отвечает с {when}").format(when=when))
     checked = (await db.review_stats(summary.DAYS))["checked"]
-    limit = await comments.daily_limit(db, config)
-    cap = t("лимит {n} в сутки").format(n=limit) if limit else t("без лимита")
-    return Row(OK, t("проверено за неделю: {n}; {cap}").format(n=checked, cap=cap))
+    return Row(OK, t("{n} за неделю").format(n=checked))
+
+
+async def _state(db: Database, config: Config, monitor: monitors.Monitor) -> str:
+    """'on', 'off' (the owner's switch) or 'absent' (not configured, no key)."""
+    if not monitor.requires(config) or not await monitors.is_connected(db, monitor.id):
+        return "absent"
+    return "on" if await monitors.is_switched_on(db, monitor.id) else "off"
 
 
 async def _check(db: Database, config: Config, monitor: monitors.Monitor, now: datetime) -> list[Row]:
-    """The line(s) of one monitor: its state when it cannot run, else what it saw."""
+    """The line(s) of a monitor that is on: what it saw and when."""
     label = t(monitor.label)
-    if not monitor.requires(config):
-        return [Row(NOT_CONNECTED, t("{label} — не подключено").format(label=label))]
-    if not await monitors.is_connected(db, monitor.id):
-        return [Row(NOT_CONNECTED, t("{label} — нет ключа").format(label=label))]
-    if not await monitors.is_switched_on(db, monitor.id):
-        return [Row(OFF, t("{label} — выключено").format(label=label))]
+    if monitor.id == "outgoing":
+        return await _deliveries(db, config, now)      # a line per target, under its own name
     if monitor.id == "mail":
         rows = await _mail(db, config, now)
-    elif monitor.id == "outgoing":
-        rows = await _deliveries(db, config, now)
     elif monitor.id.startswith("rep_"):
         rows = [await _reputation(db, config, monitor.id, now)]
     elif builder := _BUILDERS.get(monitor.id):
@@ -265,27 +260,26 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
     """What the bot sends out by itself, each target with its last delivery."""
     targets = []
     if config.site_ingest_url and config.site_ingest_token:
-        targets.append((outgoing.SITE, outgoing.host(config.site_ingest_url)))
+        targets.append(outgoing.SITE)
     address = await watchdog.url(db, config)
     if address:
-        targets.append((outgoing.TOFS if tofs_status.is_tofs_url(address) else outgoing.WATCHDOG, watchdog.name(address)))
+        targets.append(outgoing.TOFS if tofs_status.is_tofs_url(address) else outgoing.WATCHDOG)
     if not targets:
-        return [Row(NOT_CONNECTED, t("отправлять некуда: ни сайт, ни сторож не заданы"))]
+        return [Row(NOT_CONNECTED, t("{label} — не заданы").format(label=t(monitors.BY_ID["outgoing"].label)))]
     rows = []
-    for target, where in targets:
-        what = t(outgoing.TARGETS[target].what).lower() + (f" ({where})" if where else "")
+    for target in targets:
+        what = t(outgoing.TARGETS[target].what)
         state = await outgoing.state(db, target)
         failed, landed = _at(state.get("fail_since")), _at(state.get("ok_at"))
         if failed:
             icon = WARNING if now - failed >= outgoing.ALERT_AFTER else UNCHECKED
-            rows.append(Row(icon, t("{what}: не доходят с {when} — {reason}").format(
-                what=what, when=await _local(db, config, failed), reason=outgoing.reason(state.get("error") or "error"))))
+            rows.append(Row(icon, t("{what} — не доходят с {when}").format(
+                what=what, when=await _local(db, config, failed))))
         elif landed:
             icon = UNCHECKED if _late(landed, DAILY_LATE, now) else OK
-            rows.append(Row(icon, t("{what}: последняя удачная {when}").format(
-                what=what, when=await _local(db, config, landed))))
+            rows.append(Row(icon, f"{what} — {await _local(db, config, landed)}"))
         else:
-            rows.append(Row(PENDING, t("{what}: ещё не отправлялись").format(what=what)))
+            rows.append(Row(PENDING, t("{what} — ещё не было").format(what=what)))
     return rows
 
 
@@ -306,13 +300,13 @@ async def _bot(db: Database, config: Config) -> list[Row]:
     rows = []
     address = await watchdog.url(db, config)
     if not address:
-        rows.append(Row(NOT_CONNECTED, t("Сторож — не подключён: если я остановлюсь, никто не скажет")))
+        rows.append(Row(NOT_CONNECTED, t("Сторож — не подключён")))
     held = len(await db.peek_notifications())
     silence = await notifier.silence_status(db, config)
     if silence:
-        rows.append(Row(INFO, silence + (t("; ждут сводки: {n}").format(n=held) if held else "")))
+        rows.append(Row(INFO, silence + (t(", ждут: {n}").format(n=held) if held else "")))
     else:
-        rows.append(Row(INFO, t("Пишу сразу: тишина и тихие часы сейчас не действуют")))
+        rows.append(Row(INFO, t("Пишу сразу, без тишины")))
     build = t(", сборка {commit}").format(commit=config.app_commit[:7]) if config.app_commit else ""
     rows.append(Row(INFO, t("Версия {version}").format(version=version) + build))
     return rows
@@ -325,9 +319,22 @@ async def sections(db: Database, config: Config, now: datetime | None = None) ->
     itself. Section names are Russian keys, translated where shown."""
     now = now or utcnow()
     errors = await tofs_status.last_errors(db)
+    checks: list[Row] = []
+    names: dict[str, list[str]] = {"off": [], "absent": []}
+    for monitor in monitors.MONITORS:
+        state = await _state(db, config, monitor)
+        if state == "on":
+            checks += await _check(db, config, monitor, now)
+        else:
+            names[state].append(t(monitor.label))
+    # Off and not connected are choices, a line for all of them rather than a line each.
+    if names["off"]:
+        checks.append(Row(OFF, t("Выключено: {names}").format(names=", ".join(names["off"]))))
+    if names["absent"]:
+        checks.append(Row(NOT_CONNECTED, t("Не подключено: {names}").format(names=", ".join(names["absent"]))))
     return {
         "Сети": [await _network(db, config, p, errors) for p in platforms.enabled(config)],
-        "Проверки": [row for m in monitors.MONITORS for row in await _check(db, config, m, now)],
+        "Проверки": checks,
         "Сам бот": await _bot(db, config),
     }
 

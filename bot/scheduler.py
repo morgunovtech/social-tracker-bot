@@ -220,7 +220,7 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
         return
     held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
     await notifier.send(bot, config, db, await summary.build(db, config), Priority.DIGEST,
-                        actions=_report_actions(config), no_preview=True, asked=asked)
+                        actions=_report_actions(config), no_preview=True, asked=asked, html=True)
     chart = None if held else await _build_chart_png(db)
     if chart:
         await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))

@@ -198,7 +198,7 @@ async def test_info_n_sends_the_item_whole_with_its_own_buttons(bot, config, db,
     await flush_queue(bot, config, db)
     row_id = int(_details(bot.markups[0])["ℹ️ 1"].split(":")[1])
     clock["now"] = DAY + timedelta(hours=3)
-    text, markup = await notifier.held_item(db, config, row_id)
+    text, markup, _ = await notifier.held_item(db, config, row_id)
     assert text == f"🕒 12:00\n{full}"                                     # when it happened, not when opened
     assert [b.callback_data for row in markup.inline_keyboard for b in row] == ["open:dyn", "mute:8h", "mod:followers:off"]
     assert await notifier.held_item(db, config, row_id) is not None        # a second tap works the same
@@ -240,7 +240,7 @@ async def test_nothing_held_is_lost_across_a_restart(bot, config, db, clock):
 
     again = Database(db._db_path)
     await again.init()
-    text, _ = await notifier.held_item(again, config, row_id)
+    text, _, _ = await notifier.held_item(again, config, row_id)
     assert text.endswith(_alert("🟠 two"))
 
 
@@ -259,7 +259,7 @@ async def test_a_card_comes_whole_after_the_digest(bot, config, db, clock):
     assert list(_details(bot.markups[0])) == ["ℹ️ 3"]                     # the long one: a clipped line and a button
     assert card == "🕒 12:00\n🟠 Новая версия бота не запустилась"
     assert bot.markups[1].inline_keyboard[0][0].url == "https://example.com/log"
-    text, _ = await notifier.held_item(db, config, int(_details(bot.markups[0])["ℹ️ 3"].split(":")[1]))
+    text, _, _ = await notifier.held_item(db, config, int(_details(bot.markups[0])["ℹ️ 3"].split(":")[1]))
     assert len(text) <= 4096 and text.startswith("📊 xxx")
 
 
