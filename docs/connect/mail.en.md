@@ -38,6 +38,8 @@ and the accounts that hold your products and domain:
 noreply@github.com OR account-security-noreply@accountprotection.microsoft.com OR noreply@id.yandex.ru
 ```
 
+and Have I Been Pwned's breach notifications — `noreply@haveibeenpwned.com`, if you subscribed your addresses to them ([🔓 Email breaches](leaks.en.md)).
+
 From Search Console only the new-owner mail, not its monthly statistics: «From» `sc-noreply@google.com`, «Has the words» `"new owner" OR "новый владелец" OR WNC-627102`. To check a sender's exact address, open a recent security mail. Which mails the bot recognises — the table in [mail-worker/README.md](../../mail-worker/README.md).
 
 ## What the bot reads and where it goes

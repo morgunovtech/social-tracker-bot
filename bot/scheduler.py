@@ -22,7 +22,7 @@ from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import collection, followers, hygiene, links, mail, outgoing, profile
+from bot.monitors import collection, followers, hygiene, leaks, links, mail, outgoing, profile
 from bot.notifier import Priority
 from bot.platforms import LABELS, PLATFORM_IDS
 from bot.platforms.base import Context
@@ -509,6 +509,13 @@ async def _scheduled_job(
             logger.info("Sent %d profile link message(s)", sent)
     except Exception:
         logger.exception("Profile link check failed")
+
+    # Weekly too: the owner's addresses against Have I Been Pwned (a key of its paid API).
+    try:
+        if await leaks.run(bot, config, db):
+            logger.info("Breach check told something")
+    except Exception:
+        logger.exception("Breach check failed")
 
     # While no source is connected, the reputation says once that it exists.
     try:

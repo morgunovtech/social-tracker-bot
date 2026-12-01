@@ -38,6 +38,8 @@ no-reply@accounts.google.com OR security-noreply@linkedin.com OR security@mail.i
 noreply@github.com OR account-security-noreply@accountprotection.microsoft.com OR noreply@id.yandex.ru
 ```
 
+и уведомления Have I Been Pwned об утечках — `noreply@haveibeenpwned.com`, если вы подписали на них свои адреса ([🔓 Утечки почты](leaks.md)).
+
 Из Search Console — только письмо о новом владельце сайта, не ежемесячную статистику: «От» `sc-noreply@google.com`, «Содержит слова» `"new owner" OR "новый владелец" OR WNC-627102`. Чтобы проверить точный адрес отправителя, откройте недавнее письмо безопасности. Какие письма бот распознаёт — таблица в [mail-worker/README.ru.md](../../mail-worker/README.ru.md).
 
 ## Что бот читает и куда это уходит
