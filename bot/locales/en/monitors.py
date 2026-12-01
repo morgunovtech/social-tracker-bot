@@ -711,6 +711,13 @@ STRINGS: dict[str, str] = {
     "Яндекс Safe Browsing": "Yandex Safe Browsing",
     "возраст домена": "domain age",
     "ключ не подходит": "the key does not fit",
+    "Google не знает такого ключа — он скопирован не целиком, или новый ключ ещё не включился (это до 5 минут)":
+        "Google doesn't know this key — it was copied in part, or a new key is not active yet (that takes up to 5 minutes)",
+    "ключу запрещён Safe Browsing API — разреши его в «API restrictions» ключа":
+        "the key is not allowed the Safe Browsing API — allow it in the key's «API restrictions»",
+    "у ключа ограничение по сайтам, IP или приложениям — для бота в «Application restrictions» нужно «None»":
+        "the key is restricted to sites, IPs or apps — the bot needs «None» in «Application restrictions»",
+    "срок ключа истёк": "the key has expired",
     "в проекте Google не включён Safe Browsing API": "the Safe Browsing API is not enabled in the Google project",
     "лимит запросов": "request limit",
     "ответ не прочитался": "the answer could not be read",

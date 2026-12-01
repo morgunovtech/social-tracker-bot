@@ -2,6 +2,17 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.25.1 — 2026-12-01
+
+- **🔗 Проверка ссылок: a Google key the bot refuses says why.** The owner's first Safe Browsing key came back «ключ не подходит» — the one answer for every refusal. The bot now reads the reason from Google's error (`google.rpc.ErrorInfo`), and each one says what to change:
+  - a key Google doesn't know: copied in part, or too new — a key takes up to 5 minutes to work;
+  - a key not allowed the Safe Browsing API in its «API restrictions»;
+  - a key restricted to sites, IPs or apps (the bot needs «None»);
+  - an expired key;
+  - the API not enabled in the project.
+- The refusal is also logged, without the key. So is any database that does not answer.
+- Checked against Google itself: the v5 `hashes:search` answers JSON with `$alt=json`, and protobuf without it.
+
 ## 1.25.0 — 2026-12-01
 
 **🔗 Проверка ссылок.** Send the bot a link, or forward a message with one, and it answers whether the link is safe to open (the owner's request, 2026-12-01). It checks plain links, links hidden under text, and the URL buttons under a forwarded message, where scams hide them — up to three at a time. Outside an input step, any message with a link is now a link to check; text without one still gets «Не понял».
