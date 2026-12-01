@@ -332,7 +332,9 @@ async def overview(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
             when = parse_utc(post["posted_at"]).astimezone(tz).strftime("%d.%m") if post["posted_at"] else ""
             label = reactions_label(post["reactions_json"]) or str(post["reactions"])
             link = post_link(config, post["chat_id"], post["message_id"])
-            lines.append(f"• {esc(label)} — <a href=\"{link}\">{when or t('пост')}</a>")
+            # A post from before the bot watched has no date: it is here by its
+            # reactions of these days, and the weekly report (dated posts only) skips it.
+            lines.append(f"• {esc(label)} — <a href=\"{link}\">{when or t('старый пост')}</a>")
     recent = await db.channel_recent_events(RECENT_EVENTS)
     if recent:
         lines += ["", t("<b>Последние</b>")]

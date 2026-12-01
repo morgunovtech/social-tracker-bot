@@ -426,6 +426,7 @@ STRINGS: dict[str, str] = {
     "<b>Откуда приходят</b> · {days} дней": "<b>Where they come from</b> · {days} days",
     "<b>Больше всего реакций</b> · {days} дней": "<b>Most reactions</b> · {days} days",
     "пост": "post",
+    "старый пост": "an older post",
     "<b>Последние</b>": "<b>Latest</b>",
     # The one alert shape (bot/humanize.py)
     "{meaning} Обычно это {cause}.": "{meaning} Usually it is {cause}.",

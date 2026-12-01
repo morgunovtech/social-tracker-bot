@@ -4,6 +4,7 @@ drifted from its English entry falls back to Russian and shows up here."""
 
 import dataclasses
 import re
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -608,7 +609,10 @@ async def test_weekly_summary(config, db, insert):
     await db.set_setting(links.CHECKED_KEY, now.isoformat())
     for i, category in enumerate(["ok", "fraud", "spam"]):
         await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
-    await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900)     # a model with a price: «≈ $…»
+    with sqlite3.connect(db._db_path) as conn:                                   # in the report's week
+        conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
+    await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900,     # a model with a price: «≈ $…»
+                           (utcnow() - timedelta(days=2)).date())
     await watchdog.save(db, "https://hc-ping.com/1b2c3d4e-5f60-7182")
     await outgoing.record(None, with_all, db, outgoing.SITE, "rejected:401")
     text = await summary.build(db, with_all)

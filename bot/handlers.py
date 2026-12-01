@@ -1291,7 +1291,7 @@ async def _after_answer(db: Database, platform, key: str) -> ui.Screen:
 
 async def _cb_settings(press: _Press, context, args: list[str]) -> None:
     """set | set:quiet | set:days[:<preset>] | set:day:<day> | set:time | set:hour:<h> | set:tz[:<zone>]
-    | set:when | set:qh:<preset|off> | set:mute:<duration|off>."""
+    | set:lang[:<ru|en>] | set:when | set:qh:<preset|off> | set:mute:<duration|off>."""
     config, db = _deps(context)
     action = args[0] if args else ""
     value = args[1] if len(args) == 2 else None
@@ -1303,14 +1303,20 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
         await press.answer(t("Коротко без изменений: включено") if quiet else t("Коротко без изменений: выключено"))
         screen = await ui.settings(db, config)
     elif action == "lang" and len(args) == 1:
-        # Two languages: the button is a switch. The three buttons under the
-        # input field keep their old words until a message brings new ones.
-        await _switch_language(config, db, "en" if config.lang == "ru" else "ru")
-        await press.answer(t("Сохранено"))
-        await context.bot.send_message(
-            chat_id=config.admin_chat_id, text=t("Язык: {lang}. Кнопки под полем ввода обновил.").format(lang=t(ui.LANG_NAMES[config.lang])),
-            reply_markup=ui.persistent_keyboard())
-        screen = await ui.settings(db, config)
+        screen = ui.language_screen(config)
+    elif action == "lang" and value in ui.LANG_NAMES:
+        if value == config.lang:                 # the language it already speaks: nothing to change
+            screen = ui.language_screen(config)
+        else:
+            # The three buttons under the input field keep their old words
+            # until a message brings new ones.
+            await _switch_language(config, db, value)
+            await press.answer(t("Сохранено"))
+            await context.bot.send_message(
+                chat_id=config.admin_chat_id,
+                text=t("Язык: {lang}. Кнопки под полем ввода обновил.").format(lang=t(ui.LANG_NAMES[config.lang])),
+                reply_markup=ui.persistent_keyboard())
+            screen = await ui.settings(db, config)
     elif action == "when" and len(args) == 1:
         screen = await ui.when_to_write(db, config)
     elif action == "qh" and (value == "off" or value in notifier.QUIET_PRESETS):

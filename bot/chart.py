@@ -23,6 +23,7 @@ def render_chart(series: dict[str, list[tuple[datetime, int]]]) -> bytes | None:
         import matplotlib.dates as mdates
         from matplotlib.backends.backend_agg import FigureCanvasAgg
         from matplotlib.figure import Figure
+        from matplotlib.ticker import MaxNLocator
     except ImportError:
         logger.warning("matplotlib not installed — chart skipped")
         return None
@@ -43,6 +44,8 @@ def render_chart(series: dict[str, list[tuple[datetime, int]]]) -> bytes | None:
         ax.grid(True, alpha=0.3)
         ax.margins(y=0.15)
         ax.ticklabel_format(axis="y", style="plain")
+        # Followers are whole: a flat line of 180–181 got ticks of 180.25, 180.50… (until 1.23.0).
+        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m"))
 
     fig.autofmt_xdate()

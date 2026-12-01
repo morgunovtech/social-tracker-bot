@@ -164,7 +164,7 @@ async def _channel(db: Database, config: Config, tz, since: datetime, until: dat
     """The channel's week: posts and reactions, the best post, the comments."""
     lines = await channel.week_lines(db, config, tz, since, until)
     if await monitors.is_on(db, config, comments.MONITOR_ID):
-        stats = await db.review_stats(DAYS)
+        stats = await db.review_stats(since=since, until=until)              # the title's days, as everything here
         if not stats["checked"]:
             lines.append(esc(t("💬 Комментариев не было")))
         else:
@@ -176,7 +176,7 @@ async def _channel(db: Database, config: Config, tz, since: datetime, until: dat
                     f"{t(comments.LABELS.get(category, category))} — {row['flagged']}"
                     for category, row in sorted(categories.items(), key=lambda kv: -kv[1]["flagged"])
                 ) + ")"
-            cost = classifier.spent(await db.api_usage(DAYS))
+            cost = classifier.spent(await db.api_usage(DAYS, (until - timedelta(days=1)).date()))
             if cost is not None:
                 line += " · ≈ " + usd(cost)
             lines.append(esc(line))

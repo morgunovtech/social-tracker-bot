@@ -1196,6 +1196,27 @@ def language_note() -> Screen:
                   InlineKeyboardMarkup([[_button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")]]))
 
 
+# Each language by its own name, so it can be found in either.
+LANG_CHOICES = (("ru", "Русский"), ("en", "English"))
+
+
+def language_screen(config: Config) -> Screen:
+    """«🗣 Язык / Language»: the two languages to pick from, the current one
+    marked. A choice, not a switch: until 1.23.0 one tap on the button turned
+    the whole chat to the other language, and a stray tap did."""
+    text = "\n".join([
+        t("<b>🗣 Язык / Language</b>"),
+        "",
+        t("Сейчас: {current}").format(current=t(LANG_NAMES[config.lang])),
+        t("На этом языке — кнопки, отчёты и тревоги."),
+    ])
+    rows = [
+        [_button(_picked(code == config.lang, name), f"{SETTINGS}:lang:{code}") for code, name in LANG_CHOICES],
+        _back(SETTINGS, t("Настройки")),
+    ]
+    return Screen(text, InlineKeyboardMarkup(rows))
+
+
 async def settings(db: Database, config: Config) -> Screen:
     dow, hour, minute, tz = await _schedule(db, config)
     quiet = await is_quiet_mode(db, config)
