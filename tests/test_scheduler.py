@@ -190,6 +190,15 @@ def job_scheduler():
 
 
 @pytest.fixture
+def mid_month(monkeypatch):
+    """The job's calendar on an ordinary Wednesday: on the 1st it also sends the
+    month's digest (and on a Sunday the backup), and a test that counts the
+    messages of a report day failed on every 1st of the month. Only the job's
+    own clock moves; the rows and the report keep the real one."""
+    monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 18, 12, 0, tzinfo=UTC))
+
+
+@pytest.fixture
 def fake_collect(monkeypatch, db):
     """collect_and_report that only builds the report from what's in the DB."""
     state = {"errors": {}}
@@ -212,7 +221,7 @@ async def test_report_day_sends_report_and_chart(bot, config, db, insert, fake_c
     assert await db.get_setting("last_daily_run") == utcnow().date().isoformat()
 
 
-async def test_quiet_mode_sends_one_liner(bot, config, db, insert, fake_collect, job_scheduler):
+async def test_quiet_mode_sends_one_liner(bot, config, db, insert, fake_collect, job_scheduler, mid_month):
     insert("telegram", 1000, 7)
     insert("telegram", 1000, 0)
     await db.set_setting("report_dow", "*")
@@ -233,7 +242,7 @@ async def test_the_daily_job_offers_the_reputation_report_once(bot, config, db, 
     assert not any(m.startswith("🔎 Есть ещё") for m in bot.messages)
 
 
-async def test_hygiene_reminder_rides_with_the_report(bot, config, db, insert, fake_collect, job_scheduler):
+async def test_hygiene_reminder_rides_with_the_report(bot, config, db, insert, fake_collect, job_scheduler, mid_month):
     insert("telegram", 1000, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, job_scheduler)
@@ -532,7 +541,7 @@ async def test_profile_watch_is_scheduled_soon_after_start(bot, config, db):
 
 # --- priorities: what rings, what waits -----------------------------------------
 
-async def test_alerts_are_silent_and_the_report_is_a_digest(bot, config, db, insert, fake_collect, job_scheduler):
+async def test_alerts_are_silent_and_the_report_is_a_digest(bot, config, db, insert, fake_collect, job_scheduler, mid_month):
     insert("telegram", 1000, 1)
     insert("telegram", 950, 0)
     await db.set_setting("report_dow", "*")
@@ -544,7 +553,7 @@ async def test_alerts_are_silent_and_the_report_is_a_digest(bot, config, db, ins
     assert bot.photos[0]["silent"]
 
 
-async def test_mute_holds_the_report_and_skips_the_chart(bot, config, db, insert, fake_collect, job_scheduler):
+async def test_mute_holds_the_report_and_skips_the_chart(bot, config, db, insert, fake_collect, job_scheduler, mid_month):
     insert("telegram", 1000, 1)
     insert("telegram", 1010, 0)
     await db.set_setting("report_dow", "*")
@@ -560,7 +569,7 @@ async def test_mute_holds_the_report_and_skips_the_chart(bot, config, db, insert
     assert bot.messages[0].startswith("🌙 Накопилось") and "📊 Подписчики" in bot.messages[0]
 
 
-async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_collect, job_scheduler, monkeypatch):
+async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_collect, job_scheduler, mid_month, monkeypatch):
     insert("telegram", 1000, 1)
     insert("telegram", 1010, 0)
     await db.set_setting("report_dow", "*")
