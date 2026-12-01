@@ -257,7 +257,7 @@ def canonical(url: str) -> tuple[str, str, str | None]:
             break
         raw = once
     if not re.match(rb"^[A-Za-z][A-Za-z0-9+.-]*://", raw):
-        raw = b"http://" + raw
+        raw = b"https://" + raw          # the scheme is not part of an expression: any one splits the same
     rest = raw.split(b"://", 1)[1]
     cuts = [i for i in (rest.find(b"/"), rest.find(b"?")) if i >= 0]
     cut = min(cuts) if cuts else len(rest)

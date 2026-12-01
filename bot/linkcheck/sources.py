@@ -300,7 +300,7 @@ async def try_key(session: aiohttp.ClientSession, source: str, key: str) -> str 
     from bot.linkcheck.address import parse
 
     probe = {
-        "google": "http://testsafebrowsing.appspot.com/s/phishing.html",
+        "google": "https://testsafebrowsing.appspot.com/s/phishing.html",   # hashed, never opened
         "yandex": "https://example.com/",
         "urlhaus": "https://example.com/",
         "virustotal": "https://example.com/",

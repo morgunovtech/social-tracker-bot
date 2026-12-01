@@ -286,7 +286,7 @@ async def test_a_key_is_tried_before_it_is_kept():
     assert ok.calls[0]["headers"]["x-apikey"] == "k"
     bad = Session({"https://www.virustotal.com": Resp(401, {})})
     assert await sources.try_key(bad, "virustotal", "k") == "key"
-    probe = Session({sources.GOOGLE_URL: _google_listing("http://testsafebrowsing.appspot.com/s/phishing.html")})
+    probe = Session({sources.GOOGLE_URL: _google_listing("https://testsafebrowsing.appspot.com/s/phishing.html")})
     assert await sources.try_key(probe, "google", "k") is None
     sources._GOOGLE_CACHE.clear()
     assert await sources.try_key(Session({sources.GOOGLE_URL: Resp(content_type="application/x-protobuf")}),
