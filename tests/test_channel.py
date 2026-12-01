@@ -28,7 +28,7 @@ from telegram import (
 )
 from telegram.ext import Application, ApplicationHandlerStop
 
-from bot import handlers, monitors, summary, ui
+from bot import handlers, monitors, reporter, summary, ui
 from bot.db import Database
 from bot.monitors import channel
 
@@ -209,13 +209,28 @@ async def test_screen_and_report_line(config, db, monkeypatch):
     assert "ch" not in buttons((await ui.home(db, unconfigured)).keyboard)
 
 
-async def test_the_report_carries_the_channel_line(config, db, insert, monkeypatch):
-    monkeypatch.setattr(channel, "utcnow", lambda: NOW + timedelta(hours=2))
-    insert("telegram", 1000)
-    await fill(config, db)
-    report = await summary.build(db, config)
-    assert "<b>📣 Канал</b>\n+2 подписки" in report
-    assert report.index("👥 Подписчики") < report.index("📣 Канал")
+async def test_the_report_tells_the_channel_in_the_windows_of_its_number_and_its_title(
+        config, db, insert, monkeypatch):
+    """The joins and leaves sit under the Telegram line, count only between the
+    two follower counts it compares and add up to its change; the posts are of
+    the days in the title."""
+    later = NOW + timedelta(days=1)                                  # the week: 17–23 Nov
+    for module in (channel, reporter, summary):
+        monkeypatch.setattr(module, "utcnow", lambda: later)
+    insert("telegram", 1010, 7, now=later)
+    insert("telegram", 1009, now=later)
+    await fill(config, db)                                           # +2 −1 and a post on 23 Nov
+    await channel.record(db, config, joined(user(9, "Поздний", None), at=later + timedelta(minutes=5)))  # after the count
+    await channel.record(db, config, post(11, text="today", at=later))                                 # after the week
+    await channel.record(db, config, reacted(11, {"👍": 9}, at=later))
+    report = await summary.build(db, config, now=later)
+    assert report.startswith("<b>🧾 Итоги недели</b> · 17–23\xa0ноя")
+    audience = report.split("\n\n")[2].splitlines()
+    assert audience == ["<b>👥 Аудитория</b>", "Telegram — 1\xa0009 · −1 (−0,1%)",
+                        "↳ пришли 2, ушли 1, ещё −2 без уведомления", "↳ 1 напрямую, 1 по ссылке «Из инсты»"]
+    assert report.split("\n\n")[3].splitlines() == [
+        "<b>📣 Канал</b>", "1 пост · 4 реакции",
+        '<a href="https://t.me/test_channel/10">Лучший пост</a> 23\xa0ноя — 4 реакции']
 
 
 async def test_the_command_and_the_button(config, db, make_update, make_context):

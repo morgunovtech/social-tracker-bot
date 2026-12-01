@@ -33,7 +33,7 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 - One daily collection and one short weekly report — on schedule, or on a button whenever you like — of everything the bot saw: followers across four networks with milestones and a forecast, the channel, reputation, security and how the bot itself worked, then a 30-day chart
 - An alert within half an hour when a profile is renamed, gets a new admin or a strange link — the first signs of a hijacked account
 - The life of your Telegram channel: who joined and left, through which invite link, every post and its reactions
-- A weekly reputation report: how often your name was searched for, and how often AI assistants opened your pages
+- Reputation in the weekly report: how often your name was searched for, and how often AI assistants opened your pages
 - A weekly check that the links in your profile descriptions still open — a broken booking link, say
 - A card on a comment that can get your channel's discussion group blocked, with delete and ban buttons; nothing is deleted without your tap
 - A security checklist per account, filled from your security emails, and a weekly backup of the database sent to your chat without secrets

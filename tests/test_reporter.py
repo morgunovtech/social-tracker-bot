@@ -6,12 +6,15 @@ from bot.reporter import (
     _crossed_milestone,
     _delta_str,
     _sparkline,
+    audience_week,
     build_history_all,
     build_history_table,
     build_month_report,
     build_week_report,
+    change,
     changed,
-    week_lines,
+    day_month,
+    period,
 )
 
 NBSP = reporter.NBSP
@@ -49,45 +52,51 @@ def test_delta_str():
     assert _delta_str(5, 5) == "0"
 
 
-async def test_week_lines_and_their_highlights(db, insert):
-    """The weekly report's followers (bot/summary.py): the total with the week's
-    change, a line of networks, the milestone crossed in the week, the leader."""
-    assert await week_lines(db, ["telegram", "youtube"]) == []
-    insert("telegram", 990, 30)
+async def test_the_audience_is_sorted_by_followers_gained_and_says_the_week_before(db, insert):
+    """The weekly report's audience (bot/summary.py): one method — the counts
+    against a week ago —, the most grown first by followers, not by %."""
+    assert await audience_week(db, ["telegram", "youtube"]) is None
+    insert("telegram", 980, 14)
     insert("telegram", 995, 7)
-    insert("telegram", 1000, 1)
-    insert("telegram", 1010, 0)
+    insert("telegram", 1010, 0)                                     # +15, 1,5%
+    insert("youtube", 100, 14)
     insert("youtube", 120, 7)
-    insert("youtube", 128, 0)
-    lines = await week_lines(db, ["telegram", "youtube", "linkedin"])
-    assert lines[:4] == [                                           # a fact a line: a phone never breaks one
-        f"👥 Подписчики — 1{NBSP}138",
-        "+23 за неделю (+2,1%)",
-        f"Telegram — 1{NBSP}010 · +15",
-        "YouTube — 128 · +8",                                       # a network without data is not a line of zeros
-    ]
-    assert f"🎯 Telegram перешагнул 1{NBSP}000!" in lines                # crossed within the week
-    assert "🏆 Лидер недели: YouTube, +6,7%" in lines
+    insert("youtube", 128, 0)                                       # +8, 6,7%: more %, fewer people
+    week = await audience_week(db, ["telegram", "youtube", "linkedin"])
+    assert [n.label for n in week.networks] == ["Telegram", "YouTube"]  # a network without data is not a row
+    telegram = week.networks[0]
+    assert (telegram.delta, round(telegram.pct, 1), telegram.milestone) == (15, 1.5, 1000)   # crossed this week: 🎯
+    assert (week.total, week.delta, week.previous) == (1138, 23, 35)  # the week before: 995 + 120 − 980 − 100
+    assert change(week.delta, week.pct) == "+23 (+2,1%)" and change(0, 0.0) == "±0" and change(None, None) == ""
 
 
 async def test_a_missed_day_does_not_erase_the_weekly_baseline(db, insert):
     insert("telegram", 990, 8)                               # the collection 7 days ago failed
     insert("telegram", 1010, 0)
-    lines = await week_lines(db, ["telegram"])
-    assert lines[1] == "+20 за неделю (+2,0%)" and "🏆 Лидер недели: Telegram, +2,0%" in lines
+    week = await audience_week(db, ["telegram"])
+    assert week.delta == 20 and week.previous is None        # no count two weeks back: nothing said
     insert("youtube", 100, 11)                               # too far back for a week: no change, no total's
     insert("youtube", 130, 0)
-    lines = await week_lines(db, ["telegram", "youtube"])
-    assert lines[:2] == [f"👥 Подписчики — 1{NBSP}140", f"Telegram — 1{NBSP}010 · +20"] and "YouTube — 130" in lines
+    week = await audience_week(db, ["telegram", "youtube"])
+    assert week.delta is None and week.networks[-1].label == "YouTube" and week.networks[-1].delta is None
 
 
-async def test_forecast_and_acceleration(db, insert):
-    insert("telegram", 900, 30)
-    insert("telegram", 910, 7)                               # ~3/week before
-    insert("telegram", 960, 0)                               # +50 this week
-    lines = await week_lines(db, ["telegram"])
-    assert f"🔮 Telegram: 1{NBSP}000 через ~1 нед." in lines
-    assert any(line.startswith("⚡ Telegram: рост в") and line.endswith("раза быстрее обычного") for line in lines)
+async def test_the_forecast_is_said_only_within_a_month(db, insert):
+    insert("telegram", 910, 7)
+    insert("telegram", 960, 0)                               # +50 a week: 1 000 next week
+    assert (await audience_week(db, ["telegram"])).forecast == f"🔮 Telegram: 1{NBSP}000 через ~1 нед."
+    insert("youtube", 300, 7)
+    insert("youtube", 310, 0)                                # +10 a week: 500 in 19 weeks — noise
+    week = await audience_week(db, ["youtube"])
+    assert week.forecast == ""
+
+
+def test_dates_are_said_in_words():
+    from datetime import date
+
+    assert day_month(date(2026, 11, 25)) == f"25{NBSP}ноя" and day_month(date(2026, 5, 1)) == f"1{NBSP}мая"
+    assert period(date(2026, 11, 24), date(2026, 11, 30)) == f"24–30{NBSP}ноя"
+    assert period(date(2026, 11, 25), date(2026, 12, 1)) == f"25{NBSP}ноя – 1{NBSP}дек"
 
 
 async def test_changed_is_what_short_mode_asks(db, insert):

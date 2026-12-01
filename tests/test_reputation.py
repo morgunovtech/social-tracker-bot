@@ -1,12 +1,14 @@
-"""The weekly reputation report (bot/reputation/): the sources against local
-servers that play Google, Yandex, Cloudflare and Bing, the report and its
-silence, the keys from the chat."""
+"""Reputation (bot/reputation/): the sources against local servers that play
+Google, Yandex, Cloudflare and Bing, the numbers «🧾 Итоги недели» carries and
+the detailed report of «📨 Отчёт сейчас», each source's week, the keys from
+the chat."""
 
 from __future__ import annotations
 
 import base64
 import dataclasses
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import aiohttp
@@ -20,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from bot import monitors, reputation, ui
 from bot.db import utcnow
 from bot.reputation import google
-from bot.reputation.base import Failure, Week
+from bot.reputation.base import Failure, Week, brand_pattern
 
 
 def _unb64(part: str) -> bytes:
@@ -76,9 +78,15 @@ async def gsc(rsa_key, monkeypatch):
 
 
 def test_brand_words_and_the_regex():
+    """«ё» is typed as «е» more often than not, and a name as one word: the
+    pattern takes both, or a week of «семен моргунов» counted 0 (1.22.0)."""
     words = reputation.parse_words("Семён Моргунов, FoundYou; good pass\nfoundyou, x")
     assert words == ["семён моргунов", "foundyou", "good pass"]
-    assert google.brand_regex(words) == r"(?i)(семён\s*моргунов|foundyou|good\s*pass)"
+    assert google.brand_regex(words) == r"(?i)(с[её]м[её]н\s*моргунов|foundyou|good\s*pass)"
+    match = re.compile(brand_pattern(words), re.IGNORECASE).search
+    for query in ("семен моргунов", "Семён Моргунов", "семёнморгунов", "goodpass", "Good Pass app"):
+        assert match(query), query
+    assert not match("семь моргунов")
 
 
 def test_a_key_is_a_service_account_key_or_nothing():
@@ -160,44 +168,60 @@ async def _connect(db, *monitor_ids):
 
 
 async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, insert):
+    """Each source has its own week: the search engines give their data three
+    days late, Cloudflare a day — its week is the weekly summary's."""
     now = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
     today = now.date()
     start, _, prev_start, _ = reputation.window(today)
     assert (start, prev_start) == (date(2026, 11, 15), date(2026, 11, 8))
+    ai_start, _, ai_prev, _ = reputation.window(today, reputation.AI_LAG_DAYS)
+    assert (ai_start, ai_prev) == (date(2026, 11, 17), date(2026, 11, 10))
     await _connect(db, "rep_google", "rep_ai")
     await db.set_setting(reputation.WORDS_KEY, "foundyou, good pass")
     sources["rep_google"].weeks = {start: _week(120, 8, {"good pass": 40, "foundyou": 30}),
                                    prev_start: _week(92, 5)}
-    sources["rep_ai"].weeks = {start: _week(343, 0, {"ChatGPT-User": 200, "Perplexity-User": 100},
-                                            {"foundyou.morgunov.tech": 250}), prev_start: _week(76)}
+    sources["rep_ai"].weeks = {ai_start: _week(343, 0, {"ChatGPT-User": 200, "Perplexity-User": 100},
+                                               {"foundyou.morgunov.tech": 250}), ai_prev: _week(76)}
     # Dated from the same fixed day as the report: by the real clock a row «7 days ago»
     # lands on 18.11 after midnight UTC — past the baseline window of today − 7 days.
     insert("telegram", 1000, 7, now=now)
     insert("telegram", 1120, 0, now=now)
     async with aiohttp.ClientSession() as session:
         text, keep = await reputation.build(db, config, session, today)
-    assert text.splitlines()[0] == "🔎 Репутация за неделю · 15.11–21.11"           # plain: no parse mode
+    assert text.splitlines()[0] == "🔎 Репутация за неделю · 17–23\xa0ноя"         # plain: no parse mode
     assert "🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30" in text
     assert "🤖 ИИ-ассистенты открывали твои страницы 343 раза (+351%) · ChatGPT-User 200, Perplexity-User 100 · " \
            "чаще всего — foundyou.morgunov.tech\n   подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, " \
            "не «AI Answer retrievals» из его панели" in text
+    assert "Поиски — за 15–21\xa0ноя: поисковики отдают данные с задержкой в 3 дня" in text
     assert "👥 Подписчики: 1\xa0120, +120 за неделю" in text        # a number never breaks
     assert "Яндекс" not in text                                            # not connected: not mentioned
-    assert json.loads(keep[reputation.LAST_KEY]) == {                   # for the home screen
-        "start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_google": 120, "rep_ai": 343},
-        "before": {"rep_google": 92, "rep_ai": 76}, "failed": {}}
+    assert json.loads(keep[reputation.LAST_KEY]) == {                   # for the home screen and the summary
+        "windows": {"rep_google": ["2026-11-15", "2026-11-21"], "rep_ai": ["2026-11-17", "2026-11-23"]},
+        "totals": {"rep_google": 120, "rep_ai": 343}, "before": {"rep_google": 92, "rep_ai": 76}, "failed": {}}
     # The home screen and «🧾 Итоги недели» read it with the change, asking no source again.
     await db.set_setting(reputation.LAST_KEY, keep[reputation.LAST_KEY])
     assert await reputation.line(db, config) == \
-        "🔎 Репутация 15.11–21.11: ИИ-ассистенты — 343 (+351%) · поиски по бренду — 120 (+30%)"
+        "🔎 Репутация 17–23\xa0ноя: ИИ-ассистенты — 343 (+351%) · поиски по бренду — 120 (+30%)"
+    figures = await reputation.figures(db, config)
+    assert [(f.search, f.start, f.end) for f in figures] == [
+        (False, date(2026, 11, 17), date(2026, 11, 23)), (True, date(2026, 11, 15), date(2026, 11, 21))]
     assert sources["rep_google"].calls[0][:2] == ("key-rep_google", ["foundyou", "good pass"])
+
+
+async def test_a_record_kept_before_the_windows_still_reads(db, config):
+    """A record of 1.21 has one start and end for every source."""
+    await _connect(db, "rep_ai")
+    await db.set_setting(reputation.LAST_KEY, json.dumps({
+        "start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_ai": 7}, "before": {}, "failed": {}}))
+    assert await reputation.line(db, config) == "🔎 Репутация 15–21\xa0ноя: ИИ-ассистенты — 7"
 
 
 async def test_nothing_to_say_is_silence(bot, config, db, sources):
     await _connect(db, "rep_google")
     await db.set_setting(reputation.WORDS_KEY, "foundyou")
     assert await reputation.send(bot, config, db) is False
-    assert bot.messages == [] and not await reputation.due(db)            # tried, a week until the next
+    assert bot.messages == [] and await db.get_setting(reputation.SENT_KEY)  # asked, and the numbers kept
 
 
 async def test_a_failing_source_and_missing_words_are_said(bot, config, db, sources):
@@ -210,15 +234,22 @@ async def test_a_failing_source_and_missing_words_are_said(bot, config, db, sour
     assert buttons(bot.markups[0]) == {"open:rep": "🔎 Репутация"}
 
 
-async def test_run_is_weekly_and_needs_a_source(bot, config, db, sources):
-    assert await reputation.run(bot, config, db) is False                   # nothing connected
+async def test_refresh_asks_once_a_day_sends_nothing_and_needs_a_source(bot, config, db, sources):
+    """The report day refreshes the numbers before «🧾 Итоги недели»: no
+    message of its own — the detailed report is «📨 Отчёт сейчас»."""
+    now = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+    assert await reputation.refresh(config, db, now=now) is False           # nothing connected
     await _connect(db, "rep_ai")
-    sources["rep_ai"].weeks = {reputation.window(utcnow().date())[0]: _week(5)}
-    assert await reputation.run(bot, config, db)
-    assert await reputation.run(bot, config, db) is False                   # a week until the next
-    await db.set_setting(reputation.SENT_KEY, (utcnow() - timedelta(days=7)).isoformat())
+    sources["rep_ai"].weeks = {reputation.window(now.date(), reputation.AI_LAG_DAYS)[0]: _week(5)}
+    assert await reputation.refresh(config, db, now=now)
+    assert json.loads(await db.get_setting(reputation.LAST_KEY))["totals"] == {"rep_ai": 5}
+    assert bot.messages == []
+    assert await reputation.refresh(config, db, now=now + timedelta(hours=3)) is False   # once a day
+    await db.set_setting(reputation.SENT_KEY, (now - timedelta(days=1)).isoformat())
+    assert await reputation.refresh(config, db, now=now)                    # the next day: again
     await monitors.set_switch(db, "rep_ai", False)
-    assert await reputation.run(bot, config, db) is False                   # switched off
+    await db.set_setting(reputation.SENT_KEY, (now - timedelta(days=1)).isoformat())
+    assert await reputation.refresh(config, db, now=now) is False           # switched off
 
 
 # --- offered once while nothing is connected ------------------------------------
@@ -230,7 +261,7 @@ async def test_the_report_is_offered_once_a_week_after_the_first_collection(bot,
     insert("telegram", 990, 8)
     assert await reputation.offer_once(bot, config, db)
     (text,) = bot.messages
-    assert text.startswith("🔎 Есть ещё недельный отчёт о репутации, и он пока не подключён.")
+    assert text.startswith("🔎 Есть ещё репутация, и она пока не подключена. Раз в неделю в «🧾 Итоги недели»")
     assert buttons(bot.markups[0]) == {"open:rep": "🔎 Репутация"}
     assert await reputation.offer_once(bot, config, db) is False            # once
     assert len(bot.messages) == 1
@@ -303,7 +334,7 @@ async def test_report_now_says_it_is_on_the_way_and_answers_through_mute(make_up
     from bot import handlers, notifier
 
     await _connect(db, "rep_ai")
-    start, *_ = reputation.window(utcnow().date())
+    start, *_ = reputation.window(utcnow().date(), reputation.AI_LAG_DAYS)
     sources["rep_ai"].weeks = {start: _week(12, 0, {"ChatGPT-User": 12}, {"morgunov.tech": 12})}
     release = asyncio.Event()
     week = sources["rep_ai"].week

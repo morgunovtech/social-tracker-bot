@@ -392,7 +392,7 @@ STRINGS: dict[str, str] = {
     ),
     # bot/monitors/channel.py — life of the channel
     "Лучший пост": "Best post",
-    "Пришли: {sources}": "Joined: {sources}",
+    "Постов не было": "No posts",
     "Жизнь канала": "Life of the channel",
     "подписки и отписки, откуда пришли, посты и реакции — экран 📣 Канал и строка в отчёте": (
         "joins and leaves, where they came from, posts and reactions — the 📣 Channel screen and a line in the report"

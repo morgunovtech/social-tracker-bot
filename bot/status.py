@@ -43,7 +43,7 @@ from bot.monitors import (
 )
 from bot.platforms import instagram as ig
 from bot.platforms.linkedin import get_active_cookie, get_cookie_age_days
-from bot.reporter import _fmt
+from bot.reporter import _fmt, day_month
 
 # How late a check may be before its line turns ⚠️: a few of its intervals,
 # so one slow run is not a false alarm.
@@ -73,11 +73,12 @@ def _at(raw: str | None) -> datetime | None:
 
 
 async def _local(db: Database, config: Config, at: datetime) -> str:
-    """«08:45» today, «28.11» before, in the owner's zone: a phone shows about
-    35 characters of a line, and the date of an hour-old check says nothing."""
+    """«08:45» today, «28 ноя» before, in the owner's zone, as «🧾 Итоги
+    недели» writes dates: a phone shows about 35 characters of a line, and
+    the date of an hour-old check says nothing."""
     tz = await notifier.owner_tz(db, config)
     local = at.astimezone(tz)
-    return local.strftime("%H:%M") if local.date() == utcnow().astimezone(tz).date() else local.strftime("%d.%m")
+    return local.strftime("%H:%M") if local.date() == utcnow().astimezone(tz).date() else day_month(local.date())
 
 
 def _late(at: datetime | None, every: timedelta, now: datetime) -> bool:
@@ -212,8 +213,8 @@ async def _reputation(db: Database, config: Config, monitor_id: str, now: dateti
         return Row(WARNING, t("без данных: {reason}").format(reason=reputation.reason(code)))
     if sent is None or monitor_id not in (data.get("totals") or {}):
         return Row(PENDING, t("первый отчёт — с ежедневным сбором"))
-    day = sent.astimezone(await notifier.owner_tz(db, config)).strftime("%d.%m")
-    text = t("{n}, отчёт {day}").format(n=data["totals"][monitor_id], day=day)
+    day = day_month(sent.astimezone(await notifier.owner_tz(db, config)).date())
+    text = t("{n}, обновлено {day}").format(n=_fmt(data["totals"][monitor_id]), day=day)
     return Row(UNCHECKED if _late(sent, WEEKLY_LATE, now) else OK, text)
 
 
@@ -261,20 +262,22 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
     """What the bot sends out by itself, each target with its last delivery."""
     targets = []
     if config.site_ingest_url and config.site_ingest_token:
-        targets.append(outgoing.SITE)
+        targets.append((outgoing.SITE, t("Число подписчиков на сайте")))
     address = await watchdog.url(db, config)
     if address:
-        targets.append(outgoing.TOFS if tofs_status.is_tofs_url(address) else outgoing.WATCHDOG)
+        if tofs_status.is_tofs_url(address):
+            targets.append((outgoing.TOFS, t("Строки в TofsDevOps")))
+        else:
+            targets.append((outgoing.WATCHDOG, t("Сторож {who}").format(who=watchdog.name(address))))
     if not targets:
         return [Row(NOT_CONNECTED, t("{label} — не заданы").format(label=t(monitors.BY_ID["outgoing"].label)))]
     rows = []
-    for target in targets:
-        what = t(outgoing.TARGETS[target].what)
+    for target, what in targets:
         state = await outgoing.state(db, target)
         failed, landed = _at(state.get("fail_since")), _at(state.get("ok_at"))
         if failed:
             icon = WARNING if now - failed >= outgoing.ALERT_AFTER else UNCHECKED
-            rows.append(Row(icon, t("{what} — не доходят с {when}").format(
+            rows.append(Row(icon, t("{what} — сбой с {when}").format(
                 what=what, when=await _local(db, config, failed))))
         elif landed:
             icon = UNCHECKED if _late(landed, DAILY_LATE, now) else OK
@@ -301,7 +304,7 @@ async def _bot(db: Database, config: Config) -> list[Row]:
     rows = []
     address = await watchdog.url(db, config)
     if not address:
-        rows.append(Row(NOT_CONNECTED, t("Сторож — не подключён")))
+        rows.append(Row(NOT_CONNECTED, t("Сторожа нет: мой сбой никто не заметит")))
     held = len(await db.peek_notifications())
     silence = await notifier.silence_status(db, config)
     if silence:

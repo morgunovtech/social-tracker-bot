@@ -94,7 +94,7 @@ async def test_the_worst_comes_first_three_at_most(db, config, insert):
     assert lines[2].startswith("🔴 Telegram: профиль не читается")
     assert lines[3].startswith("🟠 Google:") and lines[4].startswith("🟠 Цифры на сайт: не доходят — отвечает ошибкой 401")
     assert lines[5] == "…и ещё 1" and lines[6] == "✅ Остальное в порядке"
-    assert "🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223" in screen.text
+    assert "🔎 Репутация 21–27\xa0ноя: ИИ-ассистенты — 223" in screen.text
     # 🔴 is fixed on 🔌 Подключения, which the home screen's own buttons open: no extra row.
     assert screen.keyboard.inline_keyboard[0][0].callback_data == "now"
 
