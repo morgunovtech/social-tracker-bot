@@ -275,11 +275,15 @@ async def audience_week(db: Database, platforms: list[str]) -> AudienceWeek | No
     return AudienceWeek(found, total, delta, pct, previous, nearest[1] if nearest else "")
 
 
+def round_examples() -> str:
+    """«1 000, 5 000, 10 000…» in the chat language: what a round number is."""
+    return ", ".join(_fmt(n) for n in (1000, 5000, 10000)) + "…"
+
+
 def mark_legend() -> str:
     """What 🎯 means, said once under the audience of «🧾 Итоги недели» and
     kept on «❓ Значки»: one sentence for both."""
-    examples = ", ".join(_fmt(n) for n in (1000, 5000, 10000))
-    return t("🎯 — сеть перешагнула круглое число на этой неделе: {examples}…").format(examples=examples)
+    return t("🎯 — сеть перешагнула круглое число на этой неделе: {examples}").format(examples=round_examples())
 
 
 def change(delta: int | None, pct: float | None) -> str:

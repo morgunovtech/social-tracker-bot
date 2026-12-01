@@ -154,8 +154,8 @@ STRINGS: dict[str, str] = {
     "👥 Аудитория": "👥 Audience",
     "Всего — {total}": "Total — {total}",
     "Неделей раньше: {delta}": "The week before: {delta}",
-    "🎯 — сеть перешагнула круглое число на этой неделе: {examples}…":
-        "🎯 — a network passed a round number this week: {examples}…",
+    "🎯 — сеть перешагнула круглое число на этой неделе: {examples}":
+        "🎯 — a network passed a round number this week: {examples}",
     "пришли {joins}, ушли {leaves}": "joined {joins}, left {leaves}",
     ", ещё {n} без уведомления": ", {n} more without a notice",
     "💬 Комментариев не было": "💬 No comments",

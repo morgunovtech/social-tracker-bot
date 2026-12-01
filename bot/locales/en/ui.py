@@ -408,12 +408,16 @@ STRINGS: dict[str, str] = {
     "Всё — кнопками ниже": "Everything is on the buttons below",
     "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\n"
     "Пока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок "
-    "или админов и о письмах про новые входы пишу сразу, а сводку присылаю по расписанию.\n\n"
+    "или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». "
+    "В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), "
+    "а ↳ — подробности строки над ней.\n\n"
     "Под полем ввода — три кнопки: «{home}» — главный экран, «{about}» — что я делаю и все команды, "
     "«{icons}» — что значат значки и что звонит.":
         "👋 Hi! I keep an eye on your accounts' followers and security.\n\n"
         "While everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, "
-        "links or admins, and emails about new sign-ins I report right away; the summary comes on schedule.\n\n"
+        "links or admins, and emails about new sign-ins I report right away; \"🧾 Weekly summary\" comes "
+        "on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), "
+        "and ↳ gives the details of the line above.\n\n"
         "Three buttons under the input field: \"{home}\" — the home screen, \"{about}\" — what I do and every "
         "command, \"{icons}\" — what the icons mean and what rings.",
     "Это не похоже на число. Пришли только цифры, например 4520, или нажми «✖️ Отмена».":
@@ -425,9 +429,10 @@ STRINGS: dict[str, str] = {
         "Quiet hours for every night — ⚙️ Settings → 🔔 When to write. Command: /mute 8h, lift it with /unmute.",
     # «📖 Что я умею»
     "<b>📖 Что я умею</b>": "<b>📖 What I do</b>",
-    "Пока всё в порядке — молчу; о проблеме пишу сразу, а сводку присылаю по расписанию. "
+    "Пока всё в порядке — молчу; о проблеме пишу сразу, а «🧾 Итоги недели» присылаю по расписанию. "
     "Сети, ключи и расписание — кнопками, без правки файлов.":
-        "While everything is fine, I stay quiet; I report a problem right away, and the summary comes on schedule. "
+        "While everything is fine, I stay quiet; I report a problem right away, and \"🧾 Weekly summary\" comes on "
+        "schedule. "
         "Networks, keys and the schedule are set with buttons — no files to edit.",
     "<b>Подписчики</b>": "<b>Followers</b>",
     "• Каждый день собираю подписчиков Telegram, YouTube, Instagram и LinkedIn — тех сетей, что подключены.":
