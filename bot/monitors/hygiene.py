@@ -207,6 +207,10 @@ AGE_BY_VALUE = {a.value: a for a in AGES}
 PASSWORD_CHOICES = ((TODAY, "сегодня"),) + tuple((a.value, a.button) for a in AGES)
 # A range answer shows its own words this long, then the range in months as it ages.
 FRESH_DAYS = 30
+# The password buttons came with the guided checklist (#16); marks keep their
+# day since 1.19.0. An owner's mark without a day was tapped between the two.
+BUTTONS_SINCE = date(2026, 11, 3)
+DATED_SINCE = date(2026, 11, 30)
 UNKNOWN = "не проверено"
 
 
@@ -324,11 +328,22 @@ def password(ans: dict[str, Mark], today: date) -> Password | None:
         day = date.fromisoformat(mark.value)
     except ValueError:
         return None
-    if mark.by == BY_YOU and mark.on is not None:  # a range stored as a day (1.22.1 and earlier)
-        old = next((a for a in AGES if a.before == (mark.on - day).days), None)
+    if mark.by == BY_YOU:  # a range stored as a day (1.22.1 and earlier)
+        tapped = mark.on or _undated_tap(day)
+        old = next((a for a in AGES if tapped and a.before == (tapped - day).days), None)
         if old:
-            return Password(None, old, since)
+            return Password(None, old, (today - tapped).days)
     return Password(day, None, 0)
+
+
+def _undated_tap(day: date) -> date | None:
+    """The day an undated mark was tapped, when only one button fits. Before
+    1.19.0 a mark kept no day; the password buttons came on BUTTONS_SINCE and
+    marks are dated since DATED_SINCE, so the tap fell between the two — fewer
+    days than lie between any two buttons."""
+    fits = [day + timedelta(days=a.before) for a in AGES]
+    fits = [d for d in fits if BUTTONS_SINCE <= d <= DATED_SINCE]
+    return fits[0] if len(fits) == 1 else None
 
 
 def password_overdue(pw: Password, today: date) -> str | None:
