@@ -3,7 +3,8 @@
      the line into Workspace → Templates → SocialTracker → Marketplace →
      Overview. Category: Bots. Icon: docs/images/template-icon.png
      (the listing); the service icon inside the template is
-     docs/images/template-icon-transparent.svg.
+     docs/images/template-icon-transparent.svg. Railway links both by their
+     raw.githubusercontent.com address on main, so they follow a merge.
      Description (25–75 characters):
      Run your social media without getting stuck in it: free, self-hosted
      The service has one variable, BOT_TOKEN, and a volume at /app/data. The
