@@ -10,7 +10,19 @@ from zoneinfo import ZoneInfo
 import pytest
 from conftest import COOKIE, FakeBot
 
-from bot import handlers, humanize, i18n, monitors, notifier, reporter, scheduler, tofs_status, ui, watchdog
+from bot import (
+    handlers,
+    humanize,
+    i18n,
+    monitors,
+    notifier,
+    reporter,
+    scheduler,
+    summary,
+    tofs_status,
+    ui,
+    watchdog,
+)
 from bot.config import Config
 from bot.db import utcnow
 from bot.i18n import plural, t
@@ -251,13 +263,10 @@ async def test_reports_and_tables(config, db, insert):
         "linkedin_cookie_expired": True,
         "instagram_token_missing": True,
     }
-    text, _ = await reporter.build_report(db, errors=errors, platforms=config.enabled_platforms)
-    english_only(text)
-    text, _ = await reporter.build_report(db, errors={"linkedin_cookie_aging": 340, "instagram_token_expired": True})
-    english_only(text)
-    text, _ = await reporter.build_report(db, errors={"instagram_token_expiring": 1})
-    english_only(text)
-    english_only((await reporter.build_report(db, platforms=["tiktok"]))[0])
+    for errs in (errors, {"linkedin_cookie_aging": 340, "instagram_token_expired": True}, {"instagram_token_expiring": 1}):
+        await tofs_status.remember_errors(db, errs)
+        english_only(await summary.build(db, config))                       # the weekly report, problems first
+    english_only("\n".join(await reporter.week_lines(db, config.enabled_platforms)))
     english_only(await reporter.build_week_report(db))
     english_only(await reporter.build_month_report(db))
     english_only(await reporter.build_history_all(db, 7))
@@ -277,9 +286,7 @@ async def test_reports_and_tables(config, db, insert):
 
 
 async def test_alerts(config, db):
-    outcome = CollectOutcome(
-        report="", has_change=True,
-        drops={"telegram": (1000, 900)}, spikes={"youtube": (100, 600)}, milestones=[("instagram", 1000)],
+    outcome = CollectOutcome(drops={"telegram": (1000, 900)}, spikes={"youtube": (100, 600)}, milestones=[("instagram", 1000)],
         errors={"linkedin_cookie_expired": True, "youtube": True},
     )
     for line in followers.alert_lines(outcome):
@@ -287,11 +294,11 @@ async def test_alerts(config, db):
     await db.set_setting("fail_streak_youtube", "1")
     for line in await collection.alert_lines(db, outcome):
         english_only(line)
-    missing = CollectOutcome(report="", has_change=False, errors={"instagram_token_missing": True})
+    missing = CollectOutcome(errors={"instagram_token_missing": True})
     for line in await collection.alert_lines(db, missing):
         english_only(line)
     await db.set_setting(ig.EXPIRES_KEY, (utcnow() + timedelta(days=5)).isoformat())
-    expiring = CollectOutcome(report="", has_change=False, errors={"instagram_token_expiring": 5})
+    expiring = CollectOutcome(errors={"instagram_token_expiring": 5})
     lines = await collection.alert_lines(db, expiring)
     assert lines
     for line in lines:
@@ -333,7 +340,7 @@ async def test_alerts(config, db):
     await db.set_setting("run_fail_since", (now - timedelta(days=2)).isoformat())
     await db.set_setting("fail_streak_telegram", "3")
     await db.set_setting("fail_since_telegram", (now - timedelta(days=3)).isoformat())
-    back = CollectOutcome(report="", has_change=False, collected={"telegram": (1000, "api")})
+    back = CollectOutcome(collected={"telegram": (1000, "api")})
     for line in await collection.alert_lines(db, back, ZoneInfo("Europe/Moscow")):
         english_only(line)
     await db.set_setting("run_fail_last_date", "")
@@ -563,7 +570,7 @@ async def test_week_in_review(config, db, insert):
     """«🧾 Итоги недели» with every part filled, then a quiet week and no data, in English."""
     import json
 
-    from bot import reputation, summary
+    from bot import reputation
     from bot.monitors import links, outgoing
 
     english_only(await summary.build(db, config))                               # no data yet

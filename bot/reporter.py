@@ -4,8 +4,8 @@ import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from bot.db import Database, parse_utc, utcnow
-from bot.i18n import language, plural, t
+from bot.db import Database, utcnow
+from bot.i18n import language, t
 from bot.platforms import BY_ID, LABELS, PLATFORM_IDS
 
 # Crossed when count moves up through one of these.
@@ -60,20 +60,6 @@ def usd(value: float) -> str:
 def _pct(value: float) -> str:
     """+6.66 → «+6,7%»: the decimal separator of the language and a real minus sign."""
     return _decimal(f"{value:+.1f}%").replace("-", MINUS)
-
-
-def _deltas(current: int, day: int | None, week: int | None, month: int | None) -> str:
-    """«+10 за день · +15 за неделю · +20 за месяц», only the periods with a baseline."""
-    parts = [
-        template.format(delta=delta)
-        for delta, template in (
-            (_delta_str(current, day), t("{delta} за день")),
-            (_delta_str(current, week), t("{delta} за неделю")),
-            (_delta_str(current, month), t("{delta} за месяц")),
-        )
-        if delta
-    ]
-    return " · ".join(parts)
 
 
 def _sparkline(values: list[int]) -> str:
@@ -213,8 +199,8 @@ def _compact(current: int, day: int | None, week: int | None, month: int | None)
 
 async def home_lines(db: Database, platforms: list[str]) -> list[str]:
     """The networks on the home screen, one line each: the number, a week of
-    sparkline, what changed (_compact); then the total's change. The full
-    report with its highlights stays the scheduled one (build_report)."""
+    sparkline, what changed (_compact); then the total's change. The weekly
+    report with its highlights is bot/summary.py."""
     today = utcnow().date()
     lines: list[str] = []
     total = 0
@@ -282,156 +268,18 @@ async def week_lines(db: Database, platforms: list[str]) -> list[str]:
     return [head, *([" · ".join(shown)] if len(shown) > 1 else []), *highlights(trends, forecasts=1)]
 
 
-async def build_report(
-    db: Database,
-    errors: dict[str, bool | int] | None = None,
-    linkedin_stale_days: int = 7,
-    platforms: list[str] | None = None,
-    shown_date: date | None = None,
-) -> tuple[str, bool]:
-    """Build the textual report and return (text, has_meaningful_change).
-
-    platforms are the enabled ones: only they get a placeholder line while
-    they have no data (a disabled platform with old data is still shown).
-    shown_date is the date in the title — the owner's local one; the rows are
-    looked up by UTC days, which is how they are stored.
-    """
-    # DB timestamps are UTC, so "today" must be the UTC date too.
+async def changed(db: Database, platforms: list[str]) -> bool:
+    """Whether any of these networks moved against yesterday or a week ago —
+    what «Коротко без изменений» asks before shortening the weekly report."""
     today = utcnow().date()
-    errors = errors or {}
-
-    lines: list[str] = [t("📊 Подписчики · {date}").format(date=(shown_date or today).strftime("%d.%m.%Y"))]
-
-    # Problems first: they need an action, the numbers don't.
-    if errors.get("linkedin_cookie_expired"):
-        lines += ["", t("🟠 LinkedIn cookie истёк — обнови через /setcookie")]
-    elif errors.get("linkedin_cookie_aging"):
-        age = errors["linkedin_cookie_aging"]
-        lines += ["", t("🟠 LinkedIn cookie живёт уже {age} дн. — пора обновить: /setcookie").format(age=age)]
-    if errors.get("instagram_token_missing"):
-        lines += ["", t("🟠 Instagram подключён, но токена нет — пришли его через /igtoken")]
-    elif errors.get("instagram_token_expired"):
-        lines += ["", t("🟠 Instagram отклонил токен — пришли новый через /igtoken")]
-    elif errors.get("instagram_token_expiring"):
-        left = errors["instagram_token_expiring"]
-        lines += ["", t("🟠 Токен Instagram истекает через {left} {d} — пришли новый через /igtoken").format(
-            left=left, d=plural(left, "дн.", "дн.", "дн."))]
-
-    total_current = 0
-    total_yesterday: int | None = 0
-    total_week_ago: int | None = 0
-    total_month_ago: int | None = 0
-    has_any_data = False
-    has_change = False
-
-    trends: list[Trend] = []
-
-    for platform in PLATFORM_IDS:
-        label = LABELS[platform]
+    for platform in platforms:
         snap = await _platform_snapshot(db, platform, today)
-        latest = snap["latest"]
-
-        if latest is None:
-            if platforms is not None and platform not in platforms:
-                continue
-            if platform == "linkedin" and errors.get("linkedin_baseline_needed"):
-                needed = errors["linkedin_baseline_needed"]
-                lines += [
-                    "",
-                    t("{label} — по cookie получено {count}: первое значение подтверди вручную — /linkedin {raw}").format(
-                        label=label, count=_fmt(needed), raw=needed
-                    ),
-                ]
-            elif platform == "linkedin":
-                lines += ["", t("{label} — пока нет данных: число вводится вручную").format(label=label)]
-            elif platform == "instagram" and (
-                errors.get("instagram_token_missing") or errors.get("instagram_token_expired")
-            ):
-                lines += ["", t("{label} — пока нет данных: нужен токен, см. /igtoken").format(label=label)]
-            elif errors.get(platform):
-                lines += ["", t("{label} — ⚠️ собрать не удалось").format(label=label)]
+        if snap["latest"] is None:
             continue
-
-        has_any_data = True
-        count = latest["count"]
-        source = latest["source"]
-        collected_at_str = latest["collected_at"]
-        total_current += count
-
-        day_count = snap["day"]
-        week_count = snap["week"]
-        month_count = snap["month"]
-
-        if day_count is not None and count != day_count:
-            has_change = True
-        if week_count is not None and count != week_count:
-            has_change = True
-
-        trends.append(trend(label, count, week_count, month_count))
-
-        # One block per platform: the number, its changes, then what is off about it.
-        head = f"{label} — {_fmt(count)}"
-        spark = _sparkline(snap["spark_values"])
-        if spark:
-            head += f"  {spark}"
-        block = ["", head]
-        deltas = _deltas(count, day_count, week_count, month_count)
-        if deltas:
-            block.append(deltas)
-
-        # Age marker: the latest value can be days old when collection keeps failing.
-        try:
-            collected_dt = parse_utc(collected_at_str)
-            age_days = (utcnow() - collected_dt).days
-        except (ValueError, TypeError):
-            collected_dt = None
-            age_days = 0
-        date_str = collected_dt.strftime("%d.%m") if collected_dt else "?"
-
-        if source == "manual":
-            if age_days >= linkedin_stale_days:
-                block.append(t("🟠 введено вручную {date} — пора обновить").format(date=date_str))
-            else:
-                block.append(t("введено вручную {date}").format(date=date_str))
-        elif age_days >= AUTO_STALE_DAYS:
-            block.append(t("🟠 данные от {date} — свежие собрать не удаётся").format(date=date_str))
-        elif errors.get(platform):
-            block.append(t("⚠️ сегодня собрать не удалось"))
-
-        lines += block
-
-        if day_count is not None and total_yesterday is not None:
-            total_yesterday += day_count
-        else:
-            total_yesterday = None
-        if week_count is not None and total_week_ago is not None:
-            total_week_ago += week_count
-        else:
-            total_week_ago = None
-        if month_count is not None and total_month_ago is not None:
-            total_month_ago += month_count
-        else:
-            total_month_ago = None
-
-    if not has_any_data:
-        if platforms is not None and not platforms:
-            lines += ["", t("Данных пока нет: сначала подключи сеть — кнопка ниже.")]
-        else:
-            lines += ["", t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now.")]
-        return "\n".join(lines), False
-
-    # Total: only the periods every platform with data can back.
-    lines += ["", t("📈 Всего — {total}").format(total=_fmt(total_current))]
-    total_deltas = _deltas(total_current, total_yesterday, total_week_ago, total_month_ago)
-    if total_deltas:
-        lines.append(total_deltas)
-
-    notes = highlights(trends)
-    if notes:
-        lines.append("")
-        lines.extend(notes)
-
-    return "\n".join(lines), has_change
+        count = snap["latest"]["count"]
+        if any(base is not None and base != count for base in (snap["day"], snap["week"])):
+            return True
+    return False
 
 
 async def build_week_report(db: Database) -> str:

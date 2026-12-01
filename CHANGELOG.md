@@ -4,27 +4,37 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 
 ## 1.21.0 — 2026-12-01
 
-Asked by the owner: the bot watches a dozen things, and the home screen shows four of them. The rest — the week's milestones and forecasts, the best post, the security mails and profile changes, the links check, the comments, how the bot itself worked — was spread over separate messages and screens.
+Asked by the owner: the bot watches a dozen things, and the weekly report and the home screen showed a few of them. The rest — the week's best post, the security mails and profile changes, the links check, the comments, how the bot itself worked — was spread over separate messages and screens. Now the weekly report is all of it, short, and the owner can ask for it at any moment.
 
-**🧾 Итоги недели**
-- A button on the home screen, under «🔄 Обновить данные», once there is data, and `/summary`: the whole week in one message that stays in the chat below the home screen.
-- In order: what needs the owner (the home screen's problems, up to five); the followers — the total and each network over the week, then the scheduled report's milestones, leader, pace and the nearest forecast; the channel — the week's line, the post with the most reactions with its link, where the joins came from; the last reputation report with its change against the week before; security — the checklist, the week's security mails and profile changes (🔴 first, up to three), the links in the profiles, the comments checked and flagged with what they cost; the bot — collection gaps per network, the watchdog, the lines to TofsDevOps, the counts to the site.
+**The weekly report is «🧾 Итоги недели»**
+- It replaces «📊 Подписчики» on the report days, followed by the 30-day chart as before.
+- «🧾 Итоги недели» on the home screen (under «🔄 Обновить данные», once there is data) and `/summary` send the same report now, chart included. A press is answered even during «🔕 Помолчать»: an answer to a press is not a notification.
+- In order: what needs the owner (the home screen's problems, up to five — the cookie, the token, a failed collection, a delivery that does not land, which the old report put on top); the followers — the total and each network over the week, then the milestones, the leader, the pace and the nearest forecast; the channel — the week's line, the post with the most reactions with its link, where the joins came from; the last reputation report with its change against the week before; security — the checklist, the week's security mails and profile changes (🔴 first, up to three), the links in the profiles, the comments checked and flagged with what they cost; the bot — collection gaps per network, the watchdog, the lines to TofsDevOps, the counts to the site.
 - A check with nothing to tell is a word in the last line, «✅ Без происшествий: …», not a line of its own: a quiet week is short and still says what was checked. A check that is off or not connected is not mentioned.
-- Built from what the bot already keeps: no request to a network or an API, so it comes at once. A press is answered even during «🔕 Помолчать»; the message is silent and carries the scheduled report's row of screens. The best post's link unfolds into no preview.
+- Built from what the bot already keeps: no request to a network or an API, so the button answers at once. The best post's link unfolds into no preview.
+- Before the first collection it says why there is no data when a check knows (no Instagram token, a failed collection), as the old report did.
 - A collection gap is a day the network was already connected and has no row; today counts only once today's collection ran; a LinkedIn number typed by hand has no gaps.
+- What the old report had and this one does not: each network's change for the day and the month, and the 14-day sparkline. They are in 📈 Динамика, `📋 По дням` and `/history`; the home screen keeps the day's change.
+
+**«Коротко без изменений» means a quiet week**
+- The one line «😴 Без изменений за неделю — всё стабильно ✅» used to replace the report when no network moved. Now the week must also have nothing that needs the owner and no security event: an open 🟠 would make «всё стабильно» untrue.
+- It shortens the scheduled report only: the button and `/summary` send it whole.
 
 **The reputation line shows the change**
-- The reputation report now keeps the week before's totals next to this week's, so the home screen and the summary say «ИИ-ассистенты — 223 (+12 %)» without asking Cloudflare again (two minutes a zone). The line moved from `bot/ui.py` to `bot/reputation`, one function for both.
+- The reputation report now keeps the week before's totals next to this week's, so the home screen and the weekly report say «ИИ-ассистенты — 223 (+12 %)» without asking Cloudflare again (two minutes a zone). It shows from the next reputation report on. The line moved from `bot/ui.py` to `bot/reputation`, one function for both.
 
 **Under the hood**
-- The scheduled report's highlights (milestone, leader, pace, forecast) are one function, `reporter.trend` / `reporter.highlights`, used by the report and the summary; the report is unchanged.
-- `db.events_since`, `db.first_collected_at(platform)`, `links.last_check`, `classifier.spent`, `channel.week_lines`, `reporter.week_lines`; `attention.items(events=False)` leaves the security events to the summary's own section.
+- `bot/summary.py` builds the report; `scheduler.send_report` sends it, on the report days and when asked.
+- `reporter.build_report` and `scheduler.build_stats` are gone, and `CollectOutcome` no longer carries a report: it was built at every collection and read only on the report days. The highlights (milestone, leader, pace, forecast) are `reporter.trend` / `reporter.highlights`.
+- `db.events_since`, `db.first_collected_at(platform)`, `links.last_check`, `classifier.spent`, `channel.week_lines`, `reporter.week_lines`, `reporter.changed`; `attention.items(events=False)` leaves the security events to the report's own section.
 
-**Docs:** `docs/FEATURES*.md` — the button, the menu tree, `/summary`, an example of the message and its rules; both READMEs list it.
+**Docs:** `docs/FEATURES*.md` — the report, the button, the menu tree, `/summary`, `/setshort`, the example; both READMEs, `docs/WHY*.md` and the Railway listing (`docs/RAILWAY_TEMPLATE.md`; paste it into the listing by hand).
 
 **Tests**
-- `tests/test_summary.py`: a busy week, a quiet one, no data, collection gaps, the order and the cap of security events, a broken link and the comment check, the bot line, the nearest forecast, the button and `/summary` through a mute.
-- `tests/test_i18n.py`: the summary in English with every part filled.
+- `tests/test_summary.py`: a busy week, a quiet one, no data and why, collection gaps, the order and the cap of security events, a broken link and the comment check, the bot line, the nearest forecast, the button and `/summary` through a mute, the report day and «Коротко без изменений».
+- `tests/test_reporter.py`: `week_lines` and `changed` take over the old report's checks of deltas, baselines, milestones and forecasts.
+- `tests/test_i18n.py`: the report in English with every part filled.
+- Five scheduler tests counted the messages of a report day on the real clock and failed on every 1st of the month, when the job also sends the month's digest; a `mid_month` fixture pins the job's own clock.
 
 ## 1.20.5 — 2026-11-30
 

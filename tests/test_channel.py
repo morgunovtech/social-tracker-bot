@@ -28,10 +28,9 @@ from telegram import (
 )
 from telegram.ext import Application, ApplicationHandlerStop
 
-from bot import handlers, monitors, ui
+from bot import handlers, monitors, summary, ui
 from bot.db import Database
 from bot.monitors import channel
-from bot.scheduler import build_stats
 
 CHANNEL = Chat(id=-1001000, type="channel", username="test_channel")
 OTHER = Chat(id=-1002000, type="channel", username="other")
@@ -214,9 +213,9 @@ async def test_the_report_carries_the_channel_line(config, db, insert, monkeypat
     monkeypatch.setattr(channel, "utcnow", lambda: NOW + timedelta(hours=2))
     insert("telegram", 1000)
     await fill(config, db)
-    report, _ = await build_stats(db, config)
+    report = await summary.build(db, config)
     assert "📣 Канал за 7 дн.: +2 подписки" in report
-    assert report.index("Telegram") < report.index("📣 Канал")
+    assert report.index("👥 Подписчики") < report.index("📣 Канал")
 
 
 async def test_the_command_and_the_button(config, db, make_update, make_context):

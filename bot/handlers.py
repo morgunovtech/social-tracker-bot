@@ -34,7 +34,6 @@ from bot import (
     notifier,
     platforms,
     reputation,
-    summary,
     ui,
     watchdog,
 )
@@ -52,7 +51,6 @@ from bot.scheduler import (
     AUTO_TZ_KEY,
     CHART_CAPTION,
     _build_chart_png,
-    _report_actions,
     _send_backup,
     collect_and_report,
     get_report_schedule,
@@ -62,6 +60,7 @@ from bot.scheduler import (
     reschedule,
     save_schedule,
     send_alerts,
+    send_report,
     zone_chosen,
 )
 
@@ -597,13 +596,10 @@ async def cmd_week(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def _send_summary(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """«🧾 Итоги недели» and /summary: the week as a message of its own
-    (bot/summary.py), under the scheduled report's row of screens, so it stays
-    in the chat below the home screen. Asked for: it never waits for a mute.
-    The best post's link would unfold into a preview of the post: none."""
+    """«🧾 Итоги недели» and /summary: the weekly report now, as messages of
+    their own below the home screen — the same as on the report days."""
     config, db = _deps(context)
-    await notifier.send(context.bot, config, db, await summary.build(db, config), notifier.Priority.DIGEST,
-                        actions=_report_actions(config), no_preview=True, asked=True)
+    await send_report(context.bot, config, db, asked=True)
 
 
 @_admin_only

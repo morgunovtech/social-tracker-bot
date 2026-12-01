@@ -9,8 +9,9 @@ from bot.reporter import (
     build_history_all,
     build_history_table,
     build_month_report,
-    build_report,
     build_week_report,
+    changed,
+    week_lines,
 )
 
 NBSP = reporter.NBSP
@@ -18,14 +19,6 @@ NBSP = reporter.NBSP
 
 def _line(report: str, label: str) -> str:
     return next(line for line in report.splitlines() if line.startswith(f"{label} —"))
-
-
-def _block(report: str, label: str) -> str:
-    """A platform's lines in the report: from its heading to the next blank line."""
-    lines = report.splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith(f"{label} —"))
-    end = next((i for i in range(start, len(lines)) if not lines[i]), len(lines))
-    return "\n".join(lines[start:end])
 
 
 def test_numbers_read_the_russian_way():
@@ -56,83 +49,52 @@ def test_delta_str():
     assert _delta_str(5, 5) == "0"
 
 
-async def test_empty_report(db):
-    text, has_change = await build_report(db)
-    assert "Данных пока нет" in text and has_change is False
-
-
-async def test_report_deltas_totals_and_highlights(db, insert):
+async def test_week_lines_and_their_highlights(db, insert):
+    """The weekly report's followers (bot/summary.py): the total with the week's
+    change, a line of networks, the milestone crossed in the week, the leader."""
+    assert await week_lines(db, ["telegram", "youtube"]) == []
     insert("telegram", 990, 30)
     insert("telegram", 995, 7)
     insert("telegram", 1000, 1)
     insert("telegram", 1010, 0)
     insert("youtube", 120, 7)
     insert("youtube", 128, 0)
-
-    text, has_change = await build_report(db)
-
-    assert has_change
-    tg = _block(text, "Telegram")
-    assert tg.startswith(f"Telegram — 1{NBSP}010")
-    assert "+10 за день · +15 за неделю · +20 за месяц" in tg
-    assert f"🎯 Telegram перешагнул 1{NBSP}000!" in text           # crossed within the week
-    assert "🏆 Лидер недели: YouTube, +6,7%" in text
-    assert "LinkedIn — пока нет данных" in text
-    # Total: only deltas every platform with data can back.
-    total = _block(text, "📈 Всего")
-    assert f"1{NBSP}138" in total and "за неделю" in total and "за день" not in total
+    lines = await week_lines(db, ["telegram", "youtube", "linkedin"])
+    assert lines[:2] == [
+        f"👥 Подписчики — 1{NBSP}138 · +23 за неделю (+2,1%)",
+        f"Telegram 1{NBSP}010 (+15) · YouTube 128 (+8)",          # a network without data is not a line of zeros
+    ]
+    assert f"🎯 Telegram перешагнул 1{NBSP}000!" in lines                # crossed within the week
+    assert "🏆 Лидер недели: YouTube, +6,7%" in lines
 
 
 async def test_a_missed_day_does_not_erase_the_weekly_baseline(db, insert):
     insert("telegram", 990, 8)                               # the collection 7 days ago failed
     insert("telegram", 1010, 0)
-    text, _ = await build_report(db)
-    assert "+20 за неделю" in text and "🏆 Лидер недели: Telegram" in text
-    insert("youtube", 100, 11)                               # too far back for a week, fine for a month
+    lines = await week_lines(db, ["telegram"])
+    assert "+20 за неделю" in lines[0] and "🏆 Лидер недели: Telegram, +2,0%" in lines
+    insert("youtube", 100, 11)                               # too far back for a week: no change, no total's
     insert("youtube", 130, 0)
-    text, _ = await build_report(db)
-    assert "за неделю" not in _block(text, "YouTube")
+    lines = await week_lines(db, ["telegram", "youtube"])
+    assert lines[0] == f"👥 Подписчики — 1{NBSP}140" and "YouTube 130 ·" not in lines[1] and lines[1].endswith("YouTube 130")
 
 
-async def test_report_marks_stale_data_of_any_source(db, insert):
-    insert("telegram", 1000, 5)                              # collection failing for days
-    insert("youtube", 128, 0)
-    insert("linkedin", 4800, 21, source="cookie")            # cookie died weeks ago
-    text, _ = await build_report(db)
-    assert "🟠 данные от" in _block(text, "Telegram")
-    assert "данные от" not in _block(text, "YouTube")
-    assert "🟠 данные от" in _block(text, "LinkedIn")
-
-
-async def test_report_manual_linkedin_markers(db, insert):
-    insert("linkedin", 4800, 2, source="manual")
-    text, _ = await build_report(db, linkedin_stale_days=7)
-    assert "\nвведено вручную " in _block(text, "LinkedIn")
-    text, _ = await build_report(db, linkedin_stale_days=1)
-    assert "🟠 введено вручную" in _block(text, "LinkedIn") and "пора обновить" in text
-
-
-async def test_report_flags_todays_failure_on_old_data(db, insert):
-    insert("telegram", 1000, 1)
-    text, _ = await build_report(db, errors={"telegram": True})
-    assert "⚠️ сегодня собрать не удалось" in _block(text, "Telegram")
-
-
-async def test_report_cookie_warnings(db, insert):
-    insert("telegram", 1000, 0)
-    text, _ = await build_report(db, errors={"linkedin_cookie_expired": True})
-    assert "cookie истёк" in text.splitlines()[2]            # problems come first
-    text, _ = await build_report(db, errors={"linkedin_cookie_aging": 340})
-    assert "340 дн." in text
-
-
-async def test_report_forecast_and_acceleration(db, insert):
+async def test_forecast_and_acceleration(db, insert):
     insert("telegram", 900, 30)
     insert("telegram", 910, 7)                               # ~3/week before
     insert("telegram", 960, 0)                               # +50 this week
-    text, _ = await build_report(db)
-    assert f"🔮 Telegram: 1{NBSP}000 примерно через 1 нед. (+50 в неделю)" in text
-    assert "⚡ Telegram: растёт в" in text and "раза быстрее" in text
+    lines = await week_lines(db, ["telegram"])
+    assert f"🔮 Telegram: 1{NBSP}000 примерно через 1 нед. (+50 в неделю)" in lines
+    assert any(line.startswith("⚡ Telegram: растёт в") and "раза быстрее" in line for line in lines)
+
+
+async def test_changed_is_what_short_mode_asks(db, insert):
+    insert("telegram", 1000, 7)
+    insert("telegram", 1000, 0)
+    assert not await changed(db, ["telegram"])
+    insert("youtube", 120, 1)
+    insert("youtube", 121, 0)
+    assert await changed(db, ["telegram", "youtube"]) and not await changed(db, ["telegram"])
 
 
 async def test_week_report_total_needs_every_baseline(db, insert):
@@ -200,12 +162,3 @@ async def test_longest_history_fits_one_telegram_message(db, insert):
         + [len(await build_history_table(db, p, 90)) for p in reporter.PLATFORM_IDS]
     )
     assert longest < 4096
-
-
-async def test_report_shows_placeholders_only_for_enabled_platforms(db, insert):
-    insert("telegram", 1000, 0)
-    text, _ = await build_report(db, platforms=["telegram"])
-    assert "LinkedIn" not in text
-    insert("youtube", 128, 3)                                # disabled now, but has data
-    text, _ = await build_report(db, platforms=["telegram"])
-    assert "YouTube — 128" in text

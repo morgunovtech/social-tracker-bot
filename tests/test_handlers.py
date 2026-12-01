@@ -123,7 +123,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
     insert("youtube", 128, 0)
 
     async def collect(*args, **kwargs):
-        return CollectOutcome(report="📊 Подписчики · сегодня", has_change=False)
+        return CollectOutcome()
 
     monkeypatch.setattr(handlers, "collect_and_report", collect)
 
@@ -280,7 +280,7 @@ async def test_stats_show_the_security_score_while_hygiene_is_on(make_update, ma
 @pytest.mark.parametrize("via_button", [False, True])
 async def test_manual_collect_sends_alerts(make_update, make_context, bot, monkeypatch, via_button):
     async def collect(*args, **kwargs):
-        return CollectOutcome(report="📊 report", has_change=True, spikes={"youtube": (126, 226)})
+        return CollectOutcome(spikes={"youtube": (126, 226)})
 
     monkeypatch.setattr(handlers, "collect_and_report", collect)
     if via_button:
@@ -299,7 +299,7 @@ async def test_a_second_tap_while_collecting_does_not_collect_twice(make_update,
 
     async def collect(*args, **kwargs):
         calls.append(1)
-        return CollectOutcome(report="📊 report", has_change=False)
+        return CollectOutcome()
 
     monkeypatch.setattr(handlers, "collect_and_report", collect)
     context = make_context()
@@ -341,7 +341,7 @@ async def test_the_scheduled_run_waits_for_a_manual_collect(bot, config, db, mon
 
     async def collect(*args, **kwargs):
         order.append("collect")
-        return CollectOutcome(report="📊 report", has_change=False)
+        return CollectOutcome()
 
     monkeypatch.setattr(sched, "collect_and_report", collect)
     lock = handlers.collect_lock({})

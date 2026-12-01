@@ -16,17 +16,17 @@ from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from telegram import Bot
 
-from bot import mailbox, monitors, notifier, platforms, reputation, tofs_status, watchdog
+from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
 from bot.callbacks import CHANNEL, CONNECTIONS, DYNAMICS, SECURITY, WATCHDOG
 from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import channel, collection, followers, hygiene, links, mail, outgoing, profile
+from bot.monitors import collection, followers, hygiene, links, mail, outgoing, profile
 from bot.notifier import Priority
 from bot.platforms import BY_ID, LABELS, PLATFORM_IDS
 from bot.platforms.base import Context
-from bot.reporter import _crossed_milestone, build_month_report, build_report
+from bot.reporter import _crossed_milestone, build_month_report
 from bot.updates import run_dependency_watch, run_deploy_watch
 
 UTC = ZoneInfo("UTC")
@@ -50,10 +50,9 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class CollectOutcome:
-    """Result of one collection pass, including alert-worthy events."""
+    """Result of one collection pass: the alert-worthy events. The weekly
+    report is built when it is sent (send_report), from what is stored."""
 
-    report: str
-    has_change: bool
     errors: dict[str, bool | int] = field(default_factory=dict)
     collected: dict[str, tuple[int, str]] = field(default_factory=dict)  # platform -> (count, source)
     drops: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
@@ -91,7 +90,7 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
     Alert-worthy events (drops, milestones, failures) are recorded on the
     returned CollectOutcome; deciding whether to notify is the caller's job.
     """
-    outcome = CollectOutcome(report="", has_change=False)
+    outcome = CollectOutcome()
 
     async def record(platform: str, count: int, source: str) -> None:
         """Persist a count and detect drops / spikes / milestone crossings vs the stored value."""
@@ -129,31 +128,7 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
     # Every collection, the daily one and «🔄 Обновить данные» alike: the home
     # screen (bot/attention.py) and TofsDevOps read its problems from here.
     await tofs_status.remember_errors(db, outcome.errors)
-    outcome.report, outcome.has_change = await build_stats(db, config, outcome.errors)
     return outcome
-
-
-async def build_stats(
-    db: Database, config: Config, errors: dict[str, bool | int] | None = None
-) -> tuple[str, bool]:
-    """The follower report, the channel's week (when the channel monitor is
-    on and has data) and the security line (when hygiene is on)."""
-    tz = await get_report_tz(db, config)
-    report, has_change = await build_report(
-        db,
-        errors=errors,
-        linkedin_stale_days=config.linkedin_stale_days,
-        platforms=config.enabled_platforms,
-        shown_date=utcnow().astimezone(tz).date(),
-    )
-    channel_line = await channel.report_line(db, config)
-    if channel_line:
-        report += f"\n\n{channel_line}"
-    if await monitors.is_on(db, config, "hygiene"):
-        line = await hygiene.report_line(db, config)
-        if line:
-            report += f"\n\n{line}"
-    return report, has_change
 
 
 async def _push_subscribers(
@@ -226,6 +201,29 @@ async def _build_alerts(db: Database, config: Config, outcome: CollectOutcome) -
     """Proactive alerts of the monitors that are switched on, one message each."""
     collection_lines, follower_lines = await _alert_parts(db, config, outcome)
     return collection_lines + follower_lines
+
+
+# The weekly report when «Коротко без изменений» is on and the week was quiet.
+NO_CHANGE = "😴 Без изменений за неделю — всё стабильно ✅"
+
+
+async def send_report(bot: Bot, config: Config, db: Database, asked: bool = False) -> None:
+    """The weekly report (bot/summary.py): on the report days, and at any
+    moment by «🧾 Итоги недели» or /summary (asked) — the same message, then
+    the 30-day chart. «Коротко без изменений» turns a quiet week into one line
+    on schedule; asked for, the report is whole. A report held by a mute goes
+    out with the digest, and the chart, which a digest can't hold, stays out;
+    asked for, nothing waits."""
+    if not asked and await is_quiet_mode(db, config) and await summary.is_quiet(db, config):
+        await notifier.send(bot, config, db, t(NO_CHANGE), Priority.DIGEST, actions=(DYNAMICS,))
+        logger.info("Quiet mode: sent no-change one-liner")
+        return
+    held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
+    await notifier.send(bot, config, db, await summary.build(db, config), Priority.DIGEST,
+                        actions=_report_actions(config), no_preview=True, asked=asked)
+    chart = None if held else await _build_chart_png(db)
+    if chart:
+        await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))
 
 
 def _report_actions(config: Config) -> tuple[str, ...]:
@@ -448,22 +446,9 @@ async def _scheduled_job(
     # Report push on configured day(s)
     dow = await db.get_setting("report_dow") or config.report_dow
     if _today_matches_dow(dow, local_now):
-        quiet = await is_quiet_mode(db, config)
         try:
-            if quiet and not outcome.has_change:
-                await notifier.send(
-                    bot, config, db, t("😴 Без изменений за неделю — всё стабильно ✅"), Priority.DIGEST,
-                    actions=(DYNAMICS,),
-                )
-                logger.info("Quiet mode: sent no-change one-liner")
-            else:
-                # The chart only follows a report delivered now: a digest can't hold it.
-                held = await notifier.deferred(db, config, Priority.DIGEST)
-                await notifier.send(bot, config, db, outcome.report, Priority.DIGEST, actions=_report_actions(config))
-                chart = None if held else await _build_chart_png(db)
-                if chart:
-                    await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))
-                logger.info("Scheduled report sent to admin")
+            await send_report(bot, config, db)
+            logger.info("Scheduled report sent to admin")
         except Exception:
             logger.exception("Scheduled report send failed")
         # Security hygiene reminder rides along with the report: at most

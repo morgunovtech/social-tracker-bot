@@ -220,14 +220,14 @@ STRINGS: dict[str, str] = {
     ),
     "/now — обновить данные": "/now — refresh data",
     "/week — динамика за неделю и график": "/week — the week's trends and a chart",
-    "/summary — итоги недели одним сообщением: подписчики, канал, репутация, безопасность, работа бота":
-        "/summary — the week in review in one message: followers, the channel, reputation, security, how the bot worked",
+    "/summary — еженедельный отчёт сейчас, не дожидаясь расписания":
+        "/summary — the weekly report now, without waiting for the schedule",
     "/security — безопасность аккаунтов": "/security — account security",
     "/settings — настройки": "/settings — settings",
     "/history [платформа] [дни] — таблица по дням, до 90 дней": "/history [platform] [days] — day-by-day table, up to 90 days",
     "/settime ЧЧ:ММ — время отчёта": "/settime HH:MM — report time",
-    "/setshort on|off — одна строка вместо отчёта, если за неделю без изменений":
-        "/setshort on|off — one line instead of the report when a week brought no change",
+    "/setshort on|off — одна строка вместо отчёта, если неделя прошла тихо":
+        "/setshort on|off — one line instead of the report when the week was quiet",
     "/connections — подключения: что собирается само, чему нужен токен или cookie":
         "/connections — connections: what is collected by itself, what needs a token or a cookie",
     # 🔔 Когда писать: quiet hours and /mute (bot/ui.py when_to_write, bot/notifier.py)
@@ -429,18 +429,17 @@ STRINGS: dict[str, str] = {
     "<b>Подписчики</b>": "<b>Followers</b>",
     "• Каждый день собираю подписчиков Telegram, YouTube, Instagram и LinkedIn — тех сетей, что подключены.":
         "• Every day I collect the followers of Telegram, YouTube, Instagram and LinkedIn — the networks connected.",
-    "• Отчёт по расписанию: за день, неделю и месяц, график за 30 дней, лидер недели, прогноз до круглого "
-    "числа; 1-го числа — итоги месяца.":
-        "• A report on schedule: the day, the week and the month, a 30-day chart, the week's leader, a forecast "
-        "to the next milestone; on the 1st — the month's results.",
+    "• Еженедельный отчёт «🧾 Итоги недели» — по расписанию и кнопкой на главной в любой момент: что "
+    "требует тебя, подписчики за неделю с круглыми числами, лидером и прогнозом, канал, репутация, события "
+    "безопасности, ссылки, комментарии и как работал я сам; за ним — график за 30 дней. 1-го числа — итоги месяца.":
+        "• The weekly report «🧾 Week in review» — on schedule, and by a button on the home screen at any moment: "
+        "what needs you, the week's followers with milestones, the leader and a forecast, the channel, reputation, "
+        "security events, links, comments and how I worked myself; then a 30-day chart. On the 1st — the month's "
+        "results.",
     "• Сразу пишу о падении подписчиков, наплыве ботов, круглом числе и о том, что сбор не работает.":
         "• I write at once about a drop in followers, a bot influx, a milestone and a collection that fails.",
     "• 📣 Канал — подписки и отписки, откуда пришли, посты и реакции.":
         "• 📣 Channel — joins and leaves, where they came from, posts and reactions.",
-    "• 🧾 Итоги недели — вся неделя одним сообщением: что требует тебя, подписчики, канал, репутация, "
-    "события безопасности, ссылки, комментарии и как работал я сам.":
-        "• 🧾 Week in review — the whole week in one message: what needs you, the followers, the channel, "
-        "reputation, security events, links, comments and how I worked myself.",
     "<b>Безопасность</b>": "<b>Security</b>",
     "• Каждые 30 минут сверяю профиль: название, описание и ссылки, аватарку, админов и владельца, "
     "число видео и публикаций.":

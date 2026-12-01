@@ -11,14 +11,13 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import FakeBot
 
-from bot import handlers, tofs_status, ui
+from bot import handlers, summary, tofs_status, ui
 from bot.config import Config
 from bot.db import utcnow
 from bot.monitors import collection, mail, profile
 from bot.platforms import BY_ID
 from bot.platforms import instagram as ig
 from bot.platforms.base import Context
-from bot.reporter import build_report
 from bot.scheduler import CollectOutcome, get_report_tz
 
 TOKEN = "EAAB" + "x" * 150
@@ -271,36 +270,37 @@ async def test_profile_monitor_watches_instagram(graph, config, db):
 # --- what the user sees ---------------------------------------------------------------
 
 async def test_report_and_status_lines(config, db, insert):
-    text, _ = await build_report(db, errors={"instagram_token_missing": True}, platforms=["instagram"])
-    assert "токена нет — пришли его через /igtoken" in text and "Instagram — пока нет данных: нужен токен" in text
-    text, _ = await build_report(db, errors={"instagram_token_expired": True}, platforms=["instagram"])
-    assert "Instagram отклонил токен" in text
+    # The weekly report says what the last collection found, first.
+    await tofs_status.remember_errors(db, {"instagram_token_missing": True})
+    assert "🟠 Instagram: нет токена — пришли его через /igtoken" in await summary.build(db, config)
+    await tofs_status.remember_errors(db, {"instagram_token_expired": True})
+    assert "🟠 Instagram: токен истёк — пришли новый через /igtoken" in await summary.build(db, config)
 
     items = {i["name"]: i for i in (await tofs_status.build(db, config, {"instagram_token_missing": True}))["items"]}
     assert items["Instagram"]["level"] == "warning" and items["Instagram"]["text"] == "нет токена — пришли его через /igtoken"
     items = {i["name"]: i for i in (await tofs_status.build(db, config, {"instagram_token_expired": True}))["items"]}
     assert items["Instagram"]["text"] == "токен истёк — пришли новый через /igtoken"
 
-    text, _ = await build_report(db, errors={"instagram_token_expiring": 3}, platforms=["instagram"])
-    assert "🟠 Токен Instagram истекает через 3 дн. — пришли новый через /igtoken" in text
     insert("instagram", 1234, 0)
+    await tofs_status.remember_errors(db, {"instagram_token_expiring": 3})
+    assert "🟠 Instagram: 1\xa0234 — токен истекает через 3 дн." in await summary.build(db, config)
     items = {i["name"]: i for i in (await tofs_status.build(db, config, {"instagram_token_expiring": 3}))["items"]}
     assert items["Instagram"]["level"] == "warning" and items["Instagram"]["text"] == "1\xa0234 — токен истекает через 3 дн."
 
 
 async def test_collection_alerts_once_until_a_token_works(db):
-    missing = CollectOutcome(report="", has_change=False, errors={"instagram_token_missing": True})
+    missing = CollectOutcome(errors={"instagram_token_missing": True})
     assert any("токена нет" in line for line in await collection.alert_lines(db, missing))
     assert await collection.alert_lines(db, missing) == []
-    ok = CollectOutcome(report="", has_change=False, collected={"instagram": (1234, "api")})
+    ok = CollectOutcome(collected={"instagram": (1234, "api")})
     assert await collection.alert_lines(db, ok) == []
-    dead = CollectOutcome(report="", has_change=False, errors={"instagram_token_expired": True})
+    dead = CollectOutcome(errors={"instagram_token_expired": True})
     assert any("отклонил токен" in line for line in await collection.alert_lines(db, dead))
 
 
 async def test_expiring_token_alerts_once_per_token(db):
     await db.set_setting(ig.EXPIRES_KEY, datetime(2026, 12, 3, 12, tzinfo=UTC).isoformat())
-    soon = CollectOutcome(report="", has_change=False, errors={"instagram_token_expiring": 6},
+    soon = CollectOutcome(errors={"instagram_token_expiring": 6},
                           collected={"instagram": (1234, "api")})
     lines = await collection.alert_lines(db, soon)
     assert len(lines) == 1 and lines[0].startswith("🟠 Токен Instagram истекает через 6 дн. — пришли новый через /igtoken")
@@ -308,7 +308,7 @@ async def test_expiring_token_alerts_once_per_token(db):
     soon.errors["instagram_token_expiring"] = 5
     assert await collection.alert_lines(db, soon) == []      # once, not daily
     # A token that works past the window re-arms it.
-    ok = CollectOutcome(report="", has_change=False, collected={"instagram": (1234, "api")})
+    ok = CollectOutcome(collected={"instagram": (1234, "api")})
     assert await collection.alert_lines(db, ok) == []
     assert await db.get_setting(ig.EXPIRY_ALERTED_KEY) == "0"
     assert len(await collection.alert_lines(db, soon)) == 1

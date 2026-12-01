@@ -1,7 +1,8 @@
-"""«🧾 Итоги недели» (bot/summary.py): the week every check saw, in one
-message — what needs the owner, the followers with the report's highlights,
-the channel, reputation, security, the bot itself — and a quiet check as a
-word in the last line, not a line of its own."""
+"""«🧾 Итоги недели» (bot/summary.py), the weekly report: the week every check
+saw, in one message — what needs the owner, the followers with their
+highlights, the channel, reputation, security, the bot itself — and a quiet
+check as a word in the last line, not a line of its own. The report days send
+it; the button and /summary send the same at any moment."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from datetime import timedelta
 from conftest import buttons
 
 from bot import callbacks as cb
-from bot import handlers, humanize, notifier, reporter, reputation, summary, ui
+from bot import handlers, humanize, notifier, reporter, reputation, scheduler, summary, ui
 from bot.db import utcnow
 from bot.monitors import hygiene, links, outgoing
 from bot.monitors.mail import Mail, headline
@@ -167,9 +168,10 @@ async def test_week_lines_show_the_nearest_forecast_only(db, insert):
         f"🔮 Telegram: 1{NBSP}000 примерно через 1 нед. (+70 в неделю)"]
 
 
-async def test_the_button_sends_the_week_below_the_home_screen_even_through_a_mute(
+async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
         make_update, make_context, bot, db, insert):
     assert cb.SUMMARY not in buttons((await ui.home(db, handlers._deps(make_context())[0])).keyboard)  # nothing yet
+    insert("telegram", 990, 1)
     insert("telegram", 1000, 0)
     home = make_update()
     await handlers.cmd_home(home, make_context())
@@ -183,6 +185,38 @@ async def test_the_button_sends_the_week_below_the_home_screen_even_through_a_mu
     (text,) = bot.messages
     assert text.startswith("🧾 Итоги недели · ") and bot.silent == [True]
     assert set(buttons(bot.markups[0])) == {"open:dyn", "open:sec", "open:ch"}   # the scheduled report's row
+    assert len(bot.photos) == 1                                  # and its chart: the same report, asked for
 
     await handlers.cmd_summary(make_update(text="/summary"), make_context())
     assert len(bot.messages) == 2 and bot.messages[1].startswith("🧾 Итоги недели · ")
+
+
+async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quiet_week(bot, config, db, insert):
+    _week(insert, "telegram", [1000] * 8)
+    await scheduler.send_report(bot, config, db)
+    assert bot.messages[0].startswith("🧾 Итоги недели · ") and len(bot.photos) == 1
+
+    await db.set_setting("quiet_if_no_change", "1")
+    bot.messages.clear()
+    await scheduler.send_report(bot, config, db)
+    assert bot.messages == ["😴 Без изменений за неделю — всё стабильно ✅"]
+    await scheduler.send_report(bot, config, db, asked=True)          # asked for: the report is whole
+    assert bot.messages[-1].startswith("🧾 Итоги недели · ")
+
+    # An open 🟠 would make «всё стабильно» untrue: the report is sent whole.
+    await hygiene.set_answer(db, "telegram", hygiene.PASSWORD_KEY, (utcnow() - timedelta(days=400)).date().isoformat())
+    assert not await summary.is_quiet(db, config)
+    bot.messages.clear()
+    await scheduler.send_report(bot, config, db)
+    assert bot.messages[0].startswith("🧾 Итоги недели · ")
+
+
+async def test_before_the_first_collection_it_says_why_there_is_no_data(db, config):
+    from bot import tofs_status
+
+    with_instagram = dataclasses.replace(config, instagram_username="semyon")
+    await tofs_status.remember_errors(db, {"instagram_token_missing": True})
+    text = await summary.build(db, with_instagram)
+    assert text.split("\n\n")[1:] == ["🟠 Instagram: нет токена — пришли его через /igtoken",
+                                       "Данных пока нет — нажми «🔄 Обновить данные» или отправь /now."]
+    assert "в порядке" not in text

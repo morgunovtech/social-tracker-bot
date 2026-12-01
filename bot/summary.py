@@ -1,10 +1,12 @@
-"""«🧾 Итоги недели»: everything the bot watched over seven days, in one message.
+"""«🧾 Итоги недели», the weekly report: everything the bot watched over seven
+days, in one message — on the report days (scheduler.send_report) and at any
+moment by the button on the home screen or /summary.
 
 The home screen is the state of things now, and each check speaks for itself
-when it has something to say: the scheduled follower report, a mail, a
-profile change, the weekly links check, the reputation report. Nobody reads
-them as one week. This is that week, built from what the checks already keep
-— no request to a network or an API, so it comes at once:
+when it has something to say: a mail, a profile change, the weekly links
+check, the reputation report. Nobody reads them as one week. This is that
+week, built from what the checks already keep — no request to a network or
+an API, so the button answers at once:
 
     🧾 Итоги недели · 25.11–01.12
 
@@ -63,7 +65,7 @@ from bot.monitors import (
     links,
     outgoing,
 )
-from bot.reporter import usd, week_lines
+from bot.reporter import changed, usd, week_lines
 
 DAYS = 7
 PROBLEMS_SHOWN = 5
@@ -235,6 +237,17 @@ async def _bot(db: Database, config: Config) -> list[str]:
     return [t("🤖 Бот: {parts}").format(parts=" · ".join(parts))]
 
 
+async def is_quiet(db: Database, config: Config) -> bool:
+    """A week «Коротко без изменений» may turn into one line: no network
+    moved, nothing needs the owner, no security event — the line says «всё
+    стабильно», and an open 🟠 would make it untrue."""
+    if await changed(db, config.enabled_platforms):
+        return False
+    if await attention.items(db, config):
+        return False
+    return not await db.events_since(utcnow() - timedelta(days=DAYS))
+
+
 async def build(db: Database, config: Config, now: datetime | None = None) -> str:
     """The week as one plain-text message, in the chat language."""
     tz = await notifier.owner_tz(db, config)
@@ -243,8 +256,12 @@ async def build(db: Database, config: Config, now: datetime | None = None) -> st
         start=(today - timedelta(days=DAYS - 1)).strftime("%d.%m"), end=today.strftime("%d.%m"))
     enabled = platforms.enabled(config)
     if not any([await db.get_latest(p.id) for p in enabled]):
-        return "\n\n".join([title, t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled
-                             else t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now.")])
+        # Nothing collected yet: why, when a check knows (no token, a failed
+        # collection), but no «всё в порядке» — nothing was checked.
+        problems = await attention.items(db, config, events=False)
+        empty = t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled \
+            else t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now.")
+        return "\n\n".join([title, *(["\n".join(item.line for item in problems)] if problems else []), empty])
     quiet: list[str] = []
     blocks = [
         await _problems(db, config),
