@@ -29,6 +29,7 @@ from bot import callbacks as cb
 from bot import (
     classifier,
     connections,
+    linkcheck,
     mailbox,
     monitors,
     notifier,
@@ -77,7 +78,11 @@ INPUT_KINDS = {cb.LI_COOKIE: "cookie", cb.IG_TOKEN: "token", cb.TZ_OTHER: "tz", 
                cb.REP_WORDS: "rep_words", **{entry: monitor for monitor, entry in cb.REP_KEYS.items()},
                **{entry: f"conn_{platform}" for platform, entry in cb.CONN_ADD.items()},
                cb.CLAUDE_KEY: "conn_anthropic", cb.MAIL_BOX: "mail_box", cb.MAIL_WORKER: "mail_worker",
-               cb.LEAK_KEY: "leak_key", cb.LEAK_EMAILS: "leak_emails"}
+               cb.LEAK_KEY: "leak_key", cb.LEAK_EMAILS: "leak_emails", cb.LC_URL: "lc_url",
+               **{entry: f"lc_{source}" for source, entry in cb.LC_KEYS.items()}}
+LC_KEY_KINDS = {f"lc_{source}": source for source in cb.LC_KEYS}
+# One word that is a domain with a zone of letters, a path maybe: «пример.рф», «evil.example/x» — not «привет.».
+_BARE_SITE = re.compile(r"^[^\s/@]+\.[^\W\d_]{2,}(?:[/?#]\S*)?$")
 # A service-account key file is small; anything bigger is not one.
 KEY_FILE_MAX_BYTES = 20_000
 
@@ -1099,6 +1104,36 @@ async def _store_leak_key(update: Update, context: ContextTypes.DEFAULT_TYPE, va
     return True
 
 
+async def _store_lc_key(update: Update, context: ContextTypes.DEFAULT_TYPE, source: str, value: str) -> bool:
+    """A link-check database's key (🔗 Проверка ссылок → 🔑): out of the chat
+    first, then a test request, kept only when the database took it. False
+    keeps the step open."""
+    config, db = _deps(context)
+    chat = update.effective_chat
+    deleted = True
+    try:
+        await update.message.delete()
+    except Exception:
+        deleted = False
+    note = "" if deleted else "\n" + t("🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную.")
+    label = t(linkcheck.LABELS[source])
+    await chat.send_message(t("⏳ Проверяю ключ…"))
+    async with aiohttp.ClientSession() as session:
+        error = await linkcheck.sources.try_key(session, source, value)
+    if error is not None:
+        screen = ui.input_retry(
+            t("❌ {source} не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
+                source=label, reason=linkcheck.reason(error)) + note
+        )
+        await chat.send_message(screen.text, **_markup(screen))
+        return False
+    await db.set_setting(linkcheck.KEYS[source], value.strip())
+    screen = (await ui.linkcheck_screen(db, config)).noted(
+        t("✅ {source} подключён: проверяю ссылки и по нему.").format(source=label) + note)
+    await chat.send_message(screen.text, **_markup(screen))
+    return True
+
+
 @_admin_only
 async def cmd_cookieage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     config, db = _deps(context)
@@ -1201,8 +1236,31 @@ async def on_unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 @_admin_only
 async def on_unknown_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Anything typed or forwarded outside a step: a message with a link is
+    a link to check (🔗 Проверка ссылок); other text is not understood."""
+    if await _check_links(update, context):
+        return
+    if update.message.text is None:     # a photo or a file without a link: nothing to say, as before
+        return
     # The persistent keyboard again: the user may have hidden or lost it.
     await update.message.reply_text(t(NOT_UNDERSTOOD), reply_markup=ui.persistent_keyboard())
+
+
+async def _check_links(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """The answer for each link in the message — never opening one; False
+    when it holds none."""
+    config, db = _deps(context)
+    message = update.message
+    links = linkcheck.links_of(message)
+    if not links and message.text and _BARE_SITE.match(message.text.strip()):
+        links = [(message.text.strip(), None)]          # a bare «пример.рф» Telegram did not mark as a link
+    if not links:
+        return False
+    sent = await message.reply_text(t("⏳ Проверяю — по самому адресу и по базам, без перехода по ссылке…"))
+    answers = await linkcheck.check_links(db, links)
+    text = "\n\n— — —\n\n".join(answers) if answers else t("Это не похоже на ссылку.")
+    await sent.edit_text(text, link_preview_options=NO_PREVIEW)
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -1569,6 +1627,19 @@ async def _cb_leaks(press: _Press, context, args: list[str]) -> None:
     await _show(press.query, await ui.leaks_screen(db, config))
 
 
+async def _cb_linkcheck(press: _Press, context, args: list[str]) -> None:
+    """lc — the screen; lc:off:<source> — that database's key removed."""
+    config, db = _deps(context)
+    note = ""
+    if len(args) == 2 and args[0] == "off" and args[1] in linkcheck.KEYS:
+        await db.set_setting(linkcheck.KEYS[args[1]], "")
+        note = t("Ключ {source} убран.").format(source=t(linkcheck.LABELS[args[1]]))
+    elif args:
+        return
+    screen = await ui.linkcheck_screen(db, config)
+    await _show(press.query, screen.noted(note) if note else screen)
+
+
 async def _cb_mail(press: _Press, context, args: list[str]) -> None:
     """mail — the screen; mail:off:<box|wk> — asked first; mail:off:<box|wk>:yes — off."""
     config, db = _deps(context)
@@ -1618,6 +1689,7 @@ async def _screen(context, screen_id: str) -> ui.Screen | None:
         cb.REPUTATION: lambda: ui.reputation_screen(db, config),
         cb.MAIL: lambda: ui.mail_screen(db, config),
         cb.LEAKS: lambda: ui.leaks_screen(db, config),
+        cb.LINKCHECK: lambda: ui.linkcheck_screen(db, config),
         cb.SETTINGS: lambda: ui.settings(db, config),
         cb.MONITORS: lambda: ui.monitors_screen(db, config),
         cb.OPEN_TIME: lambda: ui.report_time(db, config),
@@ -1724,6 +1796,7 @@ _ROUTES: dict[str, Route] = {
     cb.WATCHDOG: _cb_watchdog,
     cb.REPUTATION: _cb_reputation,
     cb.LEAKS: _cb_leaks,
+    cb.LINKCHECK: _cb_linkcheck,
     cb.SUMMARY: _cb_summary,
     cb.STATUS: _cb_status,
     cb.MAIL: _cb_mail,
@@ -1881,6 +1954,15 @@ async def input_conv_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await db.set_setting(leaks.EMAILS_KEY, ", ".join(found))
         note = t("✅ Почты для проверки: {emails}").format(emails=", ".join(found)) if found else t("Почты убраны")
         await _reply(update, (await ui.leaks_screen(db, config)).noted(note))
+    elif kind == "lc_url":
+        if not await _check_links(update, context):
+            context.user_data["awaiting"] = kind
+            await _reply(update, ui.input_retry(t("В этом сообщении нет ссылки. Пришли ссылку или перешли "
+                                                   "сообщение с ней — или нажми «✖️ Отмена».")))
+            return AWAITING_INPUT
+    elif kind in LC_KEY_KINDS and not await _store_lc_key(update, context, LC_KEY_KINDS[kind], value):
+        context.user_data["awaiting"] = kind
+        return AWAITING_INPUT
     elif kind == "leak_key" and not await _store_leak_key(update, context, value):
         context.user_data["awaiting"] = kind
         return AWAITING_INPUT
@@ -2301,5 +2383,7 @@ def register_handlers(app, config: Config, db: Database) -> None:
     app.add_handler(CallbackQueryHandler(on_callback))
     # Last: whatever nothing above understood gets a hint instead of silence.
     app.add_handler(MessageHandler(filters.COMMAND, on_unknown_command))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_unknown_text))
+    # Text, and a forwarded message or a captioned photo: a link in it is checked (🔗 Проверка ссылок).
+    app.add_handler(MessageHandler((filters.TEXT | filters.CAPTION | filters.FORWARDED) & ~filters.COMMAND,
+                                   on_unknown_text))
     app.add_error_handler(on_error)

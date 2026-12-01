@@ -703,9 +703,117 @@ STRINGS: dict[str, str] = {
         "❌ HIBP did not accept the key: {reason}. Send it again or press «✖️ Cancel».",
     "Почты убраны": "Addresses removed",
     "✅ Почты для проверки: {emails}": "✅ Addresses to check: {emails}",
+    # 🔗 Проверка ссылок (bot/linkcheck/, its screen, steps and answers)
+    "🔗 Проверка ссылок": "🔗 Link check",
+    "<b>🔗 Проверка ссылок</b>": "<b>🔗 Link check</b>",
+    "🔗 Проверить ссылку": "🔗 Check a link",
+    "{icon} 🔗 Проверка ссылок — баз подключено: {n} из {total}": "{icon} 🔗 Link check — databases connected: {n} of {total}",
+    "Яндекс Safe Browsing": "Yandex Safe Browsing",
+    "возраст домена": "domain age",
+    "ключ не подходит": "the key does not fit",
+    "в проекте Google не включён Safe Browsing API": "the Safe Browsing API is not enabled in the Google project",
+    "лимит запросов": "request limit",
+    "ответ не прочитался": "the answer could not be read",
+    "ответил ошибкой": "answered with an error",
+    "подозревается фишинг — страница выдаёт себя за другую, чтобы выманить пароль или деньги":
+        "suspected phishing — the page poses as another to lure out a password or money",
+    "подозревается вредоносная программа": "suspected malware",
+    "подозреваются нежелательные программы": "suspected unwanted software",
+    "подозревается опасное приложение": "suspected harmful app",
+    "• Вместо имени сайта — IP-адрес: у настоящих сервисов так не бывает.":
+        "• An IP address instead of a site's name: real services don't do that.",
+    "ℹ️ Это сокращённая ссылка: настоящий адрес скрыт, а я её не открываю — базы проверили только сам сокращатель.":
+        "ℹ️ This is a shortened link: the real address is hidden, and I don't open it — the databases checked only the shortener.",
+    "ℹ️ Страница на бесплатном хостинге: такую может сделать кто угодно за минуту — доверяй ей не больше, чем тому, кто прислал.":
+        "ℹ️ A page on free hosting: anyone can make one in a minute — trust it no more than whoever sent it.",
+    "ℹ️ Без шифрования (http): что там вводишь, видно по дороге — не вводи пароли и коды.":
+        "ℹ️ No encryption (http): what you type there can be read on the way — don't enter passwords or codes.",
+    "Саму ссылку я не открывал.": "I did not open the link itself.",
+    "• URLhaus: по этой ссылке раздают вредоносные программы.": "• URLhaus: this link spreads malware.",
+    "• URLhaus: Spamhaus считает домен фишинговым или спамерским.": "• URLhaus: Spamhaus lists the domain for phishing or spam.",
+    "• URLhaus: Spamhaus отмечает, что сайт взломан или им злоупотребляют.":
+        "• URLhaus: Spamhaus marks the site as hacked or abused.",
+    "• URLhaus: с этого сайта сейчас раздают вредоносные программы ({n}).":
+        "• URLhaus: malware is being spread from this site right now ({n}).",
+    "🔴 Опасная ссылка — не открывай": "🔴 Dangerous link — don't open it",
+    "🟠 Подозрительная ссылка — лучше не открывать": "🟠 Suspicious link — better not to open it",
+    "ℹ️ Это не ссылка на сайт": "ℹ️ This is not a link to a site",
+    "ℹ️ Куда ведёт ссылка, не видно — она сокращённая": "ℹ️ Where the link leads can't be seen — it is shortened",
+    "ℹ️ В самом адресе ничего подозрительного": "ℹ️ Nothing suspicious in the address itself",
+    "✅ В базах опасных сайтов не найдено": "✅ Not found in the databases of dangerous sites",
+    "Не открывай и ничего там не вводи. Если уже вводил пароль или код — смени пароль на настоящем сайте и везде, где он повторялся, и проверь, включена ли 2FA.":
+        "Don't open it and don't enter anything there. If you already entered a password or a code — change the password on the real site and wherever you reused it, and check that 2FA is on.",
+    "Если нужно на этот сервис — набери его адрес сам, не по ссылке. Если уже вводил там пароль — смени его.":
+        "If you need that service — type its address yourself, not through the link. If you already entered a password there — change it.",
+    "Это не гарантия: новые фишинговые страницы попадают в базы через часы. Если ссылка просит войти, ввести код или оплатить — открой сайт сам, набрав адрес.":
+        "This is not a guarantee: new phishing pages reach the databases hours later. If the link asks you to sign in, enter a code or pay — open the site yourself by typing its address.",
+    "Попроси у того, кто прислал, полную ссылку — и пришли её мне.": "Ask whoever sent it for the full link — and send it to me.",
+    "Баз не подключено — проверил только сам адрес. Подключить: 🔌 Подключения → 🔗 Проверка ссылок.":
+        "No databases connected — I checked only the address itself. To connect: 🔌 Connections → 🔗 Link check.",
+    "Данные Google Safe Browsing: Google не гарантирует их полноту и точность.":
+        "Google Safe Browsing data: Google does not guarantee its completeness or accuracy.",
+    "• Это не адрес сайта, а код ({scheme}:) — он выполнится, если нажать.":
+        "• This is not a site's address but code ({scheme}:) — it runs if you tap it.",
+    "• Текст ссылки — {shown}, а ведёт она на {host}.": "• The link's text says {shown}, but it leads to {host}.",
+    "• Перед «@» стоит «{userinfo}» — это для вида: откроется {host}.":
+        "• «{userinfo}» before the «@» is just for show: {host} is what opens.",
+    "• В имени смешаны буквы разных алфавитов: «{label}» — так подделывают адреса.":
+        "• The name mixes letters of different alphabets: «{label}» — that is how addresses are faked.",
+    "• Адрес выдаёт себя за {brand}, но это другой сайт. Настоящий — {official}.":
+        "• The address poses as {brand}, but it is another site. The real one is {official}.",
+    "• Домен зарегистрирован {age} назад — у фишинга почти всегда свежие домены.":
+        "• The domain was registered {age} ago — phishing almost always uses fresh domains.",
+    "ℹ️ Это не ссылка на сайт ({scheme}:) — базы опасных сайтов её не знают.":
+        "ℹ️ This is not a link to a site ({scheme}:) — the databases of dangerous sites don't know it.",
+    "• VirusTotal: {m} из {total} антивирусов считают сайт опасным.": "• VirusTotal: {m} of {total} antivirus engines flag the site.",
+    "Проверено Яндексом": "Checked by Yandex",
+    "Сайт: {site}": "Site: {site}",
+    "Базы: {names}.": "Databases: {names}.",
+    "⚠️ Не ответили: {names}.": "⚠️ Did not answer: {names}.",
+    "домену {age}": "the domain is {age} old",
+    "Авито": "Avito",
+    "Т-Банк": "T-Bank",
+    "Сбер": "Sber",
+    "Госуслуги": "Gosuslugi",
+    "ВКонтакте": "VK",
+    "Это не похоже на ссылку.": "That doesn't look like a link.",
+    "⏳ Проверяю — по самому адресу и по базам, без перехода по ссылке…":
+        "⏳ Checking — the address itself and the databases, without opening the link…",
+    "Ключ {source} убран.": "The {source} key removed.",
+    "✅ {source} подключён: проверяю ссылки и по нему.": "✅ {source} connected: links are checked against it too.",
+    "В этом сообщении нет ссылки. Пришли ссылку или перешли сообщение с ней — или нажми «✖️ Отмена».":
+        "There is no link in this message. Send a link or forward a message with one — or press «✖️ Cancel».",
+    "уходит не ссылка, а 4 байта её хеша": "not the link but 4 bytes of its hash leave",
+    "адрес без части после «?», где бывают токены и почта": "the address without the part after «?», where tokens and emails sit",
+    "только имя сайта": "only the site's name",
+    "только домен — VirusTotal сохраняет всё, о чём его спросили": "only the domain — VirusTotal keeps everything it is asked about",
+    "🔗 Пришли ссылку или перешли сообщение с ней — до трёх ссылок за раз. Открывать её я не буду.":
+        "🔗 Send a link or forward a message with one — up to three links at a time. I won't open it.",
+    "🔑 Ключ API Google: console.cloud.google.com → APIs & Services → включи «Safe Browsing API» → Credentials → «Create credentials» → «API key». Бесплатно, для некоммерческого использования. Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
+        "🔑 A Google API key: console.cloud.google.com → APIs & Services → enable «Safe Browsing API» → Credentials → «Create credentials» → «API key». Free, for non-commercial use. Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
+    "🔑 Ключ Яндекс Safe Browsing API: developer.tech.yandex.ru → «Подключить API» → «Safe Browsing API». Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
+        "🔑 A Yandex Safe Browsing API key: developer.tech.yandex.ru → «Connect API» → «Safe Browsing API». Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
+    "🔑 Auth-Key URLhaus: войди на auth.abuse.ch и скопируй ключ — он бесплатный. Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
+        "🔑 A URLhaus Auth-Key: sign in at auth.abuse.ch and copy the key — it is free. Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
+    "🔑 Ключ API VirusTotal: virustotal.com → войди → меню профиля → «API key». Бесплатный ключ — 4 запроса в минуту и 500 в сутки. Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
+        "🔑 A VirusTotal API key: virustotal.com → sign in → the profile menu → «API key». A free key gives 4 requests a minute and 500 a day. Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
+    "Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку я не открываю: одноразовая ссылка не сгорит, а мошенник не узнает, что по ней нажали.":
+        "Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself: a one-time link won't burn, and a scammer won't learn that it was tapped.",
+    "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, нет ли в нём букв разных алфавитов, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:":
+        "Without keys I check the address itself: whether it poses as a known service, mixes letters of different alphabets, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
+    "<i>Telegram сам открывает ссылку, чтобы показать её превью, когда ты её отправляешь. Чтобы не открывал — убери превью перед отправкой или перешли сообщение.</i>":
+        "<i>Telegram itself opens a link to show its preview when you send it. To stop that — remove the preview before sending, or forward the message.</i>",
+    "• 🔓 Утечки почты — по Have I Been Pwned: его письма об утечках бесплатно, а с ключом раз в неделю проверяю твои адреса сам.":
+        "• 🔓 Email breaches — by Have I Been Pwned: its breach emails for free, and with a key I check your addresses myself once a week.",
+    "• 🔗 Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку не открываю.":
+        "• 🔗 Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself.",
+    "🔑 {source}": "🔑 {source}",
+    "⏏ {source}": "⏏ {source}",
 }
 
 PLURALS: dict[str, tuple[str, str]] = {
+    "год": ("year", "years"),
+    "месяц": ("month", "months"),
     "проверку": ("check", "checks"),
     "пост": ("post", "posts"),
     "реакция": ("reaction", "reactions"),

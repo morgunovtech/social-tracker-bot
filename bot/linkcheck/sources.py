@@ -1,0 +1,312 @@
+"""The databases a link is asked about, each with the owner's own key, and
+what each one gets — never more than it needs:
+
+• Google Safe Browsing (v5 hashes:search): four-byte prefixes of the
+  SHA-256 of the address's expressions — not the address.
+• Yandex Safe Browsing (v4 threatMatches:find): the address without its query
+  and fragment (where a sign-in token or an e-mail sits). Yandex's terms ask
+  for «Проверено Яндексом» by its answer and allow it to keep what it is sent.
+• URLhaus (abuse.ch): the host only; whether the exact link is among its
+  malware links is compared here.
+• VirusTotal (v3 domain report): the domain only — VirusTotal adds whatever it
+  is asked about to its dataset, so the link itself never goes there.
+• RDAP (rdap.org, no key): the domain only, for its registration date.
+
+Each answers within TIMEOUT or counts as «did not answer»; none raises."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import logging
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+import aiohttp
+
+from bot import __version__
+from bot.linkcheck.address import Address, expressions
+
+logger = logging.getLogger(__name__)
+
+TIMEOUT = aiohttp.ClientTimeout(total=10)
+USER_AGENT = "SocialTracker (+https://github.com/morgunovtech/social-tracker-bot)"
+
+GOOGLE_URL = "https://safebrowsing.googleapis.com/v5/hashes:search"
+YANDEX_URL = "https://sba.yandex.net/v4/threatMatches:find"
+URLHAUS_URL = "https://urlhaus-api.abuse.ch/v1/host/"
+VIRUSTOTAL_URL = "https://www.virustotal.com/api/v3/domains/{domain}"
+RDAP_URL = "https://rdap.org/domain/{domain}"
+
+# Google's and Yandex's threat types → one word of ours.
+THREATS = {
+    "MALWARE": "malware",
+    "SOCIAL_ENGINEERING": "phishing",
+    "UNWANTED_SOFTWARE": "unwanted",
+    "POTENTIALLY_HARMFUL_APPLICATION": "harmful_app",
+}
+# A Google detail with an attribute we don't know, or one not meant for a
+# page opened on its own (CANARY, FRAME_ONLY), is disregarded (its v5 spec).
+_ATTRIBUTES_OK = frozenset({"THREAT_ATTRIBUTE_UNSPECIFIED"})
+# Spamhaus DBL, as URLhaus passes it on.
+DBL_RED = frozenset({"phishing_domain", "botnet_cc_domain", "spammer_domain"})
+DBL_ORANGE = frozenset({"abused_legit_phishing", "abused_legit_malware", "abused_legit_botnetcc",
+                        "abused_legit_spam", "abused_redirector"})
+
+
+@dataclass
+class Answer:
+    source: str                      # "google", "yandex", "urlhaus", "virustotal", "rdap"
+    state: str                       # "listed", "suspicious", "clean", "failed", "skipped"
+    threats: tuple[str, ...] = ()    # "phishing", "malware", "unwanted", "harmful_app", "malware_host"
+    detail: dict = field(default_factory=dict)
+    error: str = ""                  # "key", "disabled", "limit", "connect", "format", "http:<status>"
+
+
+class _Failed(Exception):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _status_error(status: int) -> str:
+    if status in (401, 403):
+        return "key"
+    if status == 429:
+        return "limit"
+    return f"http:{status}"
+
+
+async def _guard(source: str, call) -> Answer:
+    try:
+        return await call
+    except _Failed as e:
+        return Answer(source, "failed", error=e.code)
+    except (aiohttp.ClientError, TimeoutError, OSError):
+        return Answer(source, "failed", error="connect")
+    except Exception:
+        logger.exception("Link check: %s failed", source)
+        return Answer(source, "failed", error="format")
+
+
+# --- Google Safe Browsing v5 ---------------------------------------------------------------
+
+# prefix → (expires at, the full hashes and their threats Google returned for it)
+_GOOGLE_CACHE: dict[bytes, tuple[float, list[tuple[bytes, tuple[str, ...]]]]] = {}
+
+
+def _b64(raw: str) -> bytes:
+    raw = raw.strip()
+    return base64.b64decode(raw.replace("-", "+").replace("_", "/") + "=" * (-len(raw) % 4))
+
+
+def _seconds(duration: str | None) -> float:
+    try:
+        return min(float(str(duration or "0s").rstrip("s")), 24 * 3600.0)
+    except ValueError:
+        return 0.0
+
+
+def _google_details(entry: dict) -> tuple[str, ...]:
+    found = []
+    for detail in entry.get("fullHashDetails") or []:
+        kind = detail.get("threatType")
+        attributes = detail.get("attributes") or []
+        if kind not in THREATS or any(a not in _ATTRIBUTES_OK for a in attributes):
+            continue
+        found.append(THREATS[kind])
+    return tuple(dict.fromkeys(found))
+
+
+async def google(session: aiohttp.ClientSession, key: str, address: Address) -> Answer:
+    hashes = {hashlib.sha256(e.encode("latin-1")).digest() for e in expressions(address.lookup)}
+    prefixes = sorted({h[:4] for h in hashes})
+    now = time.monotonic()
+    ask = [p for p in prefixes if _GOOGLE_CACHE.get(p, (0.0, []))[0] <= now]
+    if ask:
+        params = [("key", key), ("$alt", "json")]
+        params += [("hashPrefixes", base64.b64encode(p).decode("ascii").rstrip("=")) for p in ask]
+        async with session.get(GOOGLE_URL, params=params, timeout=TIMEOUT,
+                               headers={"user-agent": USER_AGENT}) as resp:
+            if resp.status != 200:
+                raise _Failed(await _google_error(resp))
+            if "json" not in resp.headers.get("content-type", ""):
+                raise _Failed("format")
+            body = await resp.json(content_type=None) or {}
+        expires = now + _seconds(body.get("cacheDuration"))
+        fresh: dict[bytes, list[tuple[bytes, tuple[str, ...]]]] = {p: [] for p in ask}
+        for entry in body.get("fullHashes") or []:
+            full = _b64(entry.get("fullHash") or "")
+            if full[:4] in fresh:
+                fresh[full[:4]].append((full, _google_details(entry)))
+        for prefix, entries in fresh.items():
+            _GOOGLE_CACHE[prefix] = (expires, entries)
+    threats: list[str] = []
+    for prefix in prefixes:
+        for full, kinds in _GOOGLE_CACHE.get(prefix, (0.0, []))[1]:
+            if full in hashes:
+                threats += kinds
+    threats = list(dict.fromkeys(threats))
+    return Answer("google", "listed" if threats else "clean", tuple(threats))
+
+
+async def _google_error(resp: aiohttp.ClientResponse) -> str:
+    """Google's error body names why: a key it does not know, the API not
+    switched on in the key's project."""
+    try:
+        body = await resp.json(content_type=None)
+    except Exception:
+        body = {}
+    text = str(body)
+    if "SERVICE_DISABLED" in text or "has not been used in project" in text:
+        return "disabled"
+    if "API_KEY_INVALID" in text or "API key not valid" in text or resp.status in (401, 403):
+        return "key"
+    return _status_error(resp.status)
+
+
+# --- Yandex Safe Browsing ---------------------------------------------------------------------
+
+async def yandex(session: aiohttp.ClientSession, key: str, address: Address) -> Answer:
+    async def ask(platforms: list[str]) -> aiohttp.ClientResponse:
+        body = {
+            "client": {"clientId": "socialtracker", "clientVersion": __version__},
+            "threatInfo": {
+                "threatTypes": ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"],
+                "platformTypes": platforms,
+                "threatEntryTypes": ["URL"],
+                "threatEntries": [{"url": address.bare}],
+            },
+        }
+        return await session.post(YANDEX_URL, params={"key": key}, json=body, timeout=TIMEOUT,
+                                  headers={"user-agent": USER_AGENT})
+
+    resp = await ask(["ANY_PLATFORM"])
+    if resp.status == 400:          # the platform list its v4 may not take: once more with its documented one
+        resp.release()
+        resp = await ask(["WINDOWS"])
+    async with resp:
+        if resp.status != 200:
+            raise _Failed(_status_error(resp.status))
+        text = (await resp.text()).strip()
+    if not text or text == "{}":
+        return Answer("yandex", "clean")
+    try:
+        body = json.loads(text)
+    except ValueError as e:
+        raise _Failed("format") from e
+    threats = [THREATS.get(m.get("threatType", ""), "phishing") for m in body.get("matches") or []]
+    threats = list(dict.fromkeys(threats))
+    return Answer("yandex", "listed" if threats else "clean", tuple(threats))
+
+
+# --- URLhaus ------------------------------------------------------------------------------------
+
+def _same_link(a: str, b: str) -> bool:
+    def norm(u: str) -> str:
+        u = u.split("#", 1)[0].split("?", 1)[0].lower().rstrip("/")
+        return u.split("://", 1)[-1]
+    return norm(a) == norm(b)
+
+
+async def urlhaus(session: aiohttp.ClientSession, key: str, address: Address) -> Answer:
+    async with session.post(URLHAUS_URL, data={"host": address.host}, timeout=TIMEOUT,
+                            headers={"Auth-Key": key, "user-agent": USER_AGENT}) as resp:
+        if resp.status != 200:
+            raise _Failed(_status_error(resp.status))
+        body = await resp.json(content_type=None) or {}
+    status = body.get("query_status") or body.get("query_staus")
+    if status in ("no_results", "invalid_host"):
+        return Answer("urlhaus", "clean")
+    if status != "ok":
+        raise _Failed("key" if "auth" in str(status).lower() else "format")
+    urls = body.get("urls") or []
+    online = [u for u in urls if u.get("url_status") == "online"]
+    exact = [u for u in urls if _same_link(str(u.get("url") or ""), address.bare)]
+    dbl = str((body.get("blacklists") or {}).get("spamhaus_dbl") or "")
+    detail = {"online": len(online), "dbl": dbl}
+    if exact or dbl in DBL_RED:
+        return Answer("urlhaus", "listed", ("malware",) if exact else ("phishing",), detail)
+    if online or dbl in DBL_ORANGE:
+        return Answer("urlhaus", "suspicious", ("malware_host",), detail)
+    return Answer("urlhaus", "clean", (), detail)
+
+
+# --- VirusTotal ---------------------------------------------------------------------------------
+
+async def virustotal(session: aiohttp.ClientSession, key: str, address: Address) -> Answer:
+    if address.is_ip:
+        return Answer("virustotal", "skipped")
+    async with session.get(VIRUSTOTAL_URL.format(domain=address.site), timeout=TIMEOUT,
+                           headers={"x-apikey": key, "user-agent": USER_AGENT}) as resp:
+        if resp.status == 404:
+            return Answer("virustotal", "clean", (), {"unknown": True})
+        if resp.status != 200:
+            raise _Failed(_status_error(resp.status))
+        body = await resp.json(content_type=None) or {}
+    attributes = (body.get("data") or {}).get("attributes") or {}
+    stats = attributes.get("last_analysis_stats") or {}
+    malicious, suspicious = int(stats.get("malicious") or 0), int(stats.get("suspicious") or 0)
+    total = sum(int(v or 0) for v in stats.values())
+    detail = {"malicious": malicious, "suspicious": suspicious, "total": total}
+    if attributes.get("creation_date"):
+        detail["created"] = datetime.fromtimestamp(int(attributes["creation_date"]), UTC)
+    if malicious >= 2:
+        return Answer("virustotal", "listed", ("malicious",), detail)
+    if malicious == 1 or suspicious >= 2:
+        return Answer("virustotal", "suspicious", ("malicious",), detail)
+    return Answer("virustotal", "clean", (), detail)
+
+
+# --- RDAP: when the domain was registered ---------------------------------------------------------
+
+async def rdap(session: aiohttp.ClientSession, address: Address) -> Answer:
+    if address.is_ip:
+        return Answer("rdap", "skipped")
+    async with session.get(RDAP_URL.format(domain=address.site), timeout=TIMEOUT,
+                           headers={"accept": "application/rdap+json", "user-agent": USER_AGENT}) as resp:
+        if resp.status == 404:      # a zone without RDAP (.ru among them), or a name nobody holds
+            return Answer("rdap", "skipped")
+        if resp.status != 200:
+            raise _Failed(_status_error(resp.status))
+        body = await resp.json(content_type=None) or {}
+    for event in body.get("events") or []:
+        if event.get("eventAction") == "registration" and event.get("eventDate"):
+            try:
+                when = datetime.fromisoformat(str(event["eventDate"]).replace("Z", "+00:00"))
+            except ValueError:
+                break
+            return Answer("rdap", "clean", (), {"created": when if when.tzinfo else when.replace(tzinfo=UTC)})
+    return Answer("rdap", "skipped")
+
+
+SOURCES = {"google": google, "yandex": yandex, "urlhaus": urlhaus, "virustotal": virustotal}
+
+
+async def ask_all(session: aiohttp.ClientSession, keys: dict[str, str], address: Address) -> list[Answer]:
+    """Every source with a key, and RDAP, at once."""
+    calls = [_guard(name, SOURCES[name](session, keys[name], address)) for name in SOURCES if keys.get(name)]
+    calls.append(_guard("rdap", rdap(session, address)))
+    return list(await asyncio.gather(*calls))
+
+
+async def try_key(session: aiohttp.ClientSession, source: str, key: str) -> str | None:
+    """None when the source takes the key, else why not. Google is asked about
+    its own test phishing page: an answer that is not JSON fails here, not at
+    the first real link."""
+    from bot.linkcheck.address import parse
+
+    probe = {
+        "google": "https://testsafebrowsing.appspot.com/s/phishing.html",   # hashed, never opened
+        "yandex": "https://example.com/",
+        "urlhaus": "https://example.com/",
+        "virustotal": "https://example.com/",
+    }[source]
+    address = parse(probe)
+    answer = await _guard(source, SOURCES[source](session, key.strip(), address))
+    if answer.state == "failed":
+        return answer.error or "format"
+    return None
