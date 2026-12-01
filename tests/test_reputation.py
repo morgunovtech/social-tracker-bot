@@ -80,8 +80,11 @@ async def gsc(rsa_key, monkeypatch):
 def test_brand_words_and_the_regex():
     """«ё» is typed as «е» more often than not, and a name as one word: the
     pattern takes both, or a week of «семен моргунов» counted 0 (1.22.0)."""
-    words = reputation.parse_words("Семён Моргунов, FoundYou; good pass\nfoundyou, x")
-    assert words == ["семён моргунов", "foundyou", "good pass"]
+    words = reputation.parse_words("Семён Моргунов, FoundYou; good pass\nfoundyou, x, семен моргунов")
+    assert words == ["семён моргунов", "foundyou", "good pass"]          # «семен» after «семён» is a repeat
+    many = ", ".join(f"word{i}" for i in range(25))
+    assert len(reputation.parse_words(many)) == reputation.MAX_WORDS
+    assert len(reputation.parse_words(many, limit=None)) == 25
     assert google.brand_regex(words) == r"(?i)(с[её]м[её]н\s*моргунов|foundyou|good\s*pass)"
     match = re.compile(brand_pattern(words), re.IGNORECASE).search
     for query in ("семен моргунов", "Семён Моргунов", "семёнморгунов", "goodpass", "Good Pass app"):
@@ -322,6 +325,11 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     context = make_context()
     update = make_update(callback=cb.REP_WORDS)
     assert await handlers.input_conv_start(update, context) == handlers.AWAITING_INPUT
+    update = make_update(text=", ".join(f"word{i}" for i in range(22)))       # over the twenty: said, not dropped silently
+    await handlers.input_conv_value(update, context)
+    assert any("Не вошли — больше 20 слов не беру: word20, word21" in text for text in update.message.replies)
+    update = make_update(callback=cb.REP_WORDS)
+    await handlers.input_conv_start(update, context)
     update = make_update(text="FoundYou, Good Pass")
     await handlers.input_conv_value(update, context)
     assert await db.get_setting(reputation.WORDS_KEY) == "foundyou, good pass"

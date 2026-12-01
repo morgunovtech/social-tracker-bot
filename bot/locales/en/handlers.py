@@ -185,6 +185,7 @@ STRINGS: dict[str, str] = {
         "This button is outdated — here is the home screen. It is always under the input field: «🏠 Home»",
     "Полного текста уже нет: я храню его {days} дн. после сводки.":
         "The full text is gone: I keep it for {days} days after the digest.",
+    "Не вошли — больше {n} слов не беру: {rest}": "Left out — I take no more than {n} words: {rest}",
     "Отменять нечего: сейчас я ничего не жду.": "Nothing to cancel: I am not waiting for anything.",
     "Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода.":
         "No such command. Every command is in «📖 What I do» under the input field.",

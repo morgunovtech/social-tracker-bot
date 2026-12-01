@@ -1822,9 +1822,13 @@ async def input_conv_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         context.user_data["awaiting"] = "watchdog"
         return AWAITING_INPUT
     elif kind == "rep_words":
-        words = reputation.parse_words(value)
+        sent = reputation.parse_words(value, limit=None)
+        words = sent[:reputation.MAX_WORDS]
         await db.set_setting(reputation.WORDS_KEY, ", ".join(words))
         note = t("✅ Брендовые слова: {words}").format(words=", ".join(words)) if words else t("Брендовые слова убраны")
+        if len(sent) > len(words):          # until 1.23.0 the rest was dropped without a word
+            note += "\n" + t("Не вошли — больше {n} слов не беру: {rest}").format(
+                n=reputation.MAX_WORDS, rest=", ".join(sent[len(words):]))
         await _reply(update, (await ui.reputation_screen(db, config)).noted(note))
     elif kind in reputation.BY_MONITOR and not await _store_rep_key(update, context, kind, value):
         context.user_data["awaiting"] = kind

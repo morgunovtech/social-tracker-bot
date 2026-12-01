@@ -19,6 +19,7 @@ What a manual pass through every screen of the owner's live bot found (2026-12-0
 - ✉️ Письма безопасности says whose mails have reached the bot («Последние письма: Google 30.11 · GitHub 28.11») and which connected network's never did («Ни одного письма: Instagram — если они пишут на другой ящик, перешли и его»). A mailbox that does not forward showed nowhere: the owner's Instagram writes to a second mailbox, and its login code of that day never arrived.
 - «✏️ Telegram» (and every «✏️ <network>») says first what the next message would replace: «Сейчас: @channel».
 - `/cancel` outside an input step answers «Отменять нечего: сейчас я ничего не жду» — it is listed in «📖 Что я умею», so «Такой команды нет» read as a mistake.
+- 🏷 Брендовые слова: past twenty words the rest was dropped without a word — adding two to the owner's twenty lost «mrgsoctrackbot». Now the reply says which did not fit, and «семен …» after «семён …» is a repeat (matching counts ё and е as one letter), so it no longer takes a place.
 
 **Words**
 - ⏱ Сторож, once set, folds the how-to of a first connection to a link to the guide.
@@ -31,7 +32,7 @@ What a manual pass through every screen of the owner's live bot found (2026-12-0
 - 🔌 Подключения: the hint names only the buttons on the screen; LinkedIn is `linkedin.com/in/…`, not the whole address.
 - English: one quote style («…», as the English docs), «7 days» in the day-by-day titles, no Russian «—,» in «📖 What I do».
 
-**Tests:** `tests/test_handlers.py` (the language choice, `/cancel`), `tests/test_status.py` (the buttons), `tests/test_mailbox.py` (the senders), `tests/test_connections.py` (what «✏️» replaces), `tests/test_reputation.py` (the zero), `tests/test_summary.py` and `tests/test_i18n.py` (comments of the title's week), `tests/test_comments.py`, `tests/test_buttons.py`, `tests/test_reporter.py`, `tests/test_claude_from_chat.py` follow.
+**Tests:** `tests/test_handlers.py` (the language choice, `/cancel`), `tests/test_status.py` (the buttons), `tests/test_mailbox.py` (the senders), `tests/test_connections.py` (what «✏️» replaces), `tests/test_reputation.py` (the zero, the brand words over twenty), `tests/test_summary.py` and `tests/test_i18n.py` (comments of the title's week), `tests/test_comments.py`, `tests/test_buttons.py`, `tests/test_reporter.py`, `tests/test_claude_from_chat.py` follow.
 
 ## 1.22.3 — 2026-12-01
 
