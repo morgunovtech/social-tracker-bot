@@ -527,6 +527,10 @@ STRINGS: dict[str, str] = {
     "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам.":
         "If I stop — the server goes down, the disk fills up, the bot token is revoked — I can no longer tell you. "
         "A watchdog is a service I check in with after every daily collection; when I miss it, it writes to you itself.",
+    "Последние письма: {senders}": "Latest emails: {senders}",
+    "Ни одного письма: {networks} — если они пишут на другой ящик, перешли и его.": (
+        "Not a single email: {networks} — if they write to another mailbox, forward that one too."
+    ),
     "<b>Как подключить</b> (бесплатно, 2 минуты):": "<b>How to connect it</b> (free, 2 minutes):",
     "🔗 Прислать ссылку": "🔗 Send the link",
     "🔄 Проверить снова": "🔄 Check again",

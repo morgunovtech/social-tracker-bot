@@ -506,6 +506,15 @@ class Database:
             )
             return [dict(r) for r in await cursor.fetchall()]
 
+    async def last_mail_by_sender(self) -> dict[str, str]:
+        """{sender's network: when its last security mail was handled}, every
+        mail counted (the plain ones too): shows whose mails reach the bot."""
+        async with aiosqlite.connect(self._db_path) as db:
+            rows = await (await db.execute(
+                "SELECT platform, MAX(occurred_at) FROM security_events WHERE uid LIKE 'mail:%' GROUP BY platform"
+            )).fetchall()
+        return {platform: at for platform, at in rows}
+
     async def events_since(self, since: datetime, until: datetime | None = None) -> list[dict]:
         """The security log of [since, until) — until now by default —, the
         newest first; a mail without signs of alarm ('info') is not an event."""

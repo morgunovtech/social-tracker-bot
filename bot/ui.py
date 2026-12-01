@@ -792,6 +792,30 @@ async def _worker_state(db: Database) -> str:
     return t("{icon} отвечает").format(icon=ON)
 
 
+# The senders whose mails speak of a connected network's account (bot/monitors/mail.py
+# SENDERS). Telegram mails nothing about the account's protection.
+MAIL_SENDERS = {"youtube": ("Google", "YouTube"), "instagram": ("Instagram",), "linkedin": ("LinkedIn",)}
+
+
+async def _mail_senders(db: Database, config: Config) -> list[str]:
+    """Whose mails have reached the bot, and which connected network's never
+    did — the forwarding filter not set on the mailbox that network writes to
+    shows nowhere else (the owner's Instagram writes to another mailbox)."""
+    last = await db.last_mail_by_sender()
+    tz = await get_report_tz(db, config)
+    lines = [""]
+    if last:
+        newest = sorted(last.items(), key=lambda kv: kv[1], reverse=True)[:6]
+        lines.append(t("Последние письма: {senders}").format(senders=" · ".join(
+            f"{esc(sender)} {parse_utc(at).astimezone(tz):%d.%m}" for sender, at in newest)))
+    silent = [p.label for p in platforms.enabled(config)
+              if p.id in MAIL_SENDERS and not any(s in last for s in MAIL_SENDERS[p.id])]
+    if silent:
+        lines.append(t("Ни одного письма: {networks} — если они пишут на другой ящик, перешли и его.").format(
+            networks=", ".join(silent)))
+    return lines if len(lines) > 1 else []
+
+
 async def mail_screen(db: Database, config: Config) -> Screen:
     """✉️ Письма безопасности: a separate mailbox (the simple way) or one's own
     mail-worker on Cloudflare (for the advanced), each with its state."""
@@ -819,6 +843,8 @@ async def mail_screen(db: Database, config: Config) -> Screen:
         rows.append([_button(t("☁️ Свой воркер на Cloudflare (для продвинутых)"), MAIL_WORKER)])
     if monitors.BY_ID["mail"].requires(config) and not await monitors.is_switched_on(db, "mail"):
         lines += ["", t("⬜ Проверка писем выключена: ⚙️ Настройки → 🧩 Мониторинги.")]
+    if monitors.BY_ID["mail"].requires(config):
+        lines += await _mail_senders(db, config)
     lines += [
         "",
         t("Как это устроено: заведи отдельный ящик только для бота, в основном ящике настрой фильтр, который "

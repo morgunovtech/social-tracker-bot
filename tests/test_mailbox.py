@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import imaplib
+import re
 import time
 from email.message import EmailMessage
 
@@ -389,3 +390,15 @@ async def test_the_screen_shows_both_ways_and_the_state(config, box_config, db):
     await db.set_setting(mailbox.ERROR_KEY, mailbox.AUTH)
     text = (await ui.mail_screen(db, box_config)).text
     assert "📮 Ящик: my.alerts.bot@gmail.com — 🟠 не принимает пароль приложения" in text
+
+
+async def test_the_screen_says_whose_mails_arrive_and_which_network_s_never_did(db, config):
+    worker = dataclasses.replace(config, security_mail_url="https://mail.example", security_mail_token="s")
+    await db.add_event("mail:1", "Google", "info", "{}")
+    await db.add_event("mail:2", "GitHub", "new_login", "{}")
+    text = (await ui.mail_screen(db, worker)).text
+    assert re.search(r"Последние письма: (Google|GitHub) \d\d\.\d\d · (Google|GitHub) \d\d\.\d\d", text)
+    # LinkedIn is connected and nothing of its came: the filter is missing on the mailbox it writes to.
+    assert "Ни одного письма: LinkedIn — если они пишут на другой ящик, перешли и его." in text
+    await db.add_event("mail:3", "LinkedIn", "info", "{}")
+    assert "Ни одного письма" not in (await ui.mail_screen(db, worker)).text
