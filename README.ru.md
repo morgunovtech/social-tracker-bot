@@ -101,7 +101,7 @@
 
 ## Что создаётся вне репозитория
 
-- Telegram-бот (@BotFather) и, если нужен YouTube, API-ключ в проекте Google Cloud.
+- Telegram-бот (@BotFather) и, если нужен YouTube, API-ключ в проекте Google Cloud. About и описание экземпляра автора, @mrgsoctrackbot, — в [docs/bot-profile.json](docs/bot-profile.json) (по умолчанию английские, для русского Telegram — русские); у Telegram своя копия.
 - На Railway: проект с одним сервисом, собранным из этого репозитория, и volume на `/app/data` — их создаёт шаблон (`social-tracker-bot`); чтобы убрать — удалите проект.
 - Публичный пакет на GitHub, `ghcr.io/morgunovtech/social-tracker-bot` — образ, который CI публикует на каждый зелёный `main`; удаляется в Packages репозитория.
 - Для Instagram: приложение Meta с вариантом Instagram API, бизнес-портфель, которому оно принадлежит, конфигурация «Facebook Login for Business» и роль Instagram Tester на вашем аккаунте. Удаление: приложение — на [developers.facebook.com](https://developers.facebook.com/apps/) (Settings → Basic → Remove app), портфель — в Meta Business Suite → Настройки компании → Информация о компании, доступ приложения — в Instagram → Настройки → Website permissions.
