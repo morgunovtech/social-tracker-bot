@@ -2,6 +2,28 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.21.1 — 2026-12-01
+
+Found by the owner on the first live «🧾 Итоги недели»: it said everything and read like nothing. The facts were joined by «·» into lines of 70–85 characters, and a phone, which shows about 32 of them, broke the lines in the middle of a network and its number; the best post was an address two lines long, its seven reactions another line.
+
+**The weekly report: a fact a line, sections in bold**
+- The report is Telegram HTML: «👥 Подписчики», «📣 Канал», «🔎 Репутация», «🛡 Безопасность», «🤖 Бот» are bold titles, and every line under them holds one fact.
+- The followers: the total, the week's change under it, then a line per network — «Telegram — 1 153 · −4».
+- The channel: joins and leaves, posts and reactions, «Лучший пост 25.11 — 25 реакций» with the post behind the words (the emoji are on the 📣 Канал screen), «Пришли: 2 напрямую, 1 через папку».
+- The reputation report a source a line; the checklist «4 из 14», the comments «40, отмечено 0»; «Без происшествий» closes the security section.
+- The bot a state a line, its icon first: «✅ Сбор без пропусков», «✅ Сторож на связи», «✅ Цифры на сайт доходят».
+- Shorter highlights: «⚡ LinkedIn: рост в 2,0 раза быстрее обычного», «🔮 Telegram: 1 000 через ~1 нед.».
+- Names and quotes from others (an invite link's name, a changed profile description) are escaped, so they cannot change the message's markup.
+
+**🩺 Все статусы: a status a line**
+- Today's times are the time alone («05:10»), older ones the date; a network is its number with what expires («Instagram — 181 · токен до 15.01.27»), the collection time is the «Подписчики» line's; deliveries are named by what they carry («Цифры на сайт — 05:10»).
+- Off and not connected checks are one line each for all of them: «⬜ Выключено: …», «➖ Не подключено: …».
+
+**A held report comes back as it was**
+- The notifier can send Telegram HTML (`html=True`) and keeps that with a held message: the digest after a mute shows the report's title without tags, and «ℹ️ N» brings it back as HTML (`notifier.held_item` now also says whether the text is HTML).
+
+**Tests:** `tests/test_summary.py` checks every section line by line, that no line of the report runs past 48 characters, that other people's text is escaped and that a held report returns as HTML; `tests/test_status.py` that no status line runs past 40 characters but the list of what is not connected.
+
 ## 1.21.0 — 2026-12-01
 
 Asked by the owner: the bot watches a dozen things, and the weekly report and the home screen showed a few of them. The rest — the week's best post, the security mails and profile changes, the links check, the comments, how the bot itself worked — was spread over separate messages and screens. Now the weekly report is all of it, short, and the owner can ask for it at any moment; and a screen of every status, the green ones too, lets the owner see for themselves that everything works.

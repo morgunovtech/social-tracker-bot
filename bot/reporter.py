@@ -108,19 +108,17 @@ def trend(label: str, count: int, week_count: int | None, month_count: int | Non
         weeks = math.ceil((next_m - count) / rate)
         if weeks <= 26:  # beyond half a year the estimate is noise
             weeks_left = weeks
-            forecast = t("🔮 {label}: {goal} примерно через {weeks} нед. (+{rate} в неделю)").format(
-                label=label, goal=_fmt(next_m), weeks=weeks, rate=_fmt(rate)
-            )
+            forecast = t("🔮 {label}: {goal} через ~{weeks} нед.").format(label=label, goal=_fmt(next_m), weeks=weeks)
     # Acceleration vs the average weekly rate over the prior ~3 weeks
     if month_count is not None:
         prev_avg = (week_count - month_count) / 3.3  # 23 days ≈ 3.3 weeks
         if prev_avg >= 3:  # too small a base gives meaningless ratios
             if rate >= 2 * prev_avg:
-                pace = t("⚡ {label}: растёт в {ratio} раза быстрее, чем обычно за месяц").format(
+                pace = t("⚡ {label}: рост в {ratio} раза быстрее обычного").format(
                     label=label, ratio=_decimal(f"{rate / prev_avg:.1f}")
                 )
             elif rate <= 0.5 * prev_avg:
-                pace = t("🐌 {label}: рост замедлился — {rate} в неделю против обычных ~{avg:.0f}").format(
+                pace = t("🐌 {label}: рост медленнее — {rate} против ~{avg:.0f}").format(
                     label=label, rate=_signed(rate), avg=prev_avg
                 )
     return Trend(label, _crossed_milestone(week_count, count), growth, forecast, weeks_left, pace)
@@ -232,9 +230,11 @@ async def home_lines(db: Database, platforms: list[str]) -> list[str]:
 
 
 async def week_lines(db: Database, platforms: list[str]) -> list[str]:
-    """«🧾 Итоги недели» (bot/summary.py): the total with the week's change,
-    every network on one line with its own, then the highlights of the
-    scheduled report — the nearest forecast only. [] before any data."""
+    """«🧾 Итоги недели» (bot/summary.py), plain text, a fact a line so a
+    phone never breaks one in the middle: the total, the week's change under
+    it, a line per network with its own («Telegram — 1 153 · −4»; one network is
+    the total itself and gets none), then the highlights — the nearest
+    forecast only. [] before any data."""
     today = utcnow().date()
     shown: list[str] = []
     trends: list[Trend] = []
@@ -251,21 +251,19 @@ async def week_lines(db: Database, platforms: list[str]) -> list[str]:
         total += count
         if week is None:
             complete = False
-            shown.append(f"{label} {_fmt(count)}")
+            shown.append(f"{label} — {_fmt(count)}")
         else:
             week_total += week
-            shown.append(f"{label} {_fmt(count)} ({_signed(count - week) if count != week else '±0'})")
+            shown.append(f"{label} — {_fmt(count)} · {_signed(count - week) if count != week else '±0'}")
         trends.append(trend(label, count, week, snap["month"]))
     if not shown:
         return []
-    head = t("👥 Подписчики — {total}").format(total=_fmt(total))
+    head = [t("👥 Подписчики — {total}").format(total=_fmt(total))]
     if complete and week_total > 0:
         delta = total - week_total
-        head += " · " + t("{delta} за неделю").format(delta=_signed(delta) if delta else "±0")
-        if delta:
-            head += f" ({_pct(delta / week_total * 100)})"
-    # One network is the total itself: its line would say the same again.
-    return [head, *([" · ".join(shown)] if len(shown) > 1 else []), *highlights(trends, forecasts=1)]
+        change = t("{delta} за неделю").format(delta=_signed(delta) if delta else "±0")
+        head.append(change + (f" ({_pct(delta / week_total * 100)})" if delta else ""))
+    return [*head, *(shown if len(shown) > 1 else []), *highlights(trends, forecasts=1)]
 
 
 async def changed(db: Database, platforms: list[str]) -> bool:

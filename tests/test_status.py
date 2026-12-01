@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from datetime import timedelta
 
 from conftest import buttons
@@ -41,16 +42,19 @@ async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
     await _all_fresh(db, insert)
     found = await status.sections(db, config)
     lines = _lines(found)
-    assert lines["Telegram"].startswith("✅ Telegram — 1\xa0000 · собрано ")
-    assert lines["Подписчики"].startswith("✅ Подписчики — сверяю при каждом сборе, последний — ")
-    assert lines["Сбор данных"].startswith("✅ Сбор данных — без пропусков за неделю")
-    assert lines["Профиль"].startswith("✅ Профиль — каждые 30 мин, последний раз ")
-    assert lines["Ссылки в профилях"].startswith("✅ Ссылки в профилях — все 1 открываются; проверка ")
-    assert lines["Жизнь канала"].startswith("✅ Жизнь канала — последнее событие ")
-    # Off or not connected is a choice, said and not counted.
-    assert lines["Письма безопасности"] == "➖ Письма безопасности — не подключено"
-    assert lines["Поиски в Google"] == "➖ Поиски в Google — нет ключа"
-    assert lines["Отправки наружу"] == "➖ Отправки наружу — отправлять некуда: ни сайт, ни сторож не заданы"
+    assert lines["Telegram"] == "✅ Telegram — 1\xa0000"
+    assert lines["Подписчики"].startswith("✅ Подписчики — сбор ")
+    assert lines["Сбор данных"] == "✅ Сбор данных — без пропусков"
+    assert lines["Профиль"].startswith("✅ Профиль — сверен ")
+    assert lines["Ссылки в профилях"] == "✅ Ссылки в профилях — все 1 открываются"
+    assert lines["Жизнь канала"].startswith("✅ Жизнь канала — событие ")
+    # Off or not connected is a choice: one line for all of them, not counted.
+    assert lines["Отправки наружу"] == "➖ Отправки наружу — не заданы"
+    assert found["Проверки"][-1].line == ("➖ Не подключено: Письма безопасности, Поиски в Google, Поиски в Яндексе, "
+                                          "ИИ-ассистенты, Комментарии, Для разработчика")
+    # A line a phone shows whole, but for that list: no status runs past about 40 characters here.
+    shown = [row.line for rows in found.values() for row in rows][:-1]
+    assert max(len(line) for line in shown if not line.startswith("➖ Не подключено")) <= 40, max(shown, key=len)
     assert "🟠" not in status.tally(found) and "⚠️" not in status.tally(found)
 
 
@@ -59,7 +63,7 @@ async def test_a_late_check_is_not_green(db, config, insert):
     await db.set_setting(profile.checked_key("youtube"), (utcnow() - timedelta(hours=3)).isoformat())
     await db.set_setting(links.CHECKED_KEY, (utcnow() - timedelta(days=9)).isoformat())
     lines = _lines(await status.sections(db, config))
-    assert lines["Профиль"].startswith("⚠️ Профиль — каждые 30 мин, но YouTube не сверялись с ")
+    assert lines["Профиль"].startswith("⚠️ Профиль — YouTube: не сверялся с ")
     assert lines["Ссылки в профилях"].startswith("⚠️ Ссылки в профилях — ")
 
 
@@ -68,8 +72,8 @@ async def test_before_the_first_run_it_waits_and_off_says_off(db, config, insert
     await monitors.set_switch(db, "links", False)
     found = await status.sections(db, config)
     lines = _lines(found)
-    assert lines["Профиль"] == "⏳ Профиль — первая сверка — в течение 30 мин"
-    assert lines["Ссылки в профилях"] == "⬜ Ссылки в профилях — выключено"
+    assert lines["Профиль"] == "⏳ Профиль — первая сверка за 30 мин"
+    assert found["Проверки"][-2].line == "⬜ Выключено: Ссылки в профилях"
     assert lines["LinkedIn"] == "⏳ LinkedIn — пока нет данных"
     assert "⏳" in status.tally(found)
 
@@ -82,16 +86,17 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
     await db.set_setting(mail.POLLED_KEY, utcnow().isoformat())
     found = await status.sections(db, cfg)
     rows = [row.line for row in found["Проверки"]]
-    assert any(line.startswith("✅ Отправки наружу — цифры на сайт (s.example): последняя удачная сегодня") for line in rows)
-    assert any(line.startswith("✅ Письма безопасности — воркер ответил сегодня") for line in rows)
+    hhmm = r"\d\d:\d\d"                                               # today: the time alone
+    assert any(re.fullmatch(f"✅ Цифры на сайт — {hhmm}", line) for line in rows)
+    assert any(re.fullmatch(f"✅ Письма безопасности — воркер {hhmm}", line) for line in rows)
 
     # A day without a delivery is 🟠; a worker silent for six polls is 🔴.
     state = {"fail_since": (utcnow() - timedelta(days=2)).isoformat(), "error": "rejected:401"}
     await db.set_setting(outgoing._key(outgoing.SITE), json.dumps(state))
     await db.set_setting("mail_fail_streak", str(mail.UNREACHABLE_AFTER))
     rows = [row.line for row in (await status.sections(db, cfg))["Проверки"]]
-    assert any(line.startswith("🟠 Отправки наружу — цифры на сайт (s.example): не доходят с ") for line in rows)
-    assert "🔴 Письма безопасности — воркер не отвечает, 6 опросов подряд" in rows
+    assert any(line.startswith("🟠 Цифры на сайт — не доходят с ") for line in rows)
+    assert "🔴 Письма безопасности — воркер молчит 6 опросов" in rows
 
 
 async def test_the_screen_the_button_and_the_command(make_update, make_context, db, insert):

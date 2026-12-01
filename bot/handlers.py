@@ -1594,9 +1594,10 @@ async def _cb_digest(press: _Press, context, args: list[str]) -> None:
             t("Полного текста уже нет: я храню его {days} дн. после сводки.").format(days=HELD_KEEP_DAYS)
         )
         return
-    text, markup = item
+    text, markup, html = item
     await context.bot.send_message(
-        chat_id=config.admin_chat_id, text=text, reply_markup=markup, link_preview_options=NO_PREVIEW
+        chat_id=config.admin_chat_id, text=text, reply_markup=markup, link_preview_options=NO_PREVIEW,
+        parse_mode=ParseMode.HTML if html else None,
     )
 
 

@@ -214,7 +214,7 @@ async def test_report_day_sends_report_and_chart(bot, config, db, insert, fake_c
     insert("telegram", 1010, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("🧾 Итоги недели")
+    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>")
     assert bot.photos and bot.photos[0]["photo"][:4] == b"\x89PNG"
     assert await db.get_setting("last_daily_run") == utcnow().date().isoformat()
 
@@ -268,7 +268,7 @@ async def test_report_day_is_the_owners_local_day(bot, config, db, insert, fake_
     friday_utc = datetime(2026, 11, 6, 22, 0, tzinfo=UTC)
     monkeypatch.setattr(scheduler, "utcnow", lambda: friday_utc)
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages and bot.messages[0].startswith("🧾 Итоги недели")
+    assert bot.messages and bot.messages[0].startswith("<b>🧾 Итоги недели</b>")
     assert await db.get_setting("last_daily_run") == "2026-11-07"              # the local date
 
     bot.messages.clear()
@@ -343,7 +343,7 @@ async def test_the_backup_and_the_report_date_follow_the_owners_zone(bot, config
     await _scheduled_job(bot, config, db, job_scheduler)
     assert bot.documents and bot.documents[0]["filename"] == "followers-2026-11-08.db"
     report = await summary.build(db, config, now=datetime(2026, 11, 7, 20, 30, tzinfo=UTC))
-    assert report.startswith("🧾 Итоги недели · 02.11–08.11")
+    assert report.startswith("<b>🧾 Итоги недели</b> · 02.11–08.11")
 
 
 async def test_backup_has_no_cookie(bot, config, db):
@@ -561,11 +561,12 @@ async def test_mute_holds_the_report_and_skips_the_chart(bot, config, db, insert
     await _scheduled_job(bot, config, db, job_scheduler)
     assert bot.messages == [] and bot.photos == []
     (held,) = await db.peek_notifications()
-    assert held["text"].startswith("🧾 Итоги недели")
+    assert held["text"].startswith("<b>🧾 Итоги недели</b>")
     # Lifting the mute delivers it as the digest.
     await notifier.set_mute(db, None)
     assert await notifier.flush_queue(bot, config, db) == 1
-    assert bot.messages[0].startswith("🌙 Накопилось") and "🧾 Итоги недели" in bot.messages[0]
+    assert bot.messages[0].startswith("🌙 Накопилось") and "🧾 Итоги недели · " in bot.messages[0]
+    assert "<b>" not in bot.messages[0]                         # the digest is plain: the headline lost its tags
 
 
 async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_collect, job_scheduler, mid_month, monkeypatch):
@@ -578,7 +579,7 @@ async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_
     await notifier.set_quiet_hours(db, "0-23")                      # all day long, for the test
     assert await notifier.in_quiet_hours(db, config)
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("🧾 Итоги недели") and bot.photos
+    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and bot.photos
     # …but a collection alert at the same hour waits for the digest.
     await send_alerts(bot, config, db, CollectOutcome(drops={"telegram": (1000, 950)}))
     assert len(bot.messages) == 1 and len(await db.peek_notifications()) == 1

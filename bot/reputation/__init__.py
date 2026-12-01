@@ -316,12 +316,11 @@ async def last(db: Database) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-async def line(db: Database, config: Config) -> str | None:
-    """«🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 (+12 %) · поиски по бренду — 0»:
-    the last report's numbers, against the week before when it was kept,
-    while a source is on; None before the first report. The home screen and
-    «🧾 Итоги недели» show it; neither asks the sources again. Digits are
-    grouped by a no-break space, as on the rest of the home screen."""
+async def figures(db: Database, config: Config) -> tuple[str, str, list[str]] | None:
+    """The last report's numbers while a source is on, against the week before
+    when it was kept: (start, end, ["ИИ-ассистенты — 223 (+12 %)", "поиски по
+    бренду — 0"]); None before the first report. Nothing is asked of the
+    sources again. Digits are grouped by a no-break space, as on the home screen."""
     if not any([await monitors.is_on(db, config, s.monitor) for s in SOURCES]):
         return None
     data = await last(db)
@@ -342,6 +341,16 @@ async def line(db: Database, config: Config) -> str | None:
         start, end = (datetime.fromisoformat(data[k]).strftime("%d.%m") for k in ("start", "end"))
     except (KeyError, ValueError, TypeError):
         return None
+    return start, end, parts
+
+
+async def line(db: Database, config: Config) -> str | None:
+    """«🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 (+12 %) · поиски по
+    бренду — 0»: the home screen's line; None before the first report."""
+    found = await figures(db, config)
+    if found is None:
+        return None
+    start, end, parts = found
     return t("🔎 Репутация {start}–{end}: {parts}").format(start=start, end=end, parts=" · ".join(parts))
 
 

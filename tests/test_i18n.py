@@ -604,7 +604,7 @@ async def test_week_in_review(config, db, insert):
     await outgoing.record(None, with_all, db, outgoing.SITE, "rejected:401")
     text = await summary.build(db, with_all)
     english_only(text)
-    assert "🧾 Week in review · " in text and "collection gaps: Telegram — 2 days" in text
+    assert "<b>🧾 Week in review</b> · " in text and "⚠️ Collection gaps: Telegram — 2 days" in text
     assert "1 doesn't open, 1 through a redirect, 1 to a technical address" in text and " · ≈ $0.0" in text
     await watchdog.record(db, "not_found")
     await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))

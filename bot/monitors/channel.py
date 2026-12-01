@@ -250,28 +250,29 @@ WEEK_SOURCES = 2
 
 
 async def week_lines(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
-    """«🧾 Итоги недели» (bot/summary.py): the report line, the post of the
-    week with the most reactions and where the joins came from. Plain text:
-    a link's name is the owner's text, defanged; [] while there is nothing."""
-    line = await report_line(db, config)
-    if line is None:
+    """«🧾 Итоги недели» (bot/summary.py), Telegram HTML, a fact a line: the
+    week's joins and leaves, its posts and reactions, the post with the most
+    reactions behind a link (its address would take two lines of a phone)
+    with their sum — the emoji are on the 📣 Канал screen —, where the joins
+    came from. A link's name is the owner's text, defanged.
+    [] while there is nothing to tell."""
+    if not await monitors.is_on(db, config, MONITOR_ID) or not await has_data(db):
         return []
-    lines = [line]
     since = utcnow() - timedelta(days=REPORT_DAYS)
+    counts = await db.channel_counts(since)
+    posts = _posts(counts["posts"]) + (f" · {_reactions(counts['reactions'])}" if counts["reactions"] else "")
+    lines = [esc(f"{_joins(counts['joins'])} · {_leaves(counts['leaves'])}"), esc(posts)]
     top = await db.channel_top_posts(since, 1)
     if top:
         post = top[0]
-        reactions = reactions_label(post["reactions_json"]) or _reactions(post["reactions"])
-        link = post_link(config, post["chat_id"], post["message_id"])
-        if post["posted_at"]:
-            day = parse_utc(post["posted_at"]).astimezone(tz).strftime("%d.%m")
-            lines.append(t("🏅 Лучший пост — {day}, {reactions}: {link}").format(day=day, reactions=reactions, link=link))
-        else:
-            lines.append(t("🏅 Лучший пост — {reactions}: {link}").format(reactions=reactions, link=link))
+        day = parse_utc(post["posted_at"]).astimezone(tz).strftime("%d.%m") if post["posted_at"] else ""
+        link = html.escape(post_link(config, post["chat_id"], post["message_id"]))
+        lines.append(f'<a href="{link}">{esc(t("Лучший пост"))}</a>' + (f" {day}" if day else "")
+                     + f" — {esc(_reactions(post['reactions']))}")
     sources = (await db.channel_sources(since))[:WEEK_SOURCES]
     if sources:
-        lines.append(t("Откуда пришли: {sources}").format(
-            sources=", ".join(f"{defang(via_label(via))} — {n}" for via, n in sources)))
+        lines.append(esc(t("Пришли: {sources}").format(
+            sources=", ".join(f"{n} {via_label(via)}" for via, n in sources))))
     return lines
 
 

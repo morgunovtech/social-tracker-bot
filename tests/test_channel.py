@@ -214,7 +214,7 @@ async def test_the_report_carries_the_channel_line(config, db, insert, monkeypat
     insert("telegram", 1000)
     await fill(config, db)
     report = await summary.build(db, config)
-    assert "📣 Канал за 7 дн.: +2 подписки" in report
+    assert "<b>📣 Канал</b>\n+2 подписки" in report
     assert report.index("👥 Подписчики") < report.index("📣 Канал")
 
 

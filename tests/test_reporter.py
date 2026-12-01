@@ -60,9 +60,11 @@ async def test_week_lines_and_their_highlights(db, insert):
     insert("youtube", 120, 7)
     insert("youtube", 128, 0)
     lines = await week_lines(db, ["telegram", "youtube", "linkedin"])
-    assert lines[:2] == [
-        f"👥 Подписчики — 1{NBSP}138 · +23 за неделю (+2,1%)",
-        f"Telegram 1{NBSP}010 (+15) · YouTube 128 (+8)",          # a network without data is not a line of zeros
+    assert lines[:4] == [                                           # a fact a line: a phone never breaks one
+        f"👥 Подписчики — 1{NBSP}138",
+        "+23 за неделю (+2,1%)",
+        f"Telegram — 1{NBSP}010 · +15",
+        "YouTube — 128 · +8",                                       # a network without data is not a line of zeros
     ]
     assert f"🎯 Telegram перешагнул 1{NBSP}000!" in lines                # crossed within the week
     assert "🏆 Лидер недели: YouTube, +6,7%" in lines
@@ -72,11 +74,11 @@ async def test_a_missed_day_does_not_erase_the_weekly_baseline(db, insert):
     insert("telegram", 990, 8)                               # the collection 7 days ago failed
     insert("telegram", 1010, 0)
     lines = await week_lines(db, ["telegram"])
-    assert "+20 за неделю" in lines[0] and "🏆 Лидер недели: Telegram, +2,0%" in lines
+    assert lines[1] == "+20 за неделю (+2,0%)" and "🏆 Лидер недели: Telegram, +2,0%" in lines
     insert("youtube", 100, 11)                               # too far back for a week: no change, no total's
     insert("youtube", 130, 0)
     lines = await week_lines(db, ["telegram", "youtube"])
-    assert lines[0] == f"👥 Подписчики — 1{NBSP}140" and "YouTube 130 ·" not in lines[1] and lines[1].endswith("YouTube 130")
+    assert lines[:2] == [f"👥 Подписчики — 1{NBSP}140", f"Telegram — 1{NBSP}010 · +20"] and "YouTube — 130" in lines
 
 
 async def test_forecast_and_acceleration(db, insert):
@@ -84,8 +86,8 @@ async def test_forecast_and_acceleration(db, insert):
     insert("telegram", 910, 7)                               # ~3/week before
     insert("telegram", 960, 0)                               # +50 this week
     lines = await week_lines(db, ["telegram"])
-    assert f"🔮 Telegram: 1{NBSP}000 примерно через 1 нед. (+50 в неделю)" in lines
-    assert any(line.startswith("⚡ Telegram: растёт в") and "раза быстрее" in line for line in lines)
+    assert f"🔮 Telegram: 1{NBSP}000 через ~1 нед." in lines
+    assert any(line.startswith("⚡ Telegram: рост в") and line.endswith("раза быстрее обычного") for line in lines)
 
 
 async def test_changed_is_what_short_mode_asks(db, insert):
