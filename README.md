@@ -18,6 +18,7 @@ Reading these pages needs no GitHub account. The bot itself speaks English or Ru
   - **your own computer or server with Docker** — free on a machine you already have (a rented server costs what its provider charges); it takes a terminal;
   - **Railway** — the easiest to launch: everything in the browser, and the guide follows it. A 30-day trial with $5 of credit and no card, then $5 a month on the Hobby plan, paid by card — not a prepaid one, and it must work for payments abroad.
 - **The AI comment check is optional and paid:** about $0.01 per comment on your own Claude API key.
+- **The weekly email breach check is optional and paid:** a Have I Been Pwned API key, from $4.39 a month. HIBP's emails about new breaches the bot reads without one, for free.
 - **You need** Telegram, a browser (a computer is easier) and an email address; a [GitHub account](docs/SETUP.en.md#step-2-a-github-account-why-railway-wants-one) to sign up to Railway.
 - **You don't need** a terminal, Docker, a server or any programming.
 
@@ -38,7 +39,7 @@ Home — what needs you first, then a line per network · Security — what is c
 ## What it does
 
 - **One report instead of four apps.** Once a week — on the day and at the hour you pick — and on a button at any moment: one short message about everything the bot saw over the week. What needs you, the audience on Telegram, YouTube, Instagram and LinkedIn — the most grown first, with milestones and the total —, the channel, reputation, security and how the bot itself worked, every date of the same seven days. A 30-day chart follows; on the 1st, the month in review. And «🩺 All statuses» shows every check, the green ones too, with when it last ran — to see for yourself that everything works.
-- **Account security.** Every half hour the bot compares your profiles — a new admin or owner, a stranger's link in the description, a new title or avatar, vanished videos, a profile that stopped opening — and tells you at once. «New sign-in», «password changed», «key added» emails from the social networks, GitHub, Microsoft and Yandex reach Telegram within 5 minutes, forwarded to a separate mailbox the bot reads. A checklist per account — 2FA, recovery contacts, password age — is marked from those emails, and the bot says what to fix first.
+- **Account security.** Every half hour the bot compares your profiles — a new admin or owner, a stranger's link in the description, a new title or avatar, vanished videos, a profile that stopped opening — and tells you at once. «New sign-in», «password changed», «key added» emails from the social networks, GitHub, Microsoft and Yandex reach Telegram within 5 minutes, forwarded to a separate mailbox the bot reads. A checklist per account — 2FA, recovery contacts, password age — is marked from those emails, and the bot says what to fix first. And, by [Have I Been Pwned](https://haveibeenpwned.com), whether your address is in a database leaked from a hacked site; the bot neither asks for passwords nor checks them.
 - **The links in your profiles.** Once a week the bot follows every link in your profile descriptions and tells you when one stops opening, redirects somewhere else or leads to a technical address — a broken booking link, say.
 - **Your reputation.** How often people search for you and your products on Google and Yandex, how that interest changes, and how often AI assistants open your site — in the weekly summary, for those who have a site.
 - **Open comments without risking the channel.** Claude reads the text and images in your discussion group and sends a card on scams, sales of illegal goods and anything else Telegram blocks a whole group for, with «delete» and «ban» buttons. The bot never deletes anything by itself: you decide, and it counts how accurate its cards were from your answers. Needs your own paid Claude key.
@@ -62,7 +63,7 @@ The bot is built to take things off your mind, not to add another feed.
 
 - Everything stays on your server: the history, the channel's events, the security log — in SQLite on your volume. No analytics, no trackers.
 - The bot reads only data of your own accounts, through official APIs where they exist, and never asks for their passwords. The one password it takes is the app password of a separate mailbox made for it, if you choose that way to security emails — kept out of the backup and the logs.
-- It talks to Telegram, and to other services only once you connect them: your network's API with your own key, the Claude API for the comment check (the text, without the author's name or id), your separate mailbox; and once a week the sites the links in your profile descriptions lead to — one request per hop, nothing of yours sent. What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy).
+- It talks to Telegram, and to other services only once you connect them: your network's API with your own key, the Claude API for the comment check (the text, without the author's name or id), your separate mailbox, Have I Been Pwned (only the email addresses you gave it, with your key); and once a week the sites the links in your profile descriptions lead to — one request per hop, nothing of yours sent. What exactly goes where, request by request: [the full table](docs/FEATURES.en.md#privacy).
 - Keys and tokens sent in the chat are deleted from it at once, never shown or logged, and left out of the weekly backup the bot sends you.
 - Security notes and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 
@@ -92,7 +93,7 @@ Everything below is off the path of a first install.
 | Document | What is in it |
 |---|---|
 | [docs/SETUP.en.md](docs/SETUP.en.md) | Setup in clicks, costs, what to do when something goes wrong |
-| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, watchdog, security emails, comments, reputation |
+| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, watchdog, security emails, email breaches, comments, reputation |
 | [docs/WHY.en.md](docs/WHY.en.md) | What it is for, what it doesn't do |
 | [docs/FEATURES.en.md](docs/FEATURES.en.md) | Every feature, the menu, the commands, the report, the schedule, when it writes, the icons, privacy, updates, development |
 | [mail-worker/README.md](mail-worker/README.md) | The Cloudflare mail worker — the advanced way to security emails |
@@ -109,6 +110,7 @@ Everything below is off the path of a first install.
 - Optionally a GitHub personal access token (`GITHUB_TOKEN`), only to lift the anonymous rate limit of the update watch; revoke it under Settings → Developer settings.
 - Optionally, for security emails: a separate mailbox with an app password (delete the password in the account's settings and the forwarding filter in your main mailbox to tear down), or a Cloudflare Worker, a KV namespace, an Email Routing rule with its DNS records, and a forwarding address + filter in your mailbox — listed with teardown steps in [mail-worker/README.md](mail-worker/README.md).
 - Optionally, for the reputation report: a Google Cloud project with a service account and its JSON key, added as a user of your Search Console properties (remove the user and delete the key to tear down); a Yandex OAuth app at oauth.yandex.ru and its token (delete the app); a Cloudflare API token with Zone Read and Analytics Read (delete it under My Profile → API Tokens).
+- Optionally, for email breaches: a Have I Been Pwned API subscription (the Core 1 plan) and its key — cancel the subscription in your haveibeenpwned.com dashboard; a «Notify me» subscription of your addresses — the unsubscribe link in every HIBP email; the sender `noreply@haveibeenpwned.com` in your forwarding filter — remove it from the filter.
 - Optionally, for the comments: an API key in an Anthropic Console organization (sent in the chat or `ANTHROPIC_API_KEY`), billed per comment checked; revoke it in the Console to tear down.
 - For `scripts/clean_deleted.py`: an API id and hash of an application at [my.telegram.org](https://my.telegram.org) (API development tools) and a local session file on your laptop — `~/.social-tracker-clean-bot.session`, or with `--session user` `~/.social-tracker-clean-user.session`, a signed-in session of your own account. Teardown: delete the files and end that session under Telegram → Settings → Devices; the application stays at my.telegram.org.
 

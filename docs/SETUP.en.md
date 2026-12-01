@@ -175,6 +175,7 @@ Connect what you need, when you feel like it: each is a button in 🔌 Connectio
 | [✉️ Security emails](connect/mail.en.md) | about 15 minutes, a separate mailbox |
 | [💬 Channel comments](connect/comments.en.md) | 5 minutes, a paid Claude key |
 | [🔎 Reputation report](connect/reputation.en.md) | only for site owners |
+| [🔓 Email breaches](connect/leaks.en.md) | 5 minutes, free, through security emails; weekly — with a paid HIBP key |
 
 Good to know beforehand:
 

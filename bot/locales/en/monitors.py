@@ -622,6 +622,87 @@ STRINGS: dict[str, str] = {
         "Update the worker: sh mail-worker/update.sh, then with --deploy (mail-worker/README.md).",
     "почта — 🔌 Подключения → ✉️ Письма безопасности":
         "email — 🔌 Connections → ✉️ Security emails",
+    # 🔓 Утечки почты — Have I Been Pwned (bot/monitors/leaks.py and its screen, alerts, steps)
+    "Утечки почты": "Email breaches",
+    "🔓 Утечки почты": "🔓 Email breaches",
+    "<b>🔓 Утечки почты</b>": "<b>🔓 Email breaches</b>",
+    "раз в неделю: есть ли твои почты в базах, слитых со взломанных сайтов, — по ключу Have I Been Pwned (платный); бесплатные письма HIBP — через ✉️ Письма безопасности":
+        "once a week: whether your addresses are in databases leaked from hacked sites — with a Have I Been Pwned key (paid); HIBP's free emails — through ✉️ Security emails",
+    "ключ не подходит — HIBP ответил 401": "the key does not fit — HIBP answered 401",
+    "HIBP отказал в доступе (403)": "HIBP denied access (403)",
+    "слишком частые запросы — HIBP просит подождать": "too many requests — HIBP asks to wait",
+    "haveibeenpwned.com не отвечает": "haveibeenpwned.com does not answer",
+    "HIBP ответил ошибкой": "HIBP answered with an error",
+    ", с паролями": ", with passwords",
+    "Have I Been Pwned, проверка раз в неделю": "Have I Been Pwned, weekly check",
+    "🟠 Почта в утечке: {email} — {title}": "🟠 Email in a breach: {email} — {title}",
+    "🟠 Почта в новых утечках: {n}": "🟠 Email in new breaches: {n}",
+    "✅ Утечки почты: ни одного из адресов ({n}) нет в известных утечках. Проверяю раз в неделю.":
+        "✅ Email breaches: none of the addresses ({n}) is in a known breach. I check once a week.",
+    "🔓 Утечки почты — первая проверка: {n}": "🔓 Email breaches — first check: {n}",
+    "Это утечки чужих сайтов, где ты заводил аккаунт на эту почту. Где утекли пароли — смени пароль там и везде, где он повторялся. О новых утечках скажу сразу.":
+        "These are breaches of other sites where you had an account on this address. Where passwords leaked — change the password there and wherever you reused it. I'll tell you about new breaches right away.",
+    "🟠 Утечки почты: HIBP не принимает ключ": "🟠 Email breaches: HIBP does not accept the key",
+    "Сайт, где ты заводил аккаунт на эту почту, взломали, и почта попала в слитую базу.":
+        "A site where you had an account on this address was hacked, and the address ended up in a leaked database.",
+    "старый аккаунт на чужом сайте; если в базе были пароли — утёк и пароль от него":
+        "an old account on someone else's site; if the database had passwords, its password leaked too",
+    "Сменить пароль на этом сайте и везде, где он повторялся.":
+        "Change the password on that site and wherever you reused it.",
+    "Включить двухфакторную защиту там, где она есть.":
+        "Turn on two-factor protection where the site has it.",
+    "Проверить сохранённые пароли в менеджере паролей: у Google — passwords.google.com → «Проверка паролей».":
+        "Check your saved passwords in your password manager: at Google — passwords.google.com → «Password Checkup».",
+    "Пока HIBP не принимает ключ, утечки почты я не проверяю.":
+        "While HIBP does not accept the key, I don't check email breaches.",
+    "ключ отозвали или подписка HIBP закончилась":
+        "the key was revoked or the HIBP subscription ended",
+    "Проверить подписку на haveibeenpwned.com/Dashboard.":
+        "Check the subscription at haveibeenpwned.com/Dashboard.",
+    "Прислать действующий ключ: 🔌 Подключения → 🔓 Утечки почты → «🔑 Ключ HIBP».":
+        "Send a working key: 🔌 Connections → 🔓 Email breaches → «🔑 HIBP key».",
+    "почта в утечке данных": "email in a data breach",
+    "Have I Been Pwned нашёл твою почту в базе, слитой со взломанного сайта.":
+        "Have I Been Pwned found your address in a database leaked from a hacked site.",
+    "Смени пароль на том сайте и везде, где он повторялся; проверь сохранённые пароли в менеджере паролей.":
+        "Change the password on that site and wherever you reused it; check your saved passwords in your password manager.",
+    "нет адресов — 🔓 Утечки почты → «📧 Почты»": "no addresses — 🔓 Email breaches → «📧 Addresses»",
+    "утечек нет, проверено {when}": "no breaches, checked {when}",
+    "в утечках: {n}, проверено {when}": "in breaches: {n}, checked {when}",
+    "{icon} 🔓 Утечки почты — ключ HIBP задан": "{icon} 🔓 Email breaches — HIBP key set",
+    "{icon} 🔓 Утечки почты — ключа HIBP нет (платный)": "{icon} 🔓 Email breaches — no HIBP key (paid)",
+    "Есть ли твои почты в базах, слитых со взломанных сайтов, — по Have I Been Pwned.":
+        "Whether your addresses are in databases leaked from hacked sites — by Have I Been Pwned.",
+    "<b>Бесплатно</b>: подпиши почты на уведомления HIBP (haveibeenpwned.com/NotifyMe) и добавь отправителя noreply@haveibeenpwned.com в фильтр, который пересылает мне письма безопасности, — о новой утечке скажу, как о любом таком письме.":
+        "<b>Free</b>: subscribe your addresses to HIBP's notifications (haveibeenpwned.com/NotifyMe) and add the sender noreply@haveibeenpwned.com to the filter that forwards security emails to me — I'll tell you about a new breach like about any such email.",
+    "<b>С ключом</b> API HIBP (тариф Core 1 — от $4,39 в месяц): раз в неделю проверяю почты из списка и говорю о новых утечках, а старые — здесь.":
+        "<b>With a key</b> of the HIBP API (the Core 1 plan — from $4.39 a month): once a week I check the addresses on the list and tell you about new breaches; the old ones are here.",
+    "Пароли я не проверяю и не спрашиваю: их сверяет с утечками менеджер паролей — у Google это passwords.google.com → «Проверка паролей».":
+        "I don't check passwords and don't ask for them: your password manager checks them against breaches — at Google it is passwords.google.com → «Password Checkup».",
+    "🔑 Ключ: {state}": "🔑 Key: {state}",
+    "📧 Почты: {addresses}": "📧 Addresses: {addresses}",
+    "задан": "set",
+    "не заданы": "not set",
+    "🟠 Последняя проверка не удалась: {reason}": "🟠 The last check failed: {reason}",
+    "<b>В утечках</b> · проверено {when}": "<b>In breaches</b> · checked {when}",
+    "✅ Ни одной почты нет в известных утечках · проверено {when}":
+        "✅ None of the addresses is in a known breach · checked {when}",
+    "<i>Наружу уходят только адреса — на haveibeenpwned.com.</i> Пошагово: {guide}":
+        "<i>Only the addresses leave — to haveibeenpwned.com.</i> Step by step: {guide}",
+    "🔑 Ключ HIBP": "🔑 HIBP key",
+    "📧 Почты": "📧 Addresses",
+    "🔄 Проверить сейчас": "🔄 Check now",
+    "🔑 Ключ API Have I Been Pwned: haveibeenpwned.com/API/Key, хватает тарифа Core 1 (от $4,39 в месяц). Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
+        "🔑 A Have I Been Pwned API key: haveibeenpwned.com/API/Key, the Core 1 plan is enough (from $4.39 a month). Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
+    "📧 Пришли через запятую почты, которые проверять, — до 10. Наружу они уйдут только на haveibeenpwned.com.":
+        "📧 Send the addresses to check, separated by commas — up to 10. They leave only to haveibeenpwned.com.",
+    "Теперь пришли почты: «📧 Почты».": "Now send the addresses: «📧 Addresses».",
+    "✅ Ключ HIBP принят.": "✅ HIBP accepted the key.",
+    "⏳ Проверяю — по несколько секунд на почту": "⏳ Checking — a few seconds an address",
+    "❌ HIBP не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».":
+        "❌ HIBP did not accept the key: {reason}. Send it again or press «✖️ Cancel».",
+    "Почты убраны": "Addresses removed",
+    "✅ Почты для проверки: {emails}": "✅ Addresses to check: {emails}",
 }
 
 PLURALS: dict[str, tuple[str, str]] = {

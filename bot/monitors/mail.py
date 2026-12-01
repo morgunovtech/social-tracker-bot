@@ -58,6 +58,7 @@ BODY_HEAD = 600
 # devnull@webmaster.yandex.ru (Yandex.Webmaster's notifications).
 SENDERS: tuple[tuple[str, str, str | None], ...] = (
     ("sc-noreply@google.com", "Search Console", None),
+    ("haveibeenpwned.com", "Have I Been Pwned", None),
     ("bingwb@microsoft.com", "Bing Webmaster", None),
     ("google.com", "Google", "youtube"),
     ("youtube.com", "YouTube", "youtube"),
@@ -98,7 +99,25 @@ class Kind:
     words: tuple[str, ...]
 
 
+# Have I Been Pwned's notification («Notify me»): 🟠, not a hijack — the
+# leaked base is someone else's site; bot/monitors/leaks.py does the same by
+# the paid API. Only from HIBP itself (kind_of; first in KINDS for
+# the log and the 🧩 list, never matched there): «breach» is anyone's word, and
+# its own name has «pwned». Its account mail, seen in the owner's mailbox
+# (2026-12-01) — «Verify your email address for Have I Been Pwned API key
+# management», «Your Have I Been Pwned subscription has been successfully
+# purchased / has now expired» — is not a breach; it reaches the owner as ℹ️.
+HIBP = "Have I Been Pwned"
+HIBP_ACCOUNT = ("verify", "verification", "confirm", "subscription", "api key", "receipt", "invoice", "payment")
+BREACH = Kind(
+    "breach", "warning", "почта в утечке данных",
+    "Have I Been Pwned нашёл твою почту в базе, слитой со взломанного сайта.",
+    "старый аккаунт на чужом сайте; если в базе были пароли — утёк и пароль от него",
+    "Смени пароль на том сайте и везде, где он повторялся; проверь сохранённые пароли в менеджере паролей.",
+    ("pwned", "breach"),
+)
 KINDS: tuple[Kind, ...] = (
+    BREACH,
     Kind(
         "password_reset", "critical", "запрошен сброс пароля",
         "Кто-то попросил сбросить пароль аккаунта.",
@@ -200,7 +219,9 @@ KINDS: tuple[Kind, ...] = (
 )
 GENERIC = KINDS[-1]
 # In the body only the specific kinds count: "reset your password" is a footer.
-_BODY_KINDS = tuple(k for k in KINDS if k.id not in ("password_reset", "security_alert"))
+# Any sender's subject: not HIBP's breach (kind_of).
+_SUBJECT_KINDS = tuple(k for k in KINDS if k is not BREACH)
+_BODY_KINDS = tuple(k for k in _SUBJECT_KINDS if k.id not in ("password_reset", "security_alert"))
 
 # The checklist marks (bot/monitors/hygiene.py) a mail sets in its account's
 # checklist — only what it says plainly. Each rule rests on a real mail:
@@ -286,9 +307,15 @@ def sender_of(mail: Mail) -> tuple[str, str | None]:
 
 
 def kind_of(mail: Mail) -> Kind | None:
-    """The subject decides; when it only says "security alert", the body may be specific."""
+    """The subject decides; when it only says "security alert", the body may be specific.
+    Have I Been Pwned's mail is a breach or nothing (BREACH)."""
     subject = _FWD_PREFIX.sub("", mail.subject)
-    kind = _match(subject, KINDS)
+    if sender_of(mail)[0] == HIBP:
+        text = _normalize(subject).replace(HIBP.lower(), "")
+        if any(w in text for w in HIBP_ACCOUNT):
+            return None
+        return BREACH if any(w in text for w in BREACH.words) else None
+    kind = _match(subject, _SUBJECT_KINDS)
     if kind is None or kind is GENERIC:
         kind = _match(mail.text[:BODY_HEAD], _BODY_KINDS) or kind
     return kind

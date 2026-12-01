@@ -49,6 +49,9 @@ from bot.callbacks import (
     IG_TOKEN,
     INPUT_CANCEL,
     INSTAGRAM,
+    LEAK_EMAILS,
+    LEAK_KEY,
+    LEAKS,
     LI_CANCEL,
     LI_COOKIE,
     LI_ENTER,
@@ -77,7 +80,7 @@ from bot.callbacks import (
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import HELD_KEEP_DAYS, Database, parse_utc, utcnow
 from bot.i18n import language, plural, t
-from bot.monitors import channel, comments, hygiene, outgoing
+from bot.monitors import channel, comments, hygiene, leaks, outgoing
 from bot.monitors import mail as mail_monitor
 from bot.platforms import BY_ID, PLATFORMS
 from bot.platforms import instagram as ig
@@ -582,6 +585,7 @@ _SCREEN_LABELS = {
     SECURITY: "🛡 Безопасность", MAIL: "✉️ Письма безопасности", REPUTATION: "🔎 Репутация",
     COMMENTS: "💬 Комментарии", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
     DYNAMICS: "📈 Динамика", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
+    LEAKS: "🔓 Утечки почты",
 }
 
 
@@ -651,8 +655,13 @@ async def connections(db: Database, config: Config) -> Screen:
         lines.append(t("{icon} ✉️ Письма безопасности — подключены").format(icon=ON))
     else:
         lines.append(t("{icon} ✉️ Письма безопасности — не подключены").format(icon=UNAVAILABLE))
+    if await db.get_setting(leaks.KEY):
+        lines.append(t("{icon} 🔓 Утечки почты — ключ HIBP задан").format(icon=ON))
+    else:
+        lines.append(t("{icon} 🔓 Утечки почты — ключа HIBP нет (платный)").format(icon=UNAVAILABLE))
     rows.append([_button(t("⏱ Сторож"), WATCHDOG), _button(t("🔎 Репутация"), REPUTATION)])
     rows.append([_button(t("💬 Комментарии"), COMMENTS), _button(t("✉️ Письма безопасности"), MAIL)])
+    rows.append([_button(t("🔓 Утечки почты"), LEAKS)])
     # Only the buttons on the screen: with every network connected there is no «➕» (until 1.23.0 the hint named it).
     lines += ["", t("«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.") if add
               else t("«✏️» меняет сеть или убирает её.")]
@@ -824,6 +833,51 @@ async def _mail_senders(db: Database, config: Config) -> list[str]:
         lines.append(t("Ни одного письма: {networks} — если они пишут на другой ящик, перешли и его.").format(
             networks=", ".join(silent)))
     return lines if len(lines) > 1 else []
+
+
+async def leaks_screen(db: Database, config: Config) -> Screen:
+    """🔓 Утечки почты (bot/monitors/leaks.py): the two ways in, the key and the
+    addresses, what the last check found — and why passwords are not here."""
+    found = await leaks.state(db)
+    addresses = await leaks.emails(db)
+    key = await db.get_setting(leaks.KEY)
+    lines = [
+        t("<b>🔓 Утечки почты</b>"),
+        "",
+        t("Есть ли твои почты в базах, слитых со взломанных сайтов, — по Have I Been Pwned."),
+        "",
+        t("<b>Бесплатно</b>: подпиши почты на уведомления HIBP (haveibeenpwned.com/NotifyMe) и добавь отправителя "
+          "noreply@haveibeenpwned.com в фильтр, который пересылает мне письма безопасности, — о новой утечке "
+          "скажу, как о любом таком письме."),
+        t("<b>С ключом</b> API HIBP (тариф Core 1 — от $4,39 в месяц): раз в неделю проверяю почты из списка и "
+          "говорю о новых утечках, а старые — здесь."),
+        "",
+        t("🔑 Ключ: {state}").format(state=t("задан") if key else t("не задан")),
+        t("📧 Почты: {addresses}").format(addresses=esc(", ".join(addresses)) if addresses else t("не заданы")),
+    ]
+    if found.get("error"):
+        lines.append(t("🟠 Последняя проверка не удалась: {reason}").format(reason=esc(leaks.reason(found["error"]))))
+    checked = found.get("checked_at")
+    if checked:
+        when = parse_utc(checked).astimezone(await get_report_tz(db, config)).strftime("%d.%m")
+        info = found.get("info") or {}
+        hits = [(email, name) for email, names in (found.get("breaches") or {}).items() for name in names]
+        if hits:
+            lines += ["", t("<b>В утечках</b> · проверено {when}").format(when=when)]
+            lines += [esc(leaks.breach_line(email, info.get(name, {"title": name}))) for email, name in hits]
+        else:
+            lines += ["", t("✅ Ни одной почты нет в известных утечках · проверено {when}").format(when=when)]
+    lines += [
+        "",
+        t("Пароли я не проверяю и не спрашиваю: их сверяет с утечками менеджер паролей — у Google это "
+          "passwords.google.com → «Проверка паролей»."),
+        t("<i>Наружу уходят только адреса — на haveibeenpwned.com.</i> Пошагово: {guide}").format(guide=guide("leaks")),
+    ]
+    rows = [[_button(t("🔑 Ключ HIBP"), LEAK_KEY), _button(t("📧 Почты"), LEAK_EMAILS)]]
+    if key and addresses:
+        rows.append([_button(t("🔄 Проверить сейчас"), f"{LEAKS}:now")])
+    rows.append(_back(CONNECTIONS, t("Подключения")))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
 async def mail_screen(db: Database, config: Config) -> Screen:
@@ -1597,6 +1651,14 @@ async def linkedin_prompt(db: Database) -> Screen:
 
 # The text-input conversations (bot/handlers.py): what is asked for, by kind.
 INPUT_PROMPTS = {
+    "leak_key": (
+        "🔑 Ключ API Have I Been Pwned: haveibeenpwned.com/API/Key, хватает тарифа Core 1 (от $4,39 в месяц). "
+        "Пошагово: {guide}\n"
+        "Пришли ключ одним сообщением — я проверю его и сразу удалю сообщение."
+    ),
+    "leak_emails": (
+        "📧 Пришли через запятую почты, которые проверять, — до 10. Наружу они уйдут только на haveibeenpwned.com."
+    ),
     "rep_words": (
         "🏷 Пришли через запятую, как тебя и твои продукты ищут: имя и фамилию (обоими алфавитами, если так ищут), "
         "названия продуктов и сайтов — например: Семён Моргунов, Semyon Morgunov, FoundYou, Fingerprint. "
@@ -1690,6 +1752,7 @@ _PROMPT_GUIDES = {
     "cookie": "linkedin", "token": "instagram", "conn_youtube_key": "youtube",
     "rep_google": "reputation", "rep_yandex": "reputation", "rep_ai": "reputation",
     "conn_anthropic": "comments",
+    "leak_key": "leaks",
     "mail_box": "mail", "mail_worker": "mail",
 }
 

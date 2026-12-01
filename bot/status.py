@@ -37,6 +37,7 @@ from bot.monitors import (
     WARNING,
     comments,
     hygiene,
+    leaks,
     links,
     mail,
     outgoing,
@@ -229,6 +230,28 @@ async def _channel(db: Database, config: Config, now: datetime) -> Row:
     return Row(OK, t("событие {when}").format(when=await _local(db, config, last)))
 
 
+async def _leaks(db: Database, config: Config, now: datetime) -> Row:
+    """Have I Been Pwned, weekly: the old breaches are facts already told — ℹ️, not 🟠.
+    🟠 what only the owner can mend (no addresses, a key HIBP refuses), ⚠️ what
+    the next check may mend by itself (HIBP did not answer)."""
+    if not await leaks.emails(db):
+        return Row(WARNING, t("нет адресов — 🔓 Утечки почты → «📧 Почты»"))
+    found = await leaks.state(db)
+    if found.get("error"):
+        icon = WARNING if found["error"] in leaks.OWNERS else UNCHECKED
+        return Row(icon, t("без данных: {reason}").format(reason=leaks.reason(found["error"])))
+    checked = _at(found.get("checked_at"))
+    if checked is None:
+        return Row(PENDING, t("первая проверка — с ежедневным сбором"))
+    when = await _local(db, config, checked)
+    if now - checked > leaks.LATE:
+        return Row(UNCHECKED, t("проверка {when}").format(when=when))
+    n = len({name for names in (found.get("breaches") or {}).values() for name in names})
+    if n:
+        return Row(INFO, t("в утечках: {n}, проверено {when}").format(n=n, when=when))
+    return Row(OK, t("утечек нет, проверено {when}").format(when=when))
+
+
 async def _comments(db: Database, config: Config, now: datetime) -> Row:
     fails = int(await db.get_setting(comments.API_FAIL_KEY) or "0")
     if fails >= comments.API_FAIL_AFTER:
@@ -295,7 +318,7 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
 # Where a line that is not green is looked into. The site's address and token
 # are the hosting's settings: ⚙️ Настройки shows the deliveries.
 _FIX = {"followers": cb.DYNAMICS, "collection": cb.CONNECTIONS, "hygiene": cb.SECURITY, "mail": cb.MAIL,
-        "channel": cb.CHANNEL, "comments": cb.COMMENTS}
+        "channel": cb.CHANNEL, "comments": cb.COMMENTS, "leaks": cb.LEAKS}
 _DELIVERY_FIX = {outgoing.SITE: cb.SETTINGS, outgoing.TOFS: cb.WATCHDOG, outgoing.WATCHDOG: cb.WATCHDOG}
 # The lines that ask for a look: the problems, and what could not be checked or is not checked yet.
 NEEDS_A_LOOK = frozenset({CRITICAL, WARNING, UNCHECKED, UNMARKED})
@@ -319,6 +342,7 @@ _BUILDERS = {
     "hygiene": _hygiene,
     "channel": _channel,
     "comments": _comments,
+    "leaks": _leaks,
 }
 
 

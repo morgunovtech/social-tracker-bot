@@ -51,7 +51,7 @@ async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
     # Off or not connected is a choice: one line for all of them, not counted.
     assert lines["Отправки наружу"] == "➖ Отправки наружу — не заданы"
     assert found["Проверки"][-1].line == ("➖ Не подключено: Письма безопасности, Поиски в Google, Поиски в Яндексе, "
-                                          "ИИ-ассистенты, Комментарии, Для разработчика")
+                                          "ИИ-ассистенты, Утечки почты, Комментарии, Для разработчика")
     # A line a phone shows whole, but for that list: no status runs past about 40 characters here.
     shown = [row.line for rows in found.values() for row in rows][:-1]
     assert max(len(line) for line in shown if not line.startswith("➖ Не подключено")) <= 40, max(shown, key=len)

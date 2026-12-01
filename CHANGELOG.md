@@ -2,6 +2,15 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.24.0 — 2026-12-01
+
+**🔓 Утечки почты — Have I Been Pwned.** Whether the owner's email addresses are in a database leaked from a hacked site, by [Have I Been Pwned](https://haveibeenpwned.com) (HIBP). Two ways in, and they work together:
+
+- **Free:** subscribe the addresses at haveibeenpwned.com/NotifyMe and add `noreply@haveibeenpwned.com` to the filter that forwards security emails. A breach notice is 🟠 «почта в утечке данных» with what it means and what to do. It is recognised only from HIBP itself: «breach» and «pwned» from any other sender are not HIBP's finding, and HIBP's account mail (verifying an address, a subscription bought or ended — subjects taken from real mail) is not a breach. There is no sample of a breach notice yet, so it is matched by «pwned» or «breach» in its subject; anything else from HIBP still arrives as ℹ️.
+- **With an HIBP API key** (the Core 1 plan, from $4.39 a month), sent in the chat on 🔌 Подключения → 🔓 Утечки почты → «🔑 Ключ HIBP»: deleted from the chat, tried on HIBP's test address, kept only when HIBP takes it. Up to 10 addresses («📧 Почты»), checked once a week with the daily collection or at once with «🔄 Проверить сейчас». The first check says once what is known — every breach with its site, year and whether passwords leaked; after that only a new breach is an alert. A key HIBP refuses (401 — revoked, or the subscription ended) is said once, 🟠, with where to send a new one; HIBP not answering is ⚠️ on 🩺 and the screen, and the next week tries again.
+
+Passwords are not in the bot, by the owner's choice: it neither takes nor checks them. The screen sends that to the password manager — Google's «Проверка паролей» at passwords.google.com. Only the addresses leave the server, to `haveibeenpwned.com`; the key is a secret like the others — out of the backup and the log. 🩺 Все статусы has a row for it; 🧩 Мониторинги a switch. New guide: [docs/connect/leaks.md](docs/connect/leaks.md) ([English](docs/connect/leaks.en.md)); the privacy table, the setup table, the mail guide's senders and the mail worker's table name it.
+
 ## 1.23.0 — 2026-12-01
 
 What a manual pass through every screen of the owner's live bot found (2026-12-01), fixed.

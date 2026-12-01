@@ -40,7 +40,7 @@ from bot import (
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
 from bot.db import HELD_KEEP_DAYS, Database, utcnow
 from bot.i18n import LANGUAGES, set_language, t
-from bot.monitors import NO_PREVIEW, channel, comments, hygiene
+from bot.monitors import NO_PREVIEW, channel, comments, hygiene, leaks
 from bot.platforms import BY_ID, PLATFORM_IDS
 from bot.platforms import instagram as ig
 from bot.platforms.linkedin import collect_linkedin, plausible_count
@@ -76,7 +76,8 @@ LI_CONV_TIMEOUT = 120
 INPUT_KINDS = {cb.LI_COOKIE: "cookie", cb.IG_TOKEN: "token", cb.TZ_OTHER: "tz", cb.WD_URL: "watchdog",
                cb.REP_WORDS: "rep_words", **{entry: monitor for monitor, entry in cb.REP_KEYS.items()},
                **{entry: f"conn_{platform}" for platform, entry in cb.CONN_ADD.items()},
-               cb.CLAUDE_KEY: "conn_anthropic", cb.MAIL_BOX: "mail_box", cb.MAIL_WORKER: "mail_worker"}
+               cb.CLAUDE_KEY: "conn_anthropic", cb.MAIL_BOX: "mail_box", cb.MAIL_WORKER: "mail_worker",
+               cb.LEAK_KEY: "leak_key", cb.LEAK_EMAILS: "leak_emails"}
 # A service-account key file is small; anything bigger is not one.
 KEY_FILE_MAX_BYTES = 20_000
 
@@ -1068,6 +1069,36 @@ async def _store_rep_key(update: Update, context: ContextTypes.DEFAULT_TYPE, mon
     return True
 
 
+async def _store_leak_key(update: Update, context: ContextTypes.DEFAULT_TYPE, value: str) -> bool:
+    """Have I Been Pwned's key (🔓 Утечки почты → 🔑): out of the chat first,
+    then a request on HIBP's test address, kept only when HIBP took it.
+    False keeps the step open."""
+    config, db = _deps(context)
+    chat = update.effective_chat
+    deleted = True
+    try:
+        await update.message.delete()
+    except Exception:
+        deleted = False
+    note = "" if deleted else "\n" + t("🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную.")
+    await chat.send_message(t("⏳ Проверяю ключ…"))
+    async with aiohttp.ClientSession() as session:
+        error = await leaks.check_key(session, value)
+    if error is not None:
+        screen = ui.input_retry(
+            t("❌ HIBP не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
+                reason=leaks.reason(error)) + note
+        )
+        await chat.send_message(screen.text, **_markup(screen))
+        return False
+    await db.set_setting(leaks.KEY, value.strip())
+    await leaks.forget_failure(db)
+    tail = "" if await leaks.emails(db) else " " + t("Теперь пришли почты: «📧 Почты».")
+    screen = (await ui.leaks_screen(db, config)).noted(t("✅ Ключ HIBP принят.") + tail + note)
+    await chat.send_message(screen.text, **_markup(screen))
+    return True
+
+
 @_admin_only
 async def cmd_cookieage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     config, db = _deps(context)
@@ -1525,6 +1556,19 @@ async def _cb_watchdog(press: _Press, context, args: list[str]) -> None:
     await _show(press.query, screen)
 
 
+async def _cb_leaks(press: _Press, context, args: list[str]) -> None:
+    """leak — the screen; leak:now — the check now, not waiting for the week."""
+    config, db = _deps(context)
+    if args == ["now"]:
+        if not await db.get_setting(leaks.KEY) or not await leaks.emails(db):
+            return
+        await press.answer(t("⏳ Проверяю — по несколько секунд на почту"))
+        await leaks.run(context.bot, config, db, force=True)
+    elif args:
+        return
+    await _show(press.query, await ui.leaks_screen(db, config))
+
+
 async def _cb_mail(press: _Press, context, args: list[str]) -> None:
     """mail — the screen; mail:off:<box|wk> — asked first; mail:off:<box|wk>:yes — off."""
     config, db = _deps(context)
@@ -1573,6 +1617,7 @@ async def _screen(context, screen_id: str) -> ui.Screen | None:
         cb.WATCHDOG: lambda: ui.watchdog_screen(db, config),
         cb.REPUTATION: lambda: ui.reputation_screen(db, config),
         cb.MAIL: lambda: ui.mail_screen(db, config),
+        cb.LEAKS: lambda: ui.leaks_screen(db, config),
         cb.SETTINGS: lambda: ui.settings(db, config),
         cb.MONITORS: lambda: ui.monitors_screen(db, config),
         cb.OPEN_TIME: lambda: ui.report_time(db, config),
@@ -1678,6 +1723,7 @@ _ROUTES: dict[str, Route] = {
     cb.CONNECTIONS: _cb_connections,
     cb.WATCHDOG: _cb_watchdog,
     cb.REPUTATION: _cb_reputation,
+    cb.LEAKS: _cb_leaks,
     cb.SUMMARY: _cb_summary,
     cb.STATUS: _cb_status,
     cb.MAIL: _cb_mail,
@@ -1830,6 +1876,14 @@ async def input_conv_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             note += "\n" + t("Не вошли — больше {n} слов не беру: {rest}").format(
                 n=reputation.MAX_WORDS, rest=", ".join(sent[len(words):]))
         await _reply(update, (await ui.reputation_screen(db, config)).noted(note))
+    elif kind == "leak_emails":
+        found = leaks.parse_emails(value)
+        await db.set_setting(leaks.EMAILS_KEY, ", ".join(found))
+        note = t("✅ Почты для проверки: {emails}").format(emails=", ".join(found)) if found else t("Почты убраны")
+        await _reply(update, (await ui.leaks_screen(db, config)).noted(note))
+    elif kind == "leak_key" and not await _store_leak_key(update, context, value):
+        context.user_data["awaiting"] = kind
+        return AWAITING_INPUT
     elif kind in reputation.BY_MONITOR and not await _store_rep_key(update, context, kind, value):
         context.user_data["awaiting"] = kind
         return AWAITING_INPUT
