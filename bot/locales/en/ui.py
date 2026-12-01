@@ -269,7 +269,7 @@ STRINGS: dict[str, str] = {
     "ℹ️ N — пункт целиком, с его кнопками.": "ℹ️ N — the item in full, with its buttons.",
     "Сводка — строка на событие, 🔴 и 🟠 первыми, у каждого время; «ℹ️ N» под ней присылает пункт целиком. "
     "Полные тексты храню {days} дн.":
-        "The digest is a line per event, 🔴 and 🟠 first, each with its time; \"ℹ️ N\" under it sends the item "
+        "The digest is a line per event, 🔴 and 🟠 first, each with its time; «ℹ️ N» under it sends the item "
         "in full. I keep the full texts for {days} days.",
     "/modules — мониторинги": "/modules — monitors",
     "/comments — комментарии канала: что проверено и насколько точно": (
@@ -418,13 +418,13 @@ STRINGS: dict[str, str] = {
     "«{icons}» — что значат значки и что звонит.":
         "👋 Hi! I keep an eye on your accounts' followers and security.\n\n"
         "While everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, "
-        "links or admins, and emails about new sign-ins I report right away; \"🧾 Weekly summary\" comes "
+        "links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes "
         "on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), "
         "and ↳ gives the details of the line above.\n\n"
-        "Three buttons under the input field: \"{home}\" — the home screen, \"{about}\" — what I do and every "
-        "command, \"{icons}\" — what the icons mean and what rings.",
+        "Three buttons under the input field: «{home}» — the home screen, «{about}» — what I do and every "
+        "command, «{icons}» — what the icons mean and what rings.",
     "Это не похоже на число. Пришли только цифры, например 4520, или нажми «✖️ Отмена».":
-        "That does not look like a number. Send digits only, e.g. 4520, or press \"✖️ Cancel\".",
+        "That does not look like a number. Send digits only, e.g. 4520, or press «✖️ Cancel».",
     # «🔕 Помолчать…» on the home screen
     "🔕 Помолчать…": "🔕 Mute…",
     "<b>🔕 Помолчать</b>": "<b>🔕 Mute</b>",
@@ -434,7 +434,7 @@ STRINGS: dict[str, str] = {
     "<b>📖 Что я умею</b>": "<b>📖 What I do</b>",
     "Пока всё в порядке — молчу; о проблеме пишу сразу, а «🧾 Итоги недели» присылаю по расписанию. "
     "Сети, ключи и расписание — кнопками, без правки файлов.":
-        "While everything is fine, I stay quiet; I report a problem right away, and \"🧾 Weekly summary\" comes on "
+        "While everything is fine, I stay quiet; I report a problem right away, and «🧾 Weekly summary» comes on "
         "schedule. "
         "Networks, keys and the schedule are set with buttons — no files to edit.",
     "<b>Подписчики</b>": "<b>Followers</b>",
@@ -444,7 +444,7 @@ STRINGS: dict[str, str] = {
     "требует тебя, аудитория — сети по росту за неделю, с круглыми числами и прошлой неделей, канал, "
     "репутация, безопасность и как работал я сам; за ним — график за 30 дней. 1-го числа — итоги месяца.":
         "• The weekly report «🧾 Weekly summary» — on schedule, and by a button on the home screen at any moment: "
-        "what needs you, the audience — the networks by the week's growth, with milestones and the week before —, "
+        "what needs you; the audience, the networks by the week's growth, with milestones and the week before; "
         "the channel, reputation, security and how I worked myself; then a 30-day chart. On the 1st — the month's "
         "results.",
     "• Сразу пишу о падении подписчиков, наплыве ботов, круглом числе и о том, что сбор не работает.":
@@ -467,10 +467,10 @@ STRINGS: dict[str, str] = {
     "<b>Сам за собой</b>": "<b>Looking after myself</b>",
     "• По воскресеньям присылаю бэкап базы (и по кнопке «📦 Бэкап сейчас» в настройках). Пришли файл "
     "обратно — верну историю, уже собранное не перезапишется.":
-        "• On Sundays I send a database backup (and on \"📦 Backup now\" in the settings). Send the file "
+        "• On Sundays I send a database backup (and on «📦 Backup now» in the settings). Send the file "
         "back — I bring the history back without overwriting what is already collected.",
     "• После обновления пишу «🔄 Бот обновился», по воскресеньям — об уязвимостях в своих пакетах.":
-        "• After an update I write \"🔄 The bot has been updated\", on Sundays — about vulnerabilities in my packages.",
+        "• After an update I write «🔄 The bot has been updated», on Sundays — about vulnerabilities in my packages.",
     "• Если обновление поменяло, когда и как я пишу, а ты — нет, скажу об этом один раз, с кнопкой на настройку.":
         "• If an update changed when and how I write while you didn't, I say so once, with a button to the setting.",
     "<b>Где что</b>": "<b>Where things are</b>",
@@ -478,8 +478,8 @@ STRINGS: dict[str, str] = {
     "«🔄 Обновить данные», «🧾 Итоги недели», 🩺 Все статусы, 📈 Динамика, 🛡 Безопасность, 📣 Канал, "
     "🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки.":
         "🏠 Home — what needs you first, then the networks, the channel, reputation and security; "
-        "\"🔄 Refresh data\", \"🧾 Weekly summary\", 🩺 All statuses, 📈 Trends, 🛡 Security, 📣 Channel, "
-        "🔌 Connections, \"🔕 Mute…\", ⚙️ Settings.",
+        "«🔄 Refresh data», «🧾 Weekly summary», 🩺 All statuses, 📈 Trends, 🛡 Security, 📣 Channel, "
+        "🔌 Connections, «🔕 Mute…», ⚙️ Settings.",
     "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
         "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
     "<b>Команды</b> — короткие пути к тому же, что на кнопках:": "<b>Commands</b> — shortcuts to what the buttons do:",
@@ -505,12 +505,12 @@ STRINGS: dict[str, str] = {
     "<b>Что звонит</b>": "<b>What rings</b>",
     "Звонит только 🔴 — даже ночью, в тихие часы и в «🔕 Помолчать». Остальное приходит без звука, "
     "а в тихие часы и в тишине ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука.":
-        "Only 🔴 rings — even at night, in quiet hours and during \"🔕 Mute\". Everything else arrives silently, "
+        "Only 🔴 rings — even at night, in quiet hours and during «🔕 Mute». Everything else arrives silently, "
         "and in quiet hours or while muted it waits and comes as one digest. The scheduled report is silent too.",
     "Помолчать — «🔕 Помолчать…» на главной или /mute 8h; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
     "«⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
-        "To mute — \"🔕 Mute…\" on the home screen or /mute 8h; quiet hours — ⚙️ Settings → 🔔 When to write. "
-        "\"⚙️ Stop sending these\" under an alert switches such notifications off.",
+        "To mute — «🔕 Mute…» on the home screen or /mute 8h; quiet hours — ⚙️ Settings → 🔔 When to write. "
+        "«⚙️ Stop sending these» under an alert switches such notifications off.",
     "/icons — значки: что значат и что звонит": "/icons — the icons: what they mean and what rings",
     # ⏱ Сторож (bot/watchdog.py, bot/ui.py)
     "⏱ Сторож": "⏱ Watchdog",
@@ -558,6 +558,7 @@ STRINGS: dict[str, str] = {
         "📸 Instagram token",
     "💼 Первое число LinkedIn":
         "💼 First LinkedIn count",
+    "«✏️» меняет сеть или убирает её.": "«✏️» changes a network or removes it.",
     "«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.":
         "«➕» connects a network right here, «✏️» changes or removes it.",
     "Ссылка задана в настройках хостинга (HEALTHCHECK_URL). Пришли другую — она её заменит.":

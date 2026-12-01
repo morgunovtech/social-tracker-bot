@@ -30,7 +30,7 @@ STRINGS: dict[str, str] = {
         "Wrong format. It must be HH:MM, for example: /settime 08:00",
     "✅ Отчёт теперь в {time}": "✅ The report now comes at {time}",
     "❌ Не понял дни: «{days}».\nПримеры: /setday sat, /setday mon,thu, /setday mon-fri, /setday daily":
-        "❌ Could not read the days: \"{days}\".\n"
+        "❌ Could not read the days: «{days}».\n"
         "Examples: /setday sat, /setday mon,thu, /setday mon-fri, /setday daily",
     "✅ Отчёт: {days}": "✅ Report: {days}",
     "✅ Коротко без изменений: включено": "✅ Short when unchanged: on",
@@ -115,7 +115,7 @@ STRINGS: dict[str, str] = {
     "(«📦 Еженедельный бэкап базы») или пришли файл .db с подписью /restore.\n\n"
     "Данные из бэкапа добавятся к текущим: уже собранное не перезапишется.":
         "To bring the history back, reply /restore to the backup message "
-        "(\"📦 Weekly database backup\") or send the .db file with the caption /restore.\n\n"
+        "(«📦 Weekly database backup») or send the .db file with the caption /restore.\n\n"
         "The backup is merged into the current data: nothing already collected is overwritten.",
     "❌ Файл больше 20 МБ — Telegram не даст боту его скачать.":
         "❌ The file is over 20 MB — Telegram will not let the bot download it.",
@@ -135,7 +135,7 @@ STRINGS: dict[str, str] = {
     "Чтобы вернуть историю, пришли файл бэкапа («📦 Еженедельный бэкап базы») и подтверди кнопкой, "
     "или ответь на него командой /restore.\n\n"
     "Данные из бэкапа добавятся к текущим: уже собранное не перезапишется.":
-        "To bring the history back, send the backup file (\"📦 Weekly database backup\") and confirm with the button, "
+        "To bring the history back, send the backup file («📦 Weekly database backup») and confirm with the button, "
         "or reply to it with /restore.\n\n"
         "The backup's data is added to the current data: what is already collected is not overwritten.",
     "Это бэкап базы? Могу вернуть из него историю — уже собранное не перезапишется.":
@@ -182,27 +182,27 @@ STRINGS: dict[str, str] = {
     "Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки.":
         "Didn't get that. Everything is on the buttons under the input field: 🏠 Home, 📖 What I do, ❓ Icons.",
     "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»":
-        "This button is outdated — here is the home screen. It is always under the input field: \"🏠 Home\"",
+        "This button is outdated — here is the home screen. It is always under the input field: «🏠 Home»",
     "Полного текста уже нет: я храню его {days} дн. после сводки.":
         "The full text is gone: I keep it for {days} days after the digest.",
     "Отменять нечего: сейчас я ничего не жду.": "Nothing to cancel: I am not waiting for anything.",
     "Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода.":
-        "No such command. Every command is in \"📖 What I do\" under the input field.",
+        "No such command. Every command is in «📖 What I do» under the input field.",
     "Главные кнопки теперь под полем ввода: 🏠 Главная, 📖 Что я умею и ❓ Значки. Меню ☰ убрал — "
     "команды работают как раньше, а «🔄 Обновить данные» и «🔕 Помолчать…» — на главной.":
         "The main buttons are now under the input field: 🏠 Home, 📖 What I do and ❓ Icons. The ☰ menu is gone — "
-        "commands work as before, and \"🔄 Refresh data\" and \"🔕 Mute…\" are on the home screen.",
+        "commands work as before, and «🔄 Refresh data» and «🔕 Mute…» are on the home screen.",
     # ⏱ Сторож from the chat
     "🟠 Удалить сообщение со ссылкой не получилось — удали его из чата вручную.":
         "🟠 Could not delete the message with the link — delete it from the chat yourself.",
     "❌ Нужна ссылка https://…, например https://hc-ping.com/… из healthchecks.io. "
     "Пришли её ещё раз или нажми «✖️ Отмена».":
         "❌ It needs an https://… link, e.g. https://hc-ping.com/… from healthchecks.io. "
-        "Send it again or press \"✖️ Cancel\".",
+        "Send it again or press «✖️ Cancel».",
     "❌ Сторож не на связи: {reason}. Проверь, что ссылка скопирована целиком и check не удалён, "
     "и пришли её ещё раз — или нажми «✖️ Отмена».":
         "❌ The watchdog is not reachable: {reason}. Check that the whole link was copied and the check was not "
-        "deleted, and send it again — or press \"✖️ Cancel\".",
+        "deleted, and send it again — or press «✖️ Cancel».",
     "✅ Сторож подключён и на связи ({who}). Дальше отмечаюсь после каждого ежедневного сбора.":
         "✅ The watchdog is connected and reachable ({who}). From now on I check in after every daily collection.",
     "✅ Сторож на связи": "✅ The watchdog is reachable",

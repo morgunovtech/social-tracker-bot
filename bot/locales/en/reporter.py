@@ -42,11 +42,11 @@ STRINGS: dict[str, str] = {
     "🐌 Слабее всех: {label}, {pct}": "🐌 Weakest: {label}, {pct}",
     "📈 Всего — {total} ({delta} за месяц)": "📈 Total — {total} ({delta} this month)",
     # --- history tables
-    "<b>📋 Все платформы · {days} дн.</b>": "<b>📋 All platforms · {days} d.</b>",
+    "<b>📋 Все платформы · {days} дн.</b>": "<b>📋 All platforms · {days} days</b>",
     "За последние {days} дн. данных нет.": "No data for the last {days} days.",
     "Дата": "Date",
     " (поместились последние {n} дн.)": " (only the last {n} days fit)",
-    "<b>📋 {label} · {days} дн.</b>": "<b>📋 {label} · {days} d.</b>",
+    "<b>📋 {label} · {days} дн.</b>": "<b>📋 {label} · {days} days</b>",
     "Подписчики": "Followers",
     "Изменение": "Change",
     # --- bot/tofs_status.py: the lines on the TofsDevOps main screen

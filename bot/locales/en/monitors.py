@@ -484,7 +484,7 @@ STRINGS: dict[str, str] = {
         "Sign in to linkedin.com and copy the li_at cookie (DevTools → Application → Cookies).",
     "Прислать его: 🔌 Подключения → 💼 LinkedIn → «🔑 Прислать cookie» или /setcookie. "
     "Или вводить число вручную.":
-        "Send it: 🔌 Connections → 💼 LinkedIn → \"🔑 Send the cookie\" or /setcookie. Or enter the number by hand.",
+        "Send it: 🔌 Connections → 💼 LinkedIn → «🔑 Send the cookie» or /setcookie. Or enter the number by hand.",
     "Число Instagram и проверка профиля остановились.": "The Instagram number and the profile check have stopped.",
     "истёк срок токена, заданный в настройках приложения Meta, или Meta его отозвала: удалили приложение "
     "или тестировщика; реже — сбой у Meta":
@@ -499,7 +499,7 @@ STRINGS: dict[str, str] = {
     "developers.facebook.com → приложение → API setup with Unified login → Generate token.":
         "developers.facebook.com → the app → API setup with Unified login → Generate token.",
     "Прислать его: 🔌 Подключения → 📸 Instagram → «🔑 Прислать токен» или /igtoken.":
-        "Send it: 🔌 Connections → 📸 Instagram → \"🔑 Send the token\" or /igtoken.",
+        "Send it: 🔌 Connections → 📸 Instagram → «🔑 Send the token» or /igtoken.",
     "Instagram подключён в .env, но число не собирается: токена нет.":
         "Instagram is connected in .env, but the number is not collected: there is no token.",
     "токен ещё не присылали или он не пережил восстановление из бэкапа — бэкап делается без секретов":

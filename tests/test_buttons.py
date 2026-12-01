@@ -249,14 +249,14 @@ async def test_connections_screen_states(config, db):
     screen = await ui.connections(db, config)
     assert "Telegram — @test_channel · ⏳ первый сбор ещё не был" in screen.text
     assert "➖ Instagram — не подключено\n" in screen.text
-    assert "LinkedIn — https://www.linkedin.com/in/test/ · ✏️ число вручную" in screen.text
+    assert "LinkedIn — linkedin.com/in/test · ✏️ число вручную" in screen.text
     assert buttons(screen.keyboard) == {
         "conn:ig": "➕ Instagram", "li": "💼 LinkedIn", "wd": "⏱ Сторож", "rep": "🔎 Репутация", "cm": "💬 Комментарии", "mail": "✉️ Письма безопасности",
         "conn:tg": "✏️ Telegram", "conn:yt": "✏️ YouTube", "conn:li": "✏️ LinkedIn", "home": "🏠 Главная"}
     await db.set_setting("linkedin_li_at", COOKIE)
     assert "🟠 подтверди первое число" in (await ui.connections(db, config)).text
     await db.upsert("linkedin", 4500, source="cookie")
-    assert "LinkedIn — https://www.linkedin.com/in/test/ · ✅ собирается" in (await ui.connections(db, config)).text
+    assert "LinkedIn — linkedin.com/in/test · ✅ собирается" in (await ui.connections(db, config)).text
     await db.set_setting("cookie_expired_alerted", "1")
     assert "🟠 cookie отклонён" in (await ui.connections(db, config)).text
     assert {"li:cookie", "li:enter", "conn"} <= set(buttons((await ui.linkedin(db, config)).keyboard))

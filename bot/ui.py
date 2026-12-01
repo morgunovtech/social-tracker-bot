@@ -613,6 +613,8 @@ async def connections(db: Database, config: Config) -> Screen:
             continue
         change.append(_button(f"✏️ {platform.label}", CONN_ADD[platform.id]))
         target = esc(platform.target(config))
+        if platform.id == "linkedin":            # the address without its scheme: the line fits a phone
+            target = target.removeprefix("https://").removeprefix("www.").rstrip("/")
         if platform.id == "telegram" and (title := await chat_connections.telegram_title(db, config)):
             target = f"«{esc(title)}»"
         latest = await db.get_latest(platform.id)
@@ -651,7 +653,9 @@ async def connections(db: Database, config: Config) -> Screen:
         lines.append(t("{icon} ✉️ Письма безопасности — не подключены").format(icon=UNAVAILABLE))
     rows.append([_button(t("⏱ Сторож"), WATCHDOG), _button(t("🔎 Репутация"), REPUTATION)])
     rows.append([_button(t("💬 Комментарии"), COMMENTS), _button(t("✉️ Письма безопасности"), MAIL)])
-    lines += ["", t("«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.")]
+    # Only the buttons on the screen: with every network connected there is no «➕» (until 1.23.0 the hint named it).
+    lines += ["", t("«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.") if add
+              else t("«✏️» меняет сеть или убирает её.")]
     rows = [add[i:i + 2] for i in range(0, len(add), 2)] + rows + [change[i:i + 2] for i in range(0, len(change), 2)]
     rows.append(_home())
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
