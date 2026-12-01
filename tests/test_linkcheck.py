@@ -115,14 +115,20 @@ def test_the_site_of_an_address():
 # --- the databases ----------------------------------------------------------------------------
 
 class Resp:
-    def __init__(self, status=200, body=None, content_type="application/json", text=None):
+    def __init__(self, status=200, body=None, content_type="application/json", text=None, raw=None):
         self.status = status
         self._body = body
         self._text = text
+        self._raw = raw
         self.headers = {"content-type": content_type}
 
     async def json(self, content_type=None):
         return self._body
+
+    async def read(self):
+        if self._raw is not None:
+            return self._raw
+        return b"" if self._body is None else json.dumps(self._body).encode()
 
     async def text(self):
         return self._text if self._text is not None else ("" if self._body is None else json.dumps(self._body))
@@ -171,16 +177,55 @@ def _fresh_google_cache():
     sources._GOOGLE_CACHE.clear()
 
 
-def _google_listing(url, threat="SOCIAL_ENGINEERING", attributes=()):
+def _pb_varint(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte, n = n & 0x7F, n >> 7
+        out.append(byte | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def _pb(number: int, value) -> bytes:
+    """One field: an int as a varint, bytes length-delimited."""
+    if isinstance(value, int):
+        return _pb_varint(number << 3) + _pb_varint(value)
+    return _pb_varint(number << 3 | 2) + _pb_varint(len(value)) + value
+
+
+THREAT_NUMBER = {"MALWARE": 1, "SOCIAL_ENGINEERING": 2, "UNWANTED_SOFTWARE": 3,
+                 "POTENTIALLY_HARMFUL_APPLICATION": 4, "SOMETHING_NEW": 9}
+ATTRIBUTE_NUMBER = {"CANARY": 1, "FRAME_ONLY": 2, "SOMETHING_NEW": 7}
+
+
+def _google_listing(url, threat="SOCIAL_ENGINEERING", attributes=(), as_json=False):
+    """Google's answer listing url, as hashes:search sends it: protobuf
+    (google/security/safebrowsing/v5/safebrowsing.proto)."""
     full = hashlib.sha256(addr.expressions(url)[0].encode()).digest()
 
     def answer(kwargs):
         asked = [v for k, v in kwargs["params"] if k == "hashPrefixes"]
         assert base64.b64encode(full[:4]).decode().rstrip("=") in asked
-        detail = {"threatType": threat, **({"attributes": list(attributes)} if attributes else {})}
-        return Resp(body={"fullHashes": [{"fullHash": base64.b64encode(full).decode(), "fullHashDetails": [detail]}],
-                          "cacheDuration": "300s"})
+        if as_json:
+            detail = {"threatType": threat, **({"attributes": list(attributes)} if attributes else {})}
+            return Resp(body={"fullHashes": [{"fullHash": base64.b64encode(full).decode(),
+                                              "fullHashDetails": [detail]}], "cacheDuration": "300s"})
+        detail = _pb(1, THREAT_NUMBER[threat])
+        if attributes:                                     # packed, as proto3 sends a repeated enum
+            detail += _pb(2, b"".join(_pb_varint(ATTRIBUTE_NUMBER[a]) for a in attributes))
+        entry = _pb(1, full) + _pb(2, detail)
+        return Resp(raw=_pb(1, entry) + _pb(2, _pb(1, 300)), content_type="application/x-protobuf")
     return answer
+
+
+# Google's own answer to a wrong key (protobuf google.rpc.Status), as it came on 2026-12-01.
+GOOGLE_BAD_KEY = bytes.fromhex(
+    "0803122f415049206b6579206e6f742076616c69642e20506c65617365207061737320612076616c696420415049206b65792e1a75"
+    "0a28747970652e676f6f676c65617069732e636f6d2f676f6f676c652e7270632e4572726f72496e666f12490a0f4150495f4b45"
+    "595f494e56414c4944120e676f6f676c65617069732e636f6d1a260a0773657276696365121b7361666562726f7773696e672e67"
+    "6f6f676c65617069732e636f6d1a6b0a2f747970652e676f6f676c65617069732e636f6d2f676f6f676c652e7270632e4c6f6361"
+    "6c697a65644d65737361676512380a05656e2d5553122f415049206b6579206e6f742076616c69642e20506c6561736520706173"
+    "7320612076616c696420415049206b65792e")
 
 
 async def test_google_gets_only_hash_prefixes():
@@ -189,7 +234,7 @@ async def test_google_gets_only_hash_prefixes():
     answer = await sources.google(session, "k", a)
     assert answer.state == "listed" and answer.threats == ("phishing",)
     params = session.calls[0]["params"]
-    assert ("key", "k") in params and ("$alt", "json") in params
+    assert ("key", "k") in params and not any(k == "$alt" for k, _ in params)   # JSON is refused for a real key
     assert not any("evil" in str(v) or "me@x.io" in str(v) for _, v in params)
     assert all(len(base64.b64decode(v + "==")) == 4 for k, v in params if k == "hashPrefixes")
     # Cached for its duration: no second request.
@@ -206,8 +251,11 @@ async def test_google_disregards_what_it_must():
     session = Session({sources.GOOGLE_URL: _google_listing(a.lookup, threat="SOMETHING_NEW")})
     assert (await sources.google(session, "k", a)).state == "clean"
     sources._GOOGLE_CACHE.clear()
-    session = Session({sources.GOOGLE_URL: Resp(body={})})
-    assert (await sources.google(session, "k", a)).state == "clean"
+    session = Session({sources.GOOGLE_URL: Resp(raw=b"", content_type="application/x-protobuf")})
+    assert (await sources.google(session, "k", a)).state == "clean"      # nothing listed: an empty message
+    sources._GOOGLE_CACHE.clear()
+    session = Session({sources.GOOGLE_URL: _google_listing(a.lookup, threat="MALWARE", as_json=True)})
+    assert (await sources.google(session, "k", a)).threats == ("malware",)   # JSON, should Google send it
 
 
 async def test_google_failures_are_named():
@@ -222,8 +270,10 @@ async def test_google_failures_are_named():
         (Resp(403, {"error": {"status": "PERMISSION_DENIED", "details": [
             {"reason": "API_KEY_IP_ADDRESS_BLOCKED"}]}}), "key_restricted"),
         (Resp(403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "ACCESS_DENIED"}]}}), "key"),
+        (Resp(400, raw=GOOGLE_BAD_KEY, content_type="application/x-protobuf"), "key_invalid"),
+        (Resp(400, raw=b"\x12\x1bUnsupported Output Format", content_type="application/x-protobuf"), "http:400"),
         (Resp(429, {}), "limit"),
-        (Resp(200, None, content_type="application/x-protobuf"), "format"),
+        (Resp(200, raw=b"\x0a\xff\xff", content_type="application/x-protobuf"), "format"),
         (aiohttp.ClientConnectionError(), "connect"),
     ]
     for answer, code in cases:
@@ -303,7 +353,7 @@ async def test_a_key_is_tried_before_it_is_kept():
     probe = Session({sources.GOOGLE_URL: _google_listing("https://testsafebrowsing.appspot.com/s/phishing.html")})
     assert await sources.try_key(probe, "google", "k") is None
     sources._GOOGLE_CACHE.clear()
-    assert await sources.try_key(Session({sources.GOOGLE_URL: Resp(content_type="application/x-protobuf")}),
+    assert await sources.try_key(Session({sources.GOOGLE_URL: Resp(raw=b"\x0a\x05", content_type="x/y")}),
                                  "google", "k") == "format"
 
 

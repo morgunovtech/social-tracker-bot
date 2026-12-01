@@ -1,8 +1,8 @@
 """The databases a link is asked about, each with the owner's own key, and
 what each one gets — never more than it needs:
 
-• Google Safe Browsing (v5 hashes:search): four-byte prefixes of the
-  SHA-256 of the address's expressions — not the address.
+• Google Safe Browsing (v5 hashes:search, answers in protobuf only): four-byte
+  prefixes of the SHA-256 of the address's expressions — not the address.
 • Yandex Safe Browsing (v4 threatMatches:find): the address without its query
   and fragment (where a sign-in token or an e-mail sits). Yandex's terms ask
   for «Проверено Яндексом» by its answer and allow it to keep what it is sent.
@@ -21,6 +21,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -111,6 +112,91 @@ def _seconds(duration: str | None) -> float:
         return 0.0
 
 
+# --- protobuf: hashes:search answers only in it ----------------------------------------------
+# «$alt=json» is refused with «Unsupported Output Format» once the key is valid
+# (an invalid key's error still comes as JSON — which is how 1.25.0 shipped
+# asking for JSON; the owner's real key found it, 2026-12-01). A few lines
+# read the wire format; the field numbers are those of
+# google/security/safebrowsing/v5/safebrowsing.proto (googleapis).
+_THREAT_NUMBERS = {1: "MALWARE", 2: "SOCIAL_ENGINEERING", 3: "UNWANTED_SOFTWARE", 4: "POTENTIALLY_HARMFUL_APPLICATION"}
+_ATTRIBUTE_NUMBERS = {0: "THREAT_ATTRIBUTE_UNSPECIFIED", 1: "CANARY", 2: "FRAME_ONLY"}
+
+
+def _varint(buf: bytes, i: int) -> tuple[int, int]:
+    value = shift = 0
+    while True:
+        byte = buf[i]
+        i += 1
+        value |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return value, i
+        shift += 7
+        if shift > 63:
+            raise ValueError("varint too long")
+
+
+def _fields(buf: bytes) -> list[tuple[int, int, object]]:
+    """(field number, wire type, value) of one protobuf message."""
+    out: list[tuple[int, int, object]] = []
+    i = 0
+    while i < len(buf):
+        key, i = _varint(buf, i)
+        number, wire = key >> 3, key & 7
+        if wire == 0:
+            value, i = _varint(buf, i)
+        elif wire == 2:
+            size, i = _varint(buf, i)
+            value, i = buf[i:i + size], i + size
+        elif wire in (1, 5):
+            size = 8 if wire == 1 else 4
+            value, i = buf[i:i + size], i + size
+        else:
+            raise ValueError(f"wire type {wire}")
+        if i > len(buf):
+            raise ValueError("truncated")
+        out.append((number, wire, value))
+    return out
+
+
+def _numbers(wire: int, value) -> list[int]:
+    """A repeated enum: one varint, or packed ones."""
+    if wire == 0:
+        return [value]
+    found, i = [], 0
+    while i < len(value):
+        n, i = _varint(value, i)
+        found.append(n)
+    return found
+
+
+def _search_response(raw: bytes) -> dict:
+    """SearchHashesResponse → the shape of its JSON form, which the rest reads."""
+    hashes, seconds = [], 0.0
+    for number, wire, value in _fields(raw):
+        if number == 1 and wire == 2:                       # FullHash full_hashes = 1
+            entry: dict = {"fullHash": b"", "fullHashDetails": []}
+            for n2, w2, v2 in _fields(value):
+                if n2 == 1 and w2 == 2:                     # bytes full_hash = 1
+                    entry["fullHash"] = bytes(v2)
+                elif n2 == 2 and w2 == 2:                   # FullHashDetail full_hash_details = 2
+                    detail: dict = {"threatType": None, "attributes": []}
+                    for n3, w3, v3 in _fields(v2):
+                        if n3 == 1 and w3 == 0:             # ThreatType threat_type = 1
+                            detail["threatType"] = _THREAT_NUMBERS.get(v3, f"UNKNOWN_{v3}")
+                        elif n3 == 2:                       # repeated ThreatAttribute attributes = 2
+                            detail["attributes"] += [_ATTRIBUTE_NUMBERS.get(a, f"UNKNOWN_{a}")
+                                                     for a in _numbers(w3, v3)]
+                    entry["fullHashDetails"].append(detail)
+            hashes.append(entry)
+        elif number == 2 and wire == 2:                     # Duration cache_duration = 2
+            for n2, w2, v2 in _fields(value):
+                if n2 == 1 and w2 == 0:
+                    seconds += v2
+                elif n2 == 2 and w2 == 0:
+                    seconds += v2 / 1e9
+    return {"fullHashes": hashes, "cacheDuration": f"{seconds}s"}
+
+
 def _google_details(entry: dict) -> tuple[str, ...]:
     found = []
     for detail in entry.get("fullHashDetails") or []:
@@ -128,19 +214,23 @@ async def google(session: aiohttp.ClientSession, key: str, address: Address) -> 
     now = time.monotonic()
     ask = [p for p in prefixes if _GOOGLE_CACHE.get(p, (0.0, []))[0] <= now]
     if ask:
-        params = [("key", key), ("$alt", "json")]
+        params = [("key", key)]
         params += [("hashPrefixes", base64.b64encode(p).decode("ascii").rstrip("=")) for p in ask]
         async with session.get(GOOGLE_URL, params=params, timeout=TIMEOUT,
                                headers={"user-agent": USER_AGENT}) as resp:
             if resp.status != 200:
                 raise _Failed(await _google_error(resp))
-            if "json" not in resp.headers.get("content-type", ""):
-                raise _Failed("format")
-            body = await resp.json(content_type=None) or {}
+            raw = await resp.read()
+            json_answer = "json" in resp.headers.get("content-type", "")
+        try:
+            body = (json.loads(raw or b"{}") or {}) if json_answer else _search_response(raw)
+        except (ValueError, IndexError) as e:
+            raise _Failed("format") from e
         expires = now + _seconds(body.get("cacheDuration"))
         fresh: dict[bytes, list[tuple[bytes, tuple[str, ...]]]] = {p: [] for p in ask}
         for entry in body.get("fullHashes") or []:
-            full = _b64(entry.get("fullHash") or "")
+            full = entry.get("fullHash") or b""
+            full = full if isinstance(full, bytes) else _b64(full)
             if full[:4] in fresh:
                 fresh[full[:4]].append((full, _google_details(entry)))
         for prefix, entries in fresh.items():
@@ -172,15 +262,25 @@ _GOOGLE_REASONS = {
 
 
 async def _google_error(resp: aiohttp.ClientResponse) -> str:
-    """Why Google refused, from its error body (google.rpc.ErrorInfo), logged
-    — the body names no key."""
+    """Why Google refused, from its error body (google.rpc.Status with an
+    ErrorInfo; JSON or protobuf), logged — the body names no key."""
     try:
-        body = await resp.json(content_type=None) or {}
+        raw = await resp.read()
     except Exception:
-        body = {}
-    error = body.get("error") if isinstance(body, dict) else None
-    error = error if isinstance(error, dict) else {}
-    reasons = [str(d.get("reason")) for d in error.get("details") or [] if isinstance(d, dict) and d.get("reason")]
+        raw = b""
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        error = body.get("error") if isinstance(body.get("error"), dict) else {}
+        reasons = [str(d.get("reason")) for d in error.get("details") or []
+                   if isinstance(d, dict) and d.get("reason")]
+    else:                                     # protobuf: the reason and the message are plain text in it
+        text = raw.decode("utf-8", "replace")
+        reasons = [r for r in re.findall(r"[A-Z][A-Z0-9_]{5,}", text) if "_" in r]
+        phrases = re.findall(r"[ -~]{12,}", text)
+        error = {"message": max(phrases, key=len) if phrases else ""}
     logger.warning("Google Safe Browsing refused: HTTP %s %s %s", resp.status, error.get("status", ""),
                    ",".join(reasons) or str(error.get("message", ""))[:120])
     for found in reasons:
