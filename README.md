@@ -101,7 +101,7 @@ Everything below is off the path of a first install.
 
 ## What it creates outside the repo
 
-- A Telegram bot (@BotFather) and, if you use it, a YouTube Data API key in a Google Cloud project.
+- A Telegram bot (@BotFather) and, if you use it, a YouTube Data API key in a Google Cloud project. The author's own instance, @mrgsoctrackbot, has its About and description in [docs/bot-profile.json](docs/bot-profile.json) (English by default, Russian for Russian Telegram); Telegram keeps its own copy.
 - On Railway: a project with one service built from this repository and a volume at `/app/data` — the template (`social-tracker-bot`) creates them; delete the project to tear down.
 - A public package on GitHub, `ghcr.io/morgunovtech/social-tracker-bot` — the image CI publishes on every green `main`; delete it under the repository's Packages.
 - For Instagram: a Meta app with the Instagram API use case, a business portfolio it belongs to, a «Facebook Login for Business» configuration and the Instagram Tester role on your account. Teardown: remove the app on [developers.facebook.com](https://developers.facebook.com/apps/) (Settings → Basic → Remove app), the portfolio in Meta Business Suite → Business settings → Business info, and the app under Instagram → Settings → Website permissions.
