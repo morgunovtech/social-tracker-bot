@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 import aiohttp
 
 from bot import __version__
-from bot.linkcheck.address import Address, expressions
+from bot.linkcheck.address import Address, expressions, shared
 
 logger = logging.getLogger(__name__)
 
@@ -358,6 +358,8 @@ async def urlhaus(session: aiohttp.ClientSession, key: str, address: Address) ->
     detail = {"online": len(online), "dbl": dbl}
     if exact or dbl in DBL_RED:
         return Answer("urlhaus", "listed", ("malware",) if exact else ("phishing",), detail)
+    if shared(address):            # GitHub, Drive, Dropbox: others' files, not this link
+        return Answer("urlhaus", "clean", (), detail)
     if online or dbl in DBL_ORANGE:
         return Answer("urlhaus", "suspicious", ("malware_host",), detail)
     return Answer("urlhaus", "clean", (), detail)

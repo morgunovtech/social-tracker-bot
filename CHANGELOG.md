@@ -2,6 +2,10 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.25.3 — 2026-12-01
+
+- **🔗 Проверка ссылок: github.com is not «suspicious».** URLhaus is asked about the host. For github.com it answered with 100 malware files of other users, so the owner's own GitHub link read 🟠 «с этого сайта сейчас раздают вредоносные программы». On a platform anyone uploads to, only the exact link counts now. That covers the brands' own sites, GitHub, Dropbox, Discord, Mega, file hosts and shorteners. A dedicated site with malware files online still reads 🟠.
+
 ## 1.25.2 — 2026-12-01
 
 - **🔗 Проверка ссылок: Google Safe Browsing works with a real key.** 1.25.0 asked `hashes:search` for JSON (`$alt=json`). Google refuses that with «Unsupported Output Format» once the key is valid. A wrong key's error still comes back as JSON, which is the only case the release was checked against before shipping. The owner's real keys found it in the log 1.25.1 added. The bot now reads Google's protobuf answer: a few lines of wire-format reading, no new dependency, with the field numbers of `google/security/safebrowsing/v5/safebrowsing.proto`. It reads Google's protobuf errors too, so a refused key still says why. JSON is read as well, should Google ever send it.
