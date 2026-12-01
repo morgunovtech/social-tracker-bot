@@ -1160,9 +1160,12 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 @_admin_only
 async def on_unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(
-        t("Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода."), reply_markup=ui.persistent_keyboard()
-    )
+    # /cancel is a command only inside an input step; outside one it is listed
+    # in «📖 Что я умею» all the same, so «no such command» would read as a lie.
+    command = (update.message.text or "").split()[0].split("@")[0].lower()
+    text = t("Отменять нечего: сейчас я ничего не жду.") if command == "/cancel" \
+        else t("Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода.")
+    await update.message.reply_text(text, reply_markup=ui.persistent_keyboard())
 
 
 @_admin_only
@@ -1786,7 +1789,10 @@ async def input_conv_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if kind is None:
         return ConversationHandler.END
     context.user_data["awaiting"] = kind
-    await _show(query, ui.input_prompt(kind))
+    # «✏️ <network>»: what the next message would replace.
+    platform = BY_ID.get(kind.removeprefix("conn_")) if kind.startswith("conn_") else None
+    current = platform.target(config) if platform and platform.enabled(config) else None
+    await _show(query, ui.input_prompt(kind, current))
     return AWAITING_INPUT
 
 

@@ -430,7 +430,7 @@ async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
     assert "Точность по твоим отметкам: 50% (1 из 2)" in screen.text
     assert buttons(screen.keyboard) == {
         "mod:comments:cm": "✅ Комментарии", "cm:key": "✏️ Ключ Claude", "cm:lim:100": "100", "cm:lim:300": "✅ 300",
-        "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "sec": "← Безопасность"}
+        "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "sec": "← Безопасность", "conn": "← Подключения"}
 
     unconfigured = await ui.comments_screen(db, dataclasses.replace(config, anthropic_api_key=None))
     assert "Не подключено: нужен ключ Claude API" in unconfigured.text

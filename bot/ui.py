@@ -1092,7 +1092,9 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                 )
             else:
                 lines.append(t("Отмечай карточки кнопками — из отметок складывается точность."))
-    rows.append(_back(SECURITY, t("Безопасность")))
+    # Reached from 🛡 Безопасность and from 🔌 Подключения: a way back to each
+    # (until 1.23.0 only «← Безопасность», also from Подключения).
+    rows.append(_back(SECURITY, t("Безопасность")) + _back(CONNECTIONS, t("Подключения")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -1645,9 +1647,14 @@ def prompt_text(kind: str) -> str:
     return text.format(guide=guide(_PROMPT_GUIDES[kind])) if kind in _PROMPT_GUIDES else text
 
 
-def input_prompt(kind: str) -> Screen:
-    """«Send it in one message» with a cancel button; the answer is the next message."""
-    return Screen(esc(prompt_text(kind)), InlineKeyboardMarkup([[_cancel(INPUT_CANCEL)]]))
+def input_prompt(kind: str, current: str | None = None) -> Screen:
+    """«Send it in one message» with a cancel button; the answer is the next
+    message. current: what is set now — «✏️ Telegram» asks for a new channel,
+    so it says first which one the next message would replace."""
+    text = esc(prompt_text(kind))
+    if current:
+        text = esc(t("Сейчас: {current}").format(current=current)) + "\n\n" + text
+    return Screen(text, InlineKeyboardMarkup([[_cancel(INPUT_CANCEL)]]))
 
 
 def input_retry(note: str) -> Screen:

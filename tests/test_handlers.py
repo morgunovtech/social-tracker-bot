@@ -212,6 +212,10 @@ async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
     await handlers.on_unknown_command(update, make_context())
     assert update.message.replies == ["Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода."]
 
+    update = make_update(text="/cancel")                              # listed in «📖 Что я умею»: not «no such command»
+    await handlers.on_unknown_command(update, make_context())
+    assert update.message.replies == ["Отменять нечего: сейчас я ничего не жду."]
+
 
 # --- followers ---------------------------------------------------------------
 
