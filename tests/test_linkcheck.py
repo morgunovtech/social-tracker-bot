@@ -320,6 +320,23 @@ async def test_urlhaus_gets_only_the_host():
     assert (await sources.urlhaus(Session({sources.URLHAUS_URL: Resp(body=none)}), "k", a)).state == "clean"
 
 
+async def test_urlhaus_on_a_platform_counts_only_the_exact_link():
+    """github.com answered with 100 malware files of others; the owner's own
+    GitHub link read 🟠 (1.25.3)."""
+    others = {"query_status": "ok", "blacklists": {"spamhaus_dbl": "not listed"},
+              "urls": [{"url": f"https://github.com/x{i}/y/raw/main/a.exe", "url_status": "online"} for i in range(100)]}
+    for url in ("https://github.com/morgunovtech", "https://raw.githubusercontent.com/a/b/main/c",
+                "https://drive.google.com/file/d/x", "https://www.dropbox.com/s/x"):
+        answer = await sources.urlhaus(Session({sources.URLHAUS_URL: Resp(body=others)}), "k", addr.parse(url))
+        assert answer.state == "clean", url
+    hit = await sources.urlhaus(Session({sources.URLHAUS_URL: Resp(body=others)}), "k",
+                                addr.parse("https://github.com/x7/y/raw/main/a.exe"))
+    assert hit.state == "listed"
+    small = {**others, "urls": others["urls"][:3]}
+    answer = await sources.urlhaus(Session({sources.URLHAUS_URL: Resp(body=small)}), "k", addr.parse("https://shop.example/"))
+    assert answer.state == "suspicious"
+
+
 async def test_virustotal_gets_only_the_domain():
     a = addr.parse("https://login.evil.example/x?y=1")
     body = {"data": {"attributes": {"last_analysis_stats": {"malicious": 7, "suspicious": 1, "harmless": 60,

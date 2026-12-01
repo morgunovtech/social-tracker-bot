@@ -33,6 +33,17 @@ FREE_HOSTING = frozenset({
     "carrd.co", "repl.co", "replit.app", "myshopify.com", "azurewebsites.net", "r2.dev", "surge.sh", "fly.dev",
     "deno.dev", "neocities.org", "000webhostapp.com", "ucoz.ru", "narod.ru",
 })
+# Platforms where anyone uploads files under the platform's own name: a
+# malware file there says nothing of the platform (URLhaus counted 100 on
+# github.com, and the owner's GitHub link read 🟠 — 1.25.3). Only the exact
+# link counts there; the brands' own sites are such platforms too (shared()).
+SHARED_FILES = frozenset({
+    "github.com", "githubusercontent.com", "gitlab.com", "bitbucket.org", "sourceforge.net", "dropbox.com",
+    "dropboxusercontent.com", "discord.com", "discordapp.com", "discordapp.net", "mediafire.com", "mega.nz",
+    "wetransfer.com", "we.tl", "pastebin.com", "archive.org", "amazonaws.com", "cloudfront.net",
+    "azureedge.net", "windows.net", "1drv.ms", "box.com", "pcloud.com", "catbox.moe", "transfer.sh",
+    "cloud.mail.ru", "disk.yandex.ru", "yadi.sk", "anonfiles.com", "gofile.io", "filebin.net", "bit.ly",
+})
 # Pages anyone makes on a big platform's own host.
 FREE_PAGES = frozenset({"sites.google.com", "forms.gle", "telegra.ph", "teletype.in", "forms.yandex.ru"})
 SHORTENERS = frozenset({
@@ -327,6 +338,13 @@ def _official(brand: Brand, site: str) -> bool:
         label = site.split(".")[0]
         return any(label == s.split(".")[0] for s in brand.sites)
     return False
+
+
+def shared(address: Address) -> bool:
+    """A platform anyone uploads to: a brand's own site, a file host, a shortener."""
+    site = address.site
+    return (site in SHARED_FILES or address.host in SHARED_FILES or site in SHORTENERS
+            or any(_official(brand, site) for brand in BRANDS))
 
 
 def impersonated(address: Address) -> Brand | None:
