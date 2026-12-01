@@ -205,6 +205,9 @@ async def test_every_screen(config, db, insert, monkeypatch):
     await hygiene.mark_from_mail(db, "linkedin", hygiene.PASSWORD_KEY, "2024-01-01", utcnow().date())
     await hygiene.set_answer(db, "youtube", "recovery", "no")
     await db.set_setting("hygiene_linkedin_2fa", "sms")                        # a mark from before 1.19.0
+    await hygiene.set_answer(db, "telegram", hygiene.PASSWORD_KEY, "year")    # a range past the year
+    await db.set_setting("hygiene_youtube_pwd", "half")                        # an aged range: months, «probably»
+    await db.set_setting("hygiene_youtube_pwd_by", f"you:{(utcnow() - timedelta(days=140)).date().isoformat()}")
     english_only(await hygiene.report_line(db, config))
     for platform in PLATFORMS:
         screens.append(await ui.checklist(db, platform))

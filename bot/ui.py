@@ -1158,8 +1158,8 @@ async def question(db: Database, platform: Platform, key: str) -> Screen:
         asked, advice = t(hygiene.PASSWORD_QUESTION), t(hygiene.PASSWORD_ADVICE)
         _, current = hygiene.password_status(ans, utcnow().date())
         choices = _rows([
-            _button(_cap(t(label)), f"{SECURITY}:pwd:{platform.id}:{days}")
-            for label, days in hygiene.PASSWORD_AGES.items()
+            _button(_cap(t(label)), f"{SECURITY}:pwd:{platform.id}:{value}")
+            for value, label in hygiene.PASSWORD_CHOICES
         ])
     else:
         item = next(i for i in hygiene.items(platform) if i.key == key)

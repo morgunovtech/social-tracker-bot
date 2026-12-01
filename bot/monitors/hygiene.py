@@ -172,18 +172,41 @@ CHECKLISTS: dict[str, tuple[Item, ...]] = {"generic": GENERIC, "telegram": TELEG
 ADVICE_ONLY = frozenset({"unique"})
 BACKUP_BY_MAIL = frozenset({"youtube"})
 
-# The last checklist step: when the password was changed. Stored as a date
-# under the "pwd" key; the buttons set it to about that many days ago.
+# The last checklist step: when the password was changed, under the "pwd" key.
+# A security mail knows the day, and so does «сегодня»: an ISO date. The other
+# answers are ranges — «около полугода» is not a day — so they are stored as
+# the range's name, the mark's date is the day of the answer, and the range
+# moves on from there. Until 1.22.2 a range was stored as a day too, that many
+# days before the answer, and the screens said «180 дн. назад» for «около
+# полугода»: such a mark is read as its range (Age.before).
 PASSWORD_KEY = "pwd"
 PASSWORD_LABEL = "Смена пароля"
 PASSWORD_QUESTION = "Когда пароль менялся последний раз?"
 PASSWORD_ADVICE = "уникальный пароль не нужно менять по расписанию, но если он старше года или мог утечь — смени"
-PASSWORD_AGES = {
-    "сегодня": 0,
-    "около месяца назад": 30,
-    "около полугода назад": 180,
-    "больше года / не помню": PASSWORD_MAX_AGE_DAYS + 1,
-}
+TODAY = "today"
+
+
+@dataclass(frozen=True)
+class Age:
+    """An answer to the password question that is a range of days, not a day."""
+    value: str  # stored under "pwd"
+    button: str
+    shown: str  # the answer on the screens while it is fresh
+    low: int  # the youngest the password can be on the day of the answer, in days
+    high: int | None  # the oldest; None: no limit
+    before: int  # the days before the answer 1.22.1 and earlier stored for this button
+
+
+AGES = (
+    Age("month", "около месяца назад", "около месяца назад", 1, 90, 30),
+    Age("half", "около полугода назад", "около полугода назад", 91, PASSWORD_MAX_AGE_DAYS, 180),
+    Age("year", "больше года / не помню", "больше года назад", PASSWORD_MAX_AGE_DAYS + 1, None, PASSWORD_MAX_AGE_DAYS + 1),
+)
+AGE_BY_VALUE = {a.value: a for a in AGES}
+# The question's buttons, in order: (callback value, label).
+PASSWORD_CHOICES = ((TODAY, "сегодня"),) + tuple((a.value, a.button) for a in AGES)
+# A range answer shows its own words this long, then the range in months as it ages.
+FRESH_DAYS = 30
 UNKNOWN = "не проверено"
 
 
@@ -219,7 +242,8 @@ def _source(raw: str | None) -> tuple[str, date | None]:
 
 
 async def marks(db: Database, platform: Platform) -> dict[str, Mark]:
-    """The account's marks by item key, plus "pwd" — the ISO date of the last password change."""
+    """The account's marks by item key, plus "pwd" — the last password change:
+    an ISO date, or the name of the owner's range (see password())."""
     result: dict[str, Mark] = {}
     for key in [i.key for i in items(platform)] + [PASSWORD_KEY]:
         value = await db.get_setting(_key(platform.id, key))
@@ -265,11 +289,59 @@ async def mark_from_mail(db: Database, platform_id: str, key: str, value: str | 
     await _store(db, platform_id, key, value, BY_MAIL, when)
 
 
-def password_age(ans: dict[str, Mark], today: date) -> int | None:
-    try:
-        return (today - date.fromisoformat(ans[PASSWORD_KEY].value)).days
-    except (KeyError, ValueError):
+def password_answer(choice: str, today: date) -> str | None:
+    """What a tap on the password question stores: «сегодня» the day, a range
+    its name; None for anything else. 1.22.1's buttons carried the days before
+    the answer (0, 30, 180, 366): a button left in an old message still works."""
+    if choice in (TODAY, "0"):
+        return today.isoformat()
+    if choice in AGE_BY_VALUE:
+        return choice
+    old = next((a for a in AGES if str(a.before) == choice), None)
+    return old.value if old else None
+
+
+@dataclass(frozen=True)
+class Password:
+    """What the password mark says: the day of the change, or the owner's range."""
+    day: date | None  # known from a mail or «сегодня»
+    age: Age | None  # the range the owner gave, when the day is not known
+    since: int  # days since that range was given
+
+
+# How sure it is the password is over a year old.
+CERTAIN, LIKELY = "certain", "likely"
+
+
+def password(ans: dict[str, Mark], today: date) -> Password | None:
+    mark = ans.get(PASSWORD_KEY)
+    if mark is None:
         return None
+    since = (today - mark.on).days if mark.on else 0
+    if mark.value in AGE_BY_VALUE:
+        return Password(None, AGE_BY_VALUE[mark.value], since)
+    try:
+        day = date.fromisoformat(mark.value)
+    except ValueError:
+        return None
+    if mark.by == BY_YOU and mark.on is not None:  # a range stored as a day (1.22.1 and earlier)
+        old = next((a for a in AGES if a.before == (mark.on - day).days), None)
+        if old:
+            return Password(None, old, since)
+    return Password(day, None, 0)
+
+
+def password_overdue(pw: Password, today: date) -> str | None:
+    """CERTAIN: the password is over a year old. LIKELY: the middle of the
+    owner's range is — more likely than not, and the nudge is to check, not an
+    alarm. None: neither."""
+    if pw.day is not None:
+        return CERTAIN if (today - pw.day).days > PASSWORD_MAX_AGE_DAYS else None
+    if pw.age.low + pw.since > PASSWORD_MAX_AGE_DAYS:
+        return CERTAIN
+    if pw.age.high is not None and (pw.age.low + pw.age.high) / 2 + pw.since > PASSWORD_MAX_AGE_DAYS:
+        return LIKELY
+    return None
 
 
 def chosen(item: Item, ans: dict[str, Mark]) -> Choice | None:
@@ -295,11 +367,22 @@ def item_status(item: Item, ans: dict[str, Mark]) -> tuple[str, str]:
 
 
 def password_status(ans: dict[str, Mark], today: date) -> tuple[str, str]:
-    age = password_age(ans, today)
-    if age is None:
+    """(icon, when): a known day in days; the owner's range in its own words
+    while fresh, then in months as it ages — never a day the owner did not give."""
+    pw = password(ans, today)
+    if pw is None:
         return UNMARKED, t(UNKNOWN)
-    when = t("сегодня") if age == 0 else t("{age} дн. назад").format(age=age)
-    return (WARNING if age > PASSWORD_MAX_AGE_DAYS else OK), when
+    icon = WARNING if password_overdue(pw, today) else OK
+    if pw.day is not None:
+        days = (today - pw.day).days
+        return icon, (t("сегодня") if days == 0 else t("{age} дн. назад").format(age=days))
+    if pw.since < FRESH_DAYS:
+        return icon, t(pw.age.shown)
+    low = pw.age.low + pw.since
+    if low > PASSWORD_MAX_AGE_DAYS or pw.age.high is None:
+        return icon, t("больше года назад")
+    high = pw.age.high + pw.since
+    return icon, t("{low}–{high} мес. назад").format(low=max(1, low // 30), high=-(-high // 30))
 
 
 def account(platform: Platform, ans: dict[str, Mark], today: date) -> Summary:
@@ -317,18 +400,42 @@ def account(platform: Platform, ans: dict[str, Mark], today: date) -> Summary:
                 f"{platform.label}: {t(item.advice)}",
                 f"{platform.label} · {t(item.label)}: {t(choice.button)}",
             ))
-    age = password_age(ans, today)
-    if age is not None:
+    pw = password(ans, today)
+    if pw is not None:
         known += 1
-        if age > PASSWORD_MAX_AGE_DAYS:
-            problems.append(Problem(
-                PASSWORD_WEIGHT,
-                t("{label}: пароль не менялся {age} дн. — смени, если он не уникальный или где-то светился").format(
-                    label=platform.label, age=age
-                ),
-                t("{label} · пароль не менялся {age} дн.").format(label=platform.label, age=age),
-            ))
+        overdue = password_overdue(pw, today)
+        if overdue:
+            problems.append(_password_problem(platform, pw, overdue, today))
     return Summary(known, len(items(platform)) + 1, _ranked(problems))
+
+
+def _password_problem(platform: Platform, pw: Password, overdue: str, today: date) -> Problem:
+    """The days when the day is known; «больше года» or «похоже, больше года» for a range."""
+    label = platform.label
+    if pw.day is not None:
+        age = (today - pw.day).days
+        return Problem(
+            PASSWORD_WEIGHT,
+            t("{label}: пароль не менялся {age} дн. — смени, если он не уникальный или где-то светился").format(
+                label=label, age=age
+            ),
+            t("{label} · пароль не менялся {age} дн.").format(label=label, age=age),
+        )
+    if overdue == CERTAIN:
+        return Problem(
+            PASSWORD_WEIGHT,
+            t("{label}: пароль не менялся больше года — смени, если он не уникальный или где-то светился").format(
+                label=label
+            ),
+            t("{label} · пароль не менялся больше года").format(label=label),
+        )
+    return Problem(
+        PASSWORD_WEIGHT,
+        t("{label}: пароль, похоже, не менялся больше года — смени, если он не уникальный или где-то светился").format(
+            label=label
+        ),
+        t("{label} · пароль, похоже, не менялся больше года").format(label=label),
+    )
 
 
 def _ranked(problems: Iterable[Problem]) -> tuple[Problem, ...]:
