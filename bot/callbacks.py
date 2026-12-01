@@ -35,6 +35,7 @@ COMMENTS = "cm"
 CHANNEL = "ch"
 WATCHDOG = "wd"          # ⏱ Сторож: wd | wd:test | wd:off[:yes]
 REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now
+SUMMARY = "sum"          # 🧾 Итоги недели: the week as a message of its own, below the home screen
 MAIL = "mail"            # ✉️ Письма безопасности: mail | mail:off:<box|wk>[:yes]
 # Settings screens an alert may open (open:<id>); inside the menu they are set:time, set:tz, set:when.
 OPEN_TIME = "rtime"      # 🕗 Время отчёта

@@ -66,6 +66,7 @@ from bot.callbacks import (
     SCREEN_LABELS,
     SECURITY,
     SETTINGS,
+    SUMMARY,
     TABLE,
     TZ_OTHER,
     WATCHDOG,
@@ -80,7 +81,14 @@ from bot.platforms import BY_ID, PLATFORMS
 from bot.platforms import instagram as ig
 from bot.platforms.base import Platform
 from bot.platforms.linkedin import COOKIE_AGING_DAYS, get_active_cookie, get_cookie_age_days
-from bot.reporter import _decimal, _fmt, build_history_all, build_history_table, build_week_report, home_lines
+from bot.reporter import (
+    _fmt,
+    build_history_all,
+    build_history_table,
+    build_week_report,
+    home_lines,
+    usd,
+)
 from bot.scheduler import get_report_schedule, get_report_tz, is_quiet_mode, zone_chosen
 
 # Callback data of the screens and actions: bot/callbacks.py, re-exported here
@@ -470,34 +478,12 @@ def _screen_label(screen: str) -> str:
     return _NETWORK_LABELS.get(screen) or t(SCREEN_LABELS[screen])
 
 
-async def reputation_line(db: Database, config: Config) -> str | None:
-    """«🔎 Репутация 21.11–27.11: ИИ-ассистенты — 223 · поиски по бренду — 0»:
-    the last report's numbers while a source is on; None before the first."""
-    if not any([await monitors.is_on(db, config, s.monitor) for s in reputation.SOURCES]):
-        return None
-    data = await reputation.last(db)
-    totals = (data or {}).get("totals") or {}
-    if not data or not totals:
-        return None
-    parts = []
-    if "rep_ai" in totals:
-        parts.append(t("ИИ-ассистенты — {n}").format(n=_fmt(totals["rep_ai"])))
-    searches = [totals[m] for m in ("rep_google", "rep_yandex") if m in totals]
-    if searches:
-        parts.append(t("поиски по бренду — {n}").format(n=_fmt(sum(searches))))
-    try:
-        start, end = (datetime.fromisoformat(data[k]).strftime("%d.%m") for k in ("start", "end"))
-    except (KeyError, ValueError, TypeError):
-        return None
-    return t("🔎 Репутация {start}–{end}: {parts}").format(start=start, end=end, parts=" · ".join(parts))
-
-
 async def home(db: Database, config: Config) -> Screen:
     """The dashboard: what needs the owner first (bot/attention.py), then the
     networks a line each, the channel, the reputation report and the security
     score, then when the data was collected and the report comes — and the way
-    to everything else. The full report with its highlights is the scheduled
-    one (scheduler.build_stats); the home screen is the state of things."""
+    to everything else. The home screen is the state of things; the week with
+    everything every check saw is «🧾 Итоги недели» (bot/summary.py)."""
     enabled = platforms.enabled(config)
     lines = [f"<b>📊 {esc(await tofs_status.title(db, enabled))}</b>", ""]
     problems = await attention.items(db, config)
@@ -517,7 +503,7 @@ async def home(db: Database, config: Config) -> Screen:
             lines.append("")
         lines.append(t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled
                      else t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now."))
-    status = [line for line in (await channel.report_line(db, config), await reputation_line(db, config)) if line]
+    status = [line for line in (await channel.report_line(db, config), await reputation.line(db, config)) if line]
     if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
         status.append(hygiene.score_line(summary))
     if status:
@@ -537,6 +523,9 @@ async def home(db: Database, config: Config) -> Screen:
     # Without a network a refresh has nothing to collect: the first row is
     # then the way to connect one, from the list below.
     rows = [[_button(t("🔄 Обновить данные"), NOW)]] if enabled else []
+    # The whole week in one message: what the screens below show one by one.
+    if collected_any:
+        rows.append([_button(t("🧾 Итоги недели"), SUMMARY)])
     # The most urgent problem's screen, when no button below opens it.
     if shown and shown[0].screen not in _HOME_OWN_SCREENS:
         rows.insert(0, [_button(f"{attention.ICONS[shown[0].level]} {_screen_label(shown[0].screen)}",
@@ -962,12 +951,6 @@ COMMENTS_STATS_DAYS = 30
 SPENDING_DAYS = 7      # 💬 Комментарии: what the check cost over a week
 
 
-def _usd(value: float) -> str:
-    """$2,10 in Russian, $2.10 in English; a sum under a cent keeps four digits: $0,0003."""
-    digits = 2 if value >= 0.01 or value == 0 else 4
-    return "$" + _decimal(f"{value:.{digits}f}")
-
-
 async def _spending(db: Database, config: Config) -> list[str]:
     """What the comment check cost over the last days, or what one comment
     costs while nothing was checked yet (comments.classifier prices)."""
@@ -981,15 +964,15 @@ async def _spending(db: Database, config: Config) -> list[str]:
                          .format(model=esc(config.comments_model)))
         else:
             lines.append(t("Около {usd} за комментарий на {model}.").format(
-                usd=_usd(each), model=esc(price.model_name(config.comments_model))))
+                usd=usd(each), model=esc(price.model_name(config.comments_model))))
         return lines
     calls = sum(row["calls"] for row in rows)
     known = [row for row in rows if row["model"] in price.PRICES]
     checks = f"{calls} {plural(calls, 'проверка', 'проверки', 'проверок')}"
     if known:
-        total = sum(price.cost(row["model"], row["input_tokens"], row["output_tokens"]) for row in known)
+        total = price.spent(rows)
         lines.append(t("За {days} дней: {checks}, ≈ {usd} ({models}).").format(
-            days=SPENDING_DAYS, checks=checks, usd=_usd(total),
+            days=SPENDING_DAYS, checks=checks, usd=usd(total),
             models=esc(", ".join(price.model_name(row["model"]) for row in known))))
     else:
         lines.append(t("За {days} дней: {checks}.").format(days=SPENDING_DAYS, checks=checks))
@@ -1688,6 +1671,7 @@ COMMAND_LINES = (
     "/start, /stats — главная",
     "/now — обновить данные",
     "/week — динамика за неделю и график",
+    "/summary — итоги недели одним сообщением: подписчики, канал, репутация, безопасность, работа бота",
     "/history [платформа] [дни] — таблица по дням, до 90 дней",
     "/channel — жизнь канала: подписки и отписки, откуда пришли, посты и реакции",
     "/security — безопасность аккаунтов",
@@ -1728,6 +1712,8 @@ def about_screen() -> Screen:
           "числа; 1-го числа — итоги месяца."),
         t("• Сразу пишу о падении подписчиков, наплыве ботов, круглом числе и о том, что сбор не работает."),
         t("• 📣 Канал — подписки и отписки, откуда пришли, посты и реакции."),
+        t("• 🧾 Итоги недели — вся неделя одним сообщением: что требует тебя, подписчики, канал, репутация, "
+          "события безопасности, ссылки, комментарии и как работал я сам."),
         "",
         t("<b>Безопасность</b>"),
         t("• Каждые 30 минут сверяю профиль: название, описание и ссылки, аватарку, админов и владельца, "
@@ -1747,7 +1733,8 @@ def about_screen() -> Screen:
         "",
         t("<b>Где что</b>"),
         t("🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
-          "«🔄 Обновить данные», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки."),
+          "«🔄 Обновить данные», «🧾 Итоги недели», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, "
+          "«🔕 Помолчать…», ⚙️ Настройки."),
         t("❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться."),
         "",
         t("<b>Команды</b> — короткие пути к тому же, что на кнопках:"),

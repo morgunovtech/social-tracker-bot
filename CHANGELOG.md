@@ -2,6 +2,30 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.21.0 — 2026-12-01
+
+Asked by the owner: the bot watches a dozen things, and the home screen shows four of them. The rest — the week's milestones and forecasts, the best post, the security mails and profile changes, the links check, the comments, how the bot itself worked — was spread over separate messages and screens.
+
+**🧾 Итоги недели**
+- A button on the home screen, under «🔄 Обновить данные», once there is data, and `/summary`: the whole week in one message that stays in the chat below the home screen.
+- In order: what needs the owner (the home screen's problems, up to five); the followers — the total and each network over the week, then the scheduled report's milestones, leader, pace and the nearest forecast; the channel — the week's line, the post with the most reactions with its link, where the joins came from; the last reputation report with its change against the week before; security — the checklist, the week's security mails and profile changes (🔴 first, up to three), the links in the profiles, the comments checked and flagged with what they cost; the bot — collection gaps per network, the watchdog, the lines to TofsDevOps, the counts to the site.
+- A check with nothing to tell is a word in the last line, «✅ Без происшествий: …», not a line of its own: a quiet week is short and still says what was checked. A check that is off or not connected is not mentioned.
+- Built from what the bot already keeps: no request to a network or an API, so it comes at once. A press is answered even during «🔕 Помолчать»; the message is silent and carries the scheduled report's row of screens. The best post's link unfolds into no preview.
+- A collection gap is a day the network was already connected and has no row; today counts only once today's collection ran; a LinkedIn number typed by hand has no gaps.
+
+**The reputation line shows the change**
+- The reputation report now keeps the week before's totals next to this week's, so the home screen and the summary say «ИИ-ассистенты — 223 (+12 %)» without asking Cloudflare again (two minutes a zone). The line moved from `bot/ui.py` to `bot/reputation`, one function for both.
+
+**Under the hood**
+- The scheduled report's highlights (milestone, leader, pace, forecast) are one function, `reporter.trend` / `reporter.highlights`, used by the report and the summary; the report is unchanged.
+- `db.events_since`, `db.first_collected_at(platform)`, `links.last_check`, `classifier.spent`, `channel.week_lines`, `reporter.week_lines`; `attention.items(events=False)` leaves the security events to the summary's own section.
+
+**Docs:** `docs/FEATURES*.md` — the button, the menu tree, `/summary`, an example of the message and its rules; both READMEs list it.
+
+**Tests**
+- `tests/test_summary.py`: a busy week, a quiet one, no data, collection gaps, the order and the cap of security events, a broken link and the comment check, the bot line, the nearest forecast, the button and `/summary` through a mute.
+- `tests/test_i18n.py`: the summary in English with every part filled.
+
 ## 1.20.5 — 2026-11-30
 
 Docs and the setup skill only; the bot is unchanged since 1.20.4. The public description follows the launch post.

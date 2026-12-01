@@ -429,11 +429,14 @@ class Database:
             row = await cursor.fetchone()
             return dict(row) if row else None
 
-    async def first_collected_at(self) -> datetime | None:
-        """When the oldest follower row was collected, any network: how long
-        the bot has been at work. None before the first collection."""
+    async def first_collected_at(self, platform: str | None = None) -> datetime | None:
+        """When the oldest follower row was collected — of any network, or of
+        one: how long the bot has been at work. None before the first collection."""
         async with aiosqlite.connect(self._db_path) as db:
-            first = await _scalar(db, "SELECT MIN(collected_at) FROM followers")
+            if platform is None:
+                first = await _scalar(db, "SELECT MIN(collected_at) FROM followers")
+            else:
+                first = await _scalar(db, "SELECT MIN(collected_at) FROM followers WHERE platform = ?", (platform,))
         return parse_utc(first) if first else None
 
     async def get_by_date(self, platform: str, target_date: date) -> dict | None:
@@ -500,6 +503,19 @@ class Database:
             cursor = await db.execute(
                 "SELECT * FROM security_events WHERE kind != 'info' ORDER BY occurred_at DESC, id DESC LIMIT ?",
                 (limit,),
+            )
+            return [dict(r) for r in await cursor.fetchall()]
+
+    async def events_since(self, since: datetime) -> list[dict]:
+        """The security log since the moment, the newest first; a mail without
+        signs of alarm ('info') is not an event."""
+        stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        async with aiosqlite.connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                "SELECT * FROM security_events WHERE kind != 'info' AND occurred_at >= ? "
+                "ORDER BY occurred_at DESC, id DESC",
+                (stamp,),
             )
             return [dict(r) for r in await cursor.fetchall()]
 

@@ -44,6 +44,7 @@ STRINGS: dict[str, str] = {
     # Home and followers
     "⏭ Следующий отчёт: {next}": "⏭ Next report: {next}",
     "🔄 Обновить данные": "🔄 Refresh data",
+    "🧾 Итоги недели": "🧾 Week in review",
     "📈 Динамика": "📈 Trends",
     "🛡 Безопасность": "🛡 Security",
     "✏️ Ввести число LinkedIn": "✏️ Enter LinkedIn count",
@@ -219,6 +220,8 @@ STRINGS: dict[str, str] = {
     ),
     "/now — обновить данные": "/now — refresh data",
     "/week — динамика за неделю и график": "/week — the week's trends and a chart",
+    "/summary — итоги недели одним сообщением: подписчики, канал, репутация, безопасность, работа бота":
+        "/summary — the week in review in one message: followers, the channel, reputation, security, how the bot worked",
     "/security — безопасность аккаунтов": "/security — account security",
     "/settings — настройки": "/settings — settings",
     "/history [платформа] [дни] — таблица по дням, до 90 дней": "/history [platform] [days] — day-by-day table, up to 90 days",
@@ -434,6 +437,10 @@ STRINGS: dict[str, str] = {
         "• I write at once about a drop in followers, a bot influx, a milestone and a collection that fails.",
     "• 📣 Канал — подписки и отписки, откуда пришли, посты и реакции.":
         "• 📣 Channel — joins and leaves, where they came from, posts and reactions.",
+    "• 🧾 Итоги недели — вся неделя одним сообщением: что требует тебя, подписчики, канал, репутация, "
+    "события безопасности, ссылки, комментарии и как работал я сам.":
+        "• 🧾 Week in review — the whole week in one message: what needs you, the followers, the channel, "
+        "reputation, security events, links, comments and how I worked myself.",
     "<b>Безопасность</b>": "<b>Security</b>",
     "• Каждые 30 минут сверяю профиль: название, описание и ссылки, аватарку, админов и владельца, "
     "число видео и публикаций.":
@@ -458,9 +465,11 @@ STRINGS: dict[str, str] = {
         "• If an update changed when and how I write while you didn't, I say so once, with a button to the setting.",
     "<b>Где что</b>": "<b>Where things are</b>",
     "🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
-    "«🔄 Обновить данные», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки.":
+    "«🔄 Обновить данные», «🧾 Итоги недели», 📈 Динамика, 🛡 Безопасность, 📣 Канал, 🔌 Подключения, "
+    "«🔕 Помолчать…», ⚙️ Настройки.":
         "🏠 Home — what needs you first, then the networks, the channel, reputation and security; "
-        "\"🔄 Refresh data\", 📈 Trends, 🛡 Security, 📣 Channel, 🔌 Connections, \"🔕 Mute…\", ⚙️ Settings.",
+        "\"🔄 Refresh data\", \"🧾 Week in review\", 📈 Trends, 🛡 Security, 📣 Channel, 🔌 Connections, "
+        "\"🔕 Mute…\", ⚙️ Settings.",
     "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
         "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
     "<b>Команды</b> — короткие пути к тому же, что на кнопках:": "<b>Commands</b> — shortcuts to what the buttons do:",
@@ -698,9 +707,6 @@ STRINGS: dict[str, str] = {
     "Почта для писем безопасности не принимает пароль приложения":
         "The mailbox for security emails does not accept its app password",
     "{source}: отчёт о репутации без данных — {reason}": "{source}: the reputation report got no data — {reason}",
-    "ИИ-ассистенты — {n}": "AI assistants — {n}",
-    "поиски по бренду — {n}": "brand searches — {n}",
-    "🔎 Репутация {start}–{end}: {parts}": "🔎 Reputation {start}–{end}: {parts}",
 }
 
 # Russian singular → (English singular, English plural).

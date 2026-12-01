@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from bot.db import Database, parse_utc, utcnow
@@ -50,6 +51,12 @@ def _decimal(text: str) -> str:
     return text.replace(".", ",") if language() == "ru" else text
 
 
+def usd(value: float) -> str:
+    """$2,10 in Russian, $2.10 in English; a sum under a cent keeps four digits: $0,0003."""
+    digits = 2 if value >= 0.01 or value == 0 else 4
+    return "$" + _decimal(f"{value:.{digits}f}")
+
+
 def _pct(value: float) -> str:
     """+6.66 → «+6,7%»: the decimal separator of the language and a real minus sign."""
     return _decimal(f"{value:+.1f}%").replace("-", MINUS)
@@ -86,6 +93,72 @@ def _crossed_milestone(prev: int | None, current: int) -> int | None:
         return None
     crossed = [m for m in MILESTONES if prev < m <= current]
     return max(crossed) if crossed else None
+
+
+@dataclass(frozen=True)
+class Trend:
+    """What a week says about one network, beyond its numbers: the scheduled
+    report and «🧾 Итоги недели» read the same."""
+
+    label: str
+    milestone: int | None = None     # crossed within the week
+    growth: float | None = None      # the week's change, % of the week-ago count
+    forecast: str = ""               # the next milestone at this week's rate
+    weeks_left: int | None = None
+    pace: str = ""                   # faster or slower than the month's average
+
+
+def trend(label: str, count: int, week_count: int | None, month_count: int | None) -> Trend:
+    """The highlights of one network: a milestone vs the week-ago count (so a
+    weekly report surfaces fresh crossings), the growth for the leader, the
+    forecast and the pace."""
+    if week_count is None:
+        return Trend(label)
+    growth = (count - week_count) / week_count * 100 if week_count > 0 else None
+    forecast, weeks_left, pace = "", None, ""
+    rate = count - week_count
+    next_m = next((m for m in MILESTONES if m > count), None)
+    if rate > 0 and next_m is not None:
+        weeks = math.ceil((next_m - count) / rate)
+        if weeks <= 26:  # beyond half a year the estimate is noise
+            weeks_left = weeks
+            forecast = t("🔮 {label}: {goal} примерно через {weeks} нед. (+{rate} в неделю)").format(
+                label=label, goal=_fmt(next_m), weeks=weeks, rate=_fmt(rate)
+            )
+    # Acceleration vs the average weekly rate over the prior ~3 weeks
+    if month_count is not None:
+        prev_avg = (week_count - month_count) / 3.3  # 23 days ≈ 3.3 weeks
+        if prev_avg >= 3:  # too small a base gives meaningless ratios
+            if rate >= 2 * prev_avg:
+                pace = t("⚡ {label}: растёт в {ratio} раза быстрее, чем обычно за месяц").format(
+                    label=label, ratio=_decimal(f"{rate / prev_avg:.1f}")
+                )
+            elif rate <= 0.5 * prev_avg:
+                pace = t("🐌 {label}: рост замедлился — {rate} в неделю против обычных ~{avg:.0f}").format(
+                    label=label, rate=_signed(rate), avg=prev_avg
+                )
+    return Trend(label, _crossed_milestone(week_count, count), growth, forecast, weeks_left, pace)
+
+
+def highlights(trends: list[Trend], forecasts: int | None = None) -> list[str]:
+    """The lines a report closes with: the milestones crossed, the leader of
+    the week, who sped up or slowed down, then the forecasts — the nearest
+    `forecasts` of them, every one when None."""
+    lines = [
+        t("🎯 {label} перешагнул {milestone}!").format(label=tr.label, milestone=_fmt(tr.milestone))
+        for tr in trends
+        if tr.milestone is not None
+    ]
+    growing = [tr for tr in trends if tr.growth is not None]
+    if growing:
+        leader = max(growing, key=lambda tr: tr.growth)
+        if leader.growth > 0:
+            lines.append(t("🏆 Лидер недели: {label}, {pct}").format(label=leader.label, pct=_pct(leader.growth)))
+    lines += [tr.pace for tr in trends if tr.pace]
+    ahead = [tr for tr in trends if tr.forecast]
+    if forecasts is not None:
+        ahead = sorted(ahead, key=lambda tr: tr.weeks_left)[:forecasts]
+    return lines + [tr.forecast for tr in ahead]
 
 
 async def _platform_snapshot(
@@ -172,6 +245,43 @@ async def home_lines(db: Database, platforms: list[str]) -> list[str]:
     return lines
 
 
+async def week_lines(db: Database, platforms: list[str]) -> list[str]:
+    """«🧾 Итоги недели» (bot/summary.py): the total with the week's change,
+    every network on one line with its own, then the highlights of the
+    scheduled report — the nearest forecast only. [] before any data."""
+    today = utcnow().date()
+    shown: list[str] = []
+    trends: list[Trend] = []
+    total = week_total = 0
+    complete = True    # the total's change only when every network has a week-ago count
+    for platform in PLATFORM_IDS:
+        if platform not in platforms:
+            continue
+        snap = await _platform_snapshot(db, platform, today)
+        latest = snap["latest"]
+        if latest is None:
+            continue
+        label, count, week = LABELS[platform], latest["count"], snap["week"]
+        total += count
+        if week is None:
+            complete = False
+            shown.append(f"{label} {_fmt(count)}")
+        else:
+            week_total += week
+            shown.append(f"{label} {_fmt(count)} ({_signed(count - week) if count != week else '±0'})")
+        trends.append(trend(label, count, week, snap["month"]))
+    if not shown:
+        return []
+    head = t("👥 Подписчики — {total}").format(total=_fmt(total))
+    if complete and week_total > 0:
+        delta = total - week_total
+        head += " · " + t("{delta} за неделю").format(delta=_signed(delta) if delta else "±0")
+        if delta:
+            head += f" ({_pct(delta / week_total * 100)})"
+    # One network is the total itself: its line would say the same again.
+    return [head, *([" · ".join(shown)] if len(shown) > 1 else []), *highlights(trends, forecasts=1)]
+
+
 async def build_report(
     db: Database,
     errors: dict[str, bool | int] | None = None,
@@ -214,10 +324,7 @@ async def build_report(
     has_any_data = False
     has_change = False
 
-    week_growth: dict[str, float] = {}
-    milestones_hit: list[tuple[str, int]] = []  # (platform_label, milestone)
-    forecasts: list[str] = []
-    accel_notes: list[str] = []
+    trends: list[Trend] = []
 
     for platform in PLATFORM_IDS:
         label = LABELS[platform]
@@ -260,44 +367,7 @@ async def build_report(
         if week_count is not None and count != week_count:
             has_change = True
 
-        # Milestone: detected vs week_ago (one-week scope) so weekly reports surface fresh crossings.
-        crossed = _crossed_milestone(week_count, count)
-        if crossed is not None:
-            milestones_hit.append((label, crossed))
-
-        # Week growth percentage for leader detection
-        if week_count is not None and week_count > 0:
-            week_growth[label] = (count - week_count) / week_count * 100
-
-        # Forecast: at the current weekly rate, when is the next milestone?
-        if week_count is not None:
-            rate = count - week_count
-            next_m = next((m for m in MILESTONES if m > count), None)
-            if rate > 0 and next_m is not None:
-                weeks_left = math.ceil((next_m - count) / rate)
-                if weeks_left <= 26:  # beyond half a year the estimate is noise
-                    forecasts.append(
-                        t("🔮 {label}: {goal} примерно через {weeks} нед. (+{rate} в неделю)").format(
-                            label=label, goal=_fmt(next_m), weeks=weeks_left, rate=_fmt(rate)
-                        )
-                    )
-            # Acceleration vs the average weekly rate over the prior ~3 weeks
-            if month_count is not None:
-                prev_avg = (week_count - month_count) / 3.3  # 23 days ≈ 3.3 weeks
-                if prev_avg >= 3:  # too small a base gives meaningless ratios
-                    if rate >= 2 * prev_avg:
-                        ratio = _decimal(f"{rate / prev_avg:.1f}")
-                        accel_notes.append(
-                            t("⚡ {label}: растёт в {ratio} раза быстрее, чем обычно за месяц").format(
-                                label=label, ratio=ratio
-                            )
-                        )
-                    elif rate <= 0.5 * prev_avg:
-                        accel_notes.append(
-                            t("🐌 {label}: рост замедлился — {rate} в неделю против обычных ~{avg:.0f}").format(
-                                label=label, rate=_signed(rate), avg=prev_avg
-                            )
-                        )
+        trends.append(trend(label, count, week_count, month_count))
 
         # One block per platform: the number, its changes, then what is off about it.
         head = f"{label} — {_fmt(count)}"
@@ -356,19 +426,10 @@ async def build_report(
     if total_deltas:
         lines.append(total_deltas)
 
-    highlights: list[str] = [
-        t("🎯 {label} перешагнул {milestone}!").format(label=label, milestone=_fmt(milestone))
-        for label, milestone in milestones_hit
-    ]
-    if week_growth:
-        leader_name, leader_pct = max(week_growth.items(), key=lambda kv: kv[1])
-        if leader_pct > 0:
-            highlights.append(t("🏆 Лидер недели: {label}, {pct}").format(label=leader_name, pct=_pct(leader_pct)))
-    highlights.extend(accel_notes)
-    highlights.extend(forecasts)
-    if highlights:
+    notes = highlights(trends)
+    if notes:
         lines.append("")
-        lines.extend(highlights)
+        lines.extend(notes)
 
     return "\n".join(lines), has_change
 

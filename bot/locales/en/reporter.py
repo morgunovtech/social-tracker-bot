@@ -125,6 +125,29 @@ STRINGS: dict[str, str] = {
     "без изменений": "no change",
     "{label} — пока нет данных": "{label} — no data yet",
     "Всего: {change}": "Total: {change}",
+    # --- bot/summary.py: «🧾 Итоги недели» (and reporter.week_lines)
+    "🧾 Итоги недели · {start}–{end}": "🧾 Week in review · {start}–{end}",
+    "👥 Подписчики — {total}": "👥 Followers — {total}",
+    "письма безопасности": "security emails",
+    "профили": "profiles",
+    "🔐 События безопасности за неделю — {n}:": "🔐 Security events this week — {n}:",
+    "• …и ещё {n} — в 🛡 Безопасности": "• …and {n} more — in 🛡 Security",
+    "{n} через переадресацию": "{n} through a redirect",
+    "{n} на технический адрес": "{n} to a technical address",
+    "ссылки в профилях ({n})": "profile links ({n})",
+    "{icon} Ссылки в профилях: {total} — {parts} · проверка {day}":
+        "{icon} Profile links: {total} — {parts} · checked {day}",
+    "комментарии": "comments",
+    "💬 Комментарии: проверено {checked}, отмечено {flagged}": "💬 Comments: {checked} checked, {flagged} flagged",
+    "пропуски сбора: {gaps}": "collection gaps: {gaps}",
+    "сбор без пропусков": "collected every day",
+    "сторож: {reason}": "watchdog: {reason}",
+    "сторож {icon}": "watchdog {icon}",
+    "строки в TofsDevOps": "lines to TofsDevOps",
+    "сторож не подключён": "no watchdog",
+    "цифры на сайт": "counts to the site",
+    "🤖 Бот: {parts}": "🤖 Bot: {parts}",
+    "{icon} Без происшествий: {what}": "{icon} Nothing to report: {what}",
     # --- bot/reputation/: the weekly reputation report
     "Яндекс": "Yandex",
     "🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}":
@@ -142,6 +165,9 @@ STRINGS: dict[str, str] = {
         "the key has access to no site — add {who} as a user of the property",
     "⚠️ {source}: не смог получить данные — {reason}": "⚠️ {source}: could not get the data — {reason}",
     "🔎 Репутация за неделю · {start}–{end}": "🔎 Reputation this week · {start}–{end}",
+    "ИИ-ассистенты — {n}": "AI assistants — {n}",
+    "поиски по бренду — {n}": "brand searches — {n}",
+    "🔎 Репутация {start}–{end}: {parts}": "🔎 Reputation {start}–{end}: {parts}",
     "токен не принимается — истёк или отозван, выпусти новый":
         "the token is not accepted — it expired or was revoked, issue a new one",
     "у токена нет права на запросы — в приложении на oauth.yandex.ru нужны "
@@ -216,4 +242,5 @@ PLURALS: dict[str, tuple[str, str]] = {
     "показ": ("impression", "impressions"),
     "клик": ("click", "clicks"),
     "раз": ("time", "times"),
+    "не открывается": ("doesn't open", "don't open"),
 }

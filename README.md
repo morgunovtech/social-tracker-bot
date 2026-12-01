@@ -43,6 +43,7 @@ Home — what needs you first, then a line per network · Security — what is c
 - **Your reputation.** How often people search for you and your products on Google and Yandex, how that interest changes, and how often AI assistants open your site — once a week, for those who have a site.
 - **Open comments without risking the channel.** Claude reads the text and images in your discussion group and sends a card on scams, sales of illegal goods and anything else Telegram blocks a whole group for, with «delete» and «ban» buttons. The bot never deletes anything by itself: you decide, and it counts how accurate its cards were from your answers. Needs your own paid Claude key.
 - **The life of your channel.** Who joined and left and through which invite link, every post and its reactions.
+- **The week in review, one button.** Everything the bot saw over the week in one short message: what needs you, growth, the channel, reputation, security and how the bot itself worked. A check with nothing to tell is one word in the last line.
 
 Works with [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot), the same author's bot for websites: a line per network on its home screen next to your sites, and it notices if this bot stops.
 

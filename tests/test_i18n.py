@@ -557,3 +557,49 @@ async def test_reputation_report_and_screen(config, db, monkeypatch):
     screen_english(await ui.reputation_screen(db, config))
     for kind in ("rep_words", "rep_google", "rep_yandex", "rep_ai"):
         screen_english(ui.input_prompt(kind))
+
+
+async def test_week_in_review(config, db, insert):
+    """«🧾 Итоги недели» with every part filled, then a quiet week and no data, in English."""
+    import json
+
+    from bot import reputation, summary
+    from bot.monitors import links, outgoing
+
+    english_only(await summary.build(db, config))                               # no data yet
+    for day in range(30, -1, -1):
+        if day not in (3, 4):                                                   # two missed days
+            insert("telegram", 990 + (30 - day) * 3, day)
+        insert("youtube", 126, day)
+    english_only(await summary.build(db, config))                               # a quiet week
+    with_all = dataclasses.replace(config, anthropic_api_key="k", site_ingest_url="https://s.example/api",
+                                   site_ingest_token="t")
+    await hygiene.set_answer(db, "telegram", "2fa", "off")
+    now = utcnow()
+    await db.add_channel_event(-100, "join", 1, "Ivan", "From IG", now)
+    await db.add_channel_event(-100, "join", 2, "Anna", "", now)
+    await db.add_channel_post(-100, 10, "photo", now)
+    await db.set_post_reactions(-100, 10, 4, '{"👍": 3, "❤": 1}', now)
+    await db.set_post_reactions(-100, 11, 9, '{"🔥": 9}', now)                 # a post from before the bot watched
+    await db.set_setting("rep_cloudflare_token", "cf")
+    await db.set_setting("rep_google_key", "{}")
+    await db.set_setting(reputation.LAST_KEY, json.dumps({"start": "2026-11-21", "end": "2026-11-27",
+        "totals": {"rep_ai": 223, "rep_google": 4}, "before": {"rep_ai": 199, "rep_google": 2}, "failed": {}}))
+    await db.add_event("profile:youtube:1", "YouTube", "profile", humanize.dump(
+        humanize.phrase("🟠 {platform}: новая {field}", platform="YouTube", field=humanize.phrase("аватарка канала"))))
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "broken"},
+        "https://b.tech": {"state": "redirect"}, "https://c.tech": {"state": "technical"}}))
+    await db.set_setting(links.CHECKED_KEY, now.isoformat())
+    for i, category in enumerate(["ok", "fraud", "spam"]):
+        await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
+    await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900)     # a model with a price: «≈ $…»
+    await watchdog.save(db, "https://hc-ping.com/1b2c3d4e-5f60-7182")
+    await outgoing.record(None, with_all, db, outgoing.SITE, "rejected:401")
+    text = await summary.build(db, with_all)
+    english_only(text)
+    assert "🧾 Week in review · " in text and "collection gaps: Telegram — 2 days" in text
+    assert "1 doesn't open, 1 through a redirect, 1 to a technical address" in text and " · ≈ $0.0" in text
+    await watchdog.record(db, "not_found")
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))
+    english_only(await summary.build(db, with_all))
+    screen_english(await ui.home(db, with_all))

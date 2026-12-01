@@ -245,6 +245,36 @@ async def report_line(db: Database, config: Config) -> str | None:
     return t("📣 Канал за {days} дн.: {parts}").format(days=REPORT_DAYS, parts=" · ".join(parts))
 
 
+# «🧾 Итоги недели»: where the joins came from, the first this many.
+WEEK_SOURCES = 2
+
+
+async def week_lines(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
+    """«🧾 Итоги недели» (bot/summary.py): the report line, the post of the
+    week with the most reactions and where the joins came from. Plain text:
+    a link's name is the owner's text, defanged; [] while there is nothing."""
+    line = await report_line(db, config)
+    if line is None:
+        return []
+    lines = [line]
+    since = utcnow() - timedelta(days=REPORT_DAYS)
+    top = await db.channel_top_posts(since, 1)
+    if top:
+        post = top[0]
+        reactions = reactions_label(post["reactions_json"]) or _reactions(post["reactions"])
+        link = post_link(config, post["chat_id"], post["message_id"])
+        if post["posted_at"]:
+            day = parse_utc(post["posted_at"]).astimezone(tz).strftime("%d.%m")
+            lines.append(t("🏅 Лучший пост — {day}, {reactions}: {link}").format(day=day, reactions=reactions, link=link))
+        else:
+            lines.append(t("🏅 Лучший пост — {reactions}: {link}").format(reactions=reactions, link=link))
+    sources = (await db.channel_sources(since))[:WEEK_SOURCES]
+    if sources:
+        lines.append(t("Откуда пришли: {sources}").format(
+            sources=", ".join(f"{defang(via_label(via))} — {n}" for via, n in sources)))
+    return lines
+
+
 async def overview(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
     """The lines of the «📣 Канал» screen below its title, Telegram HTML."""
     now = utcnow()

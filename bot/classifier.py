@@ -115,6 +115,13 @@ def cost(model: str, input_tokens: int, output_tokens: int) -> float | None:
     return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
 
 
+def spent(usage: list[dict]) -> float | None:
+    """USD for the rows of db.api_usage() whose model has a price; None when none has."""
+    priced = [cost(row["model"], row["input_tokens"], row["output_tokens"]) for row in usage
+              if row["model"] in PRICES]
+    return sum(priced) if priced else None
+
+
 @dataclass(frozen=True)
 class Usage:
     """One billed attempt: the model that ran it and its tokens."""
