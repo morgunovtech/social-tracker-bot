@@ -84,6 +84,7 @@ async def _guard(source: str, call) -> Answer:
     try:
         return await call
     except _Failed as e:
+        logger.warning("Link check: %s did not answer: %s", source, e.code)
         return Answer(source, "failed", error=e.code)
     except (aiohttp.ClientError, TimeoutError, OSError):
         return Answer(source, "failed", error="connect")
@@ -153,17 +154,44 @@ async def google(session: aiohttp.ClientSession, key: str, address: Address) -> 
     return Answer("google", "listed" if threats else "clean", tuple(threats))
 
 
+# google.rpc.ErrorInfo reasons → ours: each says what to change (1.25.1 — until
+# then every refusal read «ключ не подходит», and a fresh key the owner sent
+# did not say why).
+_GOOGLE_REASONS = {
+    "API_KEY_INVALID": "key_invalid",
+    "API_KEY_SERVICE_BLOCKED": "key_blocked",
+    "API_KEY_HTTP_REFERRER_BLOCKED": "key_restricted",
+    "API_KEY_IP_ADDRESS_BLOCKED": "key_restricted",
+    "API_KEY_ANDROID_APP_BLOCKED": "key_restricted",
+    "API_KEY_IOS_APP_BLOCKED": "key_restricted",
+    "API_KEY_EXPIRED": "key_expired",
+    "SERVICE_DISABLED": "disabled",
+    "RATE_LIMIT_EXCEEDED": "limit",
+    "RESOURCE_EXHAUSTED": "limit",
+}
+
+
 async def _google_error(resp: aiohttp.ClientResponse) -> str:
-    """Google's error body names why: a key it does not know, the API not
-    switched on in the key's project."""
+    """Why Google refused, from its error body (google.rpc.ErrorInfo), logged
+    — the body names no key."""
     try:
-        body = await resp.json(content_type=None)
+        body = await resp.json(content_type=None) or {}
     except Exception:
         body = {}
-    text = str(body)
-    if "SERVICE_DISABLED" in text or "has not been used in project" in text:
+    error = body.get("error") if isinstance(body, dict) else None
+    error = error if isinstance(error, dict) else {}
+    reasons = [str(d.get("reason")) for d in error.get("details") or [] if isinstance(d, dict) and d.get("reason")]
+    logger.warning("Google Safe Browsing refused: HTTP %s %s %s", resp.status, error.get("status", ""),
+                   ",".join(reasons) or str(error.get("message", ""))[:120])
+    for found in reasons:
+        if found in _GOOGLE_REASONS:
+            return _GOOGLE_REASONS[found]
+    message = str(error.get("message", ""))
+    if "has not been used in project" in message or "is disabled" in message:
         return "disabled"
-    if "API_KEY_INVALID" in text or "API key not valid" in text or resp.status in (401, 403):
+    if "API key not valid" in message:
+        return "key_invalid"
+    if resp.status in (401, 403):
         return "key"
     return _status_error(resp.status)
 

@@ -214,7 +214,14 @@ async def test_google_failures_are_named():
     a = addr.parse("https://example.com/")
     cases = [
         (Resp(403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "SERVICE_DISABLED"}]}}), "disabled"),
-        (Resp(400, {"error": {"message": "API key not valid. Please pass a valid API key."}}), "key"),
+        (Resp(400, {"error": {"message": "API key not valid. Please pass a valid API key."}}), "key_invalid"),
+        (Resp(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID"}]}}), "key_invalid"),
+        (Resp(403, {"error": {"status": "PERMISSION_DENIED", "details": [
+            {"reason": "API_KEY_SERVICE_BLOCKED"}]}}), "key_blocked"),
+        (Resp(403, {"error": {"status": "PERMISSION_DENIED", "details": [
+            {"reason": "API_KEY_IP_ADDRESS_BLOCKED"}]}}), "key_restricted"),
+        (Resp(403, {"error": {"status": "PERMISSION_DENIED", "details": [{"reason": "ACCESS_DENIED"}]}}), "key"),
         (Resp(429, {}), "limit"),
         (Resp(200, None, content_type="application/x-protobuf"), "format"),
         (aiohttp.ClientConnectionError(), "connect"),
@@ -223,6 +230,13 @@ async def test_google_failures_are_named():
         sources._GOOGLE_CACHE.clear()
         result = await sources._guard("google", sources.google(Session({sources.GOOGLE_URL: answer}), "k", a))
         assert (result.state, result.error) == ("failed", code)
+
+
+def test_a_refusal_says_what_to_change():
+    assert linkcheck.reason("key_invalid").startswith("Google не знает такого ключа — он скопирован не целиком")
+    assert "«API restrictions»" in linkcheck.reason("key_blocked")
+    assert "«None»" in linkcheck.reason("key_restricted")
+    assert linkcheck.reason("http:500") == "ответил ошибкой"
 
 
 async def test_yandex_gets_the_address_without_its_query():

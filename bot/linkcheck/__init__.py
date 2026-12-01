@@ -39,6 +39,12 @@ LABELS = {
 NEW_DOMAIN_DAYS = 30
 REASONS = {
     "key": "ключ не подходит",
+    "key_invalid": "Google не знает такого ключа — он скопирован не целиком, или новый ключ ещё не включился "
+                   "(это до 5 минут)",
+    "key_blocked": "ключу запрещён Safe Browsing API — разреши его в «API restrictions» ключа",
+    "key_restricted": "у ключа ограничение по сайтам, IP или приложениям — для бота в «Application restrictions» "
+                      "нужно «None»",
+    "key_expired": "срок ключа истёк",
     "disabled": "в проекте Google не включён Safe Browsing API",
     "limit": "лимит запросов",
     "connect": "не отвечает",
