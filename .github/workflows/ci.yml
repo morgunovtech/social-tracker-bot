@@ -29,6 +29,8 @@ jobs:
           pip install --only-binary :all: --require-hashes --no-deps -r requirements.txt
           pip check
       - run: ruff check .
+      # The code may shrink, not grow: logical lines against [tool.loc.budget].
+      - run: python scripts/loc.py --check
       - run: pytest -q
       # Known vulnerabilities in the pinned dependencies fail the build:
       # the fix is a version bump (Dependabot opens it).
