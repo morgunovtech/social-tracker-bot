@@ -26,3 +26,15 @@ asyncio_mode = "auto"
 pythonpath = ["."]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
+
+# Logical lines of code (scripts/loc.py): the ceiling per group, checked in CI.
+# It only goes down — a PR that removes code lowers its number here.
+[tool.loc.paths]
+code = ["bot"]
+locales = ["bot/locales"]
+tests = ["tests"]
+
+[tool.loc.budget]
+code = 12650
+locales = 2119
+tests = 8704
