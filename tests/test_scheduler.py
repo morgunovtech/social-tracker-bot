@@ -16,7 +16,7 @@ from bot.platforms import telegram as telegram_platform
 from bot.platforms import youtube as youtube_platform
 from bot.scheduler import (
     CollectOutcome,
-    _build_alerts,
+    _alert_parts,
     _push_subscribers,
     _scheduled_job,
     _send_backup,
@@ -47,6 +47,12 @@ SATURDAY = datetime(2026, 11, 7, 12, 0, tzinfo=UTC)
 def test_today_matches_dow(expr, day, expected):
     monday = datetime(2026, 11, 2, tzinfo=UTC)
     assert _today_matches_dow(expr, monday + timedelta(days=day)) is expected
+
+
+async def _build_alerts(db, config, outcome) -> list[str]:
+    """The alert lines of the monitors that are on: collection first, then followers."""
+    collection_lines, follower_lines = await _alert_parts(db, config, outcome)
+    return collection_lines + follower_lines
 
 
 @pytest.fixture

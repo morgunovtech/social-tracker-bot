@@ -265,7 +265,6 @@ def test_unknown_is_not_a_failure():
     today = utcnow().date()
     empty = hygiene.account(YOUTUBE, {}, today)
     assert (empty.known, empty.total, empty.problems) == (0, 4, ())
-    assert hygiene.recommendations(YOUTUBE, {}, today) == []
 
     best = _marks(**{"2fa": "app", "backup": "yes", "recovery": "yes", "pwd": today.isoformat()})
     assert hygiene.account(YOUTUBE, best, today) == hygiene.Summary(4, 4, ())
@@ -273,7 +272,7 @@ def test_unknown_is_not_a_failure():
     weak = _marks(**{"2fa": "sms", "pwd": (today - timedelta(days=400)).isoformat()})
     summary = hygiene.account(YOUTUBE, weak, today)
     assert (summary.known, summary.total) == (2, 4)
-    recs = hygiene.recommendations(YOUTUBE, weak, today)
+    recs = [p.todo for p in summary.problems]              # the most important first
     assert "SMS" in recs[0] and "400 дн." in recs[1]          # the 2FA advice outweighs the password age
     assert summary.problems[0].short == "YouTube · 2FA: SMS"
 

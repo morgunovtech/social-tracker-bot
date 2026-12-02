@@ -371,10 +371,7 @@ async def test_alerts(config, db):
     for text in bot.messages:
         english_only(text)
 
-    today = utcnow().date()
     for platform in PLATFORMS:
-        for line in hygiene.recommendations(platform, {}, today):
-            english_only(line)
         for item in hygiene.items(platform):
             english_only(t(item.label))
             english_only(t(item.question))

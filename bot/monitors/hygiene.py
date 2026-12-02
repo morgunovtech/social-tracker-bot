@@ -457,11 +457,6 @@ def _ranked(problems: Iterable[Problem]) -> tuple[Problem, ...]:
     return tuple(sorted(problems, key=lambda p: -p.weight))
 
 
-def recommendations(platform: Platform, ans: dict[str, Mark], today: date) -> list[str]:
-    """What to fix on this account, the most important first. Nothing for what is not checked."""
-    return [p.todo for p in account(platform, ans, today).problems]
-
-
 async def overall(db: Database, config: Config) -> Summary | None:
     """What is known across the enabled accounts; None without platforms."""
     enabled = platforms.enabled(config)
