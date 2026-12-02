@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 
+from botkit.redact import RedactingFormatter
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
@@ -17,7 +18,6 @@ from bot.handlers import (
     show_keyboard_once,
 )
 from bot.i18n import set_language
-from bot.redact import RedactingFormatter
 from bot.scheduler import setup_scheduler
 from bot.updates import SNAPSHOT_KEY, adopt_dev_notices, report_startup_changes
 

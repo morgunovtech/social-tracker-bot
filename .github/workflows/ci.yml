@@ -30,11 +30,14 @@ jobs:
           pip check
       - run: ruff check .
       # The code may shrink, not grow: logical lines against [tool.loc.budget].
-      - run: python scripts/loc.py --check
+      - run: python -m botkit.loc --check
       - run: pytest -q
       # Known vulnerabilities in the pinned dependencies fail the build:
       # the fix is a version bump (Dependabot opens it).
-      - run: pip-audit -r requirements.txt --strict --progress-spinner off
+      # botkit is our own wheel from a GitHub release, not on PyPI: pip-audit
+      # cannot look it up and --strict would fail on it. It has no dependencies
+      # and is audited in its own repository, so it is left out here.
+      - run: sed '/^botkit @/,/# via/d' requirements.txt | pip-audit -r /dev/stdin --strict --progress-spinner off
       - run: pip-audit -r requirements-dev.txt --strict --progress-spinner off   # the CI tools too
       # The production image, on the leg whose Python the image ships (3.15):
       # tests pass on the runner's Python, but a base image bump or a package

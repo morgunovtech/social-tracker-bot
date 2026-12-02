@@ -27,7 +27,7 @@ pythonpath = ["."]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
 
-# Logical lines of code (scripts/loc.py): the ceiling per group, checked in CI.
+# Logical lines of code (python -m botkit.loc): the ceiling per group, checked in CI.
 # It only goes down — a PR that removes code lowers its number here.
 [tool.loc.paths]
 code = ["bot"]
@@ -35,6 +35,6 @@ locales = ["bot/locales"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 12228
+code = 12174
 locales = 2042
-tests = 8531
+tests = 8495

@@ -88,7 +88,7 @@
 - **Настройка.** Обязателен только `BOT_TOKEN`; всё остальное подключается в чате, и заданное в чате важнее `.env`. Все переменные с комментариями — [`.env.example`](.env.example); что делает каждая — [FEATURES.md → Настройка](docs/FEATURES.md#настройка).
 - **Установка с Claude Code** одной строкой: `/plugin install social-tracker-setup --marketplace morgunovtech/social-tracker-bot`, затем попросите «установи SocialTracker»; claude.ai и Cowork — [Помощь Claude](docs/SETUP.md#помощь-claude).
 - **Обновления и CI/CD.** Dependabot, CI (ruff, pytest на Python 3.12–3.15, pip-audit, сборка образа), правила автослияния и слежение за деплоем — [FEATURES.md → Обновления](docs/FEATURES.md#обновления).
-- **Разработка.** `ruff check .`, `pytest -q` (без сети: фейковый Telegram, локальный HTTP-сервер или фейковая сессия для каждого API), `pip-audit -r requirements.txt --strict` — как поднять venv, где что лежит и как добавить сеть: [FEATURES.md → Разработка](docs/FEATURES.md#разработка) и [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Разработка.** `ruff check .`, `pytest -q` (без сети: фейковый Telegram, локальный HTTP-сервер или фейковая сессия для каждого API), `sed '/^botkit @/,/# via/d' requirements.txt | pip-audit -r /dev/stdin --strict` — как поднять venv, где что лежит и как добавить сеть: [FEATURES.md → Разработка](docs/FEATURES.md#разработка) и [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Документ | Что в нём |
 |---|---|
