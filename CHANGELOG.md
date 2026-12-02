@@ -2,6 +2,26 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.27.0 — 2026-12-02
+
+**Every screen by the rules of «🧾 Итоги недели».** The weekly report was rebuilt in 1.21–1.22: one fact once, a fact a line, what needs you first, nothing about what is off, one name for one thing, dates in words. The rest of the bot had not caught up; an audit of every screen found one bug and a list of places that broke those rules.
+
+- **Fixed:** in 🧩 Мониторинги «Утечки почты — не подключено» pointed to «🔌 Подключения → 🔎 Репутация». It names its own screen, 🔓 Утечки почты.
+- **«🔄 Бот обновился» is one line about the version** — «🔄 Бот обновился: 1.26.0 → 1.27.0» — and comes when the version changed. The commit hashes, Python and the packages that changed are for whoever keeps the code: listed, and told between versions, only while «Для разработчика» is on in 🧩 Мониторинги. Until now every owner got them after every merge.
+- **One week everywhere.** 📈 Динамика counted from Monday, the home screen the last 7 days, the report 7 whole days. Now all three show the report's week and its numbers: «📅 Неделя · 25 ноя – 1 дек», a network a line with «+41 (+0,8%)».
+- **The home screen:** a network's line is its number and the week's change (else the month's); the sparkline «▁▂▄█», which nothing explained and the report dropped in 1.21, and the day's change are gone. «✏️ Ввести число LinkedIn» is gone too: the number is typed in on 💼 LinkedIn, and the home screen leads there when it is missing or stale.
+- **One button per thing.** 🔌 Подключения is on the home screen only (was also in ⚙️ Настройки); 🌍 Часовой пояс in ⚙️ Настройки only (was also inside 🕗 Время отчёта); 💬 Комментарии under 🔌 Подключения only (was also in 🛡 Безопасность, with two «←» buttons); «🔕 Помолчать…» on the home screen only (🔔 Когда писать keeps the quiet hours); a check is switched in 🧩 Мониторинги only (📣 Канал and 💬 Комментарии had a switch of their own). On 🔌 Подключения Instagram and LinkedIn have one button each: «✏️ Сменить аккаунт» / «✏️ Сменить профиль» moved to their screens.
+- **✏️ changes a thing; a number typed in is 🔢** — «🔢 Ввести число вручную», «🔢 число вручную». ✏️ used to mean both.
+- **One word for the mute:** the button «🔕 Помолчать…», the state «🔕 Молчу до 08:00», the way back «🔔 Снова писать», under an alert «🔕 Помолчать 8 ч» (were «Тишина до», «Снять тишину», «Тихо 8 ч», «пауза»). Pressing it says so once: a toast, and the home screen's own line — not a note above the screen as well.
+- **🩺 Все статусы:** the first line counts in words — «✅ 8 в порядке · посмотреть: 1 · ждут: 2» — instead of four icons with numbers; «ℹ️ Версия» (it is in ⚙️ Настройки) and «ℹ️ Пишу сразу: паузы и тихих часов нет» are gone, and so is «➖ Отправки наружу — не заданы». A check that waits for its first run says when it will run («проверю при ежедневном сборе»).
+- **🧩 Мониторинги** lists the checks alone — the networks are 🔌 Подключения's — and each state is on its button, not in the line above it as well. «Для разработчика» is not listed (here and in 🩺) where the hosting switched the update watch off: that was «нужно: слежение за обновлениями — его выключили в настройках хостинга».
+- **«🗓 Итоги месяца»** lost «🏆 Лучшая платформа» and «🐌 Слабее всех», as the weekly report lost its leader line in 1.22.0: a network a line with «+100 (+11,1%)».
+- **Plain words.** «проверка писем молчит» for «замолчавший почтовый воркер» (everyone read it, with or without a worker); «Telegram боту не сообщает» for «Bot API не отдаёт»; no double dashes in a line. 🔎 Репутация, 🔓 Утечки почты and ⏱ Сторож start with their state, the explanation follows and is shorter; «📖 Что я умею» no longer lists every button of the home screen, and the greeting no longer promises «все команды».
+- **Dates in words on every screen and in every alert** — «сб 5 дек в 08:00», «проверено 30 ноя», «Действует до 11 янв 2027» — as the report writes them. The tables of «📋 По дням» keep «01.12»: a column of digits.
+- **«✅ Сейчас всё в порядке»** is the report's first line when nothing needs you now but the week below says «⚠️ Пропускал сбор»: the two read as a contradiction.
+
+Ceilings: code 12174 → 12058, locales 2042 → 1969, tests 8495 → 8492. Setup skill 1.1.9 (the LinkedIn number and the Claude key are reached through 🔌 Подключения).
+
 ## 1.26.0 — 2026-12-02
 
 **Buttons only.** The bot was already run with buttons; the typed commands were a second way to do the same, and most of what they did had a button for months. They are gone, and so is the support for the menus of 1.0–1.4.

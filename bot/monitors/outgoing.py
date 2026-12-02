@@ -28,6 +28,7 @@ from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
 from bot.notifier import Priority
+from bot.reporter import stamp
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +141,7 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
             where=where, how_long=humanize.fmt_duration((now - since).total_seconds() / 60), reason=reason(error),
         )
         details = [
-            t("последняя удачная {when}").format(when=last_ok.astimezone(tz).strftime("%d.%m %H:%M"))
+            t("последняя удачная {when}").format(when=stamp(last_ok.astimezone(tz)))
             if last_ok else t("удачных ещё не было"),
             error,
         ]
@@ -156,9 +157,8 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
 
 def _local(at: datetime, tz) -> str:
     local = at.astimezone(tz)
-    if local.date() == utcnow().astimezone(tz).date():
-        return t("сегодня {time}").format(time=local.strftime("%H:%M"))
-    return local.strftime("%d.%m %H:%M")
+    today = utcnow().astimezone(tz).date()
+    return t("сегодня {time}").format(time=stamp(local, today)) if local.date() == today else stamp(local)
 
 
 async def line(db: Database, config: Config, target: str, where: str = "") -> str:

@@ -31,7 +31,7 @@ from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
 from bot.monitors import defang
 from bot.monitors.comments import message_link
-from bot.reporter import day_month
+from bot.reporter import day_month, stamp
 
 logger = logging.getLogger(__name__)
 
@@ -325,7 +325,7 @@ async def overview(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
     if top:
         lines += ["", t("<b>Больше всего реакций</b> · {days} дней").format(days=STATS_DAYS)]
         for post in top:
-            when = parse_utc(post["posted_at"]).astimezone(tz).strftime("%d.%m") if post["posted_at"] else ""
+            when = day_month(parse_utc(post["posted_at"]).astimezone(tz).date()) if post["posted_at"] else ""
             label = reactions_label(post["reactions_json"]) or str(post["reactions"])
             link = post_link(config, post["chat_id"], post["message_id"])
             # A post from before the bot watched has no date: it is here by its
@@ -335,7 +335,7 @@ async def overview(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
     if recent:
         lines += ["", t("<b>Последние</b>")]
         for event in recent:
-            at = parse_utc(event["occurred_at"]).astimezone(tz).strftime("%d.%m %H:%M")
+            at = stamp(parse_utc(event["occurred_at"]).astimezone(tz))
             sign = "+" if event["kind"] == "join" else "−"
             line = f"• {at} {sign} {esc(event['user_name'])}"
             if event["kind"] == "join" and event["via"] != VIA_DIRECT:

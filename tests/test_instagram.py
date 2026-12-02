@@ -332,14 +332,14 @@ async def test_connections_and_instagram_screen(config, db):
     later = (utcnow() + timedelta(days=40)).astimezone(tz)
     await db.set_setting(ig.EXPIRES_KEY, later.isoformat())
     text = (await ui.instagram(db, config)).text
-    assert f"Действует до {later.strftime('%d.%m.%Y')}" in text and "продлить токен сам я не могу" in text
+    assert f"Действует до {ui._dated(later)}" in text and "продлить токен сам я не могу" in text
     assert "🟠" not in (await ui.connections(db, config)).text.split("Instagram — @semyon")[1].split("\n")[0]
 
     soon = (utcnow() + timedelta(days=3)).astimezone(tz)
     await db.set_setting(ig.EXPIRES_KEY, soon.isoformat())
     text = (await ui.instagram(db, config)).text
-    assert f"🟠 Токен истекает {soon.strftime('%d.%m.%Y')}" in text and "✅" not in text
-    assert f"Instagram — @semyon · 🟠 токен истекает {soon.strftime('%d.%m')}" in (await ui.connections(db, config)).text
+    assert f"🟠 Токен истекает {ui._dated(soon)}" in text and "✅" not in text
+    assert f"Instagram — @semyon · 🟠 токен истекает {ui.day_month(soon.date())}" in (await ui.connections(db, config)).text
 
 
 async def test_igtoken_command(graph, config, make_update, make_context, db):
@@ -371,7 +371,7 @@ async def test_igtoken_command(graph, config, make_update, make_context, db):
     await db.set_setting(ig.EXPIRY_ALERTED_KEY, "1")
     update = make_update()
     await handlers._store_token(update, make_context(), TOKEN)
-    date = datetime.fromtimestamp(at, await get_report_tz(db, config)).strftime("%d.%m.%Y")
+    date = ui._dated(datetime.fromtimestamp(at, await get_report_tz(db, config)))
     assert f"Действует до {date}" in update.effective_chat.sent[-1]
     assert await db.get_setting(ig.EXPIRY_ALERTED_KEY) == "0"
 

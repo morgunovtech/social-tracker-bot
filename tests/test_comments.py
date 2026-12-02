@@ -429,8 +429,8 @@ async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
     assert "🟠 спам или реклама — 1 · 0 · 0" in screen.text
     assert "Точность по твоим отметкам: 50% (1 из 2)" in screen.text
     assert buttons(screen.keyboard) == {
-        "mod:comments:cm": "✅ Комментарии", "cm:key": "✏️ Ключ Claude", "cm:lim:100": "100", "cm:lim:300": "✅ 300",
-        "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "sec": "← Безопасность", "conn": "← Подключения"}
+        "cm:key": "✏️ Ключ Claude", "cm:lim:100": "100", "cm:lim:300": "✅ 300",
+        "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "conn": "← Подключения"}
 
     unconfigured = await ui.comments_screen(db, dataclasses.replace(config, anthropic_api_key=None))
     assert "Не подключено: нужен ключ Claude API" in unconfigured.text
@@ -486,13 +486,14 @@ async def test_card_buttons_edit_the_card_in_place(group_bot, config, db, verdic
     assert screen.callback_query.edits[0].startswith("<b>💬 Комментарии канала</b>")
 
 
-async def test_comments_command_and_security_button(make_update, make_context):
+async def test_comments_open_from_connections_alone(make_update, make_context):
     update = make_update(text="/comments")
     await handlers._reply_screen(update, make_context(), "cm")
     assert update.message.replies[0].startswith("<b>💬 Комментарии канала</b>")
-    security = make_update(callback="sec")
-    await handlers.on_callback(security, make_context())
-    assert buttons(security.callback_query.markups[0])["cm"] == "💬 Комментарии канала"
+    for screen, there in (("sec", False), ("conn", True)):
+        update = make_update(callback=screen)
+        await handlers.on_callback(update, make_context())
+        assert ("cm" in buttons(update.callback_query.markups[0])) is there
 
 
 # --- an edited comment, a card Telegram did not take ------------------------

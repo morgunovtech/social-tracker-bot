@@ -14,7 +14,7 @@ You need an account at [console.anthropic.com](https://console.anthropic.com) wi
 
 1. **A Workspace of its own with a limit** (recommended). At console.anthropic.com → «Workspaces» → «Create Workspace», name it, for example, «SocialTracker». In its settings set a monthly spend limit — then a spam wave cannot become a big bill.
 2. **The key.** «API Keys» → «Create Key», pick that workspace, copy the key — it starts with `sk-ant-`.
-3. **In the bot:** 🛡 Security → 💬 Channel comments → «🔑 Send the Claude key» and send the key in one message. The bot deletes the message at once and checks the key with a free request: it says if the key was not accepted, has no access, or cannot use the model.
+3. **In the bot:** 🔌 Connections → 💬 Comments → «🔑 Send the Claude key» and send the key in one message. The bot deletes the message at once and checks the key with a free request: it says if the key was not accepted, has no access, or cannot use the model.
 4. **Rights in the group.** Add the bot to the channel's discussion group as an admin with the rights «Delete messages» and «Ban users» — otherwise 🗑 and 🔨 won't work.
 5. **The daily limit** is on the same screen: 100, 300 (the default), 1000 or no limit. When it is reached, the bot says so once and leaves the rest of the day's comments (UTC) unchecked.
 
@@ -28,4 +28,4 @@ Every new comment in the discussion group goes to the Claude API (`api.anthropic
 
 ## How to switch it off and remove it
 
-Switch the check off with the button on «💬 Channel comments» or in ⚙️ Settings → 🧩 Monitors. To remove the key from the bot: «✏️ Claude key» → send «-». Revoke the key itself at console.anthropic.com → «API Keys»; the workspace can be archived.
+Switch the check off in ⚙️ Settings → 🧩 Monitors. To remove the key from the bot: «✏️ Claude key» → send «-». Revoke the key itself at console.anthropic.com → «API Keys»; the workspace can be archived.

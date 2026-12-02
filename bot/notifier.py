@@ -94,6 +94,7 @@ from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
 from bot.monitors import CRITICAL, NO_PREVIEW, WARNING
+from bot.reporter import stamp
 
 logger = logging.getLogger(__name__)
 
@@ -225,20 +226,20 @@ async def set_mute(db: Database, duration: timedelta | None) -> datetime | None:
 
 
 async def mute_until_local(db: Database, config: Config) -> str | None:
-    """The mute deadline as the owner reads it: '08:00', or '25.11 08:00' when it is far."""
+    """The mute deadline as the owner reads it: '08:00', or '25 ноя 08:00' when it is far."""
     deadline = await mute_until(db)
     if deadline is None:
         return None
-    fmt = "%H:%M" if deadline - utcnow() < timedelta(hours=20) else "%d.%m %H:%M"
-    return deadline.astimezone(await owner_tz(db, config)).strftime(fmt)
+    local = deadline.astimezone(await owner_tz(db, config))
+    return stamp(local, local.date() if deadline - utcnow() < timedelta(hours=20) else None)
 
 
 async def silence_status(db: Database, config: Config) -> str | None:
     """The line the home and settings screens show while something is held
-    back: «🔕 Тишина до 08:00» for a mute, «🌙 Тихие часы до 08:00» otherwise."""
+    back: «🔕 Молчу до 08:00» for a mute, «🌙 Тихие часы до 08:00» otherwise."""
     until = await mute_until_local(db, config)
     if until:
-        return t("🔕 Тишина до {until}").format(until=until)
+        return t("🔕 Молчу до {until}").format(until=until)
     if await in_quiet_hours(db, config):
         hours = await quiet_hours(db)
         return t("🌙 Тихие часы до {end:02d}:00").format(end=hours[1])
@@ -248,8 +249,8 @@ async def silence_status(db: Database, config: Config) -> str | None:
 def what_rings_through() -> str:
     """What passes quiet hours and /mute — exactly what send() lets through."""
     return t(
-        "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, замолчавший почтовый воркер, "
-        "опасный комментарий — придёт сразу, со звуком. Остальное пришлю сводкой, когда тишина закончится."
+        "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, проверка писем молчит, "
+        "опасный комментарий — придёт сразу, со звуком. Остальное подождёт и придёт одной сводкой."
     )
 
 
@@ -381,7 +382,7 @@ def _stamp(created_at: str | None, tz: ZoneInfo) -> str:
     if at is None:
         return ""
     now = utcnow().astimezone(tz)
-    return at.strftime("%H:%M") if at.date() == now.date() else at.strftime("%d.%m %H:%M")
+    return stamp(at, now.date())
 
 
 def _stored(raw: str | None) -> tuple[InlineKeyboardMarkup | None, dict | None]:

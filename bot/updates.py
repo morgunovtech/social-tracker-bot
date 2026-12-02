@@ -6,8 +6,8 @@ arrive as Dependabot pull requests (.github/dependabot.yml) that CI tests and
 auto-merges; Railway redeploys from main. The bot adds what that pipeline
 cannot say on its own:
 
-  * on startup: what changed since the last boot («🔄 Бот обновился:
-    aiohttp 3.14.3 → 3.14.4»);
+  * on startup: the new version («🔄 Бот обновился: 1.26.0 → 1.27.0») and,
+    for whoever owns the code, the build, Python and packages that changed;
   * hourly: the newest commit on main failed to deploy while the bot still
     runs an older build — then every next update fails the same way;
   * weekly: known vulnerabilities (OSV) in the running packages, and
@@ -17,7 +17,7 @@ The hourly and the weekly ones are for whoever owns the code — a bot
 deployed from someone else's repository can do nothing about them — so they
 go through the monitor «Для разработчика» (monitors.DEV_NOTICES): off for a
 new install, on for a bot that ran before 1.13.0 (adopt_dev_notices). The
-startup notice is about the bot itself and always comes.
+startup notice's version line is about the bot itself and always comes.
 
 A newer version on PyPI is not news: Dependabot brings it on Saturday.
 """
@@ -34,7 +34,7 @@ from importlib import metadata
 import aiohttp
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
-from bot import monitors, notifier
+from bot import __version__, monitors, notifier
 from bot.config import Config
 from bot.db import Database
 from bot.i18n import t
@@ -86,9 +86,13 @@ def installed_versions() -> dict[str, str]:
 # --- Startup: "what changed since the last boot?" ---------------------------
 
 async def report_startup_changes(bot: Bot, config: Config, db: Database) -> list[str]:
-    """Tell the admin when the build, Python or a package changed since the
-    last boot. The first boot only takes the snapshot. Returns the lines sent."""
+    """Tell the owner the bot runs a new version: one line, «🔄 Бот обновился:
+    1.26.0 → 1.27.0». The build, Python and the packages are for whoever
+    keeps the code: listed, and told on their own, only while «Для
+    разработчика» is on (until 1.27.0 every owner got the commit hashes after
+    every merge). The first boot only takes the snapshot. Returns the lines sent."""
     current = {
+        "version": __version__,
         "commit": config.app_commit,
         "python": platform.python_version(),
         "packages": installed_versions(),
@@ -105,20 +109,26 @@ async def report_startup_changes(bot: Bot, config: Config, db: Database) -> list
         return []
 
     lines: list[str] = []
-    if current["commit"] and prev.get("commit") != current["commit"]:
-        old = (prev.get("commit") or "?")[:7]
-        lines.append(t("  • сборка {old} → {new}").format(old=old, new=current["commit"][:7]))
-    if prev.get("python") != current["python"]:
-        lines.append(f"  • Python {prev.get('python')} → {current['python']}")
-    old_packages = prev.get("packages") or {}
-    for name, version in current["packages"].items():
-        if old_packages.get(name) and old_packages[name] != version:
-            lines.append(f"  • {name} {old_packages[name]} → {version}")
+    if await monitors.is_on(db, config, monitors.DEV_NOTICES):
+        if current["commit"] and prev.get("commit") != current["commit"]:
+            old = (prev.get("commit") or "?")[:7]
+            lines.append(t("  • сборка {old} → {new}").format(old=old, new=current["commit"][:7]))
+        if prev.get("python") != current["python"]:
+            lines.append(f"  • Python {prev.get('python')} → {current['python']}")
+        old_packages = prev.get("packages") or {}
+        for name, version in current["packages"].items():
+            if old_packages.get(name) and old_packages[name] != version:
+                lines.append(f"  • {name} {old_packages[name]} → {version}")
+    if prev.get("version") != __version__:
+        was = f"{prev['version']} → " if prev.get("version") else ""
+        lines.insert(0, t("🔄 Бот обновился: {versions}").format(versions=was + __version__))
+    elif lines:
+        lines.insert(0, t("🔄 Бот обновился:"))
     if lines:
         # The snapshot is kept only once the notice went out: a send that
         # failed (Telegram unreachable right after a deploy) is retried at the
         # next start instead of the change being forgotten.
-        await notifier.send(bot, config, db, t("🔄 Бот обновился:\n") + "\n".join(lines))
+        await notifier.send(bot, config, db, "\n".join(lines))
     await db.set_setting(SNAPSHOT_KEY, snapshot)
     return lines
 

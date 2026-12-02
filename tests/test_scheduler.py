@@ -88,7 +88,7 @@ async def test_first_collect_records_everything_but_an_unconfirmed_linkedin_numb
     report = await summary.build(db, config)                           # the weekly report says it first
     assert report.split("\n\n")[1].startswith("🟠 LinkedIn: по cookie получено 4") and "💼 LinkedIn" in report
     alerts = await _build_alerts(db, config, outcome)
-    assert alerts and "«✏️ Ввести число вручную»" in alerts[0] and await _build_alerts(db, config, outcome) == []   # said once
+    assert alerts and "«🔢 Ввести число вручную»" in alerts[0] and await _build_alerts(db, config, outcome) == []   # said once
 
     await db.upsert("linkedin", 4500, source="manual")                 # the owner confirmed
     outcome = await collect_and_report(bot, config, db)

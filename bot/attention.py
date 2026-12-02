@@ -24,6 +24,7 @@ from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
 from bot.monitors import CRITICAL, UNCHECKED, WARNING, hygiene, outgoing
+from bot.reporter import day_month
 
 CRITICAL_LEVEL, WARNING_LEVEL, UNCHECKED_LEVEL = "critical", "warning", "unchecked"
 ICONS = {CRITICAL_LEVEL: CRITICAL, WARNING_LEVEL: WARNING, UNCHECKED_LEVEL: UNCHECKED}
@@ -87,7 +88,7 @@ async def _security_events(db: Database) -> list[Item]:
         for level in (CRITICAL_LEVEL, WARNING_LEVEL):
             if text.startswith(ICONS[level]):
                 found.append(Item(level, t("{what} — {day}").format(
-                    what=text[len(ICONS[level]):].strip(), day=at.strftime("%d.%m")), SECURITY))
+                    what=text[len(ICONS[level]):].strip(), day=day_month(at.date())), SECURITY))
                 break
     return found
 

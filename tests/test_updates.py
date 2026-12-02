@@ -8,7 +8,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from telegram.error import NetworkError
 
-from bot import monitors, updates
+from bot import __version__, monitors, updates
 from bot.updates import (
     DEPLOY_ALERTED_KEY,
     SNAPSHOT_KEY,
@@ -59,6 +59,19 @@ async def test_startup_notice_only_on_change(bot, watch_config, db):
     text = bot.messages[-1]
     assert text.startswith("🔄 Бот обновился:")
     assert "сборка 0cccc5f → aaaaaaa" in text and "aiohttp 3.14.3 →" in text
+
+
+async def test_an_owner_who_does_not_keep_the_code_hears_of_a_new_version_only(bot, config, db):
+    """Until 1.27.0 every merge sent everyone the commit hashes and the packages."""
+    await report_startup_changes(bot, config, db)
+    snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
+    snapshot.update(commit="0cccc5f00000", python="3.0")
+    await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
+    assert await report_startup_changes(bot, config, db) == [] and bot.messages == []
+    snapshot["version"] = "1.25.0"
+    await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
+    await report_startup_changes(bot, config, db)
+    assert bot.messages == [f"🔄 Бот обновился: 1.25.0 → {__version__}"]
 
 
 async def test_startup_notice_that_failed_to_send_is_told_at_the_next_start(bot, watch_config, db):

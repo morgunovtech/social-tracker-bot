@@ -6,6 +6,6 @@ Say first: every comment is a paid Claude API request on the user's own key — 
 
 1. https://console.anthropic.com — the user signs in. Recommend «Workspaces» → «Create Workspace» («SocialTracker») with a monthly spend limit (the user sets the amount).
 2. «API Keys» → «Create Key» in that workspace. The key starts with `sk-ant-` and is shown once.
-3. In the bot: «🛡 Безопасность» → «💬 Комментарии канала» → «🔑 Прислать ключ Claude» (EN «🛡 Security» → «💬 Channel comments» → «🔑 Send the Claude key»). Prefer that the user pastes it; the bot deletes the message and checks the key for free.
+3. In the bot: «🔌 Подключения» → «💬 Комментарии» → «🔑 Прислать ключ Claude» (EN «🔌 Connections» → «💬 Comments» → «🔑 Send the Claude key»). Prefer that the user pastes it; the bot deletes the message and checks the key for free.
 4. Telegram: add the bot to the channel's discussion group as an admin with «Delete messages» and «Ban users».
 5. On the same screen pick the daily limit: 100 · 300 · 1000 · no limit.

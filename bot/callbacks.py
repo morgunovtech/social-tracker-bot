@@ -108,7 +108,7 @@ SCREEN_LABELS = {
 def actions_markup(
     screens: Iterable[str] = (), *, mute: bool = False, monitor: str | None = None
 ) -> InlineKeyboardMarkup | None:
-    """The row under an alert: the screens it leads to, «🔕 Тихо 8 ч» for one
+    """The row under an alert: the screens it leads to, «🔕 Помолчать 8 ч» for one
     that may wait, and «⚙️ Не присылать такие» for the monitor that sent it."""
     row = [
         InlineKeyboardButton(t(SCREEN_LABELS[screen]), callback_data=f"{OPEN}:{screen}")
@@ -116,7 +116,7 @@ def actions_markup(
         if screen in SCREEN_LABELS
     ]
     if mute:
-        row.append(InlineKeyboardButton(t("🔕 Тихо 8 ч"), callback_data=MUTE_QUICK))
+        row.append(InlineKeyboardButton(t("🔕 Помолчать 8 ч"), callback_data=MUTE_QUICK))
     rows = [row] if row else []
     if monitor:
         rows.append([InlineKeyboardButton(t("⚙️ Не присылать такие"), callback_data=f"{MONITORS}:{monitor}:off")])

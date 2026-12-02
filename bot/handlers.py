@@ -518,7 +518,7 @@ async def _save_linkedin(db: Database, config: Config, count: int) -> ui.Screen:
 _SCREENS = {
     cb.HOME: ui.home,
     cb.STATUS: ui.status_screen,
-    cb.DYNAMICS: lambda db, config: ui.dynamics(db),
+    cb.DYNAMICS: ui.dynamics,
     cb.SECURITY: ui.security,
     cb.CHANNEL: ui.channel_screen,
     cb.COMMENTS: ui.comments_screen,
@@ -666,7 +666,7 @@ async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cook
     # far from the stored one must not become the new baseline.
     if prev is None:
         fetched = t(
-            "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и введи сам: «✏️ Ввести число вручную» ниже."
+            "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и введи сам: «🔢 Ввести число вручную» ниже."
         ).format(count=_fmt(count), raw=count)
     elif plausible_count(prev, count):
         await db.upsert("linkedin", count, source="cookie")
@@ -674,7 +674,7 @@ async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cook
     else:
         fetched = t(
             "Проверка вернула {count} — слишком далеко от прошлого {prev}, число не записано. "
-            "Если оно верное, введи его: «✏️ Ввести число вручную» ниже."
+            "Если оно верное, введи его: «🔢 Ввести число вручную» ниже."
         ).format(count=_fmt(count), prev=_fmt(prev), raw=count)
     screen = (await ui.linkedin(db, config)).noted(t("✅ Cookie сохранён. {fetched}").format(fetched=fetched) + note)
     await _send(chat, screen)
@@ -1084,7 +1084,7 @@ async def _after_answer(db: Database, platform, key: str) -> ui.Screen:
 
 async def _cb_settings(press: _Press, context, args: list[str]) -> None:
     """set | set:quiet | set:days[:<preset>] | set:day:<day> | set:time | set:hour:<h> | set:tz[:<zone>]
-    | set:lang[:<ru|en>] | set:when | set:qh:<preset|off> | set:mute:<duration|off>."""
+    | set:lang[:<ru|en>] | set:when | set:qh:<preset|off>."""
     config, db = _deps(context)
     action = args[0] if args else ""
     value = args[1] if len(args) == 2 else None
@@ -1119,13 +1119,6 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
         screen = await ui.when_to_write(db, config)
         if value == "off":
             await notifier.flush_queue(context.bot, config, db)
-    elif action == "mute" and value == "off":
-        await _unmute(context)
-        screen = (await ui.when_to_write(db, config)).noted(t("🔔 Снова пишу обо всём."))
-    elif action == "mute" and value in ui.MUTE_CHOICES:
-        await notifier.set_mute(db, notifier.parse_duration(value))
-        note = ui.mute_note(await notifier.mute_until_local(db, config))
-        screen = (await ui.when_to_write(db, config)).noted(note)
     elif action == "days" and len(args) == 1:
         screen = await ui.report_days(db, config)
     elif action == "days" and value is not None:
@@ -1172,8 +1165,7 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
 
 async def _cb_monitors(press: _Press, context, args: list[str]) -> None:
     """mod — the screen; mod:<id> — toggle and back to the screen;
-    mod:<id>:off — «⚙️ Не присылать такие» under an alert: a toast, the alert
-    stays; mod:<id>:<cm|ch> — the toggle on that monitor's own screen."""
+    mod:<id>:off — «⚙️ Не присылать такие» under an alert: a toast, the alert stays."""
     config, db = _deps(context)
     if not args:
         await _show(press.query, await ui.monitors_screen(db, config))
@@ -1187,15 +1179,11 @@ async def _cb_monitors(press: _Press, context, args: list[str]) -> None:
             t("{label}: выключено. Включить снова — ⚙️ Настройки → 🧩 Мониторинги").format(label=label)
         )
         return
-    if len(args) == 2 and args[1] not in (cb.COMMENTS, cb.CHANNEL):
+    if len(args) == 2:
         return
     on = await monitors.toggle(db, args[0])
     await press.answer(f"{label}: {t('включено') if on else t('выключено')}")
-    if len(args) == 2:
-        screen = await (ui.comments_screen if args[1] == cb.COMMENTS else ui.channel_screen)(db, config)
-    else:
-        screen = await ui.monitors_screen(db, config)
-    await _show(press.query, screen)
+    await _show(press.query, await ui.monitors_screen(db, config))
 
 
 async def _cb_comments(press: _Press, context, args: list[str]) -> None:
@@ -1388,9 +1376,10 @@ async def _cb_digest(press: _Press, context, args: list[str]) -> None:
 
 
 async def _cb_mute(press: _Press, context, args: list[str]) -> None:
-    """mute — the «🔕 Помолчать…» picker; mute:<1h|4h|8h|1d> | mute:off —
-    under an alert: a toast, the alert stays; with :home — pressed on the
-    home screen or the picker, and the home screen is shown."""
+    """mute — the «🔕 Помолчать…» picker; mute:<1h|4h|8h|1d> | mute:off — a
+    toast; under an alert the alert stays; with :home — pressed on the home
+    screen or the picker — the home screen follows, and its own line says
+    until when (until 1.27.0 a note above it said so a second time)."""
     config, db = _deps(context)
     if not args:
         await _show(press.query, ui.mute_picker())
@@ -1403,10 +1392,9 @@ async def _cb_mute(press: _Press, context, args: list[str]) -> None:
     else:
         await notifier.set_mute(db, notifier.parse_duration(args[0]))
         note = t("🔕 Молчу до {until}.").format(until=await notifier.mute_until_local(db, config))
+    await press.answer(note)
     if len(args) == 2 and args[1] == cb.HOME:
-        await _show(press.query, (await ui.home(db, config)).noted(note))
-    else:
-        await press.answer(note)
+        await _show(press.query, await ui.home(db, config))
 
 
 async def _cb_restore(press: _Press, context, args: list[str]) -> None:

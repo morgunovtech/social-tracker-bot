@@ -26,14 +26,14 @@ STRINGS: dict[str, str] = {
         "could not get the follower count (details in the logs)",
     "❌ Cookie не сохранён: {reason}.\nПроверь, что значение скопировано целиком, без лишних символов.":
         "❌ Cookie not saved: {reason}.\nCheck that the value is copied whole, with no extra characters.",
-    "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и введи сам: «✏️ Ввести число вручную» ниже.": (
-        "The check returned {count}. It is the first value — compare it with the profile page and enter it yourself: «✏️ Enter count by hand» below."
+    "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и введи сам: «🔢 Ввести число вручную» ниже.": (
+        "The check returned {count}. It is the first value — compare it with the profile page and enter it yourself: «🔢 Enter count by hand» below."
     ),
     "Проверка прошла: {count} подписчиков.": "Check passed: {count} followers.",
     "Проверка вернула {count} — слишком далеко от прошлого {prev}, число не записано. "
-    "Если оно верное, введи его: «✏️ Ввести число вручную» ниже.":
+    "Если оно верное, введи его: «🔢 Ввести число вручную» ниже.":
         "The check returned {count} — too far from the previous {prev}, the number was not recorded. "
-        "If it is right, enter it: «✏️ Enter count by hand» below.",
+        "If it is right, enter it: «🔢 Enter count by hand» below.",
     "✅ Cookie сохранён. {fetched}": "✅ Cookie saved. {fetched}",
     "🟠 Удалить сообщение с токеном не получилось — удали его из чата вручную.":
         "🟠 Could not delete the message with the token — delete it from the chat yourself.",

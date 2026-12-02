@@ -19,7 +19,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from bot import __version__ as version
 from bot import callbacks as cb
 from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
 from bot.config import Config
@@ -103,8 +102,8 @@ async def _network(db: Database, config: Config, platform, errors: dict) -> Row:
     if platform.id == "instagram":
         expiry = await ig.get_expiry(db)
         if isinstance(expiry, datetime):
-            parts.append(t("токен до {date}").format(date=expiry.astimezone(await notifier.owner_tz(db, config))
-                                                     .strftime("%d.%m.%y")))
+            parts.append(t("токен до {date}").format(
+                date=day_month(expiry.astimezone(await notifier.owner_tz(db, config)).date())))
         elif expiry == ig.NEVER:
             parts.append(t("токен бессрочный"))
     if platform.id == "linkedin" and await get_active_cookie(db, config):
@@ -147,7 +146,7 @@ async def _profile(db: Database, config: Config, now: datetime) -> Row:
     watched = [p for p in platforms.enabled(config) if p.profile_fields]
     read = {p.label: _at(await db.get_setting(profile.checked_key(p.id))) for p in watched}
     if not any(read.values()):
-        return Row(PENDING, t("первая сверка за 30 мин"))
+        return Row(PENDING, t("сверю за 30 мин"))
     changes = [e for e in await db.events_since(now - timedelta(days=summary.DAYS)) if e["kind"] == "profile"]
     tail = t(", правок: {n}").format(n=len(changes)) if changes else ""
     late = [label for label, at in read.items() if at is None or _late(at, PROFILE_LATE, now)]
@@ -161,7 +160,7 @@ async def _profile(db: Database, config: Config, now: datetime) -> Row:
 async def _links(db: Database, config: Config, now: datetime) -> Row:
     counts, checked = await links.last_check(db)
     if checked is None:
-        return Row(PENDING, t("первая проверка — с ежедневным сбором"))
+        return Row(PENDING, t("проверю при ежедневном сборе"))
     total = sum(counts.values())
     broken = counts.get(links.BROKEN, 0)
     found = t("{broken} из {n} не открываются").format(broken=broken, n=total) if broken else \
@@ -192,7 +191,7 @@ async def _mail(db: Database, config: Config, now: datetime) -> list[Row]:
         if error == mailbox.AUTH:
             rows.append(Row(WARNING, t("ящик не принимает пароль")))
         elif checked is None:
-            rows.append(Row(PENDING, t("ящик — первая проверка за 5 мин")))
+            rows.append(Row(PENDING, t("ящик проверю за 5 мин")))
         else:
             when = await _local(db, config, checked)
             icon = UNCHECKED if error or _late(checked, MAIL_LATE, now) else OK
@@ -203,7 +202,7 @@ async def _mail(db: Database, config: Config, now: datetime) -> list[Row]:
         if fails >= mail.UNREACHABLE_AFTER:
             rows.append(Row(CRITICAL, t("воркер молчит {n} опросов").format(n=fails)))
         elif polled is None:
-            rows.append(Row(PENDING, t("воркер — первый опрос за 5 мин")))
+            rows.append(Row(PENDING, t("воркер опрошу за 5 мин")))
         else:
             icon = UNCHECKED if fails or _late(polled, MAIL_LATE, now) else OK
             rows.append(Row(icon, t("воркер {when}").format(when=await _local(db, config, polled)) + tail))
@@ -217,7 +216,7 @@ async def _reputation(db: Database, config: Config, monitor_id: str, now: dateti
     if code:
         return Row(WARNING, t("без данных: {reason}").format(reason=reputation.reason(code)))
     if sent is None or monitor_id not in (data.get("totals") or {}):
-        return Row(PENDING, t("первый отчёт — с ежедневным сбором"))
+        return Row(PENDING, t("проверю при ежедневном сборе"))
     day = day_month(sent.astimezone(await notifier.owner_tz(db, config)).date())
     text = t("{n}, обновлено {day}").format(n=_fmt(data["totals"][monitor_id]), day=day)
     return Row(UNCHECKED if _late(sent, WEEKLY_LATE, now) else OK, text)
@@ -242,7 +241,7 @@ async def _leaks(db: Database, config: Config, now: datetime) -> Row:
         return Row(icon, t("без данных: {reason}").format(reason=leaks.reason(found["error"])))
     checked = _at(found.get("checked_at"))
     if checked is None:
-        return Row(PENDING, t("первая проверка — с ежедневным сбором"))
+        return Row(PENDING, t("проверю при ежедневном сборе"))
     when = await _local(db, config, checked)
     if now - checked > leaks.LATE:
         return Row(UNCHECKED, t("проверка {when}").format(when=when))
@@ -297,8 +296,6 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
             targets.append((outgoing.TOFS, t("Строки в TofsDevOps")))
         else:
             targets.append((outgoing.WATCHDOG, t("Сторож {who}").format(who=watchdog.name(address))))
-    if not targets:
-        return [Row(NOT_CONNECTED, t("{label} — не заданы").format(label=t(monitors.BY_ID["outgoing"].label)))]
     rows = []
     for target, what in targets:
         state = await outgoing.state(db, target)
@@ -357,10 +354,6 @@ async def _bot(db: Database, config: Config) -> list[Row]:
     silence = await notifier.silence_status(db, config)
     if silence:
         rows.append(Row(INFO, silence + (t(", ждут: {n}").format(n=held) if held else "")))
-    else:
-        rows.append(Row(INFO, t("Пишу сразу: паузы и тихих часов нет")))
-    build = t(", сборка {commit}").format(commit=config.app_commit[:7]) if config.app_commit else ""
-    rows.append(Row(INFO, t("Версия {version}").format(version=version) + build))
     return rows
 
 
@@ -377,7 +370,7 @@ async def sections(db: Database, config: Config, now: datetime | None = None) ->
         state = await _state(db, config, monitor)
         if state == "on":
             checks += await _check(db, config, monitor, now)
-        else:
+        elif monitor.id != monitors.DEV_NOTICES or state == "off":   # unavailable, it is not the owner's to connect
             names[state].append(t(monitor.label))
     # Off and not connected are choices, a line for all of them rather than a line each.
     if names["off"]:
@@ -392,14 +385,13 @@ async def sections(db: Database, config: Config, now: datetime | None = None) ->
 
 
 def tally(found: dict[str, list[Row]]) -> str:
-    """«✅ 17 в порядке · 🟠 1 · ⚠️ 1 · ⏳ 2»: the answer before the list; off
-    and not connected are choices, not states, and are not counted."""
-    counts: dict[str, int] = {}
-    for section in found.values():
-        for row in section:
-            counts[row.icon] = counts.get(row.icon, 0) + 1
-    parts = [t("{icon} {n} в порядке").format(icon=OK, n=counts.get(OK, 0))]
-    for icon in (CRITICAL, WARNING, UNCHECKED, UNMARKED, PENDING):
-        if counts.get(icon):
-            parts.append(f"{icon} {counts[icon]}")
+    """«✅ 17 в порядке · посмотреть: 2 · ждут: 2»: the answer before the list,
+    in words — the lines below carry the icons. Off and not connected are
+    choices, not states, and are not counted."""
+    icons = [row.icon for section in found.values() for row in section]
+    parts = [t("{icon} {n} в порядке").format(icon=OK, n=icons.count(OK))]
+    if look := sum(icon in NEEDS_A_LOOK for icon in icons):
+        parts.append(t("посмотреть: {n}").format(n=look))
+    if pending := icons.count(PENDING):
+        parts.append(t("ждут: {n}").format(n=pending))
     return " · ".join(parts)

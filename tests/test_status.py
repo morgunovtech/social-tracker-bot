@@ -49,13 +49,16 @@ async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
     assert lines["Ссылки в профилях"] == "✅ Ссылки в профилях — все 1 открываются"
     assert lines["Жизнь канала"].startswith("✅ Жизнь канала — событие ")
     # Off or not connected is a choice: one line for all of them, not counted.
-    assert lines["Отправки наружу"] == "➖ Отправки наружу — не заданы"
+    # Nothing is sent out, so there is no line about it; «Для разработчика», which the
+    # hosting switched off, is not the owner's to connect and is not listed.
+    assert "Отправки наружу" not in lines
     assert found["Проверки"][-1].line == ("➖ Не подключено: Письма безопасности, Поиски в Google, Поиски в Яндексе, "
-                                          "ИИ-ассистенты, Утечки почты, Комментарии, Для разработчика")
+                                          "ИИ-ассистенты, Утечки почты, Комментарии")
+    assert not [row for row in found["Сам бот"] if "Версия" in row.text or "Пишу сразу" in row.text]
     # A line a phone shows whole, but for that list: no status runs past about 40 characters here.
     shown = [row.line for rows in found.values() for row in rows][:-1]
     assert max(len(line) for line in shown if not line.startswith("➖ Не подключено")) <= 40, max(shown, key=len)
-    assert "🟠" not in status.tally(found) and "⚠️" not in status.tally(found)
+    assert status.tally(found) == "✅ 8 в порядке · посмотреть: 1"         # the ❓ of the checklist; in words, not icons
 
 
 async def test_a_late_check_is_not_green(db, config, insert):
@@ -72,10 +75,10 @@ async def test_before_the_first_run_it_waits_and_off_says_off(db, config, insert
     await monitors.set_switch(db, "links", False)
     found = await status.sections(db, config)
     lines = _lines(found)
-    assert lines["Профиль"] == "⏳ Профиль — первая сверка за 30 мин"
+    assert lines["Профиль"] == "⏳ Профиль — сверю за 30 мин"
     assert found["Проверки"][-2].line == "⬜ Выключено: Ссылки в профилях"
     assert lines["LinkedIn"] == "⏳ LinkedIn — пока нет данных"
-    assert "⏳" in status.tally(found)
+    assert "ждут: " in status.tally(found)
 
 
 async def test_deliveries_and_the_mail_worker(db, config, insert):
