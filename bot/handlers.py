@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import inspect
 import logging
 import os
 import re
@@ -164,6 +165,23 @@ def _markup(screen: ui.Screen) -> dict:
 
 async def _reply(update: Update, screen: ui.Screen):
     return await update.message.reply_text(screen.text, **_markup(screen))
+
+
+async def _send(chat, screen: ui.Screen):
+    return await chat.send_message(screen.text, **_markup(screen))
+
+
+async def _out_of_chat(
+    update: Update, sorry: str = "🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную."
+) -> str:
+    """A message with a secret leaves the chat history before any check can
+    bail out. '' when it is gone, otherwise the line that asks the owner to
+    delete it — replies go to the chat: the message they would answer is gone."""
+    try:
+        await update.message.delete()
+        return ""
+    except Exception:
+        return "\n" + t(sorry)
 
 
 async def _safe_edit(query, text: str, **kwargs) -> None:
@@ -524,6 +542,73 @@ async def _save_linkedin(db: Database, config: Config, count: int) -> ui.Screen:
 # Commands
 # ---------------------------------------------------------------------------
 
+# Every screen that needs only the database and the config, by its id. A
+# button shows it in place of the menu it sits on, a command as a reply, an
+# alert's button (open:<id>) as a new message below the alert.
+_SCREENS = {
+    cb.HOME: ui.home,
+    cb.STATUS: ui.status_screen,
+    cb.DYNAMICS: lambda db, config: ui.dynamics(db),
+    cb.SECURITY: ui.security,
+    cb.CHANNEL: ui.channel_screen,
+    cb.COMMENTS: ui.comments_screen,
+    cb.CONNECTIONS: ui.connections,
+    cb.WATCHDOG: ui.watchdog_screen,
+    cb.REPUTATION: ui.reputation_screen,
+    cb.MAIL: ui.mail_screen,
+    cb.LEAKS: ui.leaks_screen,
+    cb.LINKCHECK: ui.linkcheck_screen,
+    cb.SETTINGS: ui.settings,
+    cb.MONITORS: ui.monitors_screen,
+    cb.LINKEDIN: ui.linkedin,
+    cb.INSTAGRAM: ui.instagram,
+    cb.ABOUT: lambda db, config: ui.about_screen(),      # «📖 Что я умею», /help
+    cb.ICONS: lambda db, config: ui.icons_screen(),      # «❓ Значки»
+    cb.OPEN_TIME: ui.report_time,
+    cb.OPEN_TZ: ui.timezone,
+    cb.OPEN_WHEN: ui.when_to_write,
+}
+
+
+async def _screen(context, screen_id: str) -> ui.Screen | None:
+    builder = _SCREENS.get(screen_id)
+    if builder is None:
+        return None
+    config, db = _deps(context)
+    screen = builder(db, config)
+    return await screen if inspect.isawaitable(screen) else screen
+
+
+def _cmd_screen(screen_id: str):
+    """A command that only shows a screen."""
+    @_admin_only
+    async def command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        await _reply(update, await _screen(context, screen_id))
+
+    return command
+
+
+def _cb_screen(screen_id: str):
+    """A button that only shows a screen, whatever follows its id."""
+    async def route(press, context, args: list[str]) -> None:
+        await _show(press.query, await _screen(context, screen_id))
+
+    return route
+
+
+cmd_home = _cmd_screen(cb.HOME)
+cmd_help = _cmd_screen(cb.ABOUT)
+cmd_icons = _cmd_screen(cb.ICONS)
+cmd_status = _cmd_screen(cb.STATUS)
+cmd_security = _cmd_screen(cb.SECURITY)
+cmd_settings = _cmd_screen(cb.SETTINGS)
+cmd_modules = _cmd_screen(cb.MONITORS)
+cmd_comments = _cmd_screen(cb.COMMENTS)
+cmd_channel = _cmd_screen(cb.CHANNEL)
+cmd_connections = _cmd_screen(cb.CONNECTIONS)
+cmd_cookieage = _cmd_screen(cb.LINKEDIN)
+
+
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     config, db = _deps(context)
     claimed = adopted = False
@@ -554,25 +639,6 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await _reply(update, (await ui.connections(db, config)).noted(t(ui.FIRST_NETWORK)))
     else:
         await _reply(update, await ui.home(db, config))
-
-
-@_admin_only
-async def cmd_home(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """The menu button and /stats: just the home screen, no greeting."""
-    config, db = _deps(context)
-    await _reply(update, await ui.home(db, config))
-
-
-@_admin_only
-async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """/help and «📖 Что я умею»: what the bot does and every command."""
-    await _reply(update, ui.about_screen())
-
-
-@_admin_only
-async def cmd_icons(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """«❓ Значки»: the icon dictionary and what rings."""
-    await _reply(update, ui.icons_screen())
 
 
 @_admin_only
@@ -611,48 +677,6 @@ async def _send_summary(context: ContextTypes.DEFAULT_TYPE) -> None:
 @_admin_only
 async def cmd_summary(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await _send_summary(context)
-
-
-@_admin_only
-async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.status_screen(db, config))
-
-
-@_admin_only
-async def cmd_security(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.security(db, config))
-
-
-@_admin_only
-async def cmd_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.settings(db, config))
-
-
-@_admin_only
-async def cmd_modules(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.monitors_screen(db, config))
-
-
-@_admin_only
-async def cmd_comments(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.comments_screen(db, config))
-
-
-@_admin_only
-async def cmd_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.channel_screen(db, config))
-
-
-@_admin_only
-async def cmd_connections(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.connections(db, config))
 
 
 @_admin_only
@@ -855,12 +879,7 @@ async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cook
     # Don't leave the secret sitting in chat history — delete it before any
     # check can bail out early. Replies go to the chat: the message is gone.
     chat = update.effective_chat
-    deleted = True
-    try:
-        await update.message.delete()
-    except Exception:
-        deleted = False
-    note = "" if deleted else "\n" + t("🟠 Удалить сообщение с cookie не получилось — удали его из чата вручную.")
+    note = await _out_of_chat(update, "🟠 Удалить сообщение с cookie не получилось — удали его из чата вручную.")
 
     if len(cookie) < 50:
         await chat.send_message(t("❌ Это не похоже на cookie: значение слишком короткое.") + note)
@@ -916,7 +935,7 @@ async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cook
             "Если оно верное, введи его: /linkedin {raw}"
         ).format(count=_fmt(count), prev=_fmt(prev), raw=count)
     screen = (await ui.linkedin(db, config)).noted(t("✅ Cookie сохранён. {fetched}").format(fetched=fetched) + note)
-    await chat.send_message(screen.text, **_markup(screen))
+    await _send(chat, screen)
 
 
 @_admin_only
@@ -934,12 +953,7 @@ async def _store_token(update: Update, context: ContextTypes.DEFAULT_TYPE, token
     config, db = _deps(context)
     # The token is a secret: out of the chat history before any check can bail out.
     chat = update.effective_chat
-    deleted = True
-    try:
-        await update.message.delete()
-    except Exception:
-        deleted = False
-    note = "" if deleted else "\n" + t("🟠 Удалить сообщение с токеном не получилось — удали его из чата вручную.")
+    note = await _out_of_chat(update, "🟠 Удалить сообщение с токеном не получилось — удали его из чата вручную.")
 
     if len(token) < 50:
         await chat.send_message(t("❌ Это не похоже на токен: значение слишком короткое.") + note)
@@ -999,7 +1013,7 @@ async def _store_token(update: Update, context: ContextTypes.DEFAULT_TYPE, token
     else:
         fetched = t("Проверка прошла: @{username}, но число подписчиков API не вернул.").format(username=username)
     screen = (await ui.instagram(db, config)).noted(t("✅ Токен сохранён. {fetched}").format(fetched=fetched) + note)
-    await chat.send_message(screen.text, **_markup(screen))
+    await _send(chat, screen)
 
 
 async def _store_watchdog(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> bool:
@@ -1009,19 +1023,14 @@ async def _store_watchdog(update: Update, context: ContextTypes.DEFAULT_TYPE, te
     config, db = _deps(context)
     # The address is a secret: out of the chat history before any check.
     chat = update.effective_chat
-    deleted = True
-    try:
-        await update.message.delete()
-    except Exception:
-        deleted = False
-    note = "" if deleted else "\n" + t("🟠 Удалить сообщение со ссылкой не получилось — удали его из чата вручную.")
+    note = await _out_of_chat(update, "🟠 Удалить сообщение со ссылкой не получилось — удали его из чата вручную.")
     address = watchdog.parse(text)
     if address is None:
         screen = ui.input_retry(
             t("❌ Нужна ссылка https://…, например https://hc-ping.com/… из healthchecks.io. "
               "Пришли её ещё раз или нажми «✖️ Отмена».") + note
         )
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return False
     await chat.send_message(t("⏳ Отмечаюсь у сторожа…"))
     error = await watchdog.probe(address)
@@ -1030,7 +1039,7 @@ async def _store_watchdog(update: Update, context: ContextTypes.DEFAULT_TYPE, te
             t("❌ Сторож не на связи: {reason}. Проверь, что ссылка скопирована целиком и check не удалён, "
               "и пришли её ещё раз — или нажми «✖️ Отмена».").format(reason=watchdog.reason(error)) + note
         )
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return False
     await watchdog.save(db, address)
     screen = (await ui.watchdog_screen(db, config)).noted(
@@ -1038,7 +1047,7 @@ async def _store_watchdog(update: Update, context: ContextTypes.DEFAULT_TYPE, te
             who=watchdog.name(address)
         ) + note
     )
-    await chat.send_message(screen.text, **_markup(screen))
+    await _send(chat, screen)
     return True
 
 
@@ -1048,12 +1057,7 @@ async def _store_rep_key(update: Update, context: ContextTypes.DEFAULT_TYPE, mon
     False keeps the step open."""
     config, db = _deps(context)
     chat = update.effective_chat
-    deleted = True
-    try:
-        await update.message.delete()
-    except Exception:
-        deleted = False
-    note = "" if deleted else "\n" + t("🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную.")
+    note = await _out_of_chat(update)
     source = reputation.BY_MONITOR[monitor_id]
     await chat.send_message(t("⏳ Проверяю ключ…"))
     async with aiohttp.ClientSession() as session:
@@ -1063,14 +1067,14 @@ async def _store_rep_key(update: Update, context: ContextTypes.DEFAULT_TYPE, mon
             t("❌ {source} не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
                 source=t(source.label), reason=reputation.reason(error, seen)) + note
         )
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return False
     await db.set_setting(monitors.BY_ID[monitor_id].secret, value.strip())
     await reputation.forget_failure(db, monitor_id)
     screen = (await ui.reputation_screen(db, config)).noted(
         t("✅ {source} подключён: {seen}").format(source=t(source.label), seen=seen) + note
     )
-    await chat.send_message(screen.text, **_markup(screen))
+    await _send(chat, screen)
     return True
 
 
@@ -1080,12 +1084,7 @@ async def _store_leak_key(update: Update, context: ContextTypes.DEFAULT_TYPE, va
     False keeps the step open."""
     config, db = _deps(context)
     chat = update.effective_chat
-    deleted = True
-    try:
-        await update.message.delete()
-    except Exception:
-        deleted = False
-    note = "" if deleted else "\n" + t("🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную.")
+    note = await _out_of_chat(update)
     await chat.send_message(t("⏳ Проверяю ключ…"))
     async with aiohttp.ClientSession() as session:
         error = await leaks.check_key(session, value)
@@ -1094,13 +1093,13 @@ async def _store_leak_key(update: Update, context: ContextTypes.DEFAULT_TYPE, va
             t("❌ HIBP не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
                 reason=leaks.reason(error)) + note
         )
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return False
     await db.set_setting(leaks.KEY, value.strip())
     await leaks.forget_failure(db)
     tail = "" if await leaks.emails(db) else " " + t("Теперь пришли почты: «📧 Почты».")
     screen = (await ui.leaks_screen(db, config)).noted(t("✅ Ключ HIBP принят.") + tail + note)
-    await chat.send_message(screen.text, **_markup(screen))
+    await _send(chat, screen)
     return True
 
 
@@ -1110,12 +1109,7 @@ async def _store_lc_key(update: Update, context: ContextTypes.DEFAULT_TYPE, sour
     keeps the step open."""
     config, db = _deps(context)
     chat = update.effective_chat
-    deleted = True
-    try:
-        await update.message.delete()
-    except Exception:
-        deleted = False
-    note = "" if deleted else "\n" + t("🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную.")
+    note = await _out_of_chat(update)
     label = t(linkcheck.LABELS[source])
     await chat.send_message(t("⏳ Проверяю ключ…"))
     async with aiohttp.ClientSession() as session:
@@ -1125,19 +1119,13 @@ async def _store_lc_key(update: Update, context: ContextTypes.DEFAULT_TYPE, sour
             t("❌ {source} не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
                 source=label, reason=linkcheck.reason(error)) + note
         )
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return False
     await db.set_setting(linkcheck.KEYS[source], value.strip())
     screen = (await ui.linkcheck_screen(db, config)).noted(
         t("✅ {source} подключён: проверяю ссылки и по нему.").format(source=label) + note)
-    await chat.send_message(screen.text, **_markup(screen))
+    await _send(chat, screen)
     return True
-
-
-@_admin_only
-async def cmd_cookieage(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _reply(update, await ui.linkedin(db, config))
 
 
 async def _restore_document(context: ContextTypes.DEFAULT_TYPE, document) -> str:
@@ -1284,11 +1272,6 @@ class _Press:
 Route = Callable[[_Press, ContextTypes.DEFAULT_TYPE, list[str]], Awaitable[None]]
 
 
-async def _cb_home(press: _Press, context, args: list[str]) -> None:
-    config, db = _deps(context)
-    await _show(press.query, await ui.home(db, config))
-
-
 async def _cb_now(press: _Press, context, args: list[str]) -> None:
     if _collect_lock(context).locked():
         await press.answer(t("Уже собираю данные — подожди несколько секунд"))
@@ -1299,16 +1282,6 @@ async def _cb_now(press: _Press, context, args: list[str]) -> None:
         await _show(press.query, screen)
 
     await _collect_now(context, show)
-
-
-async def _cb_dynamics(press: _Press, context, args: list[str]) -> None:
-    _, db = _deps(context)
-    await _show(press.query, await ui.dynamics(db))
-
-
-async def _cb_status(press: _Press, context, args: list[str]) -> None:
-    config, db = _deps(context)
-    await _show(press.query, await ui.status_screen(db, config))
 
 
 async def _cb_summary(press: _Press, context, args: list[str]) -> None:
@@ -1522,11 +1495,6 @@ async def _cb_comments(press: _Press, context, args: list[str]) -> None:
     await _safe_edit(press.query, text, reply_markup=markup, link_preview_options=NO_PREVIEW)
 
 
-async def _cb_channel(press: _Press, context, args: list[str]) -> None:
-    config, db = _deps(context)
-    await _show(press.query, await ui.channel_screen(db, config))
-
-
 async def _cb_connections(press: _Press, context, args: list[str]) -> None:
     """conn — the screen; conn:pick:<id> — «✅ Подключить канал» under the
     offer of a channel the owner has just made the bot an admin of."""
@@ -1662,46 +1630,6 @@ async def _cb_mail(press: _Press, context, args: list[str]) -> None:
     await _show(press.query, screen)
 
 
-async def _cb_instagram(press: _Press, context, args: list[str]) -> None:
-    config, db = _deps(context)
-    await _show(press.query, await ui.instagram(db, config))
-
-
-async def _cb_about(press: _Press, context, args: list[str]) -> None:
-    """«📖 Что я умею»; also the «❓ Помощь» button of older menus."""
-    await _show(press.query, ui.about_screen())
-
-
-async def _cb_icons(press: _Press, context, args: list[str]) -> None:
-    await _show(press.query, ui.icons_screen())
-
-
-async def _screen(context, screen_id: str) -> ui.Screen | None:
-    """A screen an alert's button may open, by its id."""
-    config, db = _deps(context)
-    builders = {
-        cb.HOME: lambda: ui.home(db, config),
-        cb.STATUS: lambda: ui.status_screen(db, config),
-        cb.DYNAMICS: lambda: ui.dynamics(db),
-        cb.SECURITY: lambda: ui.security(db, config),
-        cb.CHANNEL: lambda: ui.channel_screen(db, config),
-        cb.COMMENTS: lambda: ui.comments_screen(db, config),
-        cb.CONNECTIONS: lambda: ui.connections(db, config),
-        cb.WATCHDOG: lambda: ui.watchdog_screen(db, config),
-        cb.REPUTATION: lambda: ui.reputation_screen(db, config),
-        cb.MAIL: lambda: ui.mail_screen(db, config),
-        cb.LEAKS: lambda: ui.leaks_screen(db, config),
-        cb.LINKCHECK: lambda: ui.linkcheck_screen(db, config),
-        cb.SETTINGS: lambda: ui.settings(db, config),
-        cb.MONITORS: lambda: ui.monitors_screen(db, config),
-        cb.OPEN_TIME: lambda: ui.report_time(db, config),
-        cb.OPEN_TZ: lambda: ui.timezone(db, config),
-        cb.OPEN_WHEN: lambda: ui.when_to_write(db, config),
-    }
-    builder = builders.get(screen_id)
-    return await builder() if builder else None
-
-
 async def _cb_open(press: _Press, context, args: list[str]) -> None:
     """open:<screen> — the screen as a new message, so the alert it was
     pressed on stays in the chat as it is."""
@@ -1779,28 +1707,28 @@ async def _cb_backup(press: _Press, context, args: list[str]) -> None:
 
 
 _ROUTES: dict[str, Route] = {
-    ui.HOME: _cb_home,
+    ui.HOME: _cb_screen(cb.HOME),
     ui.NOW: _cb_now,
-    ui.DYNAMICS: _cb_dynamics,
+    ui.DYNAMICS: _cb_screen(cb.DYNAMICS),
     ui.CHART: _cb_chart,
     ui.TABLE: _cb_table,
     ui.SECURITY: _cb_security,
     ui.SETTINGS: _cb_settings,
     ui.MONITORS: _cb_monitors,
     ui.LINKEDIN: _cb_linkedin,
-    ui.INSTAGRAM: _cb_instagram,
-    cb.ABOUT: _cb_about,
-    cb.ICONS: _cb_icons,
-    cb.HELP: _cb_about,
+    ui.INSTAGRAM: _cb_screen(cb.INSTAGRAM),
+    cb.ABOUT: _cb_screen(cb.ABOUT),
+    cb.ICONS: _cb_screen(cb.ICONS),
+    cb.HELP: _cb_screen(cb.ABOUT),
     ui.COMMENTS: _cb_comments,
-    ui.CHANNEL: _cb_channel,
+    ui.CHANNEL: _cb_screen(cb.CHANNEL),
     cb.CONNECTIONS: _cb_connections,
     cb.WATCHDOG: _cb_watchdog,
     cb.REPUTATION: _cb_reputation,
     cb.LEAKS: _cb_leaks,
     cb.LINKCHECK: _cb_linkcheck,
     cb.SUMMARY: _cb_summary,
-    cb.STATUS: _cb_status,
+    cb.STATUS: _cb_screen(cb.STATUS),
     cb.MAIL: _cb_mail,
     cb.OPEN: _cb_open,
     cb.DIGEST: _cb_digest,
@@ -2042,7 +1970,7 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
 
     async def again(note: str, step: str = kind) -> str:
         screen = ui.input_retry(note)
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return step
 
     async def done(note: str) -> None:
@@ -2087,12 +2015,8 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
     elif kind == "conn_youtube_key":
         channel = context.user_data.get("conn_youtube_channel") or config.youtube_channel_id
         typed = value != config.youtube_api_key
-        note = ""
-        if typed:                         # a secret: out of the chat history before any check
-            try:
-                await update.message.delete()
-            except Exception:
-                note = "\n" + t("🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную.")
+        # A secret: out of the chat history before any check.
+        note = await _out_of_chat(update) if typed else ""
         key = connections.youtube_key(value)
         if key is None or not channel:
             return await again(t("❌ Это не похоже на ключ YouTube Data API. Пришли его ещё раз или нажми «✖️ Отмена».") + note)
@@ -2143,7 +2067,7 @@ async def _store_claude_key(update: Update, context: ContextTypes.DEFAULT_TYPE, 
 
     async def again(note: str) -> str:
         screen = ui.input_retry(note + "\n" + t("Пришли ключ ещё раз или нажми «✖️ Отмена»."))
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return "conn_anthropic"
 
     async def done(note: str) -> None:
@@ -2153,11 +2077,7 @@ async def _store_claude_key(update: Update, context: ContextTypes.DEFAULT_TYPE, 
         await connections.remove(config, db, "anthropic_api_key")
         await done(t("Убрал ключ, заданный в чате. Если ключ задан в настройках хостинга — действует он."))
         return None
-    note = ""
-    try:                                  # a secret: out of the chat history before any check
-        await update.message.delete()
-    except Exception:
-        note = "\n" + t("🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную.")
+    note = await _out_of_chat(update)     # a secret: out of the chat history before any check
     key = connections.anthropic_key(value)
     if key is None:
         return await again(t("❌ Это не похоже на ключ Claude API: он начинается с sk-ant-.") + note)
@@ -2198,18 +2118,11 @@ async def _store_mail(update: Update, context: ContextTypes.DEFAULT_TYPE, kind: 
         screen = ui.input_retry(note) if next_kind == kind else ui.input_prompt(next_kind)
         if next_kind != kind and note:
             screen = screen.noted(note)
-        await chat.send_message(screen.text, **_markup(screen))
+        await _send(chat, screen)
         return next_kind
 
     async def done(note: str) -> None:
         await _reply(update, (await ui.mail_screen(db, config)).noted(note))
-
-    async def out_of_chat() -> str:
-        try:
-            await update.message.delete()
-            return ""
-        except Exception:
-            return "\n" + t("🟠 Удалить сообщение не получилось — удали его из чата вручную.")
 
     if kind == "mail_box":
         if value.strip() == connections.REMOVE:
@@ -2227,7 +2140,7 @@ async def _store_mail(update: Update, context: ContextTypes.DEFAULT_TYPE, kind: 
         return await again("", "mail_box_pw")
     if kind == "mail_box_pw":
         address = step.get("mailbox_address") or config.mailbox_address
-        note = await out_of_chat()
+        note = await _out_of_chat(update, "🟠 Удалить сообщение не получилось — удали его из чата вручную.")
         if not address:
             return await again(t("❌ Сначала адрес ящика: нажми «📮 Отдельный ящик» ещё раз.") + note)
         password = mailbox.app_password(value)
@@ -2264,7 +2177,7 @@ async def _store_mail(update: Update, context: ContextTypes.DEFAULT_TYPE, kind: 
         return await again("", "mail_worker_token")
     if kind == "mail_worker_token":
         url = step.get("mail_worker_url") or config.security_mail_url
-        note = await out_of_chat()
+        note = await _out_of_chat(update, "🟠 Удалить сообщение не получилось — удали его из чата вручную.")
         token = value.strip()
         if not url or not token:
             return await again(t("❌ Сначала адрес воркера: нажми «☁️ Свой воркер» ещё раз.") + note)
