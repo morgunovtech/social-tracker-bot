@@ -8,7 +8,7 @@ aiosqlite==0.22.1
 python-dotenv==1.2.4
 beautifulsoup4==4.15.0
 matplotlib==3.11.2
-anthropic==2.12.0
+anthropic==2.14.0
 # RS256 for the Search Console service-account token (bot/reputation/google.py)
 cryptography==50.0.2
 # What this bot shares with TofsDevOps (i18n, secret masking in logs, the
