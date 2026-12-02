@@ -254,6 +254,26 @@ class Database:
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
 
+    async def _rows(self, sql: str, params: tuple | list = ()) -> list[dict]:
+        async with aiosqlite.connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            return [dict(r) for r in await (await db.execute(sql, params)).fetchall()]
+
+    async def _row(self, sql: str, params: tuple | list = ()) -> dict | None:
+        rows = await self._rows(sql, params)
+        return rows[0] if rows else None
+
+    async def _value(self, sql: str, params: tuple | list = ()):
+        async with aiosqlite.connect(self._db_path) as db:
+            return await _scalar(db, sql, params)
+
+    async def _run(self, sql: str, params: tuple | list = ()) -> aiosqlite.Cursor:
+        """One statement, committed; the cursor tells rowcount and lastrowid."""
+        async with aiosqlite.connect(self._db_path) as db:
+            cursor = await db.execute(sql, params)
+            await db.commit()
+            return cursor
+
     async def init(self) -> None:
         db_dir = os.path.dirname(self._db_path) or "."
         os.makedirs(db_dir, exist_ok=True)
@@ -406,37 +426,29 @@ class Database:
 
     async def set_setting(self, key: str, value: str) -> None:
         _remember_secret(key, value)
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (key, value),
-            )
-            await db.commit()
+        await self._run(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
 
     async def upsert(self, platform: str, count: int, source: str = "api") -> None:
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                """
-                INSERT INTO followers (platform, count, source, collected_at)
-                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT (platform, DATE(collected_at))
-                DO UPDATE SET count = excluded.count,
-                              source = excluded.source,
-                              collected_at = excluded.collected_at
-                """,
-                (platform, count, source),
-            )
-            await db.commit()
+        await self._run(
+            """
+            INSERT INTO followers (platform, count, source, collected_at)
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT (platform, DATE(collected_at))
+            DO UPDATE SET count = excluded.count,
+                          source = excluded.source,
+                          collected_at = excluded.collected_at
+            """,
+            (platform, count, source),
+        )
 
     async def get_latest(self, platform: str) -> dict | None:
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            cursor = await db.execute(
-                "SELECT * FROM followers WHERE platform = ? ORDER BY collected_at DESC LIMIT 1",
-                (platform,),
-            )
-            row = await cursor.fetchone()
-            return dict(row) if row else None
+        return await self._row(
+            "SELECT * FROM followers WHERE platform = ? ORDER BY collected_at DESC LIMIT 1",
+            (platform,),
+        )
 
     async def first_collected_at(self, platform: str | None = None) -> datetime | None:
         """When the oldest follower row was collected — of any network, or of
@@ -449,71 +461,51 @@ class Database:
         return parse_utc(first) if first else None
 
     async def get_by_date(self, platform: str, target_date: date) -> dict | None:
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            cursor = await db.execute(
-                "SELECT * FROM followers WHERE platform = ? AND DATE(collected_at) = ? ORDER BY collected_at DESC LIMIT 1",
-                (platform, target_date.isoformat()),
-            )
-            row = await cursor.fetchone()
-            return dict(row) if row else None
+        return await self._row(
+            "SELECT * FROM followers WHERE platform = ? AND DATE(collected_at) = ? ORDER BY collected_at DESC LIMIT 1",
+            (platform, target_date.isoformat()),
+        )
 
     async def get_on_or_before(self, platform: str, target_date: date, max_back_days: int) -> dict | None:
         """The newest row dated target_date or up to max_back_days earlier:
         a baseline that a single missed collection does not erase."""
         earliest = target_date - timedelta(days=max_back_days)
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            cursor = await db.execute(
-                """
-                SELECT * FROM followers
-                WHERE platform = ? AND DATE(collected_at) <= ? AND DATE(collected_at) >= ?
-                ORDER BY collected_at DESC LIMIT 1
-                """,
-                (platform, target_date.isoformat(), earliest.isoformat()),
-            )
-            row = await cursor.fetchone()
-            return dict(row) if row else None
+        return await self._row(
+            """
+            SELECT * FROM followers
+            WHERE platform = ? AND DATE(collected_at) <= ? AND DATE(collected_at) >= ?
+            ORDER BY collected_at DESC LIMIT 1
+            """,
+            (platform, target_date.isoformat(), earliest.isoformat()),
+        )
 
     async def get_history(self, platform: str, days: int) -> list[dict]:
         """The rows of the last `days` UTC days, today included: 7 is a week, not eight days."""
         since = (utcnow() - timedelta(days=max(days, 1) - 1)).date()
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            cursor = await db.execute(
-                """
-                SELECT * FROM followers
-                WHERE platform = ? AND DATE(collected_at) >= ?
-                ORDER BY collected_at ASC
-                """,
-                (platform, since.isoformat()),
-            )
-            rows = await cursor.fetchall()
-            return [dict(r) for r in rows]
+        return await self._rows(
+            """
+            SELECT * FROM followers
+            WHERE platform = ? AND DATE(collected_at) >= ?
+            ORDER BY collected_at ASC
+            """,
+            (platform, since.isoformat()),
+        )
 
     async def add_event(self, uid: str, platform: str, kind: str, detail: str) -> bool:
         """Log a security event; False when this uid is already logged."""
-        async with aiosqlite.connect(self._db_path) as db:
-            cursor = await db.execute(
-                "INSERT OR IGNORE INTO security_events (uid, platform, kind, detail) VALUES (?, ?, ?, ?)",
-                (uid, platform, kind, detail),
-            )
-            await db.commit()
-            return cursor.rowcount == 1
+        return (await self._run(
+            "INSERT OR IGNORE INTO security_events (uid, platform, kind, detail) VALUES (?, ?, ?, ?)",
+            (uid, platform, kind, detail),
+        )).rowcount == 1
 
     async def has_event(self, uid: str) -> bool:
-        async with aiosqlite.connect(self._db_path) as db:
-            row = await (await db.execute("SELECT 1 FROM security_events WHERE uid = ?", (uid,))).fetchone()
-            return row is not None
+        return await self._row("SELECT 1 FROM security_events WHERE uid = ?", (uid,)) is not None
 
     async def recent_events(self, limit: int = 5) -> list[dict]:
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            cursor = await db.execute(
-                "SELECT * FROM security_events WHERE kind != 'info' ORDER BY occurred_at DESC, id DESC LIMIT ?",
-                (limit,),
-            )
-            return [dict(r) for r in await cursor.fetchall()]
+        return await self._rows(
+            "SELECT * FROM security_events WHERE kind != 'info' ORDER BY occurred_at DESC, id DESC LIMIT ?",
+            (limit,),
+        )
 
     async def last_mail_by_sender(self) -> dict[str, str]:
         """{sender's network: when its last security mail was handled}, every
@@ -529,14 +521,11 @@ class Database:
         newest first; a mail without signs of alarm ('info') is not an event."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            cursor = await db.execute(
-                "SELECT * FROM security_events WHERE kind != 'info' AND occurred_at >= ? AND occurred_at < ? "
-                "ORDER BY occurred_at DESC, id DESC",
-                (stamp, end),
-            )
-            return [dict(r) for r in await cursor.fetchall()]
+        return await self._rows(
+            "SELECT * FROM security_events WHERE kind != 'info' AND occurred_at >= ? AND occurred_at < ? "
+            "ORDER BY occurred_at DESC, id DESC",
+            (stamp, end),
+        )
 
     # --- the quiet queue (bot/notifier.py) ---------------------------------
 
@@ -561,10 +550,7 @@ class Database:
 
     async def peek_notifications(self) -> list[dict]:
         """The rows still waiting for a digest, oldest first."""
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            cursor = await db.execute("SELECT * FROM pending_notifications WHERE shown_at IS NULL ORDER BY id ASC")
-            return [dict(r) for r in await cursor.fetchall()]
+        return await self._rows("SELECT * FROM pending_notifications WHERE shown_at IS NULL ORDER BY id ASC")
 
     async def mark_shown(self, ids: list[int], at: datetime | None = None) -> None:
         """The digest with these rows' headlines went out: they stop waiting
@@ -572,31 +558,24 @@ class Database:
         if not ids:
             return
         stamp = (at or utcnow()).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                f"UPDATE pending_notifications SET shown_at = ? WHERE id IN ({','.join('?' * len(ids))})",
-                (stamp, *ids),
-            )
-            await db.commit()
+        await self._run(
+            f"UPDATE pending_notifications SET shown_at = ? WHERE id IN ({','.join('?' * len(ids))})",
+            (stamp, *ids),
+        )
 
     async def held(self, row_id: int, now: datetime | None = None) -> dict | None:
         """A row a digest showed as a headline, while its full text is kept."""
         since = ((now or utcnow()) - timedelta(days=HELD_KEEP_DAYS)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            row = await (await db.execute(
-                "SELECT * FROM pending_notifications WHERE id = ? AND shown_at >= ?", (row_id, since)
-            )).fetchone()
-            return dict(row) if row else None
+        return await self._row(
+            "SELECT * FROM pending_notifications WHERE id = ? AND shown_at >= ?", (row_id, since)
+        )
 
     async def delete_notifications(self, ids: list[int]) -> None:
         if not ids:
             return
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                f"DELETE FROM pending_notifications WHERE id IN ({','.join('?' * len(ids))})", ids
-            )
-            await db.commit()
+        await self._run(
+            f"DELETE FROM pending_notifications WHERE id IN ({','.join('?' * len(ids))})", ids
+        )
 
     # --- comments of the discussion group (bot/monitors/comments.py) --------
 
@@ -622,20 +601,12 @@ class Database:
             return cursor.lastrowid if cursor.rowcount == 1 else None
 
     async def get_review(self, review_id: int) -> dict | None:
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            row = await (await db.execute("SELECT * FROM comment_reviews WHERE id = ?", (review_id,))).fetchone()
-            return dict(row) if row else None
+        return await self._row("SELECT * FROM comment_reviews WHERE id = ?", (review_id,))
 
     async def get_review_by_message(self, chat_id: int, message_id: int) -> dict | None:
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            row = await (
-                await db.execute(
-                    "SELECT * FROM comment_reviews WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
-                )
-            ).fetchone()
-            return dict(row) if row else None
+        return await self._row(
+            "SELECT * FROM comment_reviews WHERE chat_id = ? AND message_id = ?", (chat_id, message_id)
+        )
 
     async def rereview(
         self, review_id: int, user_name: str, text: str, media: str, category: str, confidence: int, reason: str,
@@ -646,27 +617,23 @@ class Database:
         the card is about what the comment says now. reviewed_at moves, so the
         edit counts toward the daily limit. edited_at is Telegram's time of the
         edit (now when unknown): the same edit delivered again is told by it."""
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                """
-                UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                    reason = ?, action = '', label = '', acted_at = NULL,
-                    reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
-                WHERE id = ?
-                """,
-                (user_name, text, media, category, confidence, reason, utc_stamp(edited_at or utcnow()), review_id),
-            )
-            await db.commit()
+        await self._run(
+            """
+            UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
+                reason = ?, action = '', label = '', acted_at = NULL,
+                reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
+            WHERE id = ?
+            """,
+            (user_name, text, media, category, confidence, reason, utc_stamp(edited_at or utcnow()), review_id),
+        )
 
     async def touch_review(self, review_id: int, edited_at: datetime | None = None) -> None:
         """An edit the model called fine still counts toward the daily limit,
         and is remembered by its time like a flagged one (see rereview)."""
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                "UPDATE comment_reviews SET reviewed_at = CURRENT_TIMESTAMP, edited_at = ? WHERE id = ?",
-                (utc_stamp(edited_at or utcnow()), review_id),
-            )
-            await db.commit()
+        await self._run(
+            "UPDATE comment_reviews SET reviewed_at = CURRENT_TIMESTAMP, edited_at = ? WHERE id = ?",
+            (utc_stamp(edited_at or utcnow()), review_id),
+        )
 
     async def update_review(self, review_id: int, *, action: str | None = None, label: str | None = None) -> None:
         """What the owner did with a card: the action, the label, or both."""
@@ -679,15 +646,12 @@ class Database:
             params.append(label)
         if not sets:
             return
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))
-            await db.commit()
+        await self._run(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))
 
     async def count_reviews_since(self, since: datetime) -> int:
         """How many comments were classified since the moment (the daily limit)."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        async with aiosqlite.connect(self._db_path) as db:
-            return await _scalar(db, "SELECT COUNT(*) FROM comment_reviews WHERE reviewed_at >= ?", (stamp,))
+        return await self._value("SELECT COUNT(*) FROM comment_reviews WHERE reviewed_at >= ?", (stamp,))
 
     async def prune(self, now: datetime | None = None) -> dict[str, int]:
         """Drop what no screen reads any more; returns the rows removed per table."""
@@ -724,17 +688,15 @@ class Database:
     async def add_api_usage(self, model: str, input_tokens: int, output_tokens: int, day: date | None = None) -> None:
         """One billed call of the comment check, added to its day and model."""
         key = (day or utcnow().date()).isoformat()
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                """
-                INSERT INTO api_usage (day, model, calls, input_tokens, output_tokens) VALUES (?, ?, 1, ?, ?)
-                ON CONFLICT (day, model) DO UPDATE SET calls = calls + 1,
-                    input_tokens = input_tokens + excluded.input_tokens,
-                    output_tokens = output_tokens + excluded.output_tokens
-                """,
-                (key, model, max(0, input_tokens), max(0, output_tokens)),
-            )
-            await db.commit()
+        await self._run(
+            """
+            INSERT INTO api_usage (day, model, calls, input_tokens, output_tokens) VALUES (?, ?, 1, ?, ?)
+            ON CONFLICT (day, model) DO UPDATE SET calls = calls + 1,
+                input_tokens = input_tokens + excluded.input_tokens,
+                output_tokens = output_tokens + excluded.output_tokens
+            """,
+            (key, model, max(0, input_tokens), max(0, output_tokens)),
+        )
 
     async def api_usage(self, days: int, today: date | None = None) -> list[dict]:
         """Per model, the calls and tokens of the `days` UTC days up to `today`
@@ -757,10 +719,7 @@ class Database:
         """How many messages of this author the bot has already seen in the
         group: a person by user_id, a channel writing as itself by sender_chat_id."""
         column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
-        async with aiosqlite.connect(self._db_path) as db:
-            return await _scalar(
-                db, f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ?", (chat_id, author)
-            )
+        return await self._value(f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ?", (chat_id, author))
 
     # --- life of the channel (bot/monitors/channel.py) ----------------------
 
@@ -770,33 +729,27 @@ class Database:
         """A join or a leave; False when this very event is already stored
         (Telegram re-delivered the update)."""
         stamp = occurred_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        async with aiosqlite.connect(self._db_path) as db:
-            cursor = await db.execute(
-                """
-                INSERT OR IGNORE INTO channel_events (chat_id, kind, user_id, user_name, via, occurred_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (chat_id, kind, user_id, user_name, via, stamp),
-            )
-            await db.commit()
-            return cursor.rowcount == 1
+        return (await self._run(
+            """
+            INSERT OR IGNORE INTO channel_events (chat_id, kind, user_id, user_name, via, occurred_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (chat_id, kind, user_id, user_name, via, stamp),
+        )).rowcount == 1
 
     async def add_channel_post(self, chat_id: int, message_id: int, kind: str, posted_at: datetime) -> bool:
         """A new post; False when it is already stored. A row made earlier by
         the post's reactions gets its kind and date."""
         stamp = posted_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        async with aiosqlite.connect(self._db_path) as db:
-            cursor = await db.execute(
-                """
-                INSERT INTO channel_posts (chat_id, message_id, kind, posted_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT (chat_id, message_id) DO UPDATE
-                    SET kind = excluded.kind, posted_at = excluded.posted_at
-                    WHERE channel_posts.posted_at IS NULL
-                """,
-                (chat_id, message_id, kind, stamp),
-            )
-            await db.commit()
-            return cursor.rowcount == 1
+        return (await self._run(
+            """
+            INSERT INTO channel_posts (chat_id, message_id, kind, posted_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT (chat_id, message_id) DO UPDATE
+                SET kind = excluded.kind, posted_at = excluded.posted_at
+                WHERE channel_posts.posted_at IS NULL
+            """,
+            (chat_id, message_id, kind, stamp),
+        )).rowcount == 1
 
     async def set_post_reactions(
         self, chat_id: int, message_id: int, total: int, reactions_json: str, at: datetime
@@ -804,18 +757,16 @@ class Database:
         """The current reactions of a post (a snapshot, not a delta); a post
         the bot never saw posted gets a row without a date."""
         stamp = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        async with aiosqlite.connect(self._db_path) as db:
-            await db.execute(
-                """
-                INSERT INTO channel_posts (chat_id, message_id, reactions, reactions_json, reacted_at)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (chat_id, message_id) DO UPDATE
-                    SET reactions = excluded.reactions, reactions_json = excluded.reactions_json,
-                        reacted_at = excluded.reacted_at
-                """,
-                (chat_id, message_id, total, reactions_json, stamp),
-            )
-            await db.commit()
+        await self._run(
+            """
+            INSERT INTO channel_posts (chat_id, message_id, reactions, reactions_json, reacted_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (chat_id, message_id) DO UPDATE
+                SET reactions = excluded.reactions, reactions_json = excluded.reactions_json,
+                    reacted_at = excluded.reacted_at
+            """,
+            (chat_id, message_id, total, reactions_json, stamp),
+        )
 
     async def channel_has_data(self) -> bool:
         async with aiosqlite.connect(self._db_path) as db:
@@ -889,23 +840,15 @@ class Database:
     async def channel_last_activity(self) -> str | None:
         """When the channel last showed a sign of life — a join or a leave, a
         post, a reaction — as stored; None before the first."""
-        async with aiosqlite.connect(self._db_path) as db:
-            return await _scalar(db, """
-                SELECT MAX(at) FROM (
-                    SELECT MAX(occurred_at) AS at FROM channel_events
-                    UNION ALL SELECT MAX(posted_at) FROM channel_posts
-                    UNION ALL SELECT MAX(reacted_at) FROM channel_posts
-                )""")
+        return await self._value("""
+            SELECT MAX(at) FROM (
+                SELECT MAX(occurred_at) AS at FROM channel_events
+                UNION ALL SELECT MAX(posted_at) FROM channel_posts
+                UNION ALL SELECT MAX(reacted_at) FROM channel_posts
+            )""")
 
     async def channel_recent_events(self, limit: int) -> list[dict]:
-        async with aiosqlite.connect(self._db_path) as db:
-            db.row_factory = aiosqlite.Row
-            rows = await (
-                await db.execute(
-                    "SELECT * FROM channel_events ORDER BY occurred_at DESC, id DESC LIMIT ?", (limit,)
-                )
-            ).fetchall()
-        return [dict(r) for r in rows]
+        return await self._rows("SELECT * FROM channel_events ORDER BY occurred_at DESC, id DESC LIMIT ?", (limit,))
 
     async def review_stats(self, days: int = 30, since: datetime | None = None, until: datetime | None = None) -> dict:
         """The accuracy table: how many comments were checked, and per category
