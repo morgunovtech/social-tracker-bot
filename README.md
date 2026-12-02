@@ -31,7 +31,7 @@ A personal tool, shared as is: I use it every day. It is not a supported service
 <p align="center">
   <img src="docs/images/home.png" width="240" alt="Home: what needs you first, then the networks a line each, the channel, security and the next report">
   <img src="docs/images/security.png" width="240" alt="Security: what is checked per account and what to do first">
-  <img src="docs/images/week-chart.png" width="240" alt="The week compared with the last one, and the 30-day chart">
+  <img src="docs/images/week-chart.png" width="240" alt="The week: every network with its change, as a number and in per cent, and the 30-day chart">
 </p>
 
 Home — what needs you first, then a line per network · Security — what is checked per account · The week against the last one, and the 30-day chart.
