@@ -2,6 +2,16 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.26.0 — 2026-12-02
+
+**Buttons only.** The bot was already run with buttons; the typed commands were a second way to do the same, and most of what they did had a button for months. They are gone, and so is the support for the menus of 1.0–1.4.
+
+- **Two commands stay**: `/start` and `/restore` (a reply or a caption to a backup file). Anything else typed — `/now`, `/settime`, `/mute`, `/setcookie`… — gets the hint that points at the three buttons under the input field.
+- **Every message that named a command now names the button.** «пришли новый через /igtoken» is «пришли новый: 🔌 Подключения → 📸 Instagram», the checklist is «🛡 Безопасность», a first LinkedIn number read by cookie is entered with «✏️ Ввести число вручную» instead of `/linkedin N`. «📖 Что я умею» no longer ends with the list of commands.
+- **What only a command could do is gone with it**: a report time between the minute buttons (`/settime 08:37`), a mute of any length (`/mute 30m`, up to 7 days — the buttons offer 1, 4 and 8 hours and a day), `/history` with a number of days of your own (the table has 7, 14, 30 and 90).
+- **Buttons of very old menus** (1.0–1.4: «📊 Меню», «🔄 Обновить», «🔕 Тихо 8 ч» under the input field, the inline «menu», «stats», «week», «history», «❓ Помощь») answer «Кнопка устарела — вот главная» or the hint, and bring the current keyboard.
+- A secret typed after a command while the bot was down is no longer a case: secrets are sent only in a step opened by a button.
+
 ## 1.25.5 — 2026-12-01
 
 What a review of 1.24 and 1.25 found, fixed. No new settings, keys or requests.

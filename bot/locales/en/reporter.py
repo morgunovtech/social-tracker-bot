@@ -8,11 +8,11 @@ STRINGS: dict[str, str] = {
     "{delta} за день": "{delta} today",
     "{delta} за неделю": "{delta} this week",
     "{delta} за месяц": "{delta} this month",
-    "🟠 Instagram подключён, но токена нет — пришли его через /igtoken":
-        "🟠 Instagram is connected but there is no token — send it with /igtoken",
+    "🟠 Instagram подключён, но токена нет — пришли его: 🔌 Подключения → 📸 Instagram":
+        "🟠 Instagram is connected but there is no token — send it: 🔌 Connections → 📸 Instagram",
     "🔮 {label}: {goal} через ~{weeks} нед.": "🔮 {label}: {goal} in ~{weeks} wk.",
-    "Данных пока нет — нажми «🔄 Обновить данные» или отправь /now.":
-        'No data yet — tap "🔄 Refresh data" or send /now.',
+    "Данных пока нет — нажми «🔄 Обновить данные».":
+        'No data yet — tap "🔄 Refresh data".',
     "📈 Всего — {total}": "📈 Total — {total}",
     "🎯 {label} перешагнул {milestone}!": "🎯 {label} passed {milestone}!",
     # --- the weekly report
@@ -53,10 +53,10 @@ STRINGS: dict[str, str] = {
     "Соцсети": "Social networks",
     "профиль не читается — удалён, скрыт или у бота отобрали права?":
         "profile unreadable — deleted, hidden, or did the bot lose its rights?",
-    "cookie истёк — обнови через /setcookie": "cookie expired — renew it via /setcookie",
-    "по cookie получено {count} — подтверди: /linkedin {raw}": "the cookie read {count} — confirm: /linkedin {raw}",
-    "токен истёк — пришли новый через /igtoken": "token expired — send a new one via /igtoken",
-    "нет токена — пришли его через /igtoken": "no token — send it via /igtoken",
+    "cookie истёк — пришли новый: 🔌 Подключения → 💼 LinkedIn": "cookie expired — send a new one: 🔌 Connections → 💼 LinkedIn",
+    "по cookie получено {count} — введи его сам: 🔌 Подключения → 💼 LinkedIn": "the cookie read {count} — enter it yourself: 🔌 Connections → 💼 LinkedIn",
+    "токен истёк — пришли новый: 🔌 Подключения → 📸 Instagram": "token expired — send a new one: 🔌 Connections → 📸 Instagram",
+    "нет токена — пришли его: 🔌 Подключения → 📸 Instagram": "no token — send it: 🔌 Connections → 📸 Instagram",
     "собрать не удалось": "collection failed",
     "пока нет данных": "no data yet",
     ", {delta} за сутки": ", {delta} today",

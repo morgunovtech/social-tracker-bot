@@ -76,7 +76,7 @@ async def test_problems_are_lines_too(config, db, insert):
     await db.set_setting("profile_fail_linkedin", "0")
     await tofs_status.remember_errors(db, {"linkedin_cookie_expired": True})
     items = _by_name(await tofs_status.build(db, config))
-    assert items["LinkedIn"] == {"name": "LinkedIn", "level": "warning", "text": "cookie истёк — обнови через /setcookie"}
+    assert items["LinkedIn"] == {"name": "LinkedIn", "level": "warning", "text": "cookie истёк — пришли новый: 🔌 Подключения → 💼 LinkedIn"}
 
 
 async def test_the_daily_mark_carries_the_lines(config, db, insert, tofs):

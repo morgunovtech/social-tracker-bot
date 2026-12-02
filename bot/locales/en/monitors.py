@@ -266,7 +266,7 @@ STRINGS: dict[str, str] = {
     "Твои отметки не пересматривались {age} дн. — проверь, всё ли ещё так.": (
         "Your marks have not been reviewed in {age} days — check whether they still hold."
     ),
-    "Открыть чек-лист: /security": "Open the checklist: /security",
+    "Открыть чек-лист: 🛡 Безопасность": "Open the checklist: 🛡 Security",
     # bot/monitors/profile.py — profile integrity alerts
     "(пусто)": "(empty)",
     "похоже на взлом": "looks like a hijack",
@@ -374,9 +374,9 @@ STRINGS: dict[str, str] = {
     "Восстановление доступа: {url}": "Recover access: {url}",
     "✅ Почтовый воркер снова отвечает": "✅ The mail worker is responding again",
     "дата смены пароля": "the password change date",
-    "✍️ Отмечено в чек-листе /security ({label}): {marks}.": "✍️ Marked in the /security checklist ({label}): {marks}.",
-    "✍️ Отметку «{label}» в чек-листе /security снял: письмо не говорит, включили защиту или выключили.": (
-        '✍️ Took the "{label}" mark off the /security checklist: the email doesn\'t say whether it was turned on or off.'
+    "✍️ Отмечено в чек-листе 🛡 Безопасность ({label}): {marks}.": "✍️ Marked in the 🛡 Security checklist ({label}): {marks}.",
+    "✍️ Отметку «{label}» в чек-листе 🛡 Безопасность снял: письмо не говорит, включили защиту или выключили.": (
+        '✍️ Took the "{label}" mark off the 🛡 Security checklist: the email doesn\'t say whether it was turned on or off.'
     ),
     # bot/monitors/followers.py — follower anomalies
     "🟠 {label}: −{drop} подписчиков за день ({prev} → {new})": "🟠 {label}: −{drop} followers in a day ({prev} → {new})",
@@ -385,21 +385,21 @@ STRINGS: dict[str, str] = {
     ),
     "🎯 {label} перешагнул {milestone}!": "🎯 {label} passed {milestone}!",
     # bot/monitors/collection.py — collection health
-    "🟠 LinkedIn cookie истёк или отклонён — обнови через /setcookie": (
-        "🟠 The LinkedIn cookie has expired or was rejected — update it with /setcookie"
+    "🟠 LinkedIn cookie истёк или отклонён — пришли новый: 🔌 Подключения → 💼 LinkedIn": (
+        "🟠 The LinkedIn cookie has expired or was rejected — send a new one: 🔌 Connections → 💼 LinkedIn"
     ),
     # Also the report's line (bot/reporter.py): one text, one entry.
-    "🟠 Токен Instagram истекает через {left} {d} — пришли новый через /igtoken":
-        "🟠 The Instagram token expires in {left} {d} — send a new one with /igtoken",
+    "🟠 Токен Instagram истекает через {left} {d} — пришли новый: 🔌 Подключения → 📸 Instagram":
+        "🟠 The Instagram token expires in {left} {d} — send a new one: 🔌 Connections → 📸 Instagram",
     "debug_token: действует до {date}": "debug_token: works until {date}",
-    "🟠 Instagram отклонил токен: истёк или отозван — пришли новый через /igtoken": (
-        "🟠 Instagram rejected the token: expired or revoked — send a new one with /igtoken"
+    "🟠 Instagram отклонил токен: истёк или отозван — пришли новый: 🔌 Подключения → 📸 Instagram": (
+        "🟠 Instagram rejected the token: expired or revoked — send a new one: 🔌 Connections → 📸 Instagram"
     ),
     "🟠 {label}: не удаётся собрать данные {streak} дн. подряд": "🟠 {label}: data collection has failed {streak} days in a row",
-    "🟠 LinkedIn: по cookie получено {count} — первое число подтверди командой /linkedin {raw}, "
-    "дальше буду собирать сам": (
-        "🟠 LinkedIn: the cookie read {count} — confirm the first number with /linkedin {raw}, "
-        "I collect it myself from then on"
+    "🟠 LinkedIn: по cookie получено {count} — первое число введи сам: 🔌 Подключения → "
+    "💼 LinkedIn → «✏️ Ввести число вручную», дальше буду собирать сам": (
+        "🟠 LinkedIn: the cookie read {count} — enter the first number yourself: 🔌 Connections → "
+        "💼 LinkedIn → «✏️ Enter count by hand», I collect it myself from then on"
     ),
     # bot/monitors/channel.py — life of the channel
     "Лучший пост": "Best post",
@@ -474,17 +474,17 @@ STRINGS: dict[str, str] = {
         "profiles' counters too.",
     "так всегда бывает с первым числом по cookie": "how it always goes with the first number read by cookie",
     "Открыть свой профиль LinkedIn и сверить число подписчиков.": "Open your LinkedIn profile and compare the follower count.",
-    "Совпадает — подтвердить командой из заголовка; нет — ввести верное: /linkedin <число>.":
-        "It matches — confirm with the command in the headline; it does not — enter the right one: /linkedin <count>.",
+    "Ввести верное число: 🔌 Подключения → 💼 LinkedIn → «✏️ Ввести число вручную».":
+        "Enter the right number: 🔌 Connections → 💼 LinkedIn → «✏️ Enter count by hand».",
     "Число LinkedIn больше не собирается само — в отчёте останется последнее.":
         "The LinkedIn number is no longer collected by itself — the report keeps the last one.",
     "cookie живёт около года, а выход из LinkedIn в браузере или смена пароля обрывает его раньше":
         "a cookie lives about a year, and signing out of LinkedIn in the browser or changing the password ends it sooner",
     "Войти на linkedin.com и скопировать cookie li_at (DevTools → Application → Cookies).":
         "Sign in to linkedin.com and copy the li_at cookie (DevTools → Application → Cookies).",
-    "Прислать его: 🔌 Подключения → 💼 LinkedIn → «🔑 Прислать cookie» или /setcookie. "
+    "Прислать его: 🔌 Подключения → 💼 LinkedIn → «🔑 Прислать cookie». "
     "Или вводить число вручную.":
-        "Send it: 🔌 Connections → 💼 LinkedIn → «🔑 Send the cookie» or /setcookie. Or enter the number by hand.",
+        "Send it: 🔌 Connections → 💼 LinkedIn → «🔑 Send the cookie». Or enter the number by hand.",
     "Число Instagram и проверка профиля остановились.": "The Instagram number and the profile check have stopped.",
     "истёк срок токена, заданный в настройках приложения Meta, или Meta его отозвала: удалили приложение "
     "или тестировщика; реже — сбой у Meta":
@@ -498,8 +498,8 @@ STRINGS: dict[str, str] = {
         "without the app secret",
     "developers.facebook.com → приложение → API setup with Unified login → Generate token.":
         "developers.facebook.com → the app → API setup with Unified login → Generate token.",
-    "Прислать его: 🔌 Подключения → 📸 Instagram → «🔑 Прислать токен» или /igtoken.":
-        "Send it: 🔌 Connections → 📸 Instagram → «🔑 Send the token» or /igtoken.",
+    "Прислать его: 🔌 Подключения → 📸 Instagram → «🔑 Прислать токен».":
+        "Send it: 🔌 Connections → 📸 Instagram → «🔑 Send the token».",
     "Instagram подключён в .env, но число не собирается: токена нет.":
         "Instagram is connected in .env, but the number is not collected: there is no token.",
     "токен ещё не присылали или он не пережил восстановление из бэкапа — бэкап делается без секретов":

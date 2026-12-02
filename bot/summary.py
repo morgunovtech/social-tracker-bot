@@ -336,7 +336,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
         # collection), but no «всё в порядке» — nothing was checked.
         problems = await attention.items(db, config, events=False)
         empty = t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled \
-            else t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now.")
+            else t("Данных пока нет — нажми «🔄 Обновить данные».")
         return "\n\n".join([title, *(["\n".join(esc(item.line) for item in problems)] if problems else []), esc(empty)])
     audience = await audience_week(db, config.enabled_platforms)
     # Whatever carries a date is of the title's days, local midnight to midnight.

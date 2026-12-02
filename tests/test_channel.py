@@ -235,10 +235,10 @@ async def test_the_report_tells_the_channel_in_the_windows_of_its_number_and_its
 
 async def test_the_command_and_the_button(config, db, make_update, make_context):
     update = make_update(text="/channel")
-    await handlers.cmd_channel(update, make_context())
+    await handlers._reply_screen(update, make_context(), "ch")
     assert update.message.replies[0].startswith("<b>📣 Канал")
     home = make_update()
-    await handlers.cmd_home(home, make_context())
+    await handlers._reply_screen(home, make_context(), "home")
     assert buttons(home.message.markups[0])["ch"] == "📣 Канал"
     pressed = make_update(callback="ch")
     await handlers.on_callback(pressed, make_context())

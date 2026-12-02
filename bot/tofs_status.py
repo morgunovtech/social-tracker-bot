@@ -59,15 +59,15 @@ async def platform_status(db: Database, config: Config, platform, errors: dict) 
                 "text": t("профиль не читается — удалён, скрыт или у бота отобрали права?")}
     latest = await db.get_latest(platform.id)
     if platform.id == "linkedin" and errors.get("linkedin_cookie_expired"):
-        return {"name": name, "level": "warning", "text": t("cookie истёк — обнови через /setcookie")}
+        return {"name": name, "level": "warning", "text": t("cookie истёк — пришли новый: 🔌 Подключения → 💼 LinkedIn")}
     if platform.id == "instagram" and errors.get("instagram_token_expired"):
-        return {"name": name, "level": "warning", "text": t("токен истёк — пришли новый через /igtoken")}
+        return {"name": name, "level": "warning", "text": t("токен истёк — пришли новый: 🔌 Подключения → 📸 Instagram")}
     if platform.id == "instagram" and errors.get("instagram_token_missing"):
-        return {"name": name, "level": "warning", "text": t("нет токена — пришли его через /igtoken")}
+        return {"name": name, "level": "warning", "text": t("нет токена — пришли его: 🔌 Подключения → 📸 Instagram")}
     if platform.id == "linkedin" and errors.get("linkedin_baseline_needed"):
         needed = errors["linkedin_baseline_needed"]
         return {"name": name, "level": "warning",
-                "text": t("по cookie получено {count} — подтверди: /linkedin {raw}").format(count=_fmt(needed), raw=needed)}
+                "text": t("по cookie получено {count} — введи его сам: 🔌 Подключения → 💼 LinkedIn").format(count=_fmt(needed), raw=needed)}
     if latest is None:
         if errors.get(platform.id):
             return {"name": name, "level": "warning", "text": t("собрать не удалось")}

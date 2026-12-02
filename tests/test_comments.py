@@ -488,7 +488,7 @@ async def test_card_buttons_edit_the_card_in_place(group_bot, config, db, verdic
 
 async def test_comments_command_and_security_button(make_update, make_context):
     update = make_update(text="/comments")
-    await handlers.cmd_comments(update, make_context())
+    await handlers._reply_screen(update, make_context(), "cm")
     assert update.message.replies[0].startswith("<b>💬 Комментарии канала</b>")
     security = make_update(callback="sec")
     await handlers.on_callback(security, make_context())

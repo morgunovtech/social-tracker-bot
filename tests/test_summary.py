@@ -180,7 +180,7 @@ async def test_a_quiet_week_is_short_and_names_what_was_checked(db, config, inse
 
 async def test_without_data_it_says_so(db, config):
     text = await summary.build(db, config)
-    assert text.split("\n\n")[1] == "Данных пока нет — нажми «🔄 Обновить данные» или отправь /now."
+    assert text.split("\n\n")[1] == "Данных пока нет — нажми «🔄 Обновить данные»."
     bare = dataclasses.replace(config, telegram_channel_id=None, youtube_api_key=None, linkedin_profile_url=None)
     assert "сначала подключи сеть" in await summary.build(db, bare)
 
@@ -191,8 +191,8 @@ async def test_before_the_first_collection_it_says_why_there_is_no_data(db, conf
     with_instagram = dataclasses.replace(config, instagram_username="semyon")
     await tofs_status.remember_errors(db, {"instagram_token_missing": True})
     text = await summary.build(db, with_instagram)
-    assert text.split("\n\n")[1:] == ["🟠 Instagram: нет токена — пришли его через /igtoken",
-                                       "Данных пока нет — нажми «🔄 Обновить данные» или отправь /now."]
+    assert text.split("\n\n")[1:] == ["🟠 Instagram: нет токена — пришли его: 🔌 Подключения → 📸 Instagram",
+                                       "Данных пока нет — нажми «🔄 Обновить данные»."]
     assert "в порядке" not in text
 
 
@@ -269,7 +269,7 @@ async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
     insert("telegram", 990, 1)
     insert("telegram", 1000, 0)
     home = make_update()
-    await handlers.cmd_home(home, make_context())
+    await handlers._reply_screen(home, make_context(), "home")
     assert buttons(home.message.markups[0])[cb.SUMMARY] == "🧾 Итоги недели"
 
     await notifier.set_mute(db, timedelta(hours=8))
@@ -283,8 +283,6 @@ async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
     assert set(buttons(bot.markups[0])) == {"open:st", "open:dyn", "open:sec"}   # the scheduled report's row
     assert len(bot.photos) == 1                                  # and its chart: the same report, asked for
 
-    await handlers.cmd_summary(make_update(text="/summary"), make_context())
-    assert len(bot.messages) == 2 and bot.messages[1].startswith("<b>🧾 Итоги недели</b> · ")
 
 
 async def test_a_held_report_comes_back_as_html(bot, config, db, insert):

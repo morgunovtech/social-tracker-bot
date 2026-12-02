@@ -167,7 +167,7 @@ async def collect_linkedin(
         return None, None
 
     if not li_at:
-        logger.warning("LinkedIn skipped: no cookie (set via /setcookie or LINKEDIN_LI_AT)")
+        logger.warning("LinkedIn skipped: no cookie (send it on the 💼 LinkedIn screen or set LINKEDIN_LI_AT)")
         return None, None
 
     try:
@@ -182,12 +182,12 @@ async def collect_linkedin(
 
 
 async def get_active_cookie(db: Database, config) -> str | None:
-    """Cookie precedence: DB (set via /setcookie) > env (LINKEDIN_LI_AT)."""
+    """Cookie precedence: DB (sent in the chat) > env (LINKEDIN_LI_AT)."""
     return (await db.get_setting("linkedin_li_at")) or config.linkedin_li_at
 
 
 async def get_cookie_age_days(db: Database) -> int | None:
-    """Days since the active cookie was set via /setcookie (None if from env or unset)."""
+    """Days since the active cookie was sent in the chat (None if from env or unset)."""
     set_at = await db.get_setting("linkedin_li_at_set_at")
     if not set_at:
         return None
@@ -236,7 +236,7 @@ class LinkedIn(Platform):
                 return Snapshot(count, source, flags=flags)
             logger.warning(
                 "LinkedIn count %d rejected as implausible (previous: %s) — "
-                "likely parsed someone else's counter; reset baseline via /linkedin <N>",
+                "likely parsed someone else's counter; enter the right number on the 💼 LinkedIn screen",
                 count,
                 ctx.prev,
             )

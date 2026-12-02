@@ -105,7 +105,7 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
 async def test_the_screen_the_button_and_the_command(make_update, make_context, db, insert):
     insert("telegram", 1000, 0)
     home = make_update()
-    await handlers.cmd_home(home, make_context())
+    await handlers._reply_screen(home, make_context(), "home")
     assert buttons(home.message.markups[0])[cb.STATUS] == "🩺 Все статусы"
     update = make_update(callback=cb.STATUS)
     await handlers.on_callback(update, make_context())
@@ -114,7 +114,7 @@ async def test_the_screen_the_button_and_the_command(make_update, make_context, 
     # A line that is not green leads to where it is looked into: here the checklist nobody filled.
     assert buttons(update.callback_query.markups[0]) == {"sec": "🛡 Безопасность", "home": "🏠 Главная"}
     command = make_update(text="/status")
-    await handlers.cmd_status(command, make_context())
+    await handlers._reply_screen(command, make_context(), "st")
     assert command.message.replies[0] == text
     config, _ = handlers._deps(make_context())
     assert (await ui.status_screen(db, config)).text.split("\n")[1].startswith("✅ ")   # the count first

@@ -186,41 +186,12 @@ async def test_the_three_reply_buttons_act(make_update, make_context, db):
     await handlers._reply_button(update, make_context())
     text = update.message.replies[0]
     assert text.startswith("<b>📖 Что я умею</b>") and buttons(update.message.markups[0]) == {"home": "🏠 Главная"}
-    for name in handlers.COMMANDS:                                             # every command is listed
-        assert f"/{name}" in text, name
-    assert "/setcookie" in text and "/igtoken" in text and "/cancel" in text
+    assert "/" not in text.replace("</b>", "")                                 # no commands: all by button
 
     update = make_update(text="❓ Значки")
     await handlers._reply_button(update, make_context())
     text = update.message.replies[0]
     assert text.startswith("<b>❓ Значки</b>") and "🔴 нужно действие сейчас" in text and "Звонит только 🔴" in text
-
-
-async def test_the_buttons_of_the_old_keyboard_keep_working(make_update, make_context, db, monkeypatch):
-    async def collect(*args, **kwargs):
-        return CollectOutcome()
-
-    monkeypatch.setattr(handlers, "collect_and_report", collect)
-    update = make_update(text="🔄 Обновить")
-    await handlers._reply_button(update, make_context())
-    assert update.message.replies[0].startswith("⏳") and update.message.replies[-1].startswith("<b>📊 Соцсети")
-
-    update = make_update(text="🔕 Тихо 8 ч")
-    await handlers._reply_button(update, make_context())
-    assert update.message.replies[0].startswith("🔕 Молчу до") and await notifier.mute_until(db) is not None
-    assert "mute:off:home" in buttons(update.message.markups[0])
-
-    for old in ("🏠 Меню", "📊 Меню", "🏠 Menu"):
-        update = make_update(text=old)
-        await handlers._reply_button(update, make_context())
-        assert "<b>📊" in update.message.replies[0], old
-    assert handlers._REFRESH_BUTTON.filter(SimpleNamespace(text="🔄 Обновить"))
-    assert not handlers._REFRESH_BUTTON.filter(SimpleNamespace(text="Обновить"))
-
-    # Mid-conversation the buttons win over the number parser.
-    update = make_update(text="🔕 Тихо 8 ч")
-    assert await handlers.li_conv_menu(update, make_context()) == ConversationHandler.END
-    assert update.message.replies[0].startswith("🔕 Молчу до")
 
 
 # --- the home screen ------------------------------------------------------------
@@ -229,7 +200,7 @@ async def test_home_shows_the_last_collection_and_what_is_left_to_set_up(make_up
                                                                          monkeypatch):
     monkeypatch.setenv("REPORT_TZ", "")            # a fresh install: no zone on the host either
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     text, markup = update.message.replies[0], update.message.markups[0]
     assert "🧭 Осталось настроить:" in text and "часовой пояс — пока UTC" in text and "LinkedIn — cookie" in text
     assert "🕒" not in text and {"set:tz", "conn"} <= set(buttons(markup))
@@ -238,7 +209,7 @@ async def test_home_shows_the_last_collection_and_what_is_left_to_set_up(make_up
     await db.set_setting("report_tz", "UTC")
     await db.upsert("linkedin", 100, source="manual")
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     text, markup = update.message.replies[0], update.message.markups[0]
     assert "🕒 Последний сбор: сегодня" in text and "🧭" not in text and "set:tz" not in buttons(markup)
 
@@ -275,7 +246,6 @@ async def test_no_command_list_and_the_new_keyboard_is_brought_once(bot, config,
     assert [b.text for row in bot.markups[0].keyboard for b in row] == ["🏠 Главная", "📖 Что я умею", "❓ Значки"]
     assert bot.silent == [True]
     assert not await handlers.show_keyboard_once(bot, config, db)                # once
-    assert "connections" in handlers.COMMANDS and "icons" in handlers.COMMANDS
 
 
 async def test_mute_picker_on_home(make_update, make_context, db):
@@ -285,15 +255,6 @@ async def test_mute_picker_on_home(make_update, make_context, db):
     query = await press(make_update, make_context, "mute:4h:home")
     assert query.edits[0].startswith("🔕 Молчу до") and "mute:off:home" in buttons(query.markups[0])
     assert await notifier.mute_until(db) is not None
-
-
-async def test_setcookie_and_igtoken_without_a_value_ask_for_it(make_update, make_context):
-    for command, kind in (("setcookie", "cookie"), ("igtoken", "token")):
-        update, context = make_update(text=f"/{command}"), make_context()
-        assert await getattr(handlers, f"cmd_{command}")(update, context) == handlers.AWAITING_INPUT
-        assert context.user_data["awaiting"] == kind
-        assert update.message.replies[0].startswith("🔑 Пришли")
-        assert buttons(update.message.markups[0]) == {"input:cancel": "✖️ Отмена"}
 
 
 # --- a cookie, a token, a zone by button ------------------------------------------
@@ -310,7 +271,7 @@ async def test_a_cookie_by_button(make_update, make_context, db, monkeypatch):
     value = make_update(text=COOKIE)
     assert await handlers.input_conv_value(value, context) == ConversationHandler.END
     assert value.message.deleted and await db.get_setting("linkedin_li_at") == COOKIE
-    assert "/linkedin 4530" in value.effective_chat.sent[-1]           # no baseline: confirm the first number
+    assert "«✏️ Ввести число вручную» ниже" in value.effective_chat.sent[-1]   # no baseline: the owner enters it
 
 
 async def test_a_token_by_button(make_update, make_context, db):

@@ -369,14 +369,14 @@ def _marks_note(platform_id: str, marks: dict[str, str | None]) -> str:
         item = hygiene.accepts(platform_id, key, value)
         if value is None:
             lines.append(
-                t("✍️ Отметку «{label}» в чек-листе /security снял: письмо не говорит, включили защиту или выключили.")
+                t("✍️ Отметку «{label}» в чек-листе 🛡 Безопасность снял: письмо не говорит, включили защиту или выключили.")
                 .format(label=t(item.label))
             )
         else:
             choice = next(c for c in item.choices if c.value == value)
             shown.append(f"{t(item.label)} — {t(choice.button)}")
     if shown:
-        lines.insert(0, t("✍️ Отмечено в чек-листе /security ({label}): {marks}.").format(
+        lines.insert(0, t("✍️ Отмечено в чек-листе 🛡 Безопасность ({label}): {marks}.").format(
             label=BY_ID[platform_id].label, marks="; ".join(shown)))
     return "\n".join(lines)
 

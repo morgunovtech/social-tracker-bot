@@ -101,8 +101,6 @@ QUIET_HOURS_KEY = "quiet_hours"      # "23-8" or absent = off
 MUTE_UNTIL_KEY = "mute_until"        # ISO UTC deadline
 # What the screen offers is what a button may set.
 QUIET_PRESETS = ("23-8", "0-9")
-MUTE_DEFAULT = timedelta(hours=8)
-MUTE_MAX = timedelta(days=7)
 # Telegram's limit is 4096; the digest keeps a margin for the header and numbering.
 SAFE_LIMIT = 4000
 TELEGRAM_LIMIT = 4096

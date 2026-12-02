@@ -115,12 +115,6 @@ assert COMMENTS == comments.CALLBACK and CHANNEL == channel.CALLBACK
 HOME_BUTTON_TEXT = "🏠 Главная"
 ABOUT_BUTTON_TEXT = "📖 Что я умею"
 ICONS_BUTTON_TEXT = "❓ Значки"
-# Reply keyboards of earlier versions stay on the owner's screen until a
-# message brings the new one, and their buttons keep doing what they did:
-# the menu of 1.0–1.4, and the refresh and the mute of 1.4.0.
-LEGACY_HOME_BUTTON_TEXTS = ("📊 Меню", "🏠 Меню")
-LEGACY_REFRESH_BUTTON_TEXT = "🔄 Обновить"
-LEGACY_MUTE_BUTTON_TEXT = "🔕 Тихо 8 ч"
 # The labels every screen shares (§2): the way home, the way out of a step.
 HOME_LABEL, CANCEL_LABEL = "🏠 Главная", "✖️ Отмена"
 
@@ -518,7 +512,7 @@ async def home(db: Database, config: Config) -> Screen:
         if problems:
             lines.append("")
         lines.append(t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled
-                     else t("Данных пока нет — нажми «🔄 Обновить данные» или отправь /now."))
+                     else t("Данных пока нет — нажми «🔄 Обновить данные»."))
     status = [line for line in (await channel.report_line(db, config), await reputation.line(db, config)) if line]
     if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
         status.append(hygiene.score_line(summary))
@@ -600,7 +594,7 @@ def mute_picker() -> Screen:
         "",
         esc(notifier.what_rings_through()),
         "",
-        t("Тихие часы на каждую ночь — ⚙️ Настройки → 🔔 Когда писать. Команда: /mute 8h, снять — /unmute."),
+        t("Тихие часы на каждую ночь — ⚙️ Настройки → 🔔 Когда писать."),
     ])
     presets = [_button(f"🔕 {_duration_label(choice)}", f"{MUTE}:{choice}:{HOME}") for choice in MUTE_CHOICES]
     return Screen(text, InlineKeyboardMarkup([*_rows(presets), _home()]))
@@ -1059,7 +1053,7 @@ async def table(db: Database, config: Config, platform_id: str = "all", days: in
     else:
         text = await build_history_table(db, platform_id, days)
     choices = [("all", t("Все"))] + [(p.id, p.label) for p in platforms.enabled(config)]
-    if platform_id not in dict(choices):  # a disconnected platform asked for by /history
+    if platform_id not in dict(choices):  # a disconnected platform: a button of an older screen
         choices.append((platform_id, BY_ID[platform_id].label))
     which = [_button(_picked(pid == platform_id, label), f"{TABLE}:{pid}:{days}") for pid, label in choices]
     period = [
@@ -1440,7 +1434,7 @@ async def when_to_write(db: Database, config: Config) -> Screen:
         ),
         "",
         t("🔕 Помолчать: {state}").format(state=t("до {until}").format(until=until) if until else t("сейчас не молчу")),
-        t("На время: всё, кроме критичного, ждёт и приходит сводкой, когда тишина закончится. Команда: /mute 8h, снять — /unmute."),
+        t("На время: всё, кроме критичного, ждёт и приходит сводкой, когда тишина закончится."),
         "",
         t("Сводка — строка на событие, 🔴 и 🟠 первыми, у каждого время; «ℹ️ N» под ней присылает пункт целиком. "
           "Полные тексты храню {days} дн.").format(days=HELD_KEEP_DAYS),
@@ -1471,11 +1465,11 @@ def _duration_label(choice: str) -> str:
 
 
 def mute_note(until: str) -> str:
-    """The answer to /mute and the 🔕 buttons."""
+    """The answer to the 🔕 buttons of ⚙️ Настройки → 🔔 Когда писать."""
     return (
         t("🔕 Молчу до {until}.").format(until=until) + "\n"
         + notifier.what_rings_through() + "\n"
-        + t("Снова писать обо всём: /unmute")
+        + t("Снова писать обо всём: ⚙️ Настройки → 🔔 Когда писать → «🔔 Снять тишину»")
     )
 
 
@@ -1505,7 +1499,7 @@ async def report_time(db: Database, config: Config) -> Screen:
     text = t(
         "<b>🕗 Время отчёта</b>\n\n"
         "Сейчас: {time}\n\n"
-        "{zone} Час — в сетке, минуты — в ряду под ней; любое время — командой, например /settime 08:37"
+        "{zone} Час — в сетке, минуты — в ряду под ней."
     ).format(time=clock(hour, minute, tz), zone=zone)
     hours = [_button(_picked(h == hour, f"{h:02d}:00"), f"{SETTINGS}:hour:{h}") for h in range(24)]
     minutes = [_button(_picked(m == minute, f":{m:02d}"), f"{SETTINGS}:minute:{m}") for m in MINUTE_CHOICES]
@@ -1518,8 +1512,8 @@ async def timezone(db: Database, config: Config) -> Screen:
     text = t(
         "<b>🌍 Часовой пояс</b>\n\n"
         "Сейчас: {tz}, там {now:%H:%M}\n\n"
-        "По этому поясу считаются время и дни отчёта. Выбери свой или пришли его название командой, "
-        "например /settz Asia/Kolkata"
+        "По этому поясу считаются время и дни отчёта. Выбери свой — или нажми «✏️ Другой пояс…» и пришли его название, "
+        "например Asia/Kolkata"
     ).format(tz=esc(tz_name(tz)), now=utcnow().astimezone(tz))
     picks = []
     for key, name in COMMON_ZONES:
@@ -1575,7 +1569,7 @@ async def linkedin(db: Database, config: Config) -> Screen:
 
     age = await get_cookie_age_days(db)
     if await db.get_setting("cookie_expired_alerted") == "1":
-        lines.append(t("🟠 LinkedIn отклонил cookie: пришли новый через /setcookie или вводи число вручную."))
+        lines.append(t("🟠 LinkedIn отклонил cookie: пришли новый — «🔑 Прислать cookie» ниже — или вводи число вручную."))
     elif age is not None and age >= COOKIE_AGING_DAYS:
         lines.append(
             t("🟠 Cookie установлен {age} {d} назад и скоро истечёт — пора обновить.").format(age=age, d=_days(age))
@@ -1592,7 +1586,7 @@ async def linkedin(db: Database, config: Config) -> Screen:
         lines.append(
             t(
                 "✅ Число собирается само по cookie, но срок его жизни я не вижу. "
-                "Пришли cookie через /setcookie — и я напомню, когда его обновить."
+                "Пришли cookie заново — «🔑 Прислать cookie» ниже — и я напомню, когда его обновить."
             )
         )
     else:
@@ -1638,7 +1632,7 @@ async def instagram(db: Database, config: Config) -> Screen:
     if not token:
         lines.append(t("🟠 Токена нет: без него число не собирается."))
     elif await db.get_setting("instagram_token_alerted") == "1":
-        lines.append(t("🟠 Instagram отклонил токен: отозван или истёк — пришли новый через /igtoken."))
+        lines.append(t("🟠 Instagram отклонил токен: отозван или истёк — пришли новый: «🔑 Прислать токен» ниже."))
     elif isinstance(expiry, datetime) and ig.days_left(expiry) <= ig.EXPIRY_WARN_DAYS:
         date = expiry.astimezone(await get_report_tz(db, config)).strftime("%d.%m.%Y")
         lines.append(
@@ -1675,10 +1669,10 @@ async def instagram(db: Database, config: Config) -> Screen:
         "",
         # A working token is replaced, not «ready» (until 1.23.0 the screen asked for it all the same).
         t(
-            "Заменить токен — «🔑 Прислать токен» и новый одним сообщением (то же — командой /igtoken). "
+            "Заменить токен — «🔑 Прислать токен» и новый одним сообщением. "
             "Я проверю его и сразу удалю сообщение."
         ) if working else t(
-            "Когда токен готов, нажми «🔑 Прислать токен» и пришли его одним сообщением (то же — командой /igtoken). "
+            "Когда токен готов, нажми «🔑 Прислать токен» и пришли его одним сообщением. "
             "Я проверю его и сразу удалю сообщение."
         ),
         t("<i>Это официальный API: бот читает только публичные данные своего аккаунта.</i>"),
@@ -1911,39 +1905,9 @@ def icon_legend() -> list[str]:
     return [*lines, "", esc(t(CRITICAL_HERE))]
 
 
-# Every command, as «📖 Что я умею» lists them: shortcuts to what the buttons do.
-COMMAND_LINES = (
-    "/start, /stats — главная",
-    "/now — обновить данные",
-    "/week — динамика за неделю и график",
-    "/summary — еженедельный отчёт сейчас, не дожидаясь расписания",
-    "/status — все статусы, зелёные тоже: каждая сеть, проверка и отправка, когда запускалась",
-    "/history [платформа] [дни] — таблица по дням, до 90 дней",
-    "/channel — жизнь канала: подписки и отписки, откуда пришли, посты и реакции",
-    "/security — безопасность аккаунтов",
-    "/comments — комментарии канала: что проверено и насколько точно",
-    "/connections — подключения: что собирается само, чему нужен токен или cookie",
-    "/settings — настройки",
-    "/modules — мониторинги",
-    "/settime ЧЧ:ММ — время отчёта",
-    "/setday <дни> — дни отчёта: sat, mon-fri, mon,thu, daily",
-    "/settz <пояс> — часовой пояс, например Europe/Moscow",
-    "/setshort on|off — одна строка вместо отчёта, если неделя прошла тихо",
-    "/mute <время> — помолчать: 1h, 8h, 1d (по умолчанию 8h); /unmute — снять",
-    "/linkedin <число> — ввести LinkedIn вручную",
-    "/setcookie [li_at] — cookie LinkedIn для автосбора; без значения — спрошу его следующим сообщением",
-    "/cookieage — сколько живёт cookie LinkedIn",
-    "/igtoken [токен] — токен Instagram для автосбора; без значения — спрошу его следующим сообщением",
-    "/restore — вернуть историю из бэкапа: ответом на файл или подписью к нему",
-    "/cancel — выйти из шага ввода",
-    "/icons — значки: что значат и что звонит",
-    "/help — этот экран",
-)
-
-
 def about_screen() -> Screen:
-    """«📖 Что я умею» (a button under the input field, and /help): what the
-    bot does by itself, where everything is, and every command."""
+    """«📖 Что я умею» (a button under the input field): what the bot does by
+    itself and where everything is."""
     text = "\n".join([
         t("<b>📖 Что я умею</b>"),
         "",
@@ -1985,9 +1949,6 @@ def about_screen() -> Screen:
           "«🔄 Обновить данные», «🧾 Итоги недели», 🩺 Все статусы, 📈 Динамика, 🛡 Безопасность, 📣 Канал, "
           "🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки."),
         t("❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться."),
-        "",
-        t("<b>Команды</b> — короткие пути к тому же, что на кнопках:"),
-        *(esc(t(line)) for line in COMMAND_LINES),
     ])
     return Screen(text, InlineKeyboardMarkup([_home()]))
 
@@ -2011,7 +1972,7 @@ def icons_screen() -> Screen:
             "Звонит только 🔴 — даже ночью, в тихие часы и в «🔕 Помолчать». Остальное приходит без звука, "
             "а в тихие часы и в тишине ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука."
         ),
-        t("Помолчать — «🔕 Помолчать…» на главной или /mute 8h; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
+        t("Помолчать — «🔕 Помолчать…» на главной; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
           "«⚙️ Не присылать такие» под тревогой выключает такие уведомления."),
     ])
     return Screen(text, InlineKeyboardMarkup([_home()]))

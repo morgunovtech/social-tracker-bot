@@ -59,8 +59,8 @@ def assert_telegram_html(text: str) -> None:
 # --- access ------------------------------------------------------------------
 
 async def test_strangers_are_denied(make_update, make_context):
-    update = make_update(user_id=STRANGER_ID)
-    await handlers.cmd_home(update, make_context())
+    update = make_update(user_id=STRANGER_ID, text="🏠 Главная")
+    await handlers._reply_button(update, make_context())
     assert update.message.replies == ["⛔ Доступ запрещён."]
 
     update = make_update(user_id=STRANGER_ID)
@@ -128,7 +128,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
     monkeypatch.setattr(handlers, "collect_and_report", collect)
 
     start = make_update()
-    await handlers.cmd_home(start, make_context())
+    await handlers._reply_screen(start, make_context(), "home")
     seen: set[str] = set()
     queue = deque(buttons(start.message.markups[0]))
     while queue:
@@ -155,7 +155,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
                 )
             queue.extend(targets)
     assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", ui.MONITORS, "mute"} <= seen
-    for data in (cb.ABOUT, cb.ICONS, cb.HELP):                                  # the inline twins of the bottom buttons
+    for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons
         query = await press(make_update, make_context, data)
         assert query.edits[0].startswith(("<b>📖", "<b>❓")) and buttons(query.markups[0]) == {"home": "🏠 Главная"}
 
@@ -163,7 +163,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
 async def test_home_is_the_state_with_the_next_run(make_update, make_context, insert):
     insert("telegram", 1000, 0)
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     text = update.message.replies[0]
     assert text.startswith(f"<b>📊 Соцсети · 1{NBSP}000 подписчиков</b>") and f"Telegram — 1{NBSP}000" in text
     assert "⏭ Следующий отчёт:" in text and "UTC" in text
@@ -183,25 +183,6 @@ async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
     assert home.startswith("<b>📊 Соцсети")
 
 
-def test_menu_button_of_older_versions_still_works():
-    for label in (ui.HOME_BUTTON_TEXT, *ui.LEGACY_HOME_BUTTON_TEXTS, "🏠 Menu"):
-        assert handlers._HOME_BUTTON.pattern.match(label)
-    assert not handlers._HOME_BUTTON.pattern.match("Меню")
-
-
-async def test_buttons_of_the_old_menu_open_the_new_one(make_update, make_context, insert):
-    insert("telegram", 1000, 0)
-    query = await press(make_update, make_context, "stats")         # renamed screen: mapped
-    assert f"Telegram — 1{NBSP}000" in query.edits[0] and query.answers == [{"text": None, "show_alert": False}]
-
-    query = await press(make_update, make_context, "history:all:7")
-    assert "📋 Все платформы · 7 дн." in query.edits[0]
-
-    query = await press(make_update, make_context, "quiet:toggle")  # gone: home, with a word why
-    assert query.answers[0]["text"] == "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»"
-    assert query.edits[0].startswith("<b>📊 Соцсети")
-
-
 async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
     update = make_update(text="привет")
     await handlers.on_unknown_text(update, make_context())
@@ -210,35 +191,10 @@ async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
 
     update = make_update(text="/foo")
     await handlers.on_unknown_command(update, make_context())
-    assert update.message.replies == ["Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода."]
-
-    update = make_update(text="/cancel")                              # listed in «📖 Что я умею»: not «no such command»
-    await handlers.on_unknown_command(update, make_context())
-    assert update.message.replies == ["Отменять нечего: сейчас я ничего не жду."]
+    assert update.message.replies == ["Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки."]
 
 
 # --- followers ---------------------------------------------------------------
-
-async def test_history_command(make_update, make_context, insert):
-    insert("telegram", 1000, 0)
-    update = make_update()
-    await handlers.cmd_history(update, make_context("telegram", "7"))
-    assert "📋 Telegram · 7 дн." in update.message.replies[0]
-    assert {"✅ Telegram", "YouTube", "✅ 7 дн.", "30 дн."} <= set(labels(update.message.markups[0]))
-
-    update = make_update()
-    await handlers.cmd_history(update, make_context())
-    assert "📋 Все платформы · 7 дн." in update.message.replies[0]
-
-    for args in (("all", "365"), ("all", "0"), ("all", "-5")):
-        update = make_update()
-        await handlers.cmd_history(update, make_context(*args))
-        assert "от 1 до 90" in update.message.replies[0]
-
-    update = make_update()
-    await handlers.cmd_history(update, make_context("tiktok", "7"))
-    assert "Неизвестная платформа" in update.message.replies[0]
-
 
 async def test_table_switches_platform_and_period_in_place(make_update, make_context, insert):
     insert("youtube", 128, 0)
@@ -250,14 +206,6 @@ async def test_table_switches_platform_and_period_in_place(make_update, make_con
     assert "📋 Все платформы · 7 дн." in query.edits[0]
 
 
-async def test_week_command_sends_the_chart(make_update, make_context, insert):
-    insert("telegram", 1000, 3)
-    insert("telegram", 1010, 0)
-    update = make_update()
-    await handlers.cmd_week(update, make_context())
-    assert update.message.replies[0].startswith("<b>📅 Неделя") and update.message.photos
-
-
 async def test_chart_button_without_data_explains_why(make_update, make_context, bot):
     query = await press(make_update, make_context, "chart")
     assert "мало данных" in query.answers[0]["text"] and bot.photos == []
@@ -266,38 +214,31 @@ async def test_chart_button_without_data_explains_why(make_update, make_context,
 async def test_an_event_without_a_detail_does_not_break_the_security_screen(make_update, make_context, db):
     await db.add_event("mail:empty", "Google", "new_login", "")
     update = make_update()
-    await handlers.cmd_security(update, make_context())
+    await handlers._reply_screen(update, make_context(), "sec")
     assert "Последние события" in update.message.replies[0]
 
 
 async def test_stats_show_the_security_score_while_hygiene_is_on(make_update, make_context, db, insert):
     insert("telegram", 1000, 0)
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     assert "🛡 Безопасность: пока ничего не проверено" in update.message.replies[0]
 
     await db.set_setting("monitor_hygiene", "off")
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     assert "🛡 Безопасность:" not in update.message.replies[0]
 
 
 # --- collecting --------------------------------------------------------------
 
-@pytest.mark.parametrize("via_button", [False, True])
-async def test_manual_collect_sends_alerts(make_update, make_context, bot, monkeypatch, via_button):
+async def test_manual_collect_sends_alerts(make_update, make_context, bot, monkeypatch):
     async def collect(*args, **kwargs):
         return CollectOutcome(spikes={"youtube": (126, 226)})
 
     monkeypatch.setattr(handlers, "collect_and_report", collect)
-    if via_button:
-        query = await press(make_update, make_context, "now")
-        assert query.edits[0].startswith("⏳") and query.edits[-1].startswith("<b>📊 Соцсети")
-    else:
-        update = make_update()
-        await handlers.cmd_now(update, make_context())
-        assert update.message.replies[0].startswith("⏳")                  # then edited in place
-        assert update.message.replies[-1].startswith("<b>📊 Соцсети")
+    query = await press(make_update, make_context, "now")
+    assert query.edits[0].startswith("⏳") and query.edits[-1].startswith("<b>📊 Соцсети")
     assert any("наплыв ботов" in m for m in bot.messages)
 
 
@@ -327,18 +268,6 @@ def test_updates_are_handled_concurrently_and_the_collect_lock_is_shared(config,
     app = main.build_application(config, db)
     assert app.concurrent_updates > 1
     assert handlers.collect_lock(app.bot_data) is handlers.collect_lock(app.bot_data)
-
-
-def test_an_old_command_name_still_answers(config, db):
-    """/setquiet became /setshort in 1.17.1; whoever typed the old name keeps it."""
-    from telegram.ext import CommandHandler
-
-    from bot import main
-
-    app = main.build_application(config, db)
-    by_name = {name: h.callback for group in app.handlers.values() for h in group
-               if isinstance(h, CommandHandler) for name in h.commands}
-    assert by_name["setquiet"] is by_name["setshort"]
 
 
 async def test_the_scheduled_run_waits_for_a_manual_collect(bot, config, db, monkeypatch):
@@ -374,7 +303,7 @@ async def test_failed_collect_keeps_the_menu(make_update, make_context, monkeypa
 
 async def test_checklist_is_asked_one_question_at_a_time(make_update, make_context, db):
     update = make_update()
-    await handlers.cmd_security(update, make_context())
+    await handlers._reply_screen(update, make_context(), "sec")
     assert update.message.replies[0].startswith("<b>🛡 Безопасность: пока ничего не проверено</b>")
     assert buttons(update.message.markups[0])["sec:edit:youtube"] == "❓ YouTube · не проверено"
 
@@ -438,7 +367,7 @@ async def test_forged_security_callbacks_change_nothing(make_update, make_contex
 
 async def test_monitors_screen_and_toggle(make_update, make_context, db):
     update = make_update()
-    await handlers.cmd_modules(update, make_context())
+    await handlers._reply_screen(update, make_context(), "mod")
     text = update.message.replies[0]
     assert "✅ Telegram — @test_channel" in text
     assert "➖ Письма безопасности — нужно: почта — 🔌 Подключения → ✉️ Письма безопасности" in text
@@ -451,18 +380,6 @@ async def test_monitors_screen_and_toggle(make_update, make_context, db):
 
 
 # --- manual LinkedIn ---------------------------------------------------------
-
-async def test_linkedin_command(make_update, make_context, db):
-    update = make_update()
-    await handlers.cmd_linkedin(update, make_context("4520"))
-    latest = await db.get_latest("linkedin")
-    assert (latest["count"], latest["source"]) == (4520, "manual")
-    assert update.message.replies[0].startswith(f"✅ LinkedIn: 4{NBSP}520 — сохранено")
-
-    update = make_update()
-    await handlers.cmd_linkedin(update, make_context("many"))
-    assert "целое число" in update.message.replies[0]
-
 
 async def test_linkedin_conversation(make_update, make_context, db):
     update = make_update(text="4 520")
@@ -488,22 +405,22 @@ async def test_a_far_off_linkedin_number_is_confirmed_first(make_update, make_co
 
 async def test_linkedin_input_button_shows_only_while_it_is_typed_by_hand(make_update, make_context, db, insert):
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     assert ui.LI_ENTER in buttons(update.message.markups[0])
 
     await db.set_setting("linkedin_li_at", COOKIE)
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     assert ui.LI_ENTER in buttons(update.message.markups[0])      # a cookie, but the first number is typed in
 
     insert("linkedin", 4500, 0, source="cookie")
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     assert ui.LI_ENTER not in buttons(update.message.markups[0])
 
     await db.set_setting("cookie_expired_alerted", "1")                   # the cookie died
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     assert ui.LI_ENTER in buttons(update.message.markups[0])
 
 
@@ -522,23 +439,6 @@ async def test_cancel_returns_home(make_update, make_context):
 
 
 # --- settings ----------------------------------------------------------------
-
-async def test_settime(make_update, make_context, db, sched):
-    update = make_update()
-    await handlers.cmd_settime(update, make_context("09:30", scheduler=sched))
-    assert await db.get_setting("report_time") == "09:30"
-    assert str(sched.get_job("scheduled_report").trigger.fields[5]) == "9"   # hour field
-    assert update.message.replies[0].startswith("✅ Отчёт теперь в 09:30 UTC")
-
-    for args in (("25:00",), ("8",), ("08:00", "extra")):
-        update = make_update()
-        await handlers.cmd_settime(update, make_context(*args, scheduler=sched))
-        assert "Неверный формат" in update.message.replies[0]
-
-    update = make_update()
-    await handlers.cmd_settime(update, make_context(scheduler=sched))       # no time: the picker
-    assert "🕗 Время отчёта" in update.message.replies[0]
-
 
 async def test_hour_picker(make_update, make_context, db, sched):
     query = await press(make_update, make_context, "set:time", scheduler=sched)
@@ -570,7 +470,7 @@ async def test_timezone_picker(make_update, make_context, db, sched, insert):
     query = await press(make_update, make_context, "set:tz", scheduler=sched)
     picks = buttons(query.markups[0])
     assert picks["set:tz:UTC"] == "✅ UTC" and picks["set:tz:Europe/Moscow"] == "Москва +3"
-    assert picks["set"] == "← Настройки" and "/settz" in query.edits[0]
+    assert picks["set"] == "← Настройки" and "✏️ Другой пояс…" in query.edits[0]
 
     # Nobody set the schedule: the default 08:00 is on the owner's clock, so it
     # moves to the new zone (1.20.2; it used to stay at 08:00 UTC = 11:00 Moscow).
@@ -594,7 +494,7 @@ async def test_timezone_picker(make_update, make_context, db, sched, insert):
 
     insert("telegram", 1000, 0)
     update = make_update()
-    await handlers.cmd_home(update, make_context())
+    await handlers._reply_screen(update, make_context(), "home")
     assert "⏭ Следующий отчёт:" in update.message.replies[0] and "UTC" not in update.message.replies[0]
 
     query = await press(make_update, make_context, "set:tz:Mars/Olympus", scheduler=sched)
@@ -608,40 +508,6 @@ async def test_new_zone_moves_the_days_past_midnight(make_update, make_context, 
     await press(make_update, make_context, "set:tz:Europe/Moscow", scheduler=sched)
     assert (await db.get_setting("report_dow"), await db.get_setting("report_time")) == ("sun", "01:00")
     assert _trigger(sched) == ("Europe/Moscow", "1")
-
-
-async def test_settz(make_update, make_context, db, sched):
-    update = make_update()
-    await handlers.cmd_settz(update, make_context("europe/berlin", scheduler=sched))
-    assert await db.get_setting("report_tz") == "Europe/Berlin"
-    assert update.message.replies[0].startswith("✅ Часовой пояс: Берлин (UTC+")
-    assert _trigger(sched)[0] == "Europe/Berlin"
-
-    update = make_update()
-    await handlers.cmd_settime(update, make_context("09:30", scheduler=sched))   # read in the chosen zone
-    assert update.message.replies[0].startswith("✅ Отчёт теперь в 09:30\n")
-    assert _trigger(sched) == ("Europe/Berlin", "9")
-
-    for args in (("Mars/Olympus",), ("MSK",), ("Europe/Moscow", "extra")):
-        update = make_update()
-        await handlers.cmd_settz(update, make_context(*args, scheduler=sched))
-        assert update.message.replies[0].startswith("❌ Не знаю такой пояс")
-    assert await db.get_setting("report_tz") == "Europe/Berlin"
-
-    update = make_update()
-    await handlers.cmd_settz(update, make_context(scheduler=sched))           # no zone: the picker
-    assert "🌍 Часовой пояс" in update.message.replies[0]
-
-
-async def test_setday(make_update, make_context, db, sched):
-    update = make_update()
-    await handlers.cmd_setday(update, make_context("Mon-Fri", scheduler=sched))
-    assert await db.get_setting("report_dow") == "mon-fri"
-    assert update.message.replies[0].startswith("✅ Отчёт: по будням")
-
-    update = make_update()
-    await handlers.cmd_setday(update, make_context("someday", scheduler=sched))
-    assert update.message.replies[0].startswith("❌")
 
 
 async def test_day_toggles_and_presets(make_update, make_context, db):
@@ -663,37 +529,12 @@ async def test_day_toggles_and_presets(make_update, make_context, db):
     assert query.edits == [] and await db.get_setting("report_dow") == "sat,sun"
 
 
-async def test_short_when_unchanged_command_and_toggle(make_update, make_context, db):
-    await handlers.cmd_setshort(make_update(), make_context("on"))
-    assert await db.get_setting("quiet_if_no_change") == "1"
-    # The old name still answers, unlisted: /setquiet read like the quiet hours.
-    assert handlers.COMMANDS[handlers.ALIASES["setquiet"]] is handlers.cmd_setshort
-    assert "setquiet" not in handlers.COMMANDS
+async def test_short_when_unchanged_toggle(make_update, make_context, db):
+    await db.set_setting("quiet_if_no_change", "1")
     query = await press(make_update, make_context, "set:quiet")
     assert await db.get_setting("quiet_if_no_change") == "0"
     assert "Настройки" in query.edits[0] and query.answers[0]["text"] == "Коротко без изменений: выключено"
     assert buttons(query.markups[0])["set:quiet"] == "⬜ Коротко без изменений"
-
-
-async def test_mute_and_unmute_commands(make_update, make_context, db, bot):
-    update = make_update()
-    await handlers.cmd_mute(update, make_context("junk"))
-    assert update.message.replies[0].startswith("Использование: /mute")
-    await handlers.cmd_mute(update, make_context("30d"))
-    assert update.message.replies[1].startswith("Максимум — 7 дней")
-    assert await notifier.mute_until(db) is None
-    await handlers.cmd_mute(update, make_context())                  # the default: 8 hours
-    assert update.message.replies[2].startswith("🔕 Молчу до ") and "/unmute" in update.message.replies[2]
-    assert "🔔 Когда писать" in update.message.replies[2]
-    deadline = await notifier.mute_until(db)
-    assert deadline is not None and timedelta(hours=7, minutes=59) < deadline - utcnow() <= timedelta(hours=8)
-
-    await notifier.send(bot, make_context().bot_data["config"], db, "🟠 held")
-    assert bot.messages == []
-    await handlers.cmd_unmute(update, make_context())
-    assert update.message.replies[3].startswith("🔔 Снова пишу обо всём.")
-    assert await notifier.mute_until(db) is None
-    assert bot.messages and "🟠 held" in bot.messages[0]            # delivered at once, not in a minute
 
 
 async def test_when_to_write_screen(make_update, make_context, db, bot):
@@ -714,7 +555,7 @@ async def test_when_to_write_screen(make_update, make_context, db, bot):
     assert await notifier.mute_until(db) is not None
     assert query.edits[0].startswith("🔕 Молчу до ") and "set:mute:off" in buttons(query.markups[0])
     home = make_update()
-    await handlers.cmd_home(home, make_context())
+    await handlers._reply_screen(home, make_context(), "home")
     assert "🔕 Тишина до " in home.message.replies[0]
     query = await press(make_update, make_context, "set:mute:off")
     assert await notifier.mute_until(db) is None and query.edits[0].startswith("🔔 Снова пишу обо всём.")
@@ -743,12 +584,12 @@ def fake_linkedin(monkeypatch):
 async def test_setcookie_deletes_the_message_even_when_rejected(make_update, make_context, db, fake_linkedin):
     result, _ = fake_linkedin
     update = make_update()
-    await handlers.cmd_setcookie(update, make_context("short"))
+    await handlers._store_cookie(update, make_context(), "short")
     assert update.message.deleted and "слишком короткое" in update.effective_chat.sent[0]
 
     result["value"] = (None, "cookie_expired")
     update = make_update()
-    await handlers.cmd_setcookie(update, make_context(COOKIE))
+    await handlers._store_cookie(update, make_context(), COOKIE)
     assert update.message.deleted and "LinkedIn отклонил cookie" in update.effective_chat.sent[-1]
     assert await db.get_setting("linkedin_li_at") is None
 
@@ -758,7 +599,7 @@ async def test_setcookie_saves_cookie_but_guards_the_baseline(make_update, make_
     insert("linkedin", 4500, 3)
     result["value"] = (120000, "cookie")                       # someone else's counter
     update = make_update()
-    await handlers.cmd_setcookie(update, make_context(COOKIE))
+    await handlers._store_cookie(update, make_context(), COOKIE)
     assert calls[-1] == {"li_at": COOKIE, "prev": 4500}
     assert await db.get_setting("linkedin_li_at") == COOKIE
     assert (await db.get_latest("linkedin"))["count"] == 4500
@@ -766,7 +607,7 @@ async def test_setcookie_saves_cookie_but_guards_the_baseline(make_update, make_
     assert_telegram_html(update.effective_chat.sent[-1])
 
     result["value"] = (4530, "cookie")
-    await handlers.cmd_setcookie(make_update(), make_context(COOKIE))
+    await handlers._store_cookie(make_update(), make_context(), COOKIE)
     assert (await db.get_latest("linkedin"))["count"] == 4530
 
 
@@ -774,21 +615,21 @@ async def test_setcookie_without_a_baseline_asks_to_confirm_the_first_number(mak
     result, _ = fake_linkedin
     result["value"] = (120000, "cookie")                       # may well be someone else's counter
     update = make_update()
-    await handlers.cmd_setcookie(update, make_context(COOKIE))
+    await handlers._store_cookie(update, make_context(), COOKIE)
     assert await db.get_setting("linkedin_li_at") == COOKIE and await db.get_latest("linkedin") is None
-    assert "/linkedin 120000" in update.effective_chat.sent[-1]
+    assert "«✏️ Ввести число вручную» ниже" in update.effective_chat.sent[-1]
     assert "li:enter" in buttons((await ui.home(db, make_context().bot_data["config"])).keyboard)
 
 
 async def test_cookieage(make_update, make_context, db):
     update = make_update()
-    await handlers.cmd_cookieage(update, make_context())
+    await handlers._reply_screen(update, make_context(), "li")
     assert "cookie не задан" in update.message.replies[0]
 
     await db.set_setting("linkedin_li_at", COOKIE)
     await db.set_setting("linkedin_li_at_set_at", (utcnow() - timedelta(days=40)).isoformat())
     update = make_update()
-    await handlers.cmd_cookieage(update, make_context())
+    await handlers._reply_screen(update, make_context(), "li")
     assert "установлен 40 дн. назад" in update.message.replies[0]
 
 
@@ -919,22 +760,6 @@ async def test_queued_messages_are_handled_unless_stale(make_update, make_contex
             await handlers.drop_stale_messages(update, make_context())
     else:
         assert await handlers.drop_stale_messages(update, make_context()) is None
-
-
-@pytest.mark.parametrize("text", ["/setcookie " + COOKIE, "/igtoken@test_bot EAAB" + "x" * 60])
-async def test_a_stale_command_with_a_secret_is_deleted_and_explained(make_update, make_context, text):
-    update = make_update(text=text)
-    update.message.date = utcnow() - timedelta(minutes=30)
-    with pytest.raises(ApplicationHandlerStop):
-        await handlers.drop_stale_messages(update, make_context())
-    assert update.message.deleted and "Пришли его заново" in update.effective_chat.sent[0]
-
-    # The bare command carries nothing, a stranger's message is nobody's business: dropped in silence.
-    for stale in (make_update(text="/setcookie"), make_update(user_id=STRANGER_ID, text=text)):
-        stale.message.date = utcnow() - timedelta(minutes=30)
-        with pytest.raises(ApplicationHandlerStop):
-            await handlers.drop_stale_messages(stale, make_context())
-        assert not stale.message.deleted and stale.effective_chat.sent == []
 
 
 async def test_button_presses_are_never_dropped_as_stale(make_update, make_context):
@@ -1097,15 +922,6 @@ async def test_a_chosen_zone_beats_the_country_zone(config, db, monkeypatch):
     monkeypatch.setenv("TIMEZONE", "Europe/Berlin")
     assert await handlers.adopt_owner_language("uz", config, db) == (False, False)
     assert await db.get_setting("report_tz") is None
-
-
-async def test_settz_takes_a_city(make_update, make_context, db):
-    update = make_update()
-    await handlers.cmd_settz(update, make_context("new", "york"))
-    assert await db.get_setting("report_tz") == "America/New_York"
-    update = make_update()
-    await handlers.cmd_settz(update, make_context("Ташкент"))
-    assert await db.get_setting("report_tz") == "Asia/Tashkent"
 
 
 async def test_the_watchdog_off_question_names_the_fallback(config):

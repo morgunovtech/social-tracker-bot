@@ -510,7 +510,7 @@ async def report_line(db: Database, config: Config) -> str | None:
     summary = await overall(db, config)
     if summary is None:
         return None
-    return f"{headline(summary)} — /security"
+    return headline(summary)
 
 
 def advice_lines(enabled: Iterable[Platform]) -> list[str]:
@@ -558,5 +558,5 @@ async def nudge(db: Database, config: Config) -> str | None:
         sections.append([
             t("Твои отметки не пересматривались {age} дн. — проверь, всё ли ещё так.").format(age=review_age)
         ])
-    sections.append([t("Открыть чек-лист: /security")])
+    sections.append([t("Открыть чек-лист: 🛡 Безопасность")])
     return "\n\n".join("\n".join(section) for section in sections if section)

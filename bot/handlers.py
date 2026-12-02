@@ -97,7 +97,6 @@ RESTORE_MAX_BYTES = 20 * 1024 * 1024
 # older ones (a long outage) are dropped rather than replayed.
 PENDING_MAX_AGE = timedelta(minutes=10)
 # Commands whose argument is a secret: a stale one is deleted from the chat, not just dropped.
-SECRET_COMMANDS = ("setcookie", "igtoken")
 
 # What the bot asks Telegram for. Joins and leaves (chat_member) and the
 # reactions on posts (message_reaction_count) are not sent unless asked
@@ -118,17 +117,16 @@ ALLOWED_UPDATES = (
 
 class _ReplyButton(filters.MessageFilter):
     """A button of the persistent reply keyboard, by its text: the current
-    label, its English translation and the labels of older versions — a user
-    who switched BOT_LANG, or has not had a message since the update, still
-    has the old keyboard on screen. The set is built per message, after the
+    label and its translation — a user who switched BOT_LANG still has the
+    other keyboard on screen. The set is built per message, after the
     language is set."""
 
-    def __init__(self, name: str, key: str, legacy: tuple[str, ...] = ()):
+    def __init__(self, name: str, key: str):
         super().__init__(name=name)
-        self._key, self._legacy = key, legacy
+        self._key = key
 
     def texts(self) -> set[str]:
-        return {self._key, t(self._key), *self._legacy}
+        return {self._key, t(self._key)}
 
     @property
     def pattern(self) -> re.Pattern[str]:
@@ -139,13 +137,10 @@ class _ReplyButton(filters.MessageFilter):
         return bool(message.text) and message.text in self.texts()
 
 
-_HOME_BUTTON = _ReplyButton("home_button", ui.HOME_BUTTON_TEXT, (*ui.LEGACY_HOME_BUTTON_TEXTS, "🏠 Menu"))
+_HOME_BUTTON = _ReplyButton("home_button", ui.HOME_BUTTON_TEXT)
 _ABOUT_BUTTON = _ReplyButton("about_button", ui.ABOUT_BUTTON_TEXT)
 _ICONS_BUTTON = _ReplyButton("icons_button", ui.ICONS_BUTTON_TEXT)
-# The bottom buttons of 1.4.0, still on screen until a message brings the new keyboard.
-_REFRESH_BUTTON = _ReplyButton("refresh_button", ui.LEGACY_REFRESH_BUTTON_TEXT)
-_MUTE_BUTTON = _ReplyButton("mute_button", ui.LEGACY_MUTE_BUTTON_TEXT)
-_REPLY_BUTTONS = _HOME_BUTTON | _ABOUT_BUTTON | _ICONS_BUTTON | _REFRESH_BUTTON | _MUTE_BUTTON
+_REPLY_BUTTONS = _HOME_BUTTON | _ABOUT_BUTTON | _ICONS_BUTTON
 # The answer to anything the bot does not understand, and to a stale button.
 NOT_UNDERSTOOD = "Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки."
 STALE_BUTTON = "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»"
@@ -336,39 +331,14 @@ def _admin_only(handler):
     return wrapper
 
 
-def _command_name(message) -> str:
-    """'/setcookie@bot AQ…' → 'setcookie'; '' for anything that is not a command."""
-    text = message.text or message.caption or ""
-    if not text.startswith("/"):
-        return ""
-    return text.split(maxsplit=1)[0][1:].split("@", 1)[0].lower()
-
-
 async def drop_stale_messages(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Runs before every handler. A message queued during a deploy restart is
-    handled; one older than PENDING_MAX_AGE is dropped, so a /now from hours
-    ago doesn't fire. Button presses carry no send time and always pass.
-
-    A dropped /setcookie or /igtoken still carries its secret: the owner's
-    message is deleted and they are asked to send it again, rather than left
-    in the chat without an answer."""
+    handled; one older than PENDING_MAX_AGE is dropped, so a message from hours
+    ago doesn't fire. Button presses carry no send time and always pass."""
     message = update.message
     if message is None or message.date is None or utcnow() - message.date <= PENDING_MAX_AGE:
         return
     logger.info("Dropping a message queued for %s", utcnow() - message.date)
-    if (
-        _command_name(message) in SECRET_COMMANDS
-        and len((message.text or "").split()) > 1
-        and _is_admin(update, context.bot_data["config"])
-    ):
-        try:
-            await message.delete()
-        except Exception:
-            logger.warning("A stale message with a secret could not be deleted", exc_info=True)
-        await update.effective_chat.send_message(
-            t("⏳ Эта команда пришла, пока я был выключен: сообщение с секретом я удалил, "
-              "чтобы оно не лежало в чате. Пришли его заново.")
-        )
     raise ApplicationHandlerStop
 
 
@@ -543,8 +513,8 @@ async def _save_linkedin(db: Database, config: Config, count: int) -> ui.Screen:
 # ---------------------------------------------------------------------------
 
 # Every screen that needs only the database and the config, by its id. A
-# button shows it in place of the menu it sits on, a command as a reply, an
-# alert's button (open:<id>) as a new message below the alert.
+# button shows it in place of the menu it sits on, a bottom button as a reply,
+# an alert's button (open:<id>) as a new message below the alert.
 _SCREENS = {
     cb.HOME: ui.home,
     cb.STATUS: ui.status_screen,
@@ -562,7 +532,7 @@ _SCREENS = {
     cb.MONITORS: ui.monitors_screen,
     cb.LINKEDIN: ui.linkedin,
     cb.INSTAGRAM: ui.instagram,
-    cb.ABOUT: lambda db, config: ui.about_screen(),      # «📖 Что я умею», /help
+    cb.ABOUT: lambda db, config: ui.about_screen(),      # «📖 Что я умею»
     cb.ICONS: lambda db, config: ui.icons_screen(),      # «❓ Значки»
     cb.OPEN_TIME: ui.report_time,
     cb.OPEN_TZ: ui.timezone,
@@ -579,13 +549,8 @@ async def _screen(context, screen_id: str) -> ui.Screen | None:
     return await screen if inspect.isawaitable(screen) else screen
 
 
-def _cmd_screen(screen_id: str):
-    """A command that only shows a screen."""
-    @_admin_only
-    async def command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        await _reply(update, await _screen(context, screen_id))
-
-    return command
+async def _reply_screen(update: Update, context: ContextTypes.DEFAULT_TYPE, screen_id: str) -> None:
+    await _reply(update, await _screen(context, screen_id))
 
 
 def _cb_screen(screen_id: str):
@@ -594,19 +559,6 @@ def _cb_screen(screen_id: str):
         await _show(press.query, await _screen(context, screen_id))
 
     return route
-
-
-cmd_home = _cmd_screen(cb.HOME)
-cmd_help = _cmd_screen(cb.ABOUT)
-cmd_icons = _cmd_screen(cb.ICONS)
-cmd_status = _cmd_screen(cb.STATUS)
-cmd_security = _cmd_screen(cb.SECURITY)
-cmd_settings = _cmd_screen(cb.SETTINGS)
-cmd_modules = _cmd_screen(cb.MONITORS)
-cmd_comments = _cmd_screen(cb.COMMENTS)
-cmd_channel = _cmd_screen(cb.CHANNEL)
-cmd_connections = _cmd_screen(cb.CONNECTIONS)
-cmd_cookieage = _cmd_screen(cb.LINKEDIN)
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -641,169 +593,11 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await _reply(update, await ui.home(db, config))
 
 
-@_admin_only
-async def cmd_now(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    sent = None
-
-    async def show(screen: ui.Screen) -> None:
-        nonlocal sent
-        if sent is None:
-            sent = await _reply(update, screen)
-        else:
-            await sent.edit_text(screen.text, **_markup(screen))
-
-    if not await _collect_now(context, show):
-        await update.message.reply_text(
-            t("⏳ Уже собираю данные — по расписанию или по другой команде. Подожди минуту и повтори.")
-        )
-
-
-@_admin_only
-async def cmd_week(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    _, db = _deps(context)
-    await _reply(update, await ui.dynamics(db))
-    chart = await _build_chart_png(db)
-    if chart:
-        await update.message.reply_photo(chart, caption=t(CHART_CAPTION))
-
-
 async def _send_summary(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """«🧾 Итоги недели» and /summary: the weekly report now, as messages of
+    """«🧾 Итоги недели»: the weekly report now, as messages of
     their own below the home screen — the same as on the report days."""
     config, db = _deps(context)
     await send_report(context.bot, config, db, asked=True)
-
-
-@_admin_only
-async def cmd_summary(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await _send_summary(context)
-
-
-@_admin_only
-async def cmd_linkedin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    if not context.args or len(context.args) != 1:
-        await update.message.reply_text(t("Пришли число вместе с командой, например: /linkedin 4520"))
-        return
-    count = _parse_count(context.args[0])
-    if count is None:
-        await update.message.reply_text(t("Нужно целое число без знака, например: /linkedin 4520"))
-        return
-    await _reply(update, await _save_linkedin(db, config, count))
-
-
-@_admin_only
-async def cmd_history(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """/history [platform] [days]: the day-by-day table, all platforms for 7 days by default."""
-    config, db = _deps(context)
-    args = context.args or []
-    if len(args) > 2:
-        await update.message.reply_text(t("Формат: /history [платформа] [дни], например: /history telegram 30"))
-        return
-    platform = args[0].lower() if args else "all"
-    if platform != "all" and platform not in PLATFORM_IDS:
-        await update.message.reply_text(
-            t("Неизвестная платформа. Доступны: all, {platforms}").format(platforms=", ".join(PLATFORM_IDS))
-        )
-        return
-    days = 7
-    if len(args) == 2:
-        try:
-            days = int(args[1])
-        except ValueError:
-            await update.message.reply_text(t("Количество дней должно быть числом, например: /history all 30"))
-            return
-        if not 1 <= days <= HISTORY_MAX_DAYS:
-            await update.message.reply_text(t("Количество дней — от 1 до {max}.").format(max=HISTORY_MAX_DAYS))
-            return
-    await _reply(update, await ui.table(db, config, platform, days))
-
-
-@_admin_only
-async def cmd_settime(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    if not context.args:
-        await _reply(update, await ui.report_time(db, config))
-        return
-    try:
-        h_str, m_str = context.args[0].split(":")
-        hour, minute = int(h_str), int(m_str)
-        if len(context.args) != 1 or not (0 <= hour <= 23 and 0 <= minute <= 59):
-            raise ValueError
-    except (ValueError, AttributeError):
-        await update.message.reply_text(t("Неверный формат. Нужно ЧЧ:ММ, например: /settime 08:00"))
-        return
-    await _set_report_time(context, hour, minute)
-    tz = await get_report_tz(db, config)
-    await _reply(update, (await ui.settings(db, config)).noted(t("✅ Отчёт теперь в {time}").format(time=ui.clock(hour, minute, tz))))
-
-
-@_admin_only
-async def cmd_setday(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    if not context.args:
-        await _reply(update, await ui.report_days(db, config))
-        return
-    try:
-        if len(context.args) != 1:
-            raise ValueError
-        normalized = normalize_dow(context.args[0])
-    except ValueError:
-        await update.message.reply_text(
-            t(
-                "❌ Не понял дни: «{days}».\n"
-                "Примеры: /setday sat, /setday mon,thu, /setday mon-fri, /setday daily"
-            ).format(days=" ".join(context.args))
-        )
-        return
-    await save_schedule(db, config, dow=normalized)
-    await _apply_schedule(context)
-    await _reply(update, (await ui.settings(db, config)).noted(t("✅ Отчёт: {days}").format(days=ui.dow_pretty(normalized))))
-
-
-@_admin_only
-async def cmd_settz(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    if not context.args:
-        await _reply(update, await ui.timezone(db, config))
-        return
-    name = ui.zone_from_text(" ".join(context.args))
-    if name is None:
-        await update.message.reply_text(
-            t(
-                "❌ Не знаю такой пояс: «{tz}».\n"
-                "Пришли город по-английски или название пояса, например /settz Berlin или /settz Asia/Almaty. "
-                "Частые пояса — кнопками: /settz без названия."
-            ).format(tz=" ".join(context.args))
-        )
-        return
-    note = await _set_report_tz(context, ZoneInfo(name))
-    await _reply(update, (await ui.settings(db, config)).noted(note))
-
-
-@_admin_only
-async def cmd_setshort(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """«Коротко без изменений» on or off. Not the quiet hours: those are
-    ⚙️ Настройки → 🔔 Когда писать."""
-    config, db = _deps(context)
-    choice = context.args[0].lower() if context.args else ""
-    if choice not in ("on", "off"):
-        await _reply(update, await ui.settings(db, config))
-        return
-    await db.set_setting("quiet_if_no_change", "1" if choice == "on" else "0")
-    note = t("✅ Коротко без изменений: включено") if choice == "on" else t("✅ Коротко без изменений: выключено")
-    await _reply(update, (await ui.settings(db, config)).noted(note))
-
-
-async def _mute(db: Database, config: Config, arg: str) -> str | None:
-    """Mute for `arg` ('8h', '30m', '1d'); the note to show, None when the argument is not a duration."""
-    duration = notifier.parse_duration(arg)
-    if duration is None:
-        return None
-    if duration > notifier.MUTE_MAX:
-        return t("Максимум — 7 дней: дольше тишина уже не пауза, а выключенный мониторинг.")
-    await notifier.set_mute(db, duration)
-    return ui.mute_note(await notifier.mute_until_local(db, config))
 
 
 async def _unmute(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -814,67 +608,15 @@ async def _unmute(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 @_admin_only
-async def cmd_mute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    note = await _mute(db, config, context.args[0] if context.args else "8h")
-    if note is None:
-        await update.message.reply_text(
-            t("Использование: /mute <время>\nПримеры: /mute 1h, /mute 8h, /mute 30m, /mute 1d\nПо умолчанию: 8h")
-        )
-        return
-    await _reply(update, (await ui.when_to_write(db, config)).noted(note))
-
-
-@_admin_only
-async def cmd_mute_quick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """The «🔕 Тихо 8 ч» reply button of 1.4.0: eight hours of silence, then the home screen."""
-    config, db = _deps(context)
-    note = await _mute(db, config, "8h")
-    await _reply(update, (await ui.home(db, config)).noted(note))
-
-
 async def _reply_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """One of the three buttons at the bottom of the chat, or a button of the
-    1.4.0 keyboard still on screen (🔄 Обновить, 🔕 Тихо 8 ч)."""
+    """One of the three buttons at the bottom of the chat."""
     text = update.message.text or ""
-    if text in _ABOUT_BUTTON.texts():
-        await cmd_help(update, context)
-    elif text in _ICONS_BUTTON.texts():
-        await cmd_icons(update, context)
-    elif text in _REFRESH_BUTTON.texts():
-        await cmd_now(update, context)
-    elif text in _MUTE_BUTTON.texts():
-        await cmd_mute_quick(update, context)
-    else:
-        await cmd_home(update, context)
-
-
-@_admin_only
-async def cmd_unmute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    config, db = _deps(context)
-    await _unmute(context)
-    await _reply(update, (await ui.when_to_write(db, config)).noted(t("🔔 Снова пишу обо всём.")))
-
-
-def _ask_by_message(context: ContextTypes.DEFAULT_TYPE, kind: str) -> int:
-    """A command without its value starts the same step as its button: the
-    value comes as the next message, with «✖️ Отмена» (BOT_PRINCIPLES §2)."""
-    context.user_data["awaiting"] = kind
-    return AWAITING_INPUT
-
-
-@_admin_only
-async def cmd_setcookie(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """/setcookie <li_at> stores the cookie; /setcookie alone asks for it as the next message."""
-    if not context.args:
-        await _reply(update, ui.input_prompt("cookie"))
-        return _ask_by_message(context, "cookie")
-    await _store_cookie(update, context, " ".join(context.args).strip())
-    return ConversationHandler.END
+    screen_id = cb.ABOUT if text in _ABOUT_BUTTON.texts() else cb.ICONS if text in _ICONS_BUTTON.texts() else cb.HOME
+    await _reply_screen(update, context, screen_id)
 
 
 async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cookie: str) -> None:
-    """The value of /setcookie, or the message after «🔑 Прислать cookie»."""
+    """The message after «🔑 Прислать cookie»."""
     config, db = _deps(context)
     # Don't leave the secret sitting in chat history — delete it before any
     # check can bail out early. Replies go to the chat: the message is gone.
@@ -924,7 +666,7 @@ async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cook
     # far from the stored one must not become the new baseline.
     if prev is None:
         fetched = t(
-            "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и подтверди: /linkedin {raw}"
+            "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и введи сам: «✏️ Ввести число вручную» ниже."
         ).format(count=_fmt(count), raw=count)
     elif plausible_count(prev, count):
         await db.upsert("linkedin", count, source="cookie")
@@ -932,24 +674,14 @@ async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cook
     else:
         fetched = t(
             "Проверка вернула {count} — слишком далеко от прошлого {prev}, число не записано. "
-            "Если оно верное, введи его: /linkedin {raw}"
+            "Если оно верное, введи его: «✏️ Ввести число вручную» ниже."
         ).format(count=_fmt(count), prev=_fmt(prev), raw=count)
     screen = (await ui.linkedin(db, config)).noted(t("✅ Cookie сохранён. {fetched}").format(fetched=fetched) + note)
     await _send(chat, screen)
 
 
-@_admin_only
-async def cmd_igtoken(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """/igtoken <token> stores the token; /igtoken alone asks for it as the next message."""
-    if not context.args:
-        await _reply(update, ui.input_prompt("token"))
-        return _ask_by_message(context, "token")
-    await _store_token(update, context, "".join(context.args).strip())
-    return ConversationHandler.END
-
-
 async def _store_token(update: Update, context: ContextTypes.DEFAULT_TYPE, token: str) -> None:
-    """The value of /igtoken, or the message after «🔑 Прислать токен»."""
+    """The message after «🔑 Прислать токен»."""
     config, db = _deps(context)
     # The token is a secret: out of the chat history before any check can bail out.
     chat = update.effective_chat
@@ -1214,12 +946,8 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 @_admin_only
 async def on_unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    # /cancel is a command only inside an input step; outside one it is listed
-    # in «📖 Что я умею» all the same, so «no such command» would read as a lie.
-    command = (update.message.text or "").split()[0].split("@")[0].lower()
-    text = t("Отменять нечего: сейчас я ничего не жду.") if command == "/cancel" \
-        else t("Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода.")
-    await update.message.reply_text(text, reply_markup=ui.persistent_keyboard())
+    """Only /start and /restore are commands; the rest is buttons."""
+    await update.message.reply_text(t(NOT_UNDERSTOOD), reply_markup=ui.persistent_keyboard())
 
 
 @_admin_only
@@ -1395,7 +1123,8 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
         await _unmute(context)
         screen = (await ui.when_to_write(db, config)).noted(t("🔔 Снова пишу обо всём."))
     elif action == "mute" and value in ui.MUTE_CHOICES:
-        note = await _mute(db, config, value)
+        await notifier.set_mute(db, notifier.parse_duration(value))
+        note = ui.mute_note(await notifier.mute_until_local(db, config))
         screen = (await ui.when_to_write(db, config)).noted(note)
     elif action == "days" and len(args) == 1:
         screen = await ui.report_days(db, config)
@@ -1719,7 +1448,6 @@ _ROUTES: dict[str, Route] = {
     ui.INSTAGRAM: _cb_screen(cb.INSTAGRAM),
     cb.ABOUT: _cb_screen(cb.ABOUT),
     cb.ICONS: _cb_screen(cb.ICONS),
-    cb.HELP: _cb_screen(cb.ABOUT),
     ui.COMMENTS: _cb_comments,
     ui.CHANNEL: _cb_screen(cb.CHANNEL),
     cb.CONNECTIONS: _cb_connections,
@@ -1736,8 +1464,6 @@ _ROUTES: dict[str, Route] = {
     cb.BACKUP: _cb_backup,
     cb.RESTORE: _cb_restore,
 }
-# Screen ids of the menu before the redesign: their buttons stay in the chat history.
-_LEGACY = {"menu": ui.HOME, "stats": ui.HOME, "week": ui.DYNAMICS, "settings": ui.SETTINGS, "history": ui.TABLE}
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1751,7 +1477,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     press = _Press(query)
     head, *args = (query.data or "").split(":")
-    route = _ROUTES.get(_LEGACY.get(head, head))
+    route = _ROUTES.get(head)
     try:
         if route is None:
             await press.answer(t(STALE_BUTTON))
@@ -2207,37 +1933,6 @@ async def input_conv_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 # Registration
 # ---------------------------------------------------------------------------
 
-COMMANDS = {
-    "start": cmd_start,
-    "stats": cmd_home,
-    "help": cmd_help,
-    "icons": cmd_icons,
-    "now": cmd_now,
-    "week": cmd_week,
-    "summary": cmd_summary,
-    "status": cmd_status,
-    "security": cmd_security,
-    "settings": cmd_settings,
-    "modules": cmd_modules,
-    "comments": cmd_comments,
-    "channel": cmd_channel,
-    "connections": cmd_connections,
-    "linkedin": cmd_linkedin,
-    "history": cmd_history,
-    "settime": cmd_settime,
-    "setday": cmd_setday,
-    "settz": cmd_settz,
-    "setshort": cmd_setshort,
-    "mute": cmd_mute,
-    "unmute": cmd_unmute,
-    "cookieage": cmd_cookieage,
-    "restore": cmd_restore,
-}
-# Old names that keep working without being listed: /setquiet read like the
-# quiet hours, so 1.17.1 named the command after what it switches.
-ALIASES = {"setquiet": "setshort"}
-
-
 def register_handlers(app, config: Config, db: Database) -> None:
     app.bot_data["config"] = config
     app.bot_data["db"] = db
@@ -2249,27 +1944,23 @@ def register_handlers(app, config: Config, db: Database) -> None:
     app.add_handler(TypeHandler(Update, drop_stale_messages), group=-1)
 
     li_conv = ConversationHandler(
-        entry_points=[CallbackQueryHandler(li_conv_start, pattern=r"^(?:li:enter|linkedin_prompt)$")],
+        entry_points=[CallbackQueryHandler(li_conv_start, pattern=f"^{re.escape(cb.LI_ENTER)}$")],
         states={
             LI_AWAITING_NUMBER: [
                 # The reply buttons must win over the number parser, or a
                 # dangling conversation swallows them with "not a number".
                 MessageHandler(_REPLY_BUTTONS, li_conv_menu),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, li_conv_number),
-                CallbackQueryHandler(li_conv_cancel, pattern=r"^(?:li:cancel|li_cancel)$"),
+                CallbackQueryHandler(li_conv_cancel, pattern=f"^{re.escape(cb.LI_CANCEL)}$"),
             ],
         },
-        fallbacks=[CommandHandler("cancel", li_conv_cancel), CallbackQueryHandler(li_conv_other_button)],
+        fallbacks=[CallbackQueryHandler(li_conv_other_button)],
         conversation_timeout=LI_CONV_TIMEOUT,
         allow_reentry=True,
     )
     input_conv = ConversationHandler(
-        # A button, or /setcookie and /igtoken typed without their value (with
-        # it they store the secret at once and end there).
         entry_points=[
             CallbackQueryHandler(input_conv_start, pattern="^(?:" + "|".join(map(re.escape, INPUT_KINDS)) + ")$"),
-            CommandHandler("setcookie", cmd_setcookie),
-            CommandHandler("igtoken", cmd_igtoken),
         ],
         states={
             AWAITING_INPUT: [
@@ -2279,7 +1970,7 @@ def register_handlers(app, config: Config, db: Database) -> None:
                 CallbackQueryHandler(input_conv_cancel, pattern=f"^{re.escape(cb.INPUT_CANCEL)}$"),
             ],
         },
-        fallbacks=[CommandHandler("cancel", input_conv_cancel), CallbackQueryHandler(li_conv_other_button)],
+        fallbacks=[CallbackQueryHandler(li_conv_other_button)],
         conversation_timeout=LI_CONV_TIMEOUT,
         allow_reentry=True,
     )
@@ -2287,10 +1978,8 @@ def register_handlers(app, config: Config, db: Database) -> None:
     app.add_handler(li_conv)
     app.add_handler(input_conv)
 
-    for name, handler in COMMANDS.items():
-        app.add_handler(CommandHandler(name, handler))
-    for old, name in ALIASES.items():
-        app.add_handler(CommandHandler(old, COMMANDS[name]))
+    app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("restore", cmd_restore))
     # A file sent with the caption /restore: CommandHandler only reads message text.
     app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/restore\b"), cmd_restore))
     # Any other file: a backup is offered for a restore, the rest gets a hint.

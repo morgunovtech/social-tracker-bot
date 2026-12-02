@@ -14,27 +14,6 @@ STRINGS: dict[str, str] = {
         "✅ Time zone: {tz}. The report will arrive at the same moment as before — its time in this zone is below",
     "✅ LinkedIn: {count} — сохранено": "✅ LinkedIn: {count} — saved",
     "Это личный бот: он отвечает только своему владельцу.": "This is a personal bot: it answers only its owner.",
-    "⏳ Уже собираю данные — по расписанию или по другой команде. Подожди минуту и повтори.":
-        "⏳ Already collecting — on schedule or for another command. Wait a minute and try again.",
-    "Пришли число вместе с командой, например: /linkedin 4520":
-        "Send the number with the command, for example: /linkedin 4520",
-    "Нужно целое число без знака, например: /linkedin 4520":
-        "It must be a whole number without a sign, for example: /linkedin 4520",
-    "Формат: /history [платформа] [дни], например: /history telegram 30":
-        "Format: /history [platform] [days], for example: /history telegram 30",
-    "Неизвестная платформа. Доступны: all, {platforms}": "Unknown platform. Available: all, {platforms}",
-    "Количество дней должно быть числом, например: /history all 30":
-        "The number of days must be a number, for example: /history all 30",
-    "Количество дней — от 1 до {max}.": "The number of days must be from 1 to {max}.",
-    "Неверный формат. Нужно ЧЧ:ММ, например: /settime 08:00":
-        "Wrong format. It must be HH:MM, for example: /settime 08:00",
-    "✅ Отчёт теперь в {time}": "✅ The report now comes at {time}",
-    "❌ Не понял дни: «{days}».\nПримеры: /setday sat, /setday mon,thu, /setday mon-fri, /setday daily":
-        "❌ Could not read the days: «{days}».\n"
-        "Examples: /setday sat, /setday mon,thu, /setday mon-fri, /setday daily",
-    "✅ Отчёт: {days}": "✅ Report: {days}",
-    "✅ Коротко без изменений: включено": "✅ Short when unchanged: on",
-    "✅ Коротко без изменений: выключено": "✅ Short when unchanged: off",
     "🟠 Удалить сообщение с cookie не получилось — удали его из чата вручную.":
         "🟠 Could not delete the message with the cookie — delete it from the chat yourself.",
     "❌ Это не похоже на cookie: значение слишком короткое.":
@@ -47,19 +26,14 @@ STRINGS: dict[str, str] = {
         "could not get the follower count (details in the logs)",
     "❌ Cookie не сохранён: {reason}.\nПроверь, что значение скопировано целиком, без лишних символов.":
         "❌ Cookie not saved: {reason}.\nCheck that the value is copied whole, with no extra characters.",
-    "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и подтверди: /linkedin {raw}": (
-        "The check returned {count}. It is the first value — compare it with the profile page and confirm: /linkedin {raw}"
-    ),
-    "⏳ Эта команда пришла, пока я был выключен: сообщение с секретом я удалил, "
-    "чтобы оно не лежало в чате. Пришли его заново.": (
-        "⏳ This command arrived while I was switched off: I deleted the message with the secret "
-        "so it does not stay in the chat. Send it again."
+    "Проверка вернула {count}. Это первое значение — сверь его со страницей профиля и введи сам: «✏️ Ввести число вручную» ниже.": (
+        "The check returned {count}. It is the first value — compare it with the profile page and enter it yourself: «✏️ Enter count by hand» below."
     ),
     "Проверка прошла: {count} подписчиков.": "Check passed: {count} followers.",
     "Проверка вернула {count} — слишком далеко от прошлого {prev}, число не записано. "
-    "Если оно верное, введи его: /linkedin {raw}":
+    "Если оно верное, введи его: «✏️ Ввести число вручную» ниже.":
         "The check returned {count} — too far from the previous {prev}, the number was not recorded. "
-        "If it is right, enter it: /linkedin {raw}",
+        "If it is right, enter it: «✏️ Enter count by hand» below.",
     "✅ Cookie сохранён. {fetched}": "✅ Cookie saved. {fetched}",
     "🟠 Удалить сообщение с токеном не получилось — удали его из чата вручную.":
         "🟠 Could not delete the message with the token — delete it from the chat yourself.",
@@ -153,26 +127,22 @@ STRINGS: dict[str, str] = {
     "Отменено": "Cancelled",
     "Отменено.": "Cancelled.",
     # /mute and /unmute
-    "Максимум — 7 дней: дольше тишина уже не пауза, а выключенный мониторинг.":
-        "Seven days at most: a longer silence is not a pause but monitoring switched off.",
-    "Использование: /mute <время>\nПримеры: /mute 1h, /mute 8h, /mute 30m, /mute 1d\nПо умолчанию: 8h":
-        "Usage: /mute <time>\nExamples: /mute 1h, /mute 8h, /mute 30m, /mute 1d\nDefault: 8h",
     "🔔 Снова пишу обо всём.": "🔔 Writing about everything again.",
     # bot/main.py: the / menu
     # bot/scheduler.py
     "📉 Подписчики за 30 дней": "📉 Followers over 30 days",
     "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-    "восстановления пришли их заново через /setcookie и /igtoken.":
+    "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
         "📦 Database backup on request. To bring the history back from it, reply /restore to this message. "
         "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
-        "send them again with /setcookie and /igtoken.",
+        "send them again: 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
     "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-    "восстановления пришли их заново через /setcookie и /igtoken.":
+    "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
         "📦 Weekly database backup. To bring the history back from it, reply /restore to this message. "
         "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
-        "send them again with /setcookie and /igtoken.",
+        "send them again: 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
     "😴 Без изменений за неделю — всё стабильно ✅": "😴 No changes this week — all steady ✅",
     # bot/db.py: why a file is not a backup (shown by /restore)
     "файл повреждён": "the file is corrupted",
@@ -186,9 +156,6 @@ STRINGS: dict[str, str] = {
     "Полного текста уже нет: я храню его {days} дн. после сводки.":
         "The full text is gone: I keep it for {days} days after the digest.",
     "Не вошли — больше {n} слов не беру: {rest}": "Left out — I take no more than {n} words: {rest}",
-    "Отменять нечего: сейчас я ничего не жду.": "Nothing to cancel: I am not waiting for anything.",
-    "Такой команды нет. Все команды — в «📖 Что я умею» под полем ввода.":
-        "No such command. Every command is in «📖 What I do» under the input field.",
     "Главные кнопки теперь под полем ввода: 🏠 Главная, 📖 Что я умею и ❓ Значки. Меню ☰ убрал — "
     "команды работают как раньше, а «🔄 Обновить данные» и «🔕 Помолчать…» — на главной.":
         "The main buttons are now under the input field: 🏠 Home, 📖 What I do and ❓ Icons. The ☰ menu is gone — "
@@ -237,8 +204,6 @@ STRINGS: dict[str, str] = {
         "the disk fills up, the token is revoked — nobody will tell you. A watchdog is the free healthchecks.io: "
         "I check in with it after every daily collection, and when I miss it, it writes to you. Two minutes, the button below."
     ),
-    "❌ Не знаю такой пояс: «{tz}».\nПришли город по-английски или название пояса, например /settz Berlin или /settz Asia/Almaty. Частые пояса — кнопками: /settz без названия.":
-        "❌ I do not know that zone: «{tz}».\nSend a city in English or a zone name, for example /settz Berlin or /settz Asia/Almaty. Common zones are buttons: /settz without a name.",
     "⏳ Отмечаюсь у сторожа…":
         "⏳ Checking in with the watchdog…",
     "Убрал то, что было задано в чате. Если сеть задана в настройках хостинга — действует она.":

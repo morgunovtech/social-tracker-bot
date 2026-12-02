@@ -4,7 +4,6 @@ from __future__ import annotations
 
 STRINGS: dict[str, str] = {
     # Reply keyboard and greeting
-    "📊 Меню": "📊 Menu",
     "✅ Теперь этот бот твой: он отвечает только тебе.": "✅ This bot is yours now: it answers only you.",
     # Report schedule in words
     "каждый день": "every day",
@@ -131,19 +130,19 @@ STRINGS: dict[str, str] = {
     "Часы ниже — по поясу {tz}.": "The hours below are in {tz}.",
     "<b>🕗 Время отчёта</b>\n\n"
     "Сейчас: {time}\n\n"
-    "{zone} Час — в сетке, минуты — в ряду под ней; любое время — командой, например /settime 08:37":
+    "{zone} Час — в сетке, минуты — в ряду под ней.":
         "<b>🕗 Report time</b>\n\n"
         "Now: {time}\n\n"
-        "{zone} The hour in the grid, the minutes in the row under it; any time by command, e.g. /settime 08:37",
+        "{zone} The hour in the grid, the minutes in the row under it.",
     "✏️ Другой пояс…": "✏️ Another zone…",
     "<b>🌍 Часовой пояс</b>\n\n"
     "Сейчас: {tz}, там {now:%H:%M}\n\n"
-    "По этому поясу считаются время и дни отчёта. Выбери свой или пришли его название командой, "
-    "например /settz Asia/Kolkata":
+    "По этому поясу считаются время и дни отчёта. Выбери свой — или нажми «✏️ Другой пояс…» и пришли его название, "
+    "например Asia/Kolkata":
         "<b>🌍 Time zone</b>\n\n"
         "Now: {tz}, where it is {now:%H:%M}\n\n"
-        "The report time and days follow this zone. Pick yours or send its name with the command, "
-        "e.g. /settz Asia/Kolkata",
+        "The report time and days follow this zone. Pick yours — or press «✏️ Another zone…» and send its "
+        "name, e.g. Asia/Kolkata",
     "<b>🧩 Мониторинги</b>": "<b>🧩 Monitors</b>",
     "<b>Платформы</b> — подключаются в «🔌 Подключения»": "<b>Platforms</b> — connected in «🔌 Connections»",
     "не подключено": "not connected",
@@ -156,8 +155,8 @@ STRINGS: dict[str, str] = {
     "собрано по cookie": "collected via cookie",
     "Последнее значение: {count} — {how} {when}": "Last value: {count} — {how} {when}",
     "Последнее значение: пока нет": "Last value: none yet",
-    "🟠 LinkedIn отклонил cookie: пришли новый через /setcookie или вводи число вручную.":
-        "🟠 LinkedIn rejected the cookie: send a new one with /setcookie or enter the count by hand.",
+    "🟠 LinkedIn отклонил cookie: пришли новый — «🔑 Прислать cookie» ниже — или вводи число вручную.":
+        "🟠 LinkedIn rejected the cookie: send a new one — «🔑 Send the cookie» below — or enter the count by hand.",
     "🟠 Cookie установлен {age} {d} назад и скоро истечёт — пора обновить.":
         "🟠 The cookie was set {age} {d} ago and expires soon — time to renew it.",
     "✅ Число собирается само по cookie. Он установлен {age} {d} назад, "
@@ -165,9 +164,9 @@ STRINGS: dict[str, str] = {
         "✅ The count is collected automatically via cookie. It was set {age} {d} ago; "
         "I will remind you to renew it in ~{left} {ld}.",
     "✅ Число собирается само по cookie, но срок его жизни я не вижу. "
-    "Пришли cookie через /setcookie — и я напомню, когда его обновить.":
+    "Пришли cookie заново — «🔑 Прислать cookie» ниже — и я напомню, когда его обновить.":
         "✅ The count is collected automatically via cookie, but I cannot see how long it lives. "
-        "Send the cookie with /setcookie and I will remind you when to renew it.",
+        "Send the cookie again — «🔑 Send the cookie» below — and I will remind you when to renew it.",
     "✏️ Число вводится вручную: cookie не задан.": "✏️ The count is entered by hand: no cookie is set.",
     "🔑 Прислать cookie": "🔑 Send the cookie",
     "🔑 Прислать токен": "🔑 Send the token",
@@ -178,8 +177,8 @@ STRINGS: dict[str, str] = {
     "Аккаунт: {account}": "Account: {account}",
     "Последнее значение: {count} — собрано {when}": "Last value: {count} — collected {when}",
     "🟠 Токена нет: без него число не собирается.": "🟠 No token: without it the count is not collected.",
-    "🟠 Instagram отклонил токен: отозван или истёк — пришли новый через /igtoken.":
-        "🟠 Instagram rejected the token: revoked or expired — send a new one with /igtoken.",
+    "🟠 Instagram отклонил токен: отозван или истёк — пришли новый: «🔑 Прислать токен» ниже.":
+        "🟠 Instagram rejected the token: revoked or expired — send a new one: «🔑 Send the token» below.",
     "🟠 Токен истекает {date}: продлить его сам я не могу. Нажми «Generate token» в кабинете Meta "
     "и пришли новый через «🔑 Прислать токен».":
         "🟠 The token expires on {date}: I cannot renew it myself. Press «Generate token» in Meta's dashboard "
@@ -222,20 +221,6 @@ STRINGS: dict[str, str] = {
     "пункт чек-листа, о котором ещё нет ни письма, ни твоей отметки": (
         "a checklist item with neither an email nor your own mark yet"
     ),
-    "/now — обновить данные": "/now — refresh data",
-    "/week — динамика за неделю и график": "/week — the week's trends and a chart",
-    "/summary — еженедельный отчёт сейчас, не дожидаясь расписания":
-        "/summary — the weekly report now, without waiting for the schedule",
-    "/status — все статусы, зелёные тоже: каждая сеть, проверка и отправка, когда запускалась":
-        "/status — all statuses, the green ones too: every network, check and delivery, and when it last ran",
-    "/security — безопасность аккаунтов": "/security — account security",
-    "/settings — настройки": "/settings — settings",
-    "/history [платформа] [дни] — таблица по дням, до 90 дней": "/history [platform] [days] — day-by-day table, up to 90 days",
-    "/settime ЧЧ:ММ — время отчёта": "/settime HH:MM — report time",
-    "/setshort on|off — одна строка вместо отчёта, если неделя прошла тихо":
-        "/setshort on|off — one line instead of the report when the week was quiet",
-    "/connections — подключения: что собирается само, чему нужен токен или cookie":
-        "/connections — connections: what is collected by itself, what needs a token or a cookie",
     # 🔔 Когда писать: quiet hours and /mute (bot/ui.py when_to_write, bot/notifier.py)
     "🔔 Когда писать: {when}": "🔔 When to write: {when}",
     "🔔 Когда писать": "🔔 When to write",
@@ -250,14 +235,12 @@ STRINGS: dict[str, str] = {
     "🔕 Помолчать: {state}": "🔕 Mute: {state}",
     "до {until}": "until {until}",
     "сейчас не молчу": "not muted now",
-    "На время: всё, кроме критичного, ждёт и приходит сводкой, когда тишина закончится. "
-    "Команда: /mute 8h, снять — /unmute.":
-        "For a while: everything but the critical waits and comes as a digest when the silence ends. "
-        "Command: /mute 8h, lift it with /unmute.",
+    "На время: всё, кроме критичного, ждёт и приходит сводкой, когда тишина закончится.":
+        "For a while: everything but the critical waits and comes as a digest when the silence ends.",
     "🌙 выкл": "🌙 off",
     "🔔 Снять тишину": "🔔 Unmute",
     "🔕 Молчу до {until}.": "🔕 Muted until {until}.",
-    "Снова писать обо всём: /unmute": "To hear about everything again: /unmute",
+    "Снова писать обо всём: ⚙️ Настройки → 🔔 Когда писать → «🔔 Снять тишину»": "To hear about everything again: ⚙️ Settings → 🔔 When to write → «🔔 Unmute»",
     "🔕 Тишина до {until}": "🔕 Muted until {until}",
     "🌙 Тихие часы до {end:02d}:00": "🌙 Quiet hours until {end:02d}:00",
     "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, замолчавший почтовый воркер, "
@@ -271,10 +254,6 @@ STRINGS: dict[str, str] = {
     "Полные тексты храню {days} дн.":
         "The digest is a line per event, 🔴 and 🟠 first, each with its time; «ℹ️ N» under it sends the item "
         "in full. I keep the full texts for {days} days.",
-    "/modules — мониторинги": "/modules — monitors",
-    "/comments — комментарии канала: что проверено и насколько точно": (
-        "/comments — the channel's comments: what was checked and how accurately"
-    ),
     # Comments screen
     "💬 Комментарии канала": "💬 Channel comments",
     "<b>💬 Комментарии канала</b>": "<b>💬 Channel comments</b>",
@@ -317,13 +296,9 @@ STRINGS: dict[str, str] = {
         "Views, forwards and citations are not in the Bot API — they are in Telegram's own statistics "
         "(in the channel: ⋮ → Statistics)."
     ),
-    "/channel — жизнь канала: подписки и отписки, откуда пришли, посты и реакции": (
-        "/channel — life of the channel: joins and leaves, where they came from, posts and reactions"
-    ),
     # the text-input conversations and the restore prompt
     "✅ Восстановить": "✅ Restore",
     # the reply keyboard, the home screen, 🔌 Подключения
-    "🔄 Обновить": "🔄 Refresh",
     "сегодня {time}": "today {time}",
     "📤 <b>Отправки</b>": "📤 <b>Deliveries</b>",
     # 🔎 Репутация (bot/ui.py reputation_screen) and its inputs
@@ -428,8 +403,8 @@ STRINGS: dict[str, str] = {
     # «🔕 Помолчать…» on the home screen
     "🔕 Помолчать…": "🔕 Mute…",
     "<b>🔕 Помолчать</b>": "<b>🔕 Mute</b>",
-    "Тихие часы на каждую ночь — ⚙️ Настройки → 🔔 Когда писать. Команда: /mute 8h, снять — /unmute.":
-        "Quiet hours for every night — ⚙️ Settings → 🔔 When to write. Command: /mute 8h, lift it with /unmute.",
+    "Тихие часы на каждую ночь — ⚙️ Настройки → 🔔 Когда писать.":
+        "Quiet hours for every night — ⚙️ Settings → 🔔 When to write.",
     # «📖 Что я умею»
     "<b>📖 Что я умею</b>": "<b>📖 What I do</b>",
     "Пока всё в порядке — молчу; о проблеме пишу сразу, а «🧾 Итоги недели» присылаю по расписанию. "
@@ -482,22 +457,6 @@ STRINGS: dict[str, str] = {
         "🔌 Connections, «🔕 Mute…», ⚙️ Settings.",
     "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
         "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
-    "<b>Команды</b> — короткие пути к тому же, что на кнопках:": "<b>Commands</b> — shortcuts to what the buttons do:",
-    "/start, /stats — главная": "/start, /stats — home",
-    "/setday <дни> — дни отчёта: sat, mon-fri, mon,thu, daily": "/setday <days> — report days: sat, mon-fri, mon,thu, daily",
-    "/settz <пояс> — часовой пояс, например Europe/Moscow": "/settz <zone> — time zone, e.g. Europe/Moscow",
-    "/mute <время> — помолчать: 1h, 8h, 1d (по умолчанию 8h); /unmute — снять":
-        "/mute <time> — pause notifications: 1h, 8h, 1d (default 8h); /unmute — resume",
-    "/linkedin <число> — ввести LinkedIn вручную": "/linkedin <count> — enter LinkedIn by hand",
-    "/setcookie [li_at] — cookie LinkedIn для автосбора; без значения — спрошу его следующим сообщением":
-        "/setcookie [li_at] — the LinkedIn cookie for automatic collection; without the value I ask for it next",
-    "/cookieage — сколько живёт cookie LinkedIn": "/cookieage — how old the LinkedIn cookie is",
-    "/igtoken [токен] — токен Instagram для автосбора; без значения — спрошу его следующим сообщением":
-        "/igtoken [token] — the Instagram token for automatic collection; without the value I ask for it next",
-    "/restore — вернуть историю из бэкапа: ответом на файл или подписью к нему":
-        "/restore — bring the history back from a backup: as a reply to the file or its caption",
-    "/cancel — выйти из шага ввода": "/cancel — leave an input step",
-    "/help — этот экран": "/help — this screen",
     # «❓ Значки»
     "<b>❓ Значки</b>": "<b>❓ Icons</b>",
     "Значок говорит, насколько срочно; слова — что случилось. Значки одни на тревогах, экранах и в отчётах.":
@@ -507,11 +466,10 @@ STRINGS: dict[str, str] = {
     "а в тихие часы и в тишине ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука.":
         "Only 🔴 rings — even at night, in quiet hours and during «🔕 Mute». Everything else arrives silently, "
         "and in quiet hours or while muted it waits and comes as one digest. The scheduled report is silent too.",
-    "Помолчать — «🔕 Помолчать…» на главной или /mute 8h; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
+    "Помолчать — «🔕 Помолчать…» на главной; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
     "«⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
-        "To mute — «🔕 Mute…» on the home screen or /mute 8h; quiet hours — ⚙️ Settings → 🔔 When to write. "
+        "To mute — «🔕 Mute…» on the home screen; quiet hours — ⚙️ Settings → 🔔 When to write. "
         "«⚙️ Stop sending these» under an alert switches such notifications off.",
-    "/icons — значки: что значат и что звонит": "/icons — the icons: what they mean and what rings",
     # ⏱ Сторож (bot/watchdog.py, bot/ui.py)
     "⏱ Сторож": "⏱ Watchdog",
     "{icon} ⏱ Сторож — не подключён: если я остановлюсь, никто не скажет":
@@ -531,9 +489,9 @@ STRINGS: dict[str, str] = {
     "Ни одного письма: {networks} — если они пишут на другой ящик, перешли и его.": (
         "Not a single email: {networks} — if they write to another mailbox, forward that one too."
     ),
-    "Заменить токен — «🔑 Прислать токен» и новый одним сообщением (то же — командой /igtoken). "
+    "Заменить токен — «🔑 Прислать токен» и новый одним сообщением. "
     "Я проверю его и сразу удалю сообщение.":
-        "To replace the token — «🔑 Send the token» and the new one in one message (/igtoken does the same). "
+        "To replace the token — «🔑 Send the token» and the new one in one message. "
         "I will check it and delete the message right away.",
     "<b>Как подключить</b> (бесплатно, 2 минуты):": "<b>How to connect it</b> (free, 2 minutes):",
     "🔗 Прислать ссылку": "🔗 Send the link",
@@ -591,8 +549,8 @@ STRINGS: dict[str, str] = {
         "You need a professional account (Creator or Business) and about 15 minutes in Meta's developer dashboard. Step by step: {guide}",
     "✅ Число собирается само по токену из настроек хостинга.":
         "✅ The number is collected by itself with the token from the hosting settings.",
-    "Когда токен готов, нажми «🔑 Прислать токен» и пришли его одним сообщением (то же — командой /igtoken). Я проверю его и сразу удалю сообщение.":
-        "When the token is ready, press «🔑 Send the token» and send it in one message (the /igtoken command does the same). I will check it and delete the message right away.",
+    "Когда токен готов, нажми «🔑 Прислать токен» и пришли его одним сообщением. Я проверю его и сразу удалю сообщение.":
+        "When the token is ready, press «🔑 Send the token» and send it in one message. I will check it and delete the message right away.",
     "🔑 Ключ Google для Search Console, только на чтение: в Google Cloud заводится служебный аккаунт с файлом ключа, а в Search Console ему открывают доступ к сайту. Пошагово: {guide}\nПришли файл или его текст одним сообщением — я проверю ключ и сразу удалю сообщение.":
         "🔑 A Google key for Search Console, read-only: Google Cloud gets a service account with a key file, and Search Console gives it access to your site. Step by step: {guide}\nSend the file or its text in one message — I will check the key and delete the message right away.",
     "🔑 Токен Яндекс.Вебмастера: приложение на oauth.yandex.ru с правами webmaster:hostinfo и webmaster:verify — так велит Яндекс; второе умеет ещё добавлять сайты, я только читаю. Токен живёт полгода — когда истечёт, отчёт скажет. Пошагово: {guide}\nПришли его одним сообщением — я проверю и сразу удалю.":

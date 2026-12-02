@@ -47,7 +47,6 @@ USERNAME_KEY = "instagram_username"
 # When the token stops working, by debug_token: NEVER, an ISO time, or empty when Meta did not say.
 EXPIRES_KEY = "instagram_token_expires_at"
 NEVER = "never"
-TOKEN_KEYS = (TOKEN_KEY, TOKEN_SET_AT_KEY, USER_ID_KEY, USERNAME_KEY, EXPIRES_KEY)
 # The 🟠 «a new token is due» comes this many days before the expiry, once per token.
 EXPIRY_WARN_DAYS = 7
 EXPIRY_ALERTED_KEY = "instagram_expiry_alerted"
@@ -179,7 +178,7 @@ async def collect_instagram(
 ) -> tuple[int | None, str | None]:
     """Returns (count, 'api'), (None, 'token_expired') or (None, None) for a failure to retry."""
     if not token or not user_id:
-        logger.warning("Instagram skipped: no token (set via /igtoken or INSTAGRAM_ACCESS_TOKEN)")
+        logger.warning("Instagram skipped: no token (send it on the 📸 Instagram screen or set INSTAGRAM_ACCESS_TOKEN)")
         return None, None
     try:
         user = await fetch_user(session, token, user_id)
@@ -238,7 +237,7 @@ async def get_active_token(db: Database, config) -> str | None:
 
 
 async def get_token_age_days(db: Database) -> int | None:
-    """Days since the token was set via /igtoken (None if from env or unset)."""
+    """Days since the token was sent in the chat (None if from env or unset)."""
     set_at = await db.get_setting(TOKEN_SET_AT_KEY)
     if not set_at:
         return None
@@ -258,7 +257,7 @@ async def store_token(db: Database, token: str, user_id: str, username: str | No
 
 
 async def get_account_id(db: Database, config, session: aiohttp.ClientSession, token: str) -> str | None:
-    """The account id for the token: stored by /igtoken, or looked up once for
+    """The account id for the token: stored with the token sent in the chat, or looked up once for
     an env token and remembered — together with the username it was looked
     up for, so a changed INSTAGRAM_USERNAME is resolved again rather than
     collecting the old account for ever. Raises InstagramAuthError for a dead token."""
