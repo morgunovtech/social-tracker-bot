@@ -35,6 +35,6 @@ locales = ["bot/locales"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 12233
+code = 12228
 locales = 2042
-tests = 8532
+tests = 8531

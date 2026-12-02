@@ -197,12 +197,6 @@ async def _alert_parts(db: Database, config: Config, outcome: CollectOutcome) ->
     return collection_lines, follower_lines
 
 
-async def _build_alerts(db: Database, config: Config, outcome: CollectOutcome) -> list[str]:
-    """Proactive alerts of the monitors that are switched on, one message each."""
-    collection_lines, follower_lines = await _alert_parts(db, config, outcome)
-    return collection_lines + follower_lines
-
-
 # The weekly report when «Коротко без изменений» is on and the week was quiet.
 NO_CHANGE = "😴 Без изменений за неделю — всё стабильно ✅"
 
