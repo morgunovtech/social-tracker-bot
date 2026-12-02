@@ -218,7 +218,7 @@ class LinkedIn(Platform):
             ctx.session, ctx.config.linkedin_profile_url, li_at=li_at, prev=ctx.prev
         )
         flags: dict[str, bool | int] = {}
-        # Proactive aging warning (only meaningful when cookie was set via /setcookie)
+        # Proactive aging warning (only meaningful when the cookie was sent in the chat, «🔑 Прислать cookie»)
         age = await get_cookie_age_days(ctx.db)
         if age is not None and age >= COOKIE_AGING_DAYS:
             flags["linkedin_cookie_aging"] = age
@@ -227,7 +227,7 @@ class LinkedIn(Platform):
             if ctx.prev is None:
                 # The page carries other profiles' counters too, and without a
                 # stored value there is nothing to pick the right one by. The
-                # first number is confirmed by the owner (/linkedin N), not
+                # first number is confirmed by the owner («🔢 Ввести число вручную»), not
                 # taken on trust and then defended by plausible_count.
                 logger.warning("LinkedIn count %d needs a baseline to be trusted — the owner confirms it", count)
                 flags["linkedin_baseline_needed"] = count
@@ -242,7 +242,7 @@ class LinkedIn(Platform):
             )
             return Snapshot(None, error=True, flags=flags)
         if source == "cookie_expired":
-            # Not an error: retrying won't help until /setcookie, which has its own alert.
+            # Not an error: retrying won't help until a new cookie is sent, which has its own alert.
             flags["linkedin_cookie_expired"] = True
             return Snapshot(None, flags=flags)
         # Without a cookie the number is entered by hand: nothing failed.

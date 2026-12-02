@@ -1,7 +1,7 @@
 """The bot's menu: every screen as text and buttons, without Telegram I/O.
 
 Navigation is a tree rooted at the home screen. Every other screen has a
-«← <parent>» button, and a command opens the same screen as its button.
+«← <parent>» button; the only typed commands are /start and /restore.
 Texts are Telegram HTML, so every dynamic value goes through esc(), which
 also strips invisible direction and format characters (monitors.clean).
 
@@ -110,7 +110,7 @@ assert COMMENTS == comments.CALLBACK and CHANNEL == channel.CALLBACK
 
 # The persistent reply keyboard (BOT_PRINCIPLES §2): tapping a button sends
 # its text back. Three doors under the input field, one tap from anywhere in
-# a chat full of alerts — the dashboard, what the bot does with every command,
+# a chat full of alerts — the dashboard, what the bot does and where it is,
 # what the icons mean. No ☰ command list: these are the way in, and a refresh
 # and a mute are one tap away on the home screen. Russian is the key; the
 # keyboard shows t(…).

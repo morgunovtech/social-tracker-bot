@@ -126,9 +126,8 @@ STRINGS: dict[str, str] = {
     "выключено": "off",
     "Отменено": "Cancelled",
     "Отменено.": "Cancelled.",
-    # /mute and /unmute
+    # «🔕 Помолчать…» and «🔔 Снова писать»
     "🔔 Снова пишу обо всём.": "🔔 Writing about everything again.",
-    # bot/main.py: the / menu
     # bot/scheduler.py
     "📉 Подписчики за 30 дней": "📉 Followers over 30 days",
     "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "

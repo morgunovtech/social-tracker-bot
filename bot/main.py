@@ -76,8 +76,8 @@ async def _post_init(app: Application) -> None:
     app.bot_data["scheduler"] = scheduler
 
     # No ☰ command list (BOT_PRINCIPLES §2): the three buttons under the input
-    # field are the way in; typed commands keep working and «📖 Что я умею»
-    # lists them. Removes the list earlier versions published.
+    # field are the way in, and since 1.26.0 the only typed commands are /start
+    # and /restore. Removes the list earlier versions published.
     await _step("delete_my_commands", app.bot.delete_my_commands())
     await _step("set_chat_menu_button", app.bot.set_chat_menu_button())
     await _step("bottom buttons", show_keyboard_once(app.bot, config, db))
@@ -115,9 +115,9 @@ async def _post_shutdown(app: Application) -> None:
 
 def build_application(config: Config, db: Database) -> Application:
     """The bot with its handlers. Updates are handled concurrently: by default
-    python-telegram-bot awaits one update after another, so a /now that
-    collects for half a minute (four networks, each with a timeout) held every
-    other button and command until it was done. The collection itself is
+    python-telegram-bot awaits one update after another, so a «🔄 Обновить
+    данные» that collects for half a minute (four networks, each with a timeout)
+    held every other button until it was done. The collection itself is
     behind one lock (handlers.collect_lock), shared with the scheduler's daily
     run, so two collections never overlap."""
     app = (

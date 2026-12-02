@@ -185,7 +185,7 @@ async def _send(bot: Bot, config: Config, db: Database, text: str, priority: Pri
     if len(text) > MESSAGE_LIMIT:
         text = text[: MESSAGE_LIMIT - 1] + "…"
     try:
-        # A 🔴 line rings through quiet hours and /mute; 🟠 changes wait for the digest.
+        # A 🔴 line rings through quiet hours and a mute; 🟠 changes wait for the digest.
         await notifier.send(bot, config, db, text, priority, no_preview=True, actions=(SECURITY,), monitor="profile")
         return True
     except Exception:

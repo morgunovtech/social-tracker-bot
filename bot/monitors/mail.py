@@ -569,7 +569,7 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         if marks:
             text += "\n" + _marks_note(platform_id, marks)
         # A critical kind (a new sign-in, a changed password) rings through quiet
-        # hours and /mute; a login code or an unrecognised mail waits for the digest.
+        # hours and a mute; a login code or an unrecognised mail waits for the digest.
         priority = Priority.CRITICAL if kind is not None and kind.level == "critical" else Priority.NORMAL
         try:
             await notifier.send(bot, config, db, text, priority, no_preview=True, actions=(SECURITY,), monitor="mail")
@@ -579,7 +579,7 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         sent += 1
         handled.add(mail.id)
         # Every handled mail is logged, so none is alerted twice; "info" ones
-        # (unrecognized, Gmail's confirmation) stay out of /security's events.
+        # (unrecognized, Gmail's confirmation) stay out of the events of 🛡 Безопасность.
         # The log keeps the headline before translation (bot/security_log.py).
         await db.add_event(uid, network, kind.id if kind else "info", humanize.dump(headline(mail)))
         for key, value in marks.items():

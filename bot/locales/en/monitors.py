@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
-    # bot/monitors/__init__.py — the monitors in /modules
+    # bot/monitors/__init__.py — the monitors in 🧩 Мониторинги
     "Подписчики": "Followers",
     "падения, наплыв ботов, круглые числа": "drops, bot waves, round numbers",
     "Сбор данных": "Data collection",

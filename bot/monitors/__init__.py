@@ -1,6 +1,6 @@
 """Monitors: what is alert-worthy and how it is phrased.
 
-Every monitor can be switched off in /modules (stored in settings as
+Every monitor can be switched off in 🧩 Мониторинги (stored in settings as
 monitor_<id> = off); one that needs configuration is unavailable until it
 has it. Platforms are switched on by their own configuration, not here.
 """
@@ -21,7 +21,7 @@ from bot.db import Database
 #
 # The icon says how urgent, the text says what happened. Two problem levels:
 #
-#   critical  🔴  act now — rings, passes quiet hours and /mute
+#   critical  🔴  act now — rings, passes quiet hours and a mute
 #   warning   🟠  act, but not today — silent, waits for the digest at night
 #
 # Everything else is a state, not a level: it never rings by itself. A likely

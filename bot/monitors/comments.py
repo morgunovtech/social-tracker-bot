@@ -11,7 +11,7 @@ flagged, and three buttons — delete, delete and ban, «all fine».
 
 The bot only reports. Nothing is deleted or banned without a tap: the
 owner's taps are the labels (confirmed / false alarm) that the accuracy
-table in /comments is built from, and that table is what any automatic
+table in 💬 Комментарии is built from, and that table is what any automatic
 action would later be calibrated on. A category the group is blocked for
 at high confidence rings (🔴); the rest is quiet (🟠) and waits for the
 digest at night. Spam is reported quietly too — Defensy handles it.

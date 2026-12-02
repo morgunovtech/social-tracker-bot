@@ -1,6 +1,6 @@
 """The one door every notification to the owner goes through.
 
-Three priorities decide what happens with quiet hours and /mute; nothing
+Three priorities decide what happens with quiet hours and a mute («🔕 Помолчать…»); nothing
 else in the codebase reasons about them:
 
     CRITICAL  rings; bypasses quiet hours and mute
@@ -51,7 +51,7 @@ send() returns True when the message was delivered or queued and lets a
 Telegram error propagate, so the callers that retry on failure (profile,
 mail) keep working; while muted or in quiet hours a NORMAL message is queued,
 and deferred() tells a caller in advance whether a priority would wait.
-flush_queue() runs every minute from the scheduler and right after /unmute:
+flush_queue() runs every minute from the scheduler and right after «🔔 Снова писать»:
 when the silence is over it delivers the queue as one numbered digest of
 headlines (BOT_PRINCIPLES §3) — the first line of each held message, its
 icon first, 🔴 then 🟠 then the rest, each with the time it happened in the
@@ -199,7 +199,7 @@ def parse_duration(arg: str | None) -> timedelta | None:
             seconds = int(arg) * 60
         except ValueError:
             return None
-    # «/mute 99999999999d» must not crash timedelta: a year is the most anything here could mean.
+    # «99999999999d» must not crash timedelta: a year is the most anything here could mean.
     return timedelta(seconds=seconds) if 0 < seconds <= 366 * 86400 else None
 
 
@@ -247,7 +247,7 @@ async def silence_status(db: Database, config: Config) -> str | None:
 
 
 def what_rings_through() -> str:
-    """What passes quiet hours and /mute — exactly what send() lets through."""
+    """What passes quiet hours and a mute — exactly what send() lets through."""
     return t(
         "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, проверка писем молчит, "
         "опасный комментарий — придёт сразу, со звуком. Остальное подождёт и придёт одной сводкой."
@@ -412,7 +412,7 @@ def _union(specs: list[dict]) -> InlineKeyboardMarkup | None:
     return actions_markup(screens, mute=any(spec.get("mute") for spec in specs))
 
 
-# A flush in progress: the minute job and /unmute may call flush_queue at the
+# A flush in progress: the minute job and «🔔 Снова писать» may call flush_queue at the
 # same moment, and both would read the queue before either deleted a row.
 _flushing = False
 

@@ -189,7 +189,8 @@ class Config:
     youtube_channel_id: str | None
 
     # Instagram (optional: off without a username). The access token comes
-    # from /igtoken (stored in the DB) or from env.
+    # from the chat — «🔑 Прислать токен» on the 📸 Instagram screen (stored in
+    # the DB) — or from env.
     instagram_username: str | None
     instagram_access_token: str | None
 
@@ -205,7 +206,7 @@ class Config:
     report_tz: str  # IANA name: 'UTC', 'Europe/Moscow'; TIMEZONE (REPORT_TZ), else by the language
     quiet_if_no_change: bool
 
-    # Chat language: ru (default) or en. Reports, screens, alerts and the / menu.
+    # Chat language: ru (default) or en. Reports, screens, alerts and the bottom buttons.
     # BOT_LANG is the starting value: the language chosen in the chat — or taken
     # from the owner's Telegram at the first /start when BOT_LANG is empty —
     # is kept in the database and wins (handlers.restore_language).
