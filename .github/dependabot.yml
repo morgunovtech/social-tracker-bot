@@ -1,8 +1,9 @@
-# Dependabot opens one grouped PR per week with every Python update (the
-# bot's lock, requirements.in → requirements.txt, and the dev tools' lock,
-# requirements-dev.in → requirements-dev.txt, both in /), a weekly PR for the
-# base image, and monthly PRs for the Actions and the mail-worker's npm
-# packages. CI tests them; the auto-merge workflow merges patch/minor bumps
+# Dependabot opens one grouped PR per week with every patch and minor Python
+# update (the bot's lock, requirements.in → requirements.txt, and the dev
+# tools' lock, requirements-dev.in → requirements-dev.txt, both in /) and a
+# PR of its own for each major one, a weekly PR for the base image, and once
+# a month one PR with every Actions update and one with the mail-worker's
+# npm packages. CI tests them; the auto-merge workflow merges patch/minor bumps
 # of the Python libraries and a new build of the same base image (only the
 # digest in FROM changes) once CI is green, Railway redeploys from main, and
 # the CI run on main publishes the new :latest. A version reaches a PR no
@@ -24,9 +25,14 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 30
+    # Patch and minor only: the auto-merge workflow merges a PR by its
+    # highest update type, so one major bump in the group would hold every
+    # patch in it back, week after week. A major one comes alone and waits
+    # for a human; the rest keeps merging.
     groups:
       python-deps:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     labels: ["dependencies"]
   # The base image: python:3.15-slim-trixie is rebuilt every few days (Debian
   # security fixes, a Python patch release). The digest in FROM pins one
@@ -51,10 +57,18 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    # Never auto-merged, so one PR a run, not one per action: the bot's
+    # Sunday list repeats every open PR until a human takes it.
+    groups:
+      actions:
+        patterns: ["*"]
   # The mail-worker is deployed by hand (sh mail-worker/update.sh --deploy):
   # a merged bump reaches Cloudflare with the next deploy, not by itself.
   - package-ecosystem: npm
     directory: /mail-worker
     schedule:
       interval: monthly
+    groups:
+      mail-worker:
+        patterns: ["*"]
     labels: ["dependencies"]

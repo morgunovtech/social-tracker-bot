@@ -257,7 +257,7 @@ A likely hijack has no icon of its own: it is 🔴 with «looks like a hijack» 
 
 The bot keeps itself up to date without touching its own container:
 
-1. **Dependabot** opens one grouped PR per week with every Python update and one for the base image (Saturday), and monthly PRs for the Actions and the mail-worker's npm packages (the worker is deployed by hand, so a merged bump reaches Cloudflare with the next `sh mail-worker/update.sh --deploy`).
+1. **Dependabot** opens one grouped PR per week with every patch and minor Python update, a PR of its own for each major one, and one for the base image (Saturday); once a month, one PR with every Actions update and one with the mail-worker's npm packages (the worker is deployed by hand, so a merged bump reaches Cloudflare with the next `sh mail-worker/update.sh --deploy`).
 2. **CI** tests each one: ruff, pytest on Python 3.12–3.15, `pip-audit`, a build of the production image that must start as `appuser`, and the mail-worker's tests and `npm audit`.
 3. **Minor and patch updates and a new build of the same base image merge themselves** once CI is green (a new build brings Debian's fixes; its PR changes only the digest in `FROM`): the auto-merge job (`.github/workflows/dependabot-automerge.yml`) waits for the «lint · test · audit» and «mail-worker» check runs itself, so no branch rule is needed to hold it back; major ones, a new Python in the base image, the Actions and the npm packages wait for you. Branch protection on `main` requires the same five checks of every PR, yours included.
 4. **Railway redeploys** from `main`.
