@@ -72,6 +72,9 @@ def _kinds(url, shown=None):
     ("https://telegram-premium.org", "Telegram"),      # the brand and a word
     ("https://accounts.google.com.verify-login.ru/x", "Google"),   # the brand as a subdomain
     ("https://paypal.xyz", "PayPal"),                  # the brand in another zone
+    ("https://google.top/login", "Google"),            # … of a brand with country sites too (1.25.5)
+    ("https://yandex.click/x", "Яндекс"),
+    ("https://tinkof.ru", "Т-Банк"),                   # one letter less
 ])
 def test_a_site_dressed_up_as_a_brand(url, brand):
     signal = next(s for s in addr.signals(addr.parse(url)) if s.kind == "lookalike")
@@ -82,6 +85,9 @@ def test_a_site_dressed_up_as_a_brand(url, brand):
     "https://mail.google.com/mail/u/0/", "https://google.de", "https://youtu.be/x", "https://t.me/channel",
     "https://web.telegram.org", "https://github.com/x", "https://yandex.uz", "https://pineapple.com",
     "https://ozone.com", "https://payment.com", "https://example.com",
+    # One letter from a short brand word, and real sites: all read 🟠 until 1.25.5.
+    "https://mail.ru/", "https://e.mail.ru/inbox", "https://email.com", "https://avto.ru", "https://stream.com",
+    "https://bank.ru", "https://team.com", "https://apply.com", "https://paypay.ne.jp", "https://amazon.co.uk",
 ])
 def test_real_and_unrelated_sites_are_not_lookalikes(url):
     assert "lookalike" not in [kind for _, kind in _kinds(url)]
@@ -101,6 +107,18 @@ def test_what_the_address_says():
     assert ("orange", "text_mismatch") in _kinds("https://evil.example/x", shown="paypal.com")
     assert "text_mismatch" not in [k for _, k in _kinds("https://evil.example/x", shown="нажми сюда")]
     assert "text_mismatch" not in [k for _, k in _kinds("https://www.paypal.com/x", shown="paypal.com")]
+    # A phrase with a dot in it is not an address (🟠 until 1.25.5).
+    for phrase in ("Читать на vc.ru", "Версия 1.25 вышла", "т.е. тут"):
+        assert "text_mismatch" not in [k for _, k in _kinds("https://vc.ru/a", shown=phrase)], phrase
+    assert ("orange", "text_mismatch") in _kinds("https://evil.example/x", shown=" https://paypal.com/signin ")
+
+
+def test_a_brand_word_in_any_zone_is_not_the_brands_site():
+    """«google.top» passed for Google's own site — and for a shared platform,
+    which also dropped URLhaus's verdict about it (until 1.25.5)."""
+    assert not addr.shared(addr.parse("https://google.top/login"))
+    assert not addr.shared(addr.parse("https://yandex.click/x"))
+    assert addr.shared(addr.parse("https://google.de/x")) and addr.shared(addr.parse("https://www.amazon.co.uk/x"))
 
 
 def test_the_site_of_an_address():
@@ -349,6 +367,15 @@ async def test_virustotal_gets_only_the_domain():
     assert (await sources.virustotal(Session({"https://www.virustotal.com": Resp(body=one)}), "k", a)).state \
         == "suspicious"
     assert (await sources.virustotal(Session({"https://www.virustotal.com": Resp(404, {})}), "k", a)).state == "clean"
+
+
+async def test_virustotal_on_a_platform_does_not_judge_the_link():
+    """The domain's verdict on a file host is about others' uploads: every
+    link there read 🔴 (until 1.25.5; URLhaus — 1.25.3)."""
+    body = {"data": {"attributes": {"last_analysis_stats": {"malicious": 5, "harmless": 60}}}}
+    for url in ("https://files.catbox.moe/abc.png", "https://www.mediafire.com/file/x", "https://github.com/a/b"):
+        answer = await sources.virustotal(Session({"https://www.virustotal.com": Resp(body=body)}), "k", addr.parse(url))
+        assert answer.state == "clean" and answer.detail["malicious"] == 5, url
 
 
 async def test_rdap_says_when_the_domain_was_born():

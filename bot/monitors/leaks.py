@@ -231,16 +231,21 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
                 info[str(row["Name"])] = _info(row)
         found[address] = names
     first = "checked_at" not in before
-    new = [(address, name) for address, names in found.items() for name in names if name not in known.get(address, [])]
+    # An address added after the first check is looked up for the first time:
+    # its old breaches are what is known already, said quietly like the first
+    # check — not an alert about «new» breaches of years ago (until 1.25.5).
+    added = {} if first else {address: names for address, names in found.items() if address not in known}
+    new = [(address, name) for address, names in found.items() if address in known
+           for name in names if name not in known[address]]
     sent = 0
-    if first:
-        await notifier.send(bot, config, db, _first_message(found, info), Priority.DIGEST, no_preview=True,
-                            actions=(callbacks.LEAKS,), monitor=MONITOR_ID)
-        sent = 1
-    elif new:
+    if first or added:
+        await notifier.send(bot, config, db, _first_message(found if first else added, info), Priority.DIGEST,
+                            no_preview=True, actions=(callbacks.LEAKS,), monitor=MONITOR_ID)
+        sent += 1
+    if new and not first:
         await notifier.send(bot, config, db, _new_message(new, info), Priority.NORMAL, no_preview=True,
                             actions=(callbacks.LEAKS,), monitor=MONITOR_ID)
-        sent = 1
+        sent += 1
     kept = {name for names in found.values() for name in names}
     await db.set_setting(STATE_KEY, json.dumps({
         "checked_at": now.isoformat(), "breaches": found,
@@ -257,6 +262,19 @@ async def run(bot: Bot, config: Config, db: Database, force: bool = False) -> in
         return 0
     async with aiohttp.ClientSession() as session:
         return await check(bot, config, db, session)
+
+
+async def forget_removed(db: Database, keep: list[str]) -> None:
+    """The list changed: what was found for an address no longer in it goes
+    from the state at once — the 🔓 screen and 🩺 must not show it for a week."""
+    current = await state(db)
+    breaches = current.get("breaches") or {}
+    left = {address: names for address, names in breaches.items() if address in keep}
+    if left != breaches:
+        names = {name for found in left.values() for name in found}
+        current["breaches"] = left
+        current["info"] = {name: row for name, row in (current.get("info") or {}).items() if name in names}
+        await db.set_setting(STATE_KEY, json.dumps(current, ensure_ascii=False))
 
 
 async def forget_failure(db: Database) -> None:

@@ -96,6 +96,8 @@ BRANDS: tuple[Brand, ...] = tuple(
     + _brand("uzum", "Uzum", "uzum.uz")
     + _brand("payme", "Payme", "payme.uz")
 )
+# Real sites one letter from a brand's word: not lookalikes.
+NOT_LOOKALIKES = frozenset({"goggle", "paypay"})
 # Letters and digits that pass for others: «раураl» in Cyrillic, «paypa1».
 _CONFUSABLE = str.maketrans({
     "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t",
@@ -335,8 +337,11 @@ def _official(brand: Brand, site: str) -> bool:
     if site in brand.sites:
         return True
     if brand.any_tld:
-        label = site.split(".")[0]
-        return any(label == s.split(".")[0] for s in brand.sites)
+        # A country's zone only («google.de», «amazon.co.uk»): «google.top» and
+        # «yandex.click» are anyone's to register (until 1.25.5 they passed).
+        label, _, zone = site.partition(".")
+        country = (len(zone) == 2 and zone.isascii() and zone.isalpha()) or zone in SECOND_LEVEL
+        return country and any(label == s.split(".")[0] for s in brand.sites)
     return False
 
 
@@ -362,11 +367,14 @@ def impersonated(address: Address) -> Brand | None:
         word = brand.word
         if skeleton == word and label != word:                     # «paypa1», «раураl»
             return brand
-        if label == word and not brand.any_tld:                    # «paypal.xyz»
+        if label == word:                                          # «paypal.xyz», «google.top»
             return brand
         if word in words or (len(word) >= 6 and word in skeleton):  # «paypal-secure», «telegrampremium»
             return brand
-        if len(word) >= 5 and _distance(skeleton, word) == 1:       # «gooogle», «tinkof»
+        # One letter off — for a word of six letters or more: a shorter one is
+        # one letter from a real site («gmail» — mail.ru, «avito» — avto.ru,
+        # «steam» — stream.com, «tbank» — bank.ru; all read 🟠 until 1.25.5).
+        if len(word) >= 6 and skeleton not in NOT_LOOKALIKES and _distance(skeleton, word) == 1:   # «gooogle», «tinkof»
             return brand
         if word in sub_labels:                                      # «accounts.google.com.verify.ru»
             return brand
@@ -381,7 +389,9 @@ def signals(address: Address, shown: str | None = None) -> list[Signal]:
     if not address.web:
         return [Signal("info", "not_web", (("scheme", address.scheme),))]
     found: list[Signal] = []
-    if shown:
+    # Only a text that is an address itself: «Читать на vc.ru» is a phrase, and
+    # parsed as a host it never equals the site it leads to (🟠 until 1.25.5).
+    if shown and not re.search(r"\s", shown.strip()):
         try:
             seen = parse(shown)
         except ValueError:

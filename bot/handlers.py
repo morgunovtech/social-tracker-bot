@@ -1619,9 +1619,11 @@ async def _cb_leaks(press: _Press, context, args: list[str]) -> None:
     config, db = _deps(context)
     if args == ["now"]:
         if not await db.get_setting(leaks.KEY) or not await leaks.emails(db):
-            return
-        await press.answer(t("⏳ Проверяю — по несколько секунд на почту"))
-        await leaks.run(context.bot, config, db, force=True)
+            # A button of an older screen: say why nothing runs, and show the screen as it is now.
+            await press.answer(t("Для проверки нужны ключ HIBP и почты"))
+        else:
+            await press.answer(t("⏳ Проверяю — по несколько секунд на почту"))
+            await leaks.run(context.bot, config, db, force=True)
     elif args:
         return
     await _show(press.query, await ui.leaks_screen(db, config))
@@ -1952,6 +1954,7 @@ async def input_conv_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     elif kind == "leak_emails":
         found = leaks.parse_emails(value)
         await db.set_setting(leaks.EMAILS_KEY, ", ".join(found))
+        await leaks.forget_removed(db, found)
         note = t("✅ Почты для проверки: {emails}").format(emails=", ".join(found)) if found else t("Почты убраны")
         await _reply(update, (await ui.leaks_screen(db, config)).noted(note))
     elif kind == "lc_url":

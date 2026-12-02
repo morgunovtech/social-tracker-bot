@@ -26,7 +26,7 @@ The bot reports a new breach as 🟠 «email in a data breach» — what it mean
 2. In the bot: 🔌 Connections → 🔓 Email breaches → «🔑 HIBP key» → send the key. The bot deletes the message right away and tries the key with a test request.
 3. «📧 Addresses» → send the addresses to check, separated by commas — up to 10.
 
-The first check comes with the next daily collection, or right away with «🔄 Check now». The breaches found are on the 🔓 Email breaches screen; the bot reports new ones as 🟠 with the site's name, the year and whether the database held passwords.
+The first check comes with the next daily collection, or right away with «🔄 Check now». The breaches found are on the 🔓 Email breaches screen; the bot reports new ones as 🟠 with the site's name, the year and whether the database held passwords. An address added to the list later gets a quiet first check too: its old breaches come as a list, without 🟠.
 
 ## What about passwords?
 
