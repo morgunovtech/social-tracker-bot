@@ -26,6 +26,7 @@ from bot.i18n import t
 from bot.monitors import OK, UNMARKED, WARNING, is_on
 from bot.platforms import BY_ID
 from bot.platforms.base import Platform
+from bot.reporter import day_month
 
 # Past this age the password line turns into a recommendation. Not a forced
 # rotation (NIST advises changing on compromise, not on a timer): a nudge
@@ -369,8 +370,8 @@ def source(mark: Mark | None) -> str:
     if mark is None:
         return ""
     if mark.by == BY_MAIL:
-        return t("из письма от {day}").format(day=f"{mark.on:%d.%m}") if mark.on else t("из письма")
-    return t("отмечено тобой {day}").format(day=f"{mark.on:%d.%m}") if mark.on else t("отмечено тобой")
+        return t("из письма от {day}").format(day=day_month(mark.on)) if mark.on else t("из письма")
+    return t("отмечено тобой {day}").format(day=day_month(mark.on)) if mark.on else t("отмечено тобой")
 
 
 def item_status(item: Item, ans: dict[str, Mark]) -> tuple[str, str]:

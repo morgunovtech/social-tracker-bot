@@ -5,7 +5,6 @@ from bot.db import utcnow
 from bot.reporter import (
     _crossed_milestone,
     _delta_str,
-    _sparkline,
     audience_week,
     build_history_all,
     build_history_table,
@@ -28,13 +27,6 @@ def test_numbers_read_the_russian_way():
     assert reporter._fmt(1234567) == f"1{NBSP}234{NBSP}567"      # «1,234» would read as a fraction
     assert reporter._signed(-5) == "−5" and reporter._signed(0) == "0"
     assert reporter._pct(6.666) == "+6,7%" and reporter._pct(-1.25) == "−1,2%"
-
-
-def test_sparkline():
-    assert _sparkline([]) == "" and _sparkline([5]) == ""
-    assert _sparkline([3, 3, 3]) == "▁▁▁"
-    assert _sparkline([0, 7]) == "▁█"
-    assert len(_sparkline(list(range(14)))) == 14
 
 
 def test_crossed_milestone_picks_highest_crossed():
@@ -108,19 +100,23 @@ async def test_changed_is_what_short_mode_asks(db, insert):
     assert await changed(db, ["telegram", "youtube"]) and not await changed(db, ["telegram"])
 
 
-async def test_week_report_total_needs_every_baseline(db, insert):
-    last_sunday = utcnow().date().weekday() + 1
-    insert("telegram", 1000, last_sunday)
+async def test_dynamics_is_the_week_of_the_weekly_report(db, insert):
+    """One week on every screen (until 1.27.0 📈 Динамика counted from Monday,
+    the home screen the last 7 days, the report 7 whole days): the report's."""
+    both = ["telegram", "linkedin"]
+    insert("telegram", 1000, 7)
     insert("telegram", 1010, 0)
     insert("linkedin", 4520, 0)                              # added this week: no baseline
-    text = await build_week_report(db)
-    assert f"(+10, было 1{NBSP}000)" in _line(text, "Telegram")
-    assert "за прошлую неделю данных нет" in _line(text, "LinkedIn")
-    assert "за неделю" not in _line(text, "📈 Всего")         # was "+4 530 за неделю"
+    text = await build_week_report(db, both)
+    start, end = reporter.week_of(utcnow().date())
+    assert text.splitlines()[0] == f"📅 Неделя · {period(start, end)}"
+    assert _line(text, "Telegram").endswith("· +10 (+1,0%)") and _line(text, "LinkedIn") == f"LinkedIn — 4{NBSP}520"
+    assert _line(text, "Всего") == f"Всего — 5{NBSP}530"       # no total change without every baseline
 
-    insert("linkedin", 4500, last_sunday)
-    text = await build_week_report(db)
-    assert "(+30 с понедельника)" in _line(text, "📈 Всего")
+    insert("linkedin", 4500, 7)
+    assert "· +30 (+0,5%)" in _line(await build_week_report(db, both), "Всего")
+    audience = await audience_week(db, both)                  # the same numbers as «🧾 Итоги недели»
+    assert (audience.delta, audience.networks[0].delta) == (30, 20)
 
 
 async def test_month_report_total_needs_every_baseline(db, insert):
@@ -136,12 +132,12 @@ async def test_month_report_total_needs_every_baseline(db, insert):
     text = await build_month_report(db)
     assert "нет данных на начало месяца" in _line(text, "LinkedIn")
     assert "за месяц" not in text
-    assert "🏆 Лучшая платформа: Telegram, +11,1%" in text
-    assert "(+100, +11,1%)" in _line(text, "Telegram")
+    assert "🏆" not in text and "🐌" not in text               # the order and the percent say it (as in 1.22.0's report)
+    assert _line(text, "Telegram").endswith("· +100 (+11,1%)")
 
     insert("linkedin", 4400, back)
     text = await build_month_report(db)
-    assert "(+270 за месяц)" in text
+    assert _line(text, "Всего").endswith("· +270")
 
 
 async def test_month_report_without_data(db):

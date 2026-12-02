@@ -89,6 +89,7 @@ from bot.reporter import (
     mark_legend,
     period,
     usd,
+    week_of,
 )
 
 DAYS = 7
@@ -114,11 +115,6 @@ def _short(text: str, limit: int = EVENT_LEN) -> str:
 def _section(title: str, lines: list[str]) -> list[str]:
     """A bold title over its lines; nothing for a section with nothing in it."""
     return [f"<b>{esc(title)}</b>", *lines] if lines else []
-
-
-def week_of(today: date) -> tuple[date, date]:
-    """The report's week: the seven whole days that ended yesterday."""
-    return today - timedelta(days=DAYS), today - timedelta(days=1)
 
 
 async def _problems(db: Database, config: Config) -> list[str]:
@@ -350,4 +346,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
         await _security(db, config, tz, since, until),
         await _bot(db, config),
     ]
+    # «Всё в порядке» is about now; under it the week may say what was missed (until 1.27.0 the two read as a contradiction).
+    if blocks[0] == [esc(t("{icon} Всё в порядке").format(icon=OK))] and any(UNCHECKED in line for line in blocks[-1]):
+        blocks[0] = [esc(t("{icon} Сейчас всё в порядке").format(icon=OK))]
     return "\n\n".join([title, *("\n".join(block) for block in blocks if block)])

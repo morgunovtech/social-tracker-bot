@@ -106,7 +106,7 @@ async def test_mute_holds_everything_but_critical(bot, config, db, clock):
 
 async def test_unmute_and_a_far_deadline(bot, config, db, clock):
     await notifier.set_mute(db, timedelta(days=2))
-    assert await notifier.mute_until_local(db, config) == "25.11 12:00"
+    assert await notifier.mute_until_local(db, config) == "25\xa0ноя 12:00"
     await notifier.set_mute(db, None)
     assert await notifier.mute_until(db) is None and not await notifier.deferred(db, config, Priority.NORMAL)
 
@@ -118,7 +118,7 @@ async def test_silence_status(config, db, clock):
     clock["now"] = NIGHT
     assert await notifier.silence_status(db, config) == "🌙 Тихие часы до 08:00"
     await notifier.set_mute(db, timedelta(hours=1))
-    assert await notifier.silence_status(db, config) == "🔕 Тишина до 03:30"
+    assert await notifier.silence_status(db, config) == "🔕 Молчу до 03:30"
 
 
 # --- the digest ----------------------------------------------------------------

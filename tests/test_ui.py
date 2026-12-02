@@ -36,8 +36,8 @@ def test_next_report():
     utc = ZoneInfo("UTC")
     assert ui.next_report("*", 10, 0, utc, wednesday) == "сегодня в 10:00 UTC"
     assert ui.next_report("*", 8, 0, utc, wednesday) == "завтра в 08:00 UTC"
-    assert ui.next_report("sat", 8, 0, utc, wednesday) == "сб 07.11 в 08:00 UTC"
-    assert ui.next_report("wed", 8, 0, utc, wednesday) == "ср 11.11 в 08:00 UTC"   # today's has passed
+    assert ui.next_report("sat", 8, 0, utc, wednesday) == "сб 7\xa0ноя в 08:00 UTC"
+    assert ui.next_report("wed", 8, 0, utc, wednesday) == "ср 11\xa0ноя в 08:00 UTC"   # today's has passed
 
 
 def test_next_report_in_the_owners_zone():
@@ -45,8 +45,8 @@ def test_next_report_in_the_owners_zone():
     moscow = ZoneInfo("Europe/Moscow")
     friday_evening = datetime(2026, 11, 6, 21, 0, tzinfo=UTC)
     assert ui.next_report("sat", 1, 0, moscow, friday_evening) == "сегодня в 01:00"
-    assert ui.next_report("fri", 23, 0, moscow, friday_evening) == "пт 13.11 в 23:00"
-    assert ui.next_report("sat", 1, 0, moscow, friday_evening.replace(hour=23)) == "сб 14.11 в 01:00"
+    assert ui.next_report("fri", 23, 0, moscow, friday_evening) == "пт 13\xa0ноя в 23:00"
+    assert ui.next_report("sat", 1, 0, moscow, friday_evening.replace(hour=23)) == "сб 14\xa0ноя в 01:00"
 
 
 @pytest.mark.parametrize(
@@ -116,7 +116,7 @@ async def test_security_screen_shows_accounts_advice_and_events(config, db):
     assert "❓ Не проверено: 10. Подключи письма безопасности" in screen.text      # no mails connected
     assert "🔴 Google: новый вход &lt;в&gt; аккаунт" in screen.text            # quoted mail is escaped
     assert "«Security alert»" not in screen.text
-    assert set(buttons(screen.keyboard)) == {"sec:edit:telegram", "sec:edit:youtube", "sec:edit:linkedin", "cm", "home"}
+    assert set(buttons(screen.keyboard)) == {"sec:edit:telegram", "sec:edit:youtube", "sec:edit:linkedin", "home"}
 
 
 async def test_password_question_lists_the_ages(db):
@@ -130,7 +130,7 @@ async def test_password_question_lists_the_ages(db):
 
 async def test_screens_escape_what_they_quote(config, db):
     config = config.__class__(**{**config.__dict__, "telegram_channel_id": "@a<b>&c"})
-    screen = await ui.monitors_screen(db, config)
+    screen = await ui.connections(db, config)
     assert "@a&lt;b&gt;&amp;c" in screen.text
 
 

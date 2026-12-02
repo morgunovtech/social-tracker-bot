@@ -46,14 +46,14 @@ def _document(source_path: str, name: str = "followers-2026-11-22.db", size: int
 async def test_action_rows_follow_the_priority(bot, config, db):
     await send(bot, config, db, "🟠 x", Priority.NORMAL, actions=(cb.SECURITY,), monitor="profile")
     assert buttons(bot.markups[0]) == {
-        "open:sec": "🛡 Безопасность", "mute:8h": "🔕 Тихо 8 ч", "mod:profile:off": "⚙️ Не присылать такие",
+        "open:sec": "🛡 Безопасность", "mute:8h": "🔕 Помолчать 8 ч", "mod:profile:off": "⚙️ Не присылать такие",
     }
     await send(bot, config, db, "🔴 x", Priority.CRITICAL, actions=(cb.SECURITY,), monitor="profile")
-    assert buttons(bot.markups[1]) == {"open:sec": "🛡 Безопасность", "mute:8h": "🔕 Тихо 8 ч"}   # no switch-off for a 🔴
+    assert buttons(bot.markups[1]) == {"open:sec": "🛡 Безопасность", "mute:8h": "🔕 Помолчать 8 ч"}   # no switch-off for a 🔴
     await send(bot, config, db, "📊 report", Priority.DIGEST, actions=(cb.DYNAMICS, cb.CHANNEL))
     assert buttons(bot.markups[2]) == {"open:dyn": "📈 Динамика", "open:ch": "📣 Канал"}            # nothing to mute
     await send(bot, config, db, "plain")
-    assert buttons(bot.markups[3]) == {"mute:8h": "🔕 Тихо 8 ч"}
+    assert buttons(bot.markups[3]) == {"mute:8h": "🔕 Помолчать 8 ч"}
 
 
 async def test_the_digest_gets_one_row_for_all_its_items(bot, config, db):
@@ -67,7 +67,7 @@ async def test_the_digest_gets_one_row_for_all_its_items(bot, config, db):
     assert "1. " in digest and "3. " in digest                              # still one message
     shared = bot.markups[0].inline_keyboard[-1]
     assert {b.callback_data: b.text for b in shared} == {
-        "open:sec": "🛡 Безопасность", "open:dyn": "📈 Динамика", "mute:8h": "🔕 Тихо 8 ч",
+        "open:sec": "🛡 Безопасность", "open:dyn": "📈 Динамика", "mute:8h": "🔕 Помолчать 8 ч",
     }
     # The switch-offs stay with their items: «ℹ️ N» brings each one back with its own row.
     assert [b.text for b in bot.markups[0].inline_keyboard[0]] == ["ℹ️ 1", "ℹ️ 2"]
@@ -84,7 +84,7 @@ async def test_info_n_under_a_digest_sends_the_item_below_it(make_update, make_c
     assert query.edits == []                                                # the digest stays as it is
     assert bot.messages[-1].startswith("🕒 ") and bot.messages[-1].endswith(full)
     assert buttons(bot.markups[-1]) == {
-        "open:dyn": "📈 Динамика", "mute:8h": "🔕 Тихо 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
+        "open:dyn": "📈 Динамика", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
     }
     sent = len(bot.messages)
     query = await press(make_update, make_context, "dg:999")
@@ -108,14 +108,14 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     drop = CollectOutcome(drops={"telegram": (1000, 900)})
     await send_alerts(bot, config, db, drop)
     assert buttons(bot.markups[0]) == {
-        "open:dyn": "📈 Динамика", "mute:8h": "🔕 Тихо 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
+        "open:dyn": "📈 Динамика", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
     }
     mixed = CollectOutcome(drops={"youtube": (100, 50)}, errors={"linkedin_cookie_expired": True})
     await send_alerts(bot, config, db, mixed)
     # One message per problem, each with its own monitor's switch-off (BOT_PRINCIPLES §3).
     assert len(bot.messages) == 3 and bot.messages[1].startswith("🟠 LinkedIn cookie истёк")
     assert buttons(bot.markups[1]) == {
-        "open:conn": "🔌 Подключения", "mute:8h": "🔕 Тихо 8 ч", "mod:collection:off": "⚙️ Не присылать такие",
+        "open:conn": "🔌 Подключения", "mute:8h": "🔕 Помолчать 8 ч", "mod:collection:off": "⚙️ Не присылать такие",
     }
     assert "mod:followers:off" in buttons(bot.markups[2])
 
@@ -136,20 +136,22 @@ async def test_mute_is_a_toast_under_an_alert_and_a_rerender_on_home(make_update
     assert query.edits == [] and query.answers[0]["text"].startswith("🔕 Молчу до ")
     assert await notifier.mute_until(db) is not None
     query = await press(make_update, make_context, "mute:off:home")
-    assert await notifier.mute_until(db) is None and query.edits[0].startswith("🔔 Снова пишу обо всём.")
+    assert await notifier.mute_until(db) is None and query.answers[0]["text"] == "🔔 Снова пишу обо всём."
     query = await press(make_update, make_context, "mute:8h:home")
-    assert "🔔 Снять тишину" in buttons(query.markups[0]).values() and "🔕 Тишина до" in query.edits[0]
+    # Said once: the toast, and the home screen's own line — no note above it.
+    assert "🔔 Снова писать" in buttons(query.markups[0]).values() and query.edits[0].count("🔕 Молчу до") == 1
 
 
 async def test_a_monitor_is_switched_off_from_its_alert_and_toggled_on_its_screen(make_update, make_context, db):
     query = await press(make_update, make_context, "mod:profile:off")
     assert query.edits == [] and query.answers[0]["text"].startswith("Профиль: выключено")
     assert not await monitors.is_switched_on(db, "profile")
-    query = await press(make_update, make_context, "mod:comments:cm")
-    assert query.edits[0].startswith("<b>💬 Комментарии") and not await monitors.is_switched_on(db, "comments")
+    # One switch per check, in 🧩 Мониторинги: the toggles on 💬 and 📣 are gone, their old buttons do nothing.
     query = await press(make_update, make_context, "mod:channel:ch")
-    assert not await monitors.is_switched_on(db, "channel")
-    assert buttons(query.markups[0])["mod:channel:ch"] == "⬜ Жизнь канала" and "⬜ Выключено —" in query.edits[0]
+    assert query.edits == [] and await monitors.is_switched_on(db, "channel")
+    query = await press(make_update, make_context, "mod:channel")
+    assert buttons(query.markups[0])["mod:channel"] == "⬜ Жизнь канала"
+    assert "Включить: ⚙️ Настройки → 🧩 Мониторинги" in (await ui.channel_screen(db, make_context().bot_data["config"])).text
 
 
 async def test_backup_now(make_update, make_context, bot, db):
@@ -220,10 +222,10 @@ async def test_connections_screen_states(config, db):
     screen = await ui.connections(db, config)
     assert "Telegram — @test_channel · ⏳ первый сбор ещё не был" in screen.text
     assert "➖ Instagram — не подключено\n" in screen.text
-    assert "LinkedIn — linkedin.com/in/test · ✏️ число вручную" in screen.text
+    assert "LinkedIn — linkedin.com/in/test · 🔢 число вручную" in screen.text
     assert buttons(screen.keyboard) == {
         "conn:ig": "➕ Instagram", "li": "💼 LinkedIn", "wd": "⏱ Сторож", "rep": "🔎 Репутация", "cm": "💬 Комментарии", "mail": "✉️ Письма безопасности", "leak": "🔓 Утечки почты", "lc": "🔗 Проверка ссылок",
-        "conn:tg": "✏️ Telegram", "conn:yt": "✏️ YouTube", "conn:li": "✏️ LinkedIn", "home": "🏠 Главная"}
+        "conn:tg": "✏️ Telegram", "conn:yt": "✏️ YouTube", "home": "🏠 Главная"}   # LinkedIn changes on its own screen
     await db.set_setting("linkedin_li_at", COOKIE)
     assert "🟠 подтверди первое число" in (await ui.connections(db, config)).text
     await db.upsert("linkedin", 4500, source="cookie")
@@ -253,7 +255,7 @@ async def test_mute_picker_on_home(make_update, make_context, db):
     assert query.edits[0].startswith("<b>🔕 Помолчать</b>") and "🔴" in query.edits[0]
     assert set(buttons(query.markups[0])) == {"mute:1h:home", "mute:4h:home", "mute:8h:home", "mute:1d:home", "home"}
     query = await press(make_update, make_context, "mute:4h:home")
-    assert query.edits[0].startswith("🔕 Молчу до") and "mute:off:home" in buttons(query.markups[0])
+    assert query.answers[0]["text"].startswith("🔕 Молчу до") and "mute:off:home" in buttons(query.markups[0])
     assert await notifier.mute_until(db) is not None
 
 
@@ -271,7 +273,7 @@ async def test_a_cookie_by_button(make_update, make_context, db, monkeypatch):
     value = make_update(text=COOKIE)
     assert await handlers.input_conv_value(value, context) == ConversationHandler.END
     assert value.message.deleted and await db.get_setting("linkedin_li_at") == COOKIE
-    assert "«✏️ Ввести число вручную» ниже" in value.effective_chat.sent[-1]   # no baseline: the owner enters it
+    assert "«🔢 Ввести число вручную» ниже" in value.effective_chat.sent[-1]   # no baseline: the owner enters it
 
 
 async def test_a_token_by_button(make_update, make_context, db):

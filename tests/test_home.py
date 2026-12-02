@@ -16,6 +16,7 @@ from bot import attention, humanize, reputation, ui
 from bot.db import utcnow
 from bot.monitors import hygiene, outgoing
 from bot.monitors.mail import Mail, headline
+from bot.reporter import day_month
 
 NBSP = " "
 
@@ -43,8 +44,8 @@ async def test_a_quiet_day_is_one_fine_line_and_a_line_per_network(db, config, i
     insert("youtube", 126, 0)
     text = (await ui.home(db, config)).text
     assert text.startswith(f"<b>📊 Соцсети · 1{NBSP}126 подписчиков</b>\n\n✅ Всё в порядке\n")
-    # The day did not move, the week did: the line says the week, not «0 за день».
-    assert f"Telegram — 1{NBSP}000" in text and "· +10 за неделю" in text and "0 за день" not in text
+    # One change per network — the week, the report's number — and no sparkline (until 1.27.0: the day, the week, ▁▂▄█).
+    assert f"Telegram — 1{NBSP}000" in text and "· +10 за неделю" in text and "за день" not in text and "▁" not in text
     assert "YouTube — 126\n" in text                                    # nothing to compare with yet
     # The highlights are the scheduled report's, not the dashboard's.
     assert "🏆" not in text and "🎯" not in text
@@ -57,7 +58,7 @@ async def test_a_security_mail_stays_on_top_until_security_is_opened(db, config,
     await _mail_event(db, "mail:new", "Security alert")
     screen = await ui.home(db, config)
     top = screen.text.split("\n")[2]
-    assert top.startswith("🟠 Google:") and top.endswith(utcnow().strftime("%d.%m"))
+    assert top.startswith("🟠 Google:") and top.endswith(day_month(utcnow().date()))
     assert screen.text.count("🟠 Google:") == 1 and "✅ Остальное в порядке" in screen.text
     assert "sec" in buttons(screen.keyboard)                     # the home screen's own button opens it
     await ui.security(db, config)                                # the owner looked

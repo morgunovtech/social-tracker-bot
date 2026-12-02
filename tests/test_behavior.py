@@ -42,7 +42,7 @@ async def test_an_update_that_moved_the_schedule_says_so_once(bot, config, db):
     assert text.startswith("ℹ️ После обновления я работаю иначе")
     assert "• Отчёт: по субботам, 08:00 по поясу UTC — было по субботам, 08:00 по поясу Москва (UTC+3)" in text
     assert buttons(bot.markups[-1]) == {
-        "open:rtz": "🌍 Часовой пояс", "open:rtime": "🕗 Время отчёта", "mute:8h": "🔕 Тихо 8 ч",
+        "open:rtz": "🌍 Часовой пояс", "open:rtime": "🕗 Время отчёта", "mute:8h": "🔕 Помолчать 8 ч",
     }
     assert await _start(bot, config, db) == []            # once
 

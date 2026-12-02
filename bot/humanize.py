@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from bot.i18n import t
+from bot.reporter import stamp
 
 
 @dataclass(frozen=True)
@@ -65,7 +66,7 @@ EXPLANATIONS: dict[str, Explanation] = {
         "профилей.",
         "так всегда бывает с первым числом по cookie",
         ("Открыть свой профиль LinkedIn и сверить число подписчиков.",
-         "Ввести верное число: 🔌 Подключения → 💼 LinkedIn → «✏️ Ввести число вручную»."),
+         "Ввести верное число: 🔌 Подключения → 💼 LinkedIn → «🔢 Ввести число вручную»."),
     ),
     "cookie_expired": _E(
         "Число LinkedIn больше не собирается само — в отчёте останется последнее.",
@@ -303,7 +304,8 @@ def fmt_duration(minutes: float) -> str:
 
 
 def _clock(at: datetime, tz: ZoneInfo, long: bool) -> str:
-    return at.astimezone(tz).strftime("%d.%m %H:%M" if long else "%H:%M")
+    local = at.astimezone(tz)
+    return stamp(local, None if long else local.date())
 
 
 def span(since: datetime, until: datetime, tz: ZoneInfo) -> str:

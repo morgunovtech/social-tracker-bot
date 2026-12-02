@@ -187,7 +187,7 @@ async def test_screen_and_report_line(config, db, monkeypatch):
     monkeypatch.setattr(channel, "utcnow", lambda: NOW + timedelta(hours=2))
     empty = await ui.channel_screen(db, config)
     assert empty.text.startswith("<b>📣 Канал @test_channel</b>") and "Пока пусто" in empty.text
-    assert buttons(empty.keyboard) == {"mod:channel:ch": "✅ Жизнь канала", "home": "🏠 Главная"}
+    assert buttons(empty.keyboard) == {"home": "🏠 Главная"}
     assert await channel.report_line(db, config) is None
 
     await fill(config, db)
@@ -195,7 +195,7 @@ async def test_screen_and_report_line(config, db, monkeypatch):
     assert "<b>За 24 часа</b>: +2 · −1 · 1 пост · 4 реакции" in screen.text
     assert "<b>За 30 дней</b>: +2 · −1 · 1 пост · 4 реакции" in screen.text
     assert "• по ссылке «Из инсты» — 1" in screen.text and "• напрямую — 1" in screen.text
-    assert '• 👍 3 · ❤ 1 — <a href="https://t.me/test_channel/10">23.11</a>' in screen.text
+    assert '• 👍 3 · ❤ 1 — <a href="https://t.me/test_channel/10">23\xa0ноя</a>' in screen.text
     assert "− Пётр" in screen.text and "+ Анна — по ссылке «Из инсты»" in screen.text
     assert "Статистика" in screen.text
     assert await channel.report_line(db, config) == "📣 Канал за 7 дн.: +2 подписки · −1 отписка · 1 пост · 4 реакции"

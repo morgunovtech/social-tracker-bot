@@ -10,6 +10,7 @@ from bot.db import utcnow
 from bot.monitors import hygiene, profile
 from bot.platforms import BY_ID
 from bot.platforms.base import Platform
+from bot.reporter import day_month
 
 TELEGRAM = BY_ID["telegram"]
 YOUTUBE = BY_ID["youtube"]
@@ -284,7 +285,7 @@ def test_2fa_on_from_a_mail_is_not_a_problem():
     item = hygiene.items(YOUTUBE)[0]
     assert hygiene.item_status(item, on) == ("✅", "включена, способ не назван")
     assert "on" not in [c.value for c in item.taps]          # a mail's answer, never a button
-    assert hygiene.source(on["2fa"]) == f"из письма от {today:%d.%m}"
+    assert hygiene.source(on["2fa"]) == f"из письма от {day_month(today)}"
     assert hygiene.source(hygiene.Mark("yes", hygiene.BY_YOU, None)) == "отмечено тобой"   # before 1.19.0
 
 

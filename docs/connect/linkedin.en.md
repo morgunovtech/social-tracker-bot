@@ -12,7 +12,7 @@ A minute: the link to your profile and the follower count from its page.
 
 1. In the bot: 🔌 Connections → «➕ LinkedIn» → send the link to your profile, like `https://www.linkedin.com/in/name/`.
 2. Open your profile on linkedin.com and find the follower count.
-3. On the home screen press «✏️ Enter LinkedIn count» and send the number, for example `4520`.
+3. In the bot: 🔌 Connections → 💼 LinkedIn → «🔢 Enter count by hand» — and send the number, for example `4520`.
 
 A number typed in by hand is flagged 🟠 in the report as out of date after 7 days — the bot reminds you to update it. A number far from the previous one is asked to be confirmed, so a typo does not become the baseline.
 

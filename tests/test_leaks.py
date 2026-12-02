@@ -284,7 +284,7 @@ async def test_the_status_row(db, config):
     row = await status._leaks(db, config, now)
     assert row.line == "🟠 нет адресов — 🔓 Утечки почты → «📧 Почты»"
     await db.set_setting(leaks.EMAILS_KEY, "me@x.io")
-    assert (await status._leaks(db, config, now)).line == "⏳ первая проверка — с ежедневным сбором"
+    assert (await status._leaks(db, config, now)).line == "⏳ проверю при ежедневном сборе"
     state = {"checked_at": now.isoformat(), "breaches": {"me@x.io": ["LinkedIn"]}, "info": {}, "error": None}
     await db.set_setting(leaks.STATE_KEY, json.dumps(state))
     assert (await status._leaks(db, config, now)).text.startswith("в утечках: 1, проверено ")

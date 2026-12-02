@@ -43,7 +43,7 @@ def test_durations_are_numbers(minutes, words):
 def test_span_names_the_times_and_the_dates_once_it_crosses_midnight():
     since = datetime(2026, 11, 24, 11, 3, tzinfo=UTC)
     assert humanize.span(since, since + timedelta(minutes=40), MSK) == "40 мин (14:03–14:43)"
-    assert humanize.span(since, since + timedelta(hours=26), MSK) == "1 дн. 2 ч (24.11 14:03–25.11 16:03)"
+    assert humanize.span(since, since + timedelta(hours=26), MSK) == "1 дн. 2 ч (24\xa0ноя 14:03–25\xa0ноя 16:03)"
 
 
 def test_lasted_says_so_when_nobody_checked_in_between():

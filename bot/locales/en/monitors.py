@@ -16,7 +16,7 @@ STRINGS: dict[str, str] = {
     ),
     "Telegram-канал, YouTube или Instagram": "a Telegram channel, YouTube or Instagram",
     "Чек-лист безопасности": "Security checklist",
-    "2FA и пароли — по письмам безопасности и твоим отметкам: в отчёте что проверено, о проблемах — не чаще раза в месяц": (
+    "2FA и пароли по письмам безопасности и твоим отметкам: в отчёте что проверено, о проблемах — не чаще раза в месяц": (
         "2FA and passwords — from security emails and your own marks: what is checked in the report, problems at most "
         "once a month"
     ),
@@ -32,7 +32,7 @@ STRINGS: dict[str, str] = {
     "ИИ-ассистенты": "AI assistants",
     "раз в неделю: сколько раз ChatGPT, Perplexity и другие открывали твои страницы по запросам людей":
         "weekly: how often ChatGPT, Perplexity and others opened your pages for people's questions",
-    "раз в неделю — куда ведут ссылки в описаниях: не открывается, переадресация, технический адрес":
+    "раз в неделю: куда ведут ссылки в описаниях — не открывается, переадресация, технический адрес":
         "weekly — where the links in the descriptions lead: does not open, a redirect, a technical host",
     # bot/monitors/links.py
     "адрес {host} не находится": "the address {host} does not resolve",
@@ -397,15 +397,15 @@ STRINGS: dict[str, str] = {
     ),
     "🟠 {label}: не удаётся собрать данные {streak} дн. подряд": "🟠 {label}: data collection has failed {streak} days in a row",
     "🟠 LinkedIn: по cookie получено {count} — первое число введи сам: 🔌 Подключения → "
-    "💼 LinkedIn → «✏️ Ввести число вручную», дальше буду собирать сам": (
+    "💼 LinkedIn → «🔢 Ввести число вручную», дальше буду собирать сам": (
         "🟠 LinkedIn: the cookie read {count} — enter the first number yourself: 🔌 Connections → "
-        "💼 LinkedIn → «✏️ Enter count by hand», I collect it myself from then on"
+        "💼 LinkedIn → «🔢 Enter count by hand», I collect it myself from then on"
     ),
     # bot/monitors/channel.py — life of the channel
     "Лучший пост": "Best post",
     "Постов не было": "No posts",
     "Жизнь канала": "Life of the channel",
-    "подписки и отписки, откуда пришли, посты и реакции — экран 📣 Канал и строка в отчёте": (
+    "подписки и отписки, откуда пришли, посты и реакции: экран 📣 Канал и строка в отчёте": (
         "joins and leaves, where they came from, posts and reactions — the 📣 Channel screen and a line in the report"
     ),
     "Telegram-канал, бот в его админах": "a Telegram channel with the bot among its admins",
@@ -474,8 +474,8 @@ STRINGS: dict[str, str] = {
         "profiles' counters too.",
     "так всегда бывает с первым числом по cookie": "how it always goes with the first number read by cookie",
     "Открыть свой профиль LinkedIn и сверить число подписчиков.": "Open your LinkedIn profile and compare the follower count.",
-    "Ввести верное число: 🔌 Подключения → 💼 LinkedIn → «✏️ Ввести число вручную».":
-        "Enter the right number: 🔌 Connections → 💼 LinkedIn → «✏️ Enter count by hand».",
+    "Ввести верное число: 🔌 Подключения → 💼 LinkedIn → «🔢 Ввести число вручную».":
+        "Enter the right number: 🔌 Connections → 💼 LinkedIn → «🔢 Enter count by hand».",
     "Число LinkedIn больше не собирается само — в отчёте останется последнее.":
         "The LinkedIn number is no longer collected by itself — the report keeps the last one.",
     "cookie живёт около года, а выход из LinkedIn в браузере или смена пароля обрывает его раньше":
@@ -794,7 +794,7 @@ STRINGS: dict[str, str] = {
     "уходит не ссылка, а 4 байта её хеша": "not the link but 4 bytes of its hash leave",
     "адрес без части после «?», где бывают токены и почта": "the address without the part after «?», where tokens and emails sit",
     "только имя сайта": "only the site's name",
-    "только домен — VirusTotal сохраняет всё, о чём его спросили": "only the domain — VirusTotal keeps everything it is asked about",
+    "только домен: VirusTotal сохраняет всё, о чём его спросили": "only the domain — VirusTotal keeps everything it is asked about",
     "🔗 Пришли ссылку или перешли сообщение с ней — до трёх ссылок за раз. Открывать её я не буду.":
         "🔗 Send a link or forward a message with one — up to three links at a time. I won't open it.",
     "🔑 Ключ API Google: console.cloud.google.com → APIs & Services → включи «Safe Browsing API» → Credentials → «Create credentials» → «API key». Бесплатно, для некоммерческого использования. Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
@@ -805,10 +805,6 @@ STRINGS: dict[str, str] = {
         "🔑 A URLhaus Auth-Key: sign in at auth.abuse.ch and copy the key — it is free. Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
     "🔑 Ключ API VirusTotal: virustotal.com → войди → меню профиля → «API key». Бесплатный ключ — 4 запроса в минуту и 500 в сутки. Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
         "🔑 A VirusTotal API key: virustotal.com → sign in → the profile menu → «API key». A free key gives 4 requests a minute and 500 a day. Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
-    "Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку я не открываю: одноразовая ссылка не сгорит, а мошенник не узнает, что по ней нажали.":
-        "Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself: a one-time link won't burn, and a scammer won't learn that it was tapped.",
-    "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, нет ли в нём букв разных алфавитов, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:":
-        "Without keys I check the address itself: whether it poses as a known service, mixes letters of different alphabets, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
     "<i>Telegram сам открывает ссылку, чтобы показать её превью, когда ты её отправляешь. Чтобы не открывал — убери превью перед отправкой или перешли сообщение.</i>":
         "<i>Telegram itself opens a link to show its preview when you send it. To stop that — remove the preview before sending, or forward the message.</i>",
     "• 🔓 Утечки почты — по Have I Been Pwned: его письма об утечках бесплатно, а с ключом раз в неделю проверяю твои адреса сам.":

@@ -208,6 +208,7 @@ async def test_collection_gaps_count_only_the_days_a_network_could_have_had(db, 
     insert("linkedin", 5002, 0)
     text = await summary.build(db, config)
     assert "⚠️ Пропускал сбор: YouTube — 2 дн." in _section(text, "🤖 Как я работал")
+    assert "✅ Сейчас всё в порядке" in text          # not a flat «всё в порядке» above a week with gaps
     assert "LinkedIn — 5" not in text.split("🤖")[1]
 
     # Before today's collection, today is not missed yet; a number typed by hand has no days to miss.

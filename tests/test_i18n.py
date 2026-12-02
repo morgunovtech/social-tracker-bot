@@ -159,7 +159,7 @@ async def test_every_screen(config, db, insert, monkeypatch):
     screens = [
         await ui.home(db, config),
         ui.loading(),
-        await ui.dynamics(db),
+        await ui.dynamics(db, config),
         await ui.table(db, config),
         await ui.table(db, config, "telegram", 30),
         await ui.security(db, config),
@@ -246,7 +246,6 @@ async def test_every_screen(config, db, insert, monkeypatch):
     screen_english(await ui.settings(db, config))
     screen_english(await ui.home(db, config))
     english_only(await notifier.silence_status(db, config))
-    english_only(ui.mute_note("08:00"))
     english_only(notifier.what_rings_through())
     await notifier.set_mute(db, None)
     english_only(await notifier.silence_status(db, config))
@@ -276,7 +275,7 @@ async def test_reports_and_tables(config, db, insert):
         english_only(await summary.build(db, config))                       # the weekly report, problems first
     english_only((await reporter.audience_week(db, config.enabled_platforms)).forecast)
     english_only(reporter.mark_legend())
-    english_only(await reporter.build_week_report(db))
+    english_only(await reporter.build_week_report(db, config.enabled_platforms))
     english_only(await reporter.build_month_report(db))
     english_only(await reporter.build_history_all(db, 7))
     english_only(await reporter.build_history_all(db, 0))

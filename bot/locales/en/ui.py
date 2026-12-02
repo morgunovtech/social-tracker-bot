@@ -47,7 +47,6 @@ STRINGS: dict[str, str] = {
     "🩺 Все статусы": "🩺 All statuses",
     "📈 Динамика": "📈 Trends",
     "🛡 Безопасность": "🛡 Security",
-    "✏️ Ввести число LinkedIn": "✏️ Enter LinkedIn count",
     "⚙️ Настройки": "⚙️ Settings",
     "⏳ Собираю свежие данные — это займёт несколько секунд…": "⏳ Collecting fresh data — this takes a few seconds…",
     "🖼 График за 30 дней": "🖼 30-day chart",
@@ -125,8 +124,6 @@ STRINGS: dict[str, str] = {
     "Будни": "Weekdays",
     "Выходные": "Weekends",
     "Настройки": "Settings",
-    "Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи часовой пояс.":
-        "The hours below are UTC. To pick by your own clock, set a time zone.",
     "Часы ниже — по поясу {tz}.": "The hours below are in {tz}.",
     "<b>🕗 Время отчёта</b>\n\n"
     "Сейчас: {time}\n\n"
@@ -144,9 +141,7 @@ STRINGS: dict[str, str] = {
         "The report time and days follow this zone. Pick yours — or press «✏️ Another zone…» and send its "
         "name, e.g. Asia/Kolkata",
     "<b>🧩 Мониторинги</b>": "<b>🧩 Monitors</b>",
-    "<b>Платформы</b> — подключаются в «🔌 Подключения»": "<b>Platforms</b> — connected in «🔌 Connections»",
     "не подключено": "not connected",
-    "<b>Проверки</b> — нажми, чтобы включить или выключить": "<b>Checks</b> — tap to turn on or off",
     "{icon} {label} — нужно: {needs}": "{icon} {label} — needs: {needs}",
     # LinkedIn
     "Профиль: {url}": "Profile: {url}",
@@ -167,12 +162,10 @@ STRINGS: dict[str, str] = {
     "Пришли cookie заново — «🔑 Прислать cookie» ниже — и я напомню, когда его обновить.":
         "✅ The count is collected automatically via cookie, but I cannot see how long it lives. "
         "Send the cookie again — «🔑 Send the cookie» below — and I will remind you when to renew it.",
-    "✏️ Число вводится вручную: cookie не задан.": "✏️ The count is entered by hand: no cookie is set.",
     "🔑 Прислать cookie": "🔑 Send the cookie",
     "🔑 Прислать токен": "🔑 Send the token",
     "<i>LinkedIn запрещает автоматический доступ, так что автосбор — на твой риск.</i>":
         "<i>LinkedIn forbids automated access, so automatic collection is at your own risk.</i>",
-    "✏️ Ввести число вручную": "✏️ Enter count by hand",
     # Instagram
     "Аккаунт: {account}": "Account: {account}",
     "Последнее значение: {count} — собрано {when}": "Last value: {count} — collected {when}",
@@ -199,20 +192,11 @@ STRINGS: dict[str, str] = {
         "<i>This is the official API: the bot reads only its own account's public data.</i>",
     # Manual LinkedIn input
     "\nСейчас: {count}": "\nNow: {count}",
-    "<b>✏️ LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}":
-        "<b>✏️ LinkedIn by hand</b>\n\nSend the follower count in one message, e.g. 4520.{current}",
-    "<b>✏️ Проверь число</b>\n\n{count} сильно отличается от прошлого значения "
-    "{prev}. Возможно, это опечатка.":
-        "<b>✏️ Check the number</b>\n\n{count} differs a lot from the previous value "
-        "{prev}. It may be a typo.",
     "Сохранить {count}": "Save {count}",
-    "✏️ Ввести заново": "✏️ Enter again",
     # Help
     # The icon dictionary (bot/monitors/__init__.py, ICON_LEGEND)
     "нужно действие сейчас": "act now",
-    "звонит сразу, даже ночью и в тишине": "rings at once, even at night and while muted",
     "нужно действие, но не сегодня": "act, but not today",
-    "без звука; ночью и в тишине ждёт сводки": "silent; at night and while muted it waits for the digest",
     "в порядке · снова работает · включено": "fine · works again · on",
     "не смог проверить": "could not check",
     "попробую ещё раз сам, тревогу не поднимаю": "I will try again myself, no alarm raised",
@@ -226,27 +210,14 @@ STRINGS: dict[str, str] = {
     "🔔 Когда писать": "🔔 When to write",
     "тихие часы {hours}": "quiet hours {hours}",
     "всегда": "always",
-    "тишина до {until}": "muted until {until}",
     "<b>🔔 Когда писать</b>": "<b>🔔 When to write</b>",
     "🌙 Тихие часы: {state}": "🌙 Quiet hours: {state}",
     "выключены": "off",
     "Ночью некритичное ждёт до утра и приходит одной сводкой. Часы — по поясу {tz}.":
         "At night anything non-critical waits for the morning and comes as one digest. Hours in {tz}.",
-    "🔕 Помолчать: {state}": "🔕 Mute: {state}",
-    "до {until}": "until {until}",
-    "сейчас не молчу": "not muted now",
-    "На время: всё, кроме критичного, ждёт и приходит сводкой, когда тишина закончится.":
-        "For a while: everything but the critical waits and comes as a digest when the silence ends.",
     "🌙 выкл": "🌙 off",
-    "🔔 Снять тишину": "🔔 Unmute",
     "🔕 Молчу до {until}.": "🔕 Muted until {until}.",
-    "Снова писать обо всём: ⚙️ Настройки → 🔔 Когда писать → «🔔 Снять тишину»": "To hear about everything again: ⚙️ Settings → 🔔 When to write → «🔔 Unmute»",
-    "🔕 Тишина до {until}": "🔕 Muted until {until}",
     "🌙 Тихие часы до {end:02d}:00": "🌙 Quiet hours until {end:02d}:00",
-    "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, замолчавший почтовый воркер, "
-    "опасный комментарий — придёт сразу, со звуком. Остальное пришлю сводкой, когда тишина закончится.":
-        "🔴 — a likely hijack, a new sign-in, a changed password, a vanished profile, a silent mail worker, "
-        "a dangerous comment — comes at once, with sound. Everything else comes as a digest when the silence ends.",
     "🌙 Накопилось, пока было тихо:": "🌙 Piled up while it was quiet:",
     "🌙 (продолжение)": "🌙 (continued)",
     "ℹ️ N — пункт целиком, с его кнопками.": "ℹ️ N — the item in full, with its buttons.",
@@ -255,7 +226,6 @@ STRINGS: dict[str, str] = {
         "The digest is a line per event, 🔴 and 🟠 first, each with its time; «ℹ️ N» under it sends the item "
         "in full. I keep the full texts for {days} days.",
     # Comments screen
-    "💬 Комментарии канала": "💬 Channel comments",
     "<b>💬 Комментарии канала</b>": "<b>💬 Channel comments</b>",
     "Не подключено — нужно: {needs}. Тогда я буду смотреть каждый комментарий в группе обсуждения "
     "и присылать карточку с кнопками на запрещённый контент.": (
@@ -277,8 +247,6 @@ STRINGS: dict[str, str] = {
         "Group: {chat}; the bot must be its admin with the rights to delete messages and ban members."
     ),
     "Модель: {model}": "Model: {model}",
-    "⬜ Выключено — комментарии не проверяются. Включить — кнопкой ниже.":
-        "⬜ Switched off — comments are not checked. The button below switches it on.",
     "<b>За {days} дней</b>": "<b>Last {days} days</b>",
     "Проверено комментариев: {n}": "Comments checked: {n}",
     "Помеченных пока нет.": "Nothing flagged yet.",
@@ -289,13 +257,6 @@ STRINGS: dict[str, str] = {
     "📣 Канал": "📣 Channel",
     "<b>📣 Канал {channel}</b>": "<b>📣 Channel {channel}</b>",
     "Не подключено — нужно: {needs}.": "Not connected — needed: {needs}.",
-    "⬜ Выключено — события не записываются. Включить — кнопкой ниже.":
-        "⬜ Switched off — events are not recorded. The button below switches it on.",
-    "Просмотры, пересылки и цитирование Bot API не отдаёт — они в статистике самого Telegram "
-    "(в канале: ⋮ → Статистика).": (
-        "Views, forwards and citations are not in the Bot API — they are in Telegram's own statistics "
-        "(in the channel: ⋮ → Statistics)."
-    ),
     # the text-input conversations and the restore prompt
     "✅ Восстановить": "✅ Restore",
     # the reply keyboard, the home screen, 🔌 Подключения
@@ -335,8 +296,6 @@ STRINGS: dict[str, str] = {
         "people search that way), the names of the products and sites — for example: Semyon Morgunov, FoundYou, "
         "Fingerprint. Case does not matter; a space inside a word also finds it written as one."
     ),
-    "{icon} {label} — не подключено: 🔌 Подключения → 🔎 Репутация":
-        "{icon} {label} — not connected: 🔌 Connections → 🔎 Reputation",
     "🕒 Последний сбор: {when}": "🕒 Last collection: {when}",
     "🧭 Осталось настроить:": "🧭 Left to set up:",
     "часовой пояс — пока {tz}, выбери свой": "the time zone — {tz} for now, pick yours",
@@ -369,7 +328,6 @@ STRINGS: dict[str, str] = {
     "🟠 токен отклонён": "🟠 the token was rejected",
     "🟠 токен истекает {date}": "🟠 the token expires on {date}",
     "🟠 cookie отклонён, число вручную": "🟠 the cookie was rejected, the number by hand",
-    "✏️ число вручную": "✏️ the number by hand",
     "🟠 подтверди первое число": "🟠 confirm the first number",
     "✅ собирается": "✅ collected",
     "⏳ первый сбор ещё не был": "⏳ no collection yet",
@@ -377,27 +335,12 @@ STRINGS: dict[str, str] = {
     "🏠 Главная": "🏠 Home",
     "💬 Комментарии": "💬 Comments",
     "🔌 Подключения": "🔌 Connections",
-    "🔕 Тихо 8 ч": "🔕 Quiet for 8 h",
     "⚙️ Не присылать такие": "⚙️ Stop sending these",
     # The three buttons under the input field (BOT_PRINCIPLES §2) and the greeting
     "📖 Что я умею": "📖 What I do",
     "❓ Значки": "❓ Icons",
     "✖️ Отмена": "✖️ Cancel",
     "Всё — кнопками ниже": "Everything is on the buttons below",
-    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\n"
-    "Пока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок "
-    "или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». "
-    "В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), "
-    "а ↳ — подробности строки над ней.\n\n"
-    "Под полем ввода — три кнопки: «{home}» — главный экран, «{about}» — что я делаю и все команды, "
-    "«{icons}» — что значат значки и что звонит.":
-        "👋 Hi! I keep an eye on your accounts' followers and security.\n\n"
-        "While everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, "
-        "links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes "
-        "on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), "
-        "and ↳ gives the details of the line above.\n\n"
-        "Three buttons under the input field: «{home}» — the home screen, «{about}» — what I do and every "
-        "command, «{icons}» — what the icons mean and what rings.",
     "Это не похоже на число. Пришли только цифры, например 4520, или нажми «✖️ Отмена».":
         "That does not look like a number. Send digits only, e.g. 4520, or press «✖️ Cancel».",
     # «🔕 Помолчать…» on the home screen
@@ -449,12 +392,6 @@ STRINGS: dict[str, str] = {
     "• Если обновление поменяло, когда и как я пишу, а ты — нет, скажу об этом один раз, с кнопкой на настройку.":
         "• If an update changed when and how I write while you didn't, I say so once, with a button to the setting.",
     "<b>Где что</b>": "<b>Where things are</b>",
-    "🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
-    "«🔄 Обновить данные», «🧾 Итоги недели», 🩺 Все статусы, 📈 Динамика, 🛡 Безопасность, 📣 Канал, "
-    "🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки.":
-        "🏠 Home — what needs you first, then the networks, the channel, reputation and security; "
-        "«🔄 Refresh data», «🧾 Weekly summary», 🩺 All statuses, 📈 Trends, 🛡 Security, 📣 Channel, "
-        "🔌 Connections, «🔕 Mute…», ⚙️ Settings.",
     "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
         "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
     # «❓ Значки»
@@ -462,10 +399,6 @@ STRINGS: dict[str, str] = {
     "Значок говорит, насколько срочно; слова — что случилось. Значки одни на тревогах, экранах и в отчётах.":
         "The icon says how urgent; the words say what happened. The icons are the same in alerts, screens and reports.",
     "<b>Что звонит</b>": "<b>What rings</b>",
-    "Звонит только 🔴 — даже ночью, в тихие часы и в «🔕 Помолчать». Остальное приходит без звука, "
-    "а в тихие часы и в тишине ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука.":
-        "Only 🔴 rings — even at night, in quiet hours and during «🔕 Mute». Everything else arrives silently, "
-        "and in quiet hours or while muted it waits and comes as one digest. The scheduled report is silent too.",
     "Помолчать — «🔕 Помолчать…» на главной; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
     "«⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
         "To mute — «🔕 Mute…» on the home screen; quiet hours — ⚙️ Settings → 🔔 When to write. "
@@ -481,10 +414,6 @@ STRINGS: dict[str, str] = {
     "<b>⏱ Сторож</b>": "<b>⏱ Watchdog</b>",
     "Ссылка задана здесь, в чате; адрес я не показываю — по нему можно отмечаться за меня.":
         "The link was set here, in the chat; I do not show the address — it lets anyone ping in my name.",
-    "Если я остановлюсь — упадёт сервер, кончится место, отзовут токен бота — написать об этом я уже не смогу. "
-    "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам.":
-        "If I stop — the server goes down, the disk fills up, the bot token is revoked — I can no longer tell you. "
-        "A watchdog is a service I check in with after every daily collection; when I miss it, it writes to you itself.",
     "Последние письма: {senders}": "Latest emails: {senders}",
     "Ни одного письма: {networks} — если они пишут на другой ящик, перешли и его.": (
         "Not a single email: {networks} — if they write to another mailbox, forward that one too."
@@ -517,8 +446,6 @@ STRINGS: dict[str, str] = {
     "💼 Первое число LinkedIn":
         "💼 First LinkedIn count",
     "«✏️» меняет сеть или убирает её.": "«✏️» changes a network or removes it.",
-    "«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.":
-        "«➕» connects a network right here, «✏️» changes or removes it.",
     "Ссылка задана в настройках хостинга (HEALTHCHECK_URL). Пришли другую — она её заменит.":
         "The link is set in the hosting settings (HEALTHCHECK_URL). Send another one and it replaces it.",
     "1. Зарегистрируйся на healthchecks.io и нажми «Add Check».":
@@ -533,8 +460,6 @@ STRINGS: dict[str, str] = {
         "Step by step: {guide}",
     "Cloudflare — сколько раз ChatGPT, Claude, Perplexity и другие ассистенты открывали твои страницы":
         "Cloudflare — how many times ChatGPT, Claude, Perplexity and other assistants opened your pages",
-    "Нужна, только если у тебя есть свой сайт — в Google Search Console, Яндекс.Вебмастере или Cloudflare. Без сайта этот раздел можно пропустить.":
-        "Only for a site of your own — in Google Search Console, Yandex Webmaster or Cloudflare. Without a site you can skip this section.",
     "<b>⏏ Отключить сторожа?</b>\n\nЯ перестану отмечаться по ссылке из чата. Саму проверку на healthchecks.io поставь на паузу, иначе она напишет, что я пропал.":
         "<b>⏏ Disconnect the watchdog?</b>\n\nI will stop checking in with the link from the chat. Pause the check itself on healthchecks.io, or it will write that I am gone.",
     "Буду отмечаться по ссылке из настроек хостинга.":
@@ -613,8 +538,6 @@ STRINGS: dict[str, str] = {
         "{icon} 💬 Comments — needs a Claude key (paid)",
     "🔑 Пришли ключ Claude API одним сообщением. Где взять: console.anthropic.com → API Keys → Create Key. Совет: заведи для бота отдельное рабочее пространство (Workspace) с лимитом расходов — тогда волна спама не станет счётом. Пошагово: {guide}\nЯ проверю ключ и сразу удалю сообщение. Убрать ключ, заданный здесь, — пришли «-».":
         "🔑 Send the Claude API key in one message. Where to get it: console.anthropic.com → API Keys → Create Key. Tip: give the bot a Workspace of its own with a spend limit — then a spam wave will not become a bill. Step by step: {guide}\nI will check the key and delete the message right away. To remove a key set here, send «-».",
-    "• После обновления пишу «🔄 Бот обновился». Упавший деплой и уязвимости в пакетах — проверка «Для разработчика» в 🧩 Мониторингах: она для того, кто ведёт код бота.":
-        "• After an update I say «🔄 The bot has been updated». A failed deploy and vulnerabilities in the packages are the check «For the developer» in 🧩 Monitors: it is for whoever maintains the bot's code.",
     "{icon} ✉️ Письма безопасности — подключены":
         "{icon} ✉️ Security emails — connected",
     "{icon} ✉️ Письма безопасности — не подключены":
@@ -691,22 +614,6 @@ STRINGS: dict[str, str] = {
     "<b>В «🧾 Итоги недели»</b>": "<b>In «🧾 Weekly summary»</b>",
     "↳ — подробности строки над ней: кто пришёл и ушёл, за какие дни данные":
         "↳ — details of the line above: who joined and left, which days the data covers",
-    "Раз в неделю, в «🧾 Итоги недели»: сколько раз тебя и твои продукты искали и сколько раз "
-    "ИИ-ассистенты открывали твои страницы. «📨 Отчёт сейчас» — подробно: какие запросы, какие "
-    "ассистенты, какой сайт. Я только читаю: ключи Google и Cloudflare ничего другого и не умеют, "
-    "токен Яндекса по его правилам умеет ещё добавлять сайты в Вебмастер. "
-    "Ключи я не показываю и в бэкап не кладу.":
-        "Once a week, in «🧾 Weekly summary»: how many times people searched for you and your products and how "
-        "many times AI assistants opened your pages. «📨 Report now» — in detail: which queries, which "
-        "assistants, which site. I only read: the Google and Cloudflare keys can do nothing else, and the "
-        "Yandex token, by Yandex's rules, can also add sites to Webmaster. I never show the keys or put them "
-        "in the backup.",
-    "Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой. Google не "
-    "показывает редкие запросы — те, что за 2–3 месяца задали меньше нескольких десятков человек, — "
-    "поэтому поиски по личному имени часто дают 0. «е» и «ё» в брендовых словах — одна буква.":
-        "Searches are for the week that ended three days ago: the search engines give their data late. Google "
-        "does not show rare queries — those fewer than a few dozen people asked in 2–3 months —, so searches for "
-        "a personal name often come out as 0. In the brand words, Cyrillic ye and yo count as one letter.",
     "без пропусков": "no gaps",
     "сбор {when}": "collected {when}",
     ", правок: {n}": ", changes: {n}",
@@ -718,16 +625,13 @@ STRINGS: dict[str, str] = {
     "сбора ещё не было": "no collection yet",
     "последний сбор {when}": "the last collection {when}",
     "пропуски: {missed}": "gaps: {missed}",
-    "первая сверка за 30 мин": "the first check within 30 min",
     "сверен {when}": "checked {when}",
     "{labels}: не сверялся с {when}": "{labels}: not checked since {when}",
     "ссылок нет": "no links",
     "{known} из {total}": "{known} of {total}",
     "ящик не принимает пароль": "the mailbox refuses the password",
-    "ящик — первая проверка за 5 мин": "mailbox — the first check within 5 min",
     "ящик {when}": "mailbox {when}",
     "воркер молчит {n} опросов": "the worker silent for {n} polls",
-    "воркер — первый опрос за 5 мин": "worker — the first poll within 5 min",
     "воркер {when}": "worker {when}",
     ", тревог за неделю: {n}": ", alarms this week: {n}",
     "без данных: {reason}": "no data: {reason}",
@@ -735,10 +639,8 @@ STRINGS: dict[str, str] = {
     "событий ещё не было": "no events yet",
     "событие {when}": "event {when}",
     "{n} за неделю": "{n} this week",
-    "{label} — не заданы": "{label} — none set",
     "{what} — сбой с {when}": "{what} — failing since {when}",
     "Сторож — не подключён": "Watchdog — not connected",
-    "Пишу сразу: паузы и тихих часов нет": "I write right away: no mute, no quiet hours",
     ", ждут: {n}": ", waiting: {n}",
     "<b>🩺 Все статусы</b> · {time}": "<b>🩺 All statuses</b> · {time}",
     "<i>Зелёное — проверка запускалась вовремя и ничего не нашла.</i>":
@@ -751,17 +653,55 @@ STRINGS: dict[str, str] = {
     "токен до {date}": "token until {date}",
     "токен бессрочный": "token without an end date",
     "cookie {age} дн.": "cookie {age} days old",
-    "первая проверка — с ежедневным сбором": "the first check comes with the daily collection",
     "все {n} открываются": "all {n} open",
     "{broken} из {n} не открываются": "{broken} of {n} do not open",
     "нет подключённых аккаунтов": "no accounts connected",
-    "первый отчёт — с ежедневным сбором": "the first report comes with the daily collection",
     "Claude не отвечает с {when}": "Claude has not answered since {when}",
     "{label} — не подключено": "{label} — not connected",
     "включено — пишет только о проблеме": "on — writes only about a problem",
     "Сторож — не подключён: если я остановлюсь, никто не скажет":
         "Watchdog — not connected: if I stop, nobody will say so",
-    ", сборка {commit}": ", build {commit}",
+    # 1.27.0: each thing said one way
+    "{icon} Сейчас всё в порядке": "{icon} All is well now",
+    "<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}": "<b>🔢 LinkedIn by hand</b>\n\nSend the follower count in one message, e.g. 4520.{current}",
+    "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения {prev}. Возможно, это опечатка.": "<b>🔢 Check the number</b>\n\n{count} differs a lot from the previous value {prev}. It may be a typo.",
+    "{icon} {label} — не подключено: 🔌 Подключения → {screen}": "{icon} {label} — not connected: 🔌 Connections → {screen}",
+    "«➕» подключает сеть прямо здесь.": "«➕» connects a network right here.",
+    "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:": "Without keys I check the address itself: whether it poses as a known service, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
+    "Звонит только 🔴 — даже в тихие часы и в «🔕 Помолчать». Остальное приходит без звука, а в тихие часы и пока я молчу ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука.": "Only 🔴 rings — even in quiet hours and during «🔕 Mute». Everything else arrives silently, and in quiet hours or while muted it waits and comes as one digest. The scheduled report is silent too.",
+    "Нажми на проверку, чтобы включить или выключить её.": "Tap a check to turn it on or off.",
+    "Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой, а редкие запросы Google не показывает — поиски по личному имени часто дают 0.": "Searches are for the week that ended three days ago: the search engines give their data late, and Google does not show rare queries — searches for a personal name often come out as 0.",
+    "Помолчать несколько часов днём — «🔕 Помолчать…» на главной.": "To mute for a few hours in the daytime — «🔕 Mute…» on the home screen.",
+    "Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку я не открываю.": "Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself.",
+    "Просмотры, пересылки и цитирование Telegram боту не сообщает — они в статистике канала (в канале: ⋮ → Статистика).": "Telegram does not tell a bot about views, forwards and citations — they are in the channel's statistics (in the channel: ⋮ → Statistics).",
+    "Сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты открывали твои страницы — раз в неделю, в «🧾 Итоги недели»; «📨 Отчёт сейчас» — подробно. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере или Cloudflare: без сайта этот раздел можно пропустить.": "How many times people searched for you and your products and how many times AI assistants opened your pages — once a week, in «🧾 Weekly summary»; «📨 Report now» — in detail. It needs a site of your own in Google Search Console, Yandex Webmaster or Cloudflare: without a site you can skip this section.",
+    "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам.": "A watchdog is a service I check in with after every daily collection; when I miss it, it writes to you itself.",
+    "Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: ⚙️ Настройки → 🌍 Часовой пояс.": "The hours below are UTC. To pick by your own clock, set a zone: ⚙️ Settings → 🌍 Time zone.",
+    "Я только читаю; ключи не показываю и в бэкап не кладу.": "I only read; I never show the keys or put them in the backup.",
+    "без звука; ночью и в «🔕 Помолчать» ждёт сводки": "silent; at night and during «🔕 Mute» it waits for the digest",
+    "воркер опрошу за 5 мин": "worker — I'll poll it within 5 min",
+    "ждут: {n}": "waiting: {n}",
+    "звонит сразу, даже ночью и в «🔕 Помолчать»": "rings at once, even at night and during «🔕 Mute»",
+    "молчу до {until}": "muted until {until}",
+    "посмотреть: {n}": "to look at: {n}",
+    "проверю при ежедневном сборе": "I'll check with the daily collection",
+    "сверю за 30 мин": "I'll check within 30 min",
+    "ящик проверю за 5 мин": "mailbox — I'll check it within 5 min",
+    "• После обновления до новой версии пишу «🔄 Бот обновился».": "• After an update to a new version I say «🔄 The bot has been updated».",
+    "✏️ Сменить аккаунт": "✏️ Change account",
+    "✏️ Сменить профиль": "✏️ Change profile",
+    "⬜ Выключено — комментарии не проверяются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": "⬜ Switched off — comments are not checked. To switch it on: ⚙️ Settings → 🧩 Monitors.",
+    "⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": "⬜ Switched off — events are not recorded. To switch it on: ⚙️ Settings → 🧩 Monitors.",
+    "🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; под ними — кнопки всех разделов.": "🏠 Home — what needs you first, then the networks, the channel, reputation and security; below them — the buttons of every section.",
+    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nПод полем ввода — три кнопки: «{home}» — главный экран, «{about}» — что я делаю, «{icons}» — что значат значки и что звонит.": "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nThree buttons under the input field: «{home}» — the home screen, «{about}» — what I do, «{icons}» — what the icons mean and what rings.",
+    "🔔 Снова писать": "🔔 Unmute",
+    "🔕 Молчу до {until}": "🔕 Muted until {until}",
+    "🔕 Помолчать 8 ч": "🔕 Mute for 8 h",
+    "🔢 Ввести заново": "🔢 Enter again",
+    "🔢 Ввести число вручную": "🔢 Enter count by hand",
+    "🔢 Число вводится вручную: cookie не задан.": "🔢 The count is entered by hand: no cookie is set.",
+    "🔢 число вручную": "🔢 the number by hand",
+    "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, проверка писем молчит, опасный комментарий — придёт сразу, со звуком. Остальное подождёт и придёт одной сводкой.": "🔴 — a likely hijack, a new sign-in, a changed password, a vanished profile, a mail check gone silent, a dangerous comment — comes at once, with sound. Everything else waits and comes as one digest.",
 }
 
 # Russian singular → (English singular, English plural).

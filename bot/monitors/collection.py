@@ -96,7 +96,7 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
         if await db.get_setting("linkedin_baseline_alerted") != "1":
             await db.set_setting("linkedin_baseline_alerted", "1")
             head = t("🟠 LinkedIn: по cookie получено {count} — первое число введи сам: 🔌 Подключения → "
-                     "💼 LinkedIn → «✏️ Ввести число вручную», дальше буду собирать сам").format(count=_fmt(needed))
+                     "💼 LinkedIn → «🔢 Ввести число вручную», дальше буду собирать сам").format(count=_fmt(needed))
             alerts.append(humanize.alert(head, "linkedin_baseline"))
     elif "linkedin" in outcome.collected:
         await db.set_setting("linkedin_baseline_alerted", "0")

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 STRINGS: dict[str, str] = {
     # --- bot/reporter.py: the daily report
-    "{delta} за день": "{delta} today",
     "{delta} за неделю": "{delta} this week",
     "{delta} за месяц": "{delta} this month",
     "🟠 Instagram подключён, но токена нет — пришли его: 🔌 Подключения → 📸 Instagram":
@@ -13,16 +12,10 @@ STRINGS: dict[str, str] = {
     "🔮 {label}: {goal} через ~{weeks} нед.": "🔮 {label}: {goal} in ~{weeks} wk.",
     "Данных пока нет — нажми «🔄 Обновить данные».":
         'No data yet — tap "🔄 Refresh data".',
-    "📈 Всего — {total}": "📈 Total — {total}",
     "🎯 {label} перешагнул {milestone}!": "🎯 {label} passed {milestone}!",
     # --- the weekly report
-    "📅 Неделя {start} — {end}": "📅 Week {start} — {end}",
-    "В сравнении с концом прошлой недели": "Compared with the end of last week",
-    "{label} — {count} ({delta}, было {prev})": "{label} — {count} ({delta}, was {prev})",
-    "{label} — {count} (за прошлую неделю данных нет)": "{label} — {count} (no data for last week)",
     "📅 Неделя\n\nДанных пока нет — недельное сравнение появится после первых сборов.":
         "📅 Week\n\nNo data yet — the weekly comparison appears after the first collections.",
-    " ({delta} с понедельника)": " ({delta} since Monday)",
     # --- the month digest
     "январь": "January",
     "февраль": "February",
@@ -38,9 +31,6 @@ STRINGS: dict[str, str] = {
     "декабрь": "December",
     "🗓 Итоги месяца — {month} {year}": "🗓 Month in review — {month} {year}",
     "{label} — {count} (нет данных на начало месяца)": "{label} — {count} (no data for the start of the month)",
-    "🏆 Лучшая платформа: {label}, {pct}": "🏆 Best platform: {label}, {pct}",
-    "🐌 Слабее всех: {label}, {pct}": "🐌 Weakest: {label}, {pct}",
-    "📈 Всего — {total} ({delta} за месяц)": "📈 Total — {total} ({delta} this month)",
     # --- history tables
     "<b>📋 Все платформы · {days} дн.</b>": "<b>📋 All platforms · {days} days</b>",
     "За последние {days} дн. данных нет.": "No data for the last {days} days.",
@@ -180,7 +170,6 @@ STRINGS: dict[str, str] = {
     "Число подписчиков на сайт ещё не отправлялось": "The follower count has not been sent to the site yet",
     # --- bot/updates.py: the bot's own updates
     "  • сборка {old} → {new}": "  • build {old} → {new}",
-    "🔄 Бот обновился:\n": "🔄 The bot has been updated:\n",
     "📄 Лог сборки": "📄 Build log",
     "🔗 Что в этой версии": "🔗 What is in this version",
     "🟠 Новая версия бота не запустилась\n"
@@ -228,6 +217,10 @@ STRINGS: dict[str, str] = {
         "No data yet: connect a network first — the button below.",
     "• Лимит проверок комментариев в сутки: {now} — было {before}":
         "• Comment checks a day: {now} — was {before}",
+    # 1.27.0: each thing said one way
+    "📅 Неделя · {period}": "📅 Week · {period}",
+    "🔄 Бот обновился:": "🔄 The bot has been updated:",
+    "🔄 Бот обновился: {versions}": "🔄 The bot has been updated: {versions}",
 }
 
 # Russian singular → (English singular, English plural).

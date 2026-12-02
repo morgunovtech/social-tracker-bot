@@ -16,6 +16,7 @@ from telegram.ext import ApplicationHandlerStop, ConversationHandler
 from bot import callbacks as cb
 from bot import handlers, i18n, notifier, ui
 from bot.db import Database, utcnow
+from bot.reporter import day_month
 from bot.scheduler import CollectOutcome, setup_scheduler
 
 NBSP = " "
@@ -325,7 +326,7 @@ async def test_checklist_is_asked_one_question_at_a_time(make_update, make_conte
         query = await press(make_update, make_context, data)
     assert "вопрос 4 из 4" in query.edits[0]
     query = await press(make_update, make_context, "sec:pwd:youtube:month")
-    today = f"{utcnow():%d.%m}"
+    today = day_month(utcnow().date())
     assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")      # all marked: back to the list
     assert f"✅ 2FA: приложение/ключ — отмечено тобой {today}" in query.edits[0]
     labels = buttons(query.markups[0])
@@ -369,12 +370,14 @@ async def test_monitors_screen_and_toggle(make_update, make_context, db):
     update = make_update()
     await handlers._reply_screen(update, make_context(), "mod")
     text = update.message.replies[0]
-    assert "✅ Telegram — @test_channel" in text
+    assert "@test_channel" not in text and "Для разработчика" not in text   # the networks are 🔌 Подключения's
+    assert "➖ Утечки почты — не подключено: 🔌 Подключения → 🔓 Утечки почты" in text   # until 1.27.0 «→ 🔎 Репутация»
+    assert "• Профиль — смена названия" in text                          # the state is on the button alone
     assert "➖ Письма безопасности — нужно: почта — 🔌 Подключения → ✉️ Письма безопасности" in text
     assert "mod:mail" not in buttons(update.message.markups[0])          # unavailable: no switch
 
     query = await press(make_update, make_context, "mod:profile")
-    assert "⬜ Профиль" in query.edits[0] and query.answers[0]["text"] == "Профиль: выключено"
+    assert query.answers[0]["text"] == "Профиль: выключено"
     assert buttons(query.markups[0])["mod:profile"] == "⬜ Профиль"
     assert await db.get_setting("monitor_profile") == "off"
 
@@ -403,25 +406,15 @@ async def test_a_far_off_linkedin_number_is_confirmed_first(make_update, make_co
     assert (await db.get_latest("linkedin"))["count"] == 45200 and query.answers[0]["text"] == "Сохранено"
 
 
-async def test_linkedin_input_button_shows_only_while_it_is_typed_by_hand(make_update, make_context, db, insert):
+async def test_the_linkedin_number_is_typed_in_on_its_own_screen(make_update, make_context, db):
+    """One way in (until 1.27.0 the home screen had the button too): the home
+    screen leads to 💼 LinkedIn while the first number is missing."""
     update = make_update()
     await handlers._reply_screen(update, make_context(), "home")
-    assert ui.LI_ENTER in buttons(update.message.markups[0])
-
-    await db.set_setting("linkedin_li_at", COOKIE)
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "home")
-    assert ui.LI_ENTER in buttons(update.message.markups[0])      # a cookie, but the first number is typed in
-
-    insert("linkedin", 4500, 0, source="cookie")
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "home")
-    assert ui.LI_ENTER not in buttons(update.message.markups[0])
-
-    await db.set_setting("cookie_expired_alerted", "1")                   # the cookie died
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "home")
-    assert ui.LI_ENTER in buttons(update.message.markups[0])
+    assert ui.LI_ENTER not in buttons(update.message.markups[0]) and "li" in buttons(update.message.markups[0])
+    screen = await ui.linkedin(db, make_context().bot_data["config"])
+    assert buttons(screen.keyboard)[ui.LI_ENTER] == "🔢 Ввести число вручную"
+    assert buttons(screen.keyboard)["conn:li"] == "✏️ Сменить профиль"
 
 
 async def test_another_button_mid_input_abandons_it(make_update, make_context, insert):
@@ -443,7 +436,8 @@ async def test_cancel_returns_home(make_update, make_context):
 async def test_hour_picker(make_update, make_context, db, sched):
     query = await press(make_update, make_context, "set:time", scheduler=sched)
     assert buttons(query.markups[0])["set:hour:8"] == "✅ 08:00" and "Часы ниже — по UTC" in query.edits[0]
-    assert "по Москве" not in query.edits[0] and "set:tz" in buttons(query.markups[0])
+    assert "по Москве" not in query.edits[0] and "⚙️ Настройки → 🌍 Часовой пояс" in query.edits[0]
+    assert "set:tz" not in buttons(query.markups[0])                     # one button for the zone: in ⚙️ Настройки
     query = await press(make_update, make_context, "set:hour:19", scheduler=sched)
     assert await db.get_setting("report_time") == "19:00"
     assert str(sched.get_job("scheduled_report").trigger.fields[5]) == "19"
@@ -542,7 +536,8 @@ async def test_when_to_write_screen(make_update, make_context, db, bot):
     assert "🔔 Когда писать" in query.edits[0] and "Тихие часы: выключены" in query.edits[0]
     targets = buttons(query.markups[0])
     assert targets["set:qh:23-8"] == "🌙 23:00–08:00" and targets["set:qh:off"] == "✅ 🌙 выкл"
-    assert "set:mute:off" not in targets
+    assert not [data for data in targets if data.startswith("set:mute")]   # «🔕 Помолчать…» is the home screen's
+    assert "«🔕 Помолчать…» на главной" in query.edits[0]
 
     query = await press(make_update, make_context, "set:qh:23-8")
     assert await db.get_setting("quiet_hours") == "23-8" and query.answers[0]["text"] == "Сохранено"
@@ -550,15 +545,6 @@ async def test_when_to_write_screen(make_update, make_context, db, bot):
     assert "Тихие часы: 23:00–08:00" in query.edits[0]
     query = await press(make_update, make_context, "set:qh:25-3")       # not offered: ignored
     assert query.edits == [] and await db.get_setting("quiet_hours") == "23-8"
-
-    query = await press(make_update, make_context, "set:mute:1h")
-    assert await notifier.mute_until(db) is not None
-    assert query.edits[0].startswith("🔕 Молчу до ") and "set:mute:off" in buttons(query.markups[0])
-    home = make_update()
-    await handlers._reply_screen(home, make_context(), "home")
-    assert "🔕 Тишина до " in home.message.replies[0]
-    query = await press(make_update, make_context, "set:mute:off")
-    assert await notifier.mute_until(db) is None and query.edits[0].startswith("🔔 Снова пишу обо всём.")
 
     query = await press(make_update, make_context, "set:qh:off")
     assert await db.get_setting("quiet_hours") == "off"
@@ -617,8 +603,7 @@ async def test_setcookie_without_a_baseline_asks_to_confirm_the_first_number(mak
     update = make_update()
     await handlers._store_cookie(update, make_context(), COOKIE)
     assert await db.get_setting("linkedin_li_at") == COOKIE and await db.get_latest("linkedin") is None
-    assert "«✏️ Ввести число вручную» ниже" in update.effective_chat.sent[-1]
-    assert "li:enter" in buttons((await ui.home(db, make_context().bot_data["config"])).keyboard)
+    assert "«🔢 Ввести число вручную» ниже" in update.effective_chat.sent[-1]
 
 
 async def test_cookieage(make_update, make_context, db):

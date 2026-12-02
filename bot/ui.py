@@ -95,9 +95,11 @@ from bot.reporter import (
     build_history_all,
     build_history_table,
     build_week_report,
+    day_month,
     home_lines,
     mark_legend,
     round_examples,
+    stamp,
     usd,
 )
 from bot.scheduler import get_report_schedule, get_report_tz, is_quiet_mode, zone_chosen
@@ -119,9 +121,9 @@ ICONS_BUTTON_TEXT = "❓ Значки"
 HOME_LABEL, CANCEL_LABEL = "🏠 Главная", "✖️ Отмена"
 
 TABLE_PERIODS = (7, 14, 30, 90)
-# The minutes a report may start at by button; any minute by /settime.
+# The minutes a report may start at.
 MINUTE_CHOICES = (0, 15, 30, 45)
-# «🔕 Помолчать» presets: the argument of /mute each button stands for.
+# «🔕 Помолчать» presets.
 MUTE_CHOICES = ("1h", "4h", "8h", "1d")
 
 # One meaning per icon across the bot (the dictionary: bot/monitors/__init__.py):
@@ -136,7 +138,7 @@ _DOW_EVERY = {
 }
 _DAY_PRESETS = (("Каждый день", "*"), ("Будни", "mon-fri"), ("Выходные", "sat,sun"))
 
-# The zone picker, west to east; any other zone is set with /settz.
+# The zone picker, west to east; any other zone is typed after «✏️ Другой пояс…».
 COMMON_ZONES = (
     ("America/New_York", "Нью-Йорк"),
     ("UTC", "UTC"),
@@ -212,7 +214,7 @@ def welcome(claimed: bool = False, fresh: bool = False) -> str:
         "или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». "
         "В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), "
         "а ↳ — подробности строки над ней.\n\n"
-        "Под полем ввода — три кнопки: «{home}» — главный экран, «{about}» — что я делаю и все команды, "
+        "Под полем ввода — три кнопки: «{home}» — главный экран, «{about}» — что я делаю, "
         "«{icons}» — что значат значки и что звонит."
     ).format(home=t(HOME_BUTTON_TEXT), about=t(ABOUT_BUTTON_TEXT), icons=t(ICONS_BUTTON_TEXT),
              examples=round_examples())
@@ -392,7 +394,7 @@ def next_report(dow: str, hour: int, minute: int, tz: ZoneInfo, now: datetime | 
         else:
             # Russian writes the weekday in lower case mid-sentence; English keeps 'Sat'.
             short = t(_DOW_SHORT[code])
-            when = f"{short.lower() if language() == 'ru' else short} {day:%d.%m}"
+            when = f"{short.lower() if language() == 'ru' else short} {day_month(day)}"
         return t("{when} в {time}").format(when=when, time=clock(hour, minute, tz))
     return t("не запланирован")
 
@@ -421,18 +423,8 @@ async def _schedule(db: Database, config: Config) -> tuple[str, int, int, ZoneIn
 # Home and followers
 # ---------------------------------------------------------------------------
 
-async def linkedin_is_manual(db: Database, config: Config) -> bool:
-    """LinkedIn is connected but its number is typed in by hand: no working
-    cookie, or no number yet — the first one read by cookie is confirmed by hand."""
-    if not BY_ID["linkedin"].enabled(config):
-        return False
-    if not await get_active_cookie(db, config) or await db.get_latest("linkedin") is None:
-        return True
-    return await db.get_setting("cookie_expired_alerted") == "1"
-
-
 async def last_collected(db: Database, config: Config, tz: ZoneInfo) -> str | None:
-    """«сегодня 08:00» / «21.11 08:00» — when the newest row of an enabled
+    """«сегодня 08:00» / «21 ноя 08:00» — when the newest row of an enabled
     platform was collected; None before the first collection."""
     newest: datetime | None = None
     for platform in platforms.enabled(config):
@@ -447,9 +439,7 @@ async def last_collected(db: Database, config: Config, tz: ZoneInfo) -> str | No
             newest = at
     if newest is None:
         return None
-    local = newest.astimezone(tz)
-    today = utcnow().astimezone(tz).date()
-    return t("сегодня {time}").format(time=local.strftime("%H:%M")) if local.date() == today else local.strftime("%d.%m %H:%M")
+    return _when(newest.astimezone(tz), tz)
 
 
 async def setup_todo(db: Database, config: Config) -> list[tuple[str, str, str]]:
@@ -482,6 +472,7 @@ async def setup_todo(db: Database, config: Config) -> list[tuple[str, str, str]]
 # unless one of the home screen's own buttons already opens that screen.
 _HOME_OWN_SCREENS = frozenset({DYNAMICS, SECURITY, CHANNEL, CONNECTIONS, SETTINGS})
 _NETWORK_LABELS = {INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn"}
+_NETWORK_SCREENS = {"instagram": INSTAGRAM, "linkedin": LINKEDIN}
 
 
 def _screen_label(screen: str) -> str:
@@ -548,12 +539,10 @@ async def home(db: Database, config: Config) -> Screen:
     if middle:
         rows.append(middle)
     rows += [[_button(label, callback)] for callback, _, label in todo]
-    if await linkedin_is_manual(db, config):
-        rows.append([_button(t("✏️ Ввести число LinkedIn"), LI_ENTER)])
     # A refresh is the first row; silence and the settings the last — one tap
     # from the dashboard, as the bottom buttons of 1.4.0 were.
     if await notifier.mute_until(db) is not None:
-        silence_button = _button(t("🔔 Снять тишину"), f"{MUTE_OFF}:{HOME}")
+        silence_button = _button(t("🔔 Снова писать"), f"{MUTE_OFF}:{HOME}")
     else:
         silence_button = _button(t("🔕 Помолчать…"), MUTE)
     rows.append([silence_button, _button(t("⚙️ Настройки"), SETTINGS)])
@@ -613,7 +602,8 @@ async def connections(db: Database, config: Config) -> Screen:
             lines.append(t("{icon} {label} — не подключено").format(icon=UNAVAILABLE, label=platform.label))
             add.append(_button(f"➕ {platform.label}", CONN_ADD[platform.id]))
             continue
-        change.append(_button(f"✏️ {platform.label}", CONN_ADD[platform.id]))
+        if platform.id not in _NETWORK_SCREENS:  # Instagram and LinkedIn change on their own screens
+            change.append(_button(f"✏️ {platform.label}", CONN_ADD[platform.id]))
         target = esc(platform.target(config))
         if platform.id == "linkedin":            # the address without its scheme: the line fits a phone
             target = target.removeprefix("https://").removeprefix("www.").rstrip("/")
@@ -628,22 +618,19 @@ async def connections(db: Database, config: Config) -> Screen:
                 state = t("🟠 токен отклонён")
             elif isinstance(expiry := await ig.get_expiry(db), datetime) and ig.days_left(expiry) <= ig.EXPIRY_WARN_DAYS:
                 state = t("🟠 токен истекает {date}").format(
-                    date=expiry.astimezone(await get_report_tz(db, config)).strftime("%d.%m")
-                )
+                    date=day_month(expiry.astimezone(await get_report_tz(db, config)).date()))
         elif platform.id == "linkedin":
             if await db.get_setting("cookie_expired_alerted") == "1":
                 state = t("🟠 cookie отклонён, число вручную")
             elif not await get_active_cookie(db, config):
-                state = t("✏️ число вручную")
+                state = t("🔢 число вручную")
             elif latest is None:
                 state = t("🟠 подтверди первое число")
         if not state:
             state = t("✅ собирается") if latest is not None else t("⏳ первый сбор ещё не был")
         lines.append(f"{platform.label} — {target} · {state}")
-        if platform.id == "instagram":
-            rows.append([_button("📸 Instagram", INSTAGRAM)])
-        elif platform.id == "linkedin":
-            rows.append([_button("💼 LinkedIn", LINKEDIN)])
+        if platform.id in _NETWORK_SCREENS:
+            rows.append([_button(_NETWORK_LABELS[_NETWORK_SCREENS[platform.id]], _NETWORK_SCREENS[platform.id])])
     lines += ["", await watchdog_line(db, config)]
     if config.anthropic_api_key:
         lines.append(t("{icon} 💬 Комментарии — ключ Claude задан").format(icon=ON))
@@ -664,24 +651,38 @@ async def connections(db: Database, config: Config) -> Screen:
     rows.append([_button(t("💬 Комментарии"), COMMENTS), _button(t("✉️ Письма безопасности"), MAIL)])
     rows.append([_button(t("🔓 Утечки почты"), LEAKS), _button(t("🔗 Проверка ссылок"), LINKCHECK)])
     # Only the buttons on the screen: with every network connected there is no «➕» (until 1.23.0 the hint named it).
-    lines += ["", t("«➕» подключает сеть прямо здесь, «✏️» меняет или убирает её.") if add
-              else t("«✏️» меняет сеть или убирает её.")]
+    hints = ([t("«➕» подключает сеть прямо здесь.")] if add else []) + (
+        [t("«✏️» меняет сеть или убирает её.")] if change else [])
+    if hints:
+        lines += ["", " ".join(hints)]
     rows = [add[i:i + 2] for i in range(0, len(add), 2)] + rows + [change[i:i + 2] for i in range(0, len(change), 2)]
     rows.append(_home())
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
+def _when(at: datetime, tz: ZoneInfo) -> str:
+    """«сегодня 08:00» / «21 ноя 08:00» for a moment already in the owner's zone."""
+    today = utcnow().astimezone(tz).date()
+    return t("сегодня {time}").format(time=stamp(at, today)) if at.date() == today else stamp(at)
+
+
 def _local(iso: str | None, tz: ZoneInfo) -> str:
-    """«сегодня 08:00» / «21.11 08:00» in the owner's zone; '' when unknown."""
+    """_when() of a stored moment; '' when unknown."""
     try:
-        at = parse_utc(iso).astimezone(tz) if iso else None
+        return _when(parse_utc(iso).astimezone(tz), tz) if iso else ""
     except ValueError:
         return ""
-    if at is None:
-        return ""
-    if at.date() == utcnow().astimezone(tz).date():
-        return t("сегодня {time}").format(time=at.strftime("%H:%M"))
-    return at.strftime("%d.%m %H:%M")
+
+
+def _day(iso: str, tz: ZoneInfo | None = None) -> str:
+    """«30 ноя» of a stored moment."""
+    at = parse_utc(iso)
+    return day_month((at.astimezone(tz) if tz else at).date())
+
+
+def _dated(at: datetime) -> str:
+    """«5 дек 2026»: a date far enough to need its year."""
+    return f"{day_month(at.date())} {at.year}"
 
 
 async def watchdog_line(db: Database, config: Config) -> str:
@@ -711,8 +712,8 @@ async def watchdog_screen(db: Database, config: Config) -> Screen:
         lines.append(t("Ссылка задана в настройках хостинга (HEALTHCHECK_URL). Пришли другую — она её заменит."))
     lines += [
         "",
-        t("Если я остановлюсь — упадёт сервер, кончится место, отзовут токен бота — написать об этом я уже не смогу. "
-          "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам."),
+        t("Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — "
+          "он пишет тебе сам."),
     ]
     if where:
         # Set: the how-to of a first connection would only push the state off the screen (until 1.23.0 it stayed).
@@ -753,19 +754,6 @@ async def reputation_screen(db: Database, config: Config) -> Screen:
     lines = [
         t("<b>🔎 Репутация</b>"),
         "",
-        t("Нужна, только если у тебя есть свой сайт — в Google Search Console, Яндекс.Вебмастере или Cloudflare. "
-          "Без сайта этот раздел можно пропустить."),
-        "",
-        t("Раз в неделю, в «🧾 Итоги недели»: сколько раз тебя и твои продукты искали и сколько раз "
-          "ИИ-ассистенты открывали твои страницы. «📨 Отчёт сейчас» — подробно: какие запросы, какие "
-          "ассистенты, какой сайт. Я только читаю: ключи Google и Cloudflare ничего другого и не умеют, "
-          "токен Яндекса по его правилам умеет ещё добавлять сайты в Вебмастер. "
-          "Ключи я не показываю и в бэкап не кладу."),
-        "",
-        t("Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой. Google не "
-          "показывает редкие запросы — те, что за 2–3 месяца задали меньше нескольких десятков человек, — "
-          "поэтому поиски по личному имени часто дают 0. «е» и «ё» в брендовых словах — одна буква."),
-        "",
         t("🏷 Брендовые слова: {words}").format(words=esc(", ".join(words))) if words
         else t("{icon} Брендовые слова не заданы — без них поиски не считаются").format(icon=monitors.WARNING),
     ]
@@ -784,7 +772,16 @@ async def reputation_screen(db: Database, config: Config) -> Screen:
     rows += _rows(keys)
     sent = await db.get_setting(reputation.SENT_KEY)
     when = _local(sent, await get_report_tz(db, config))
-    lines += ["", t("Последний отчёт: {when}").format(when=esc(when)) if when else t("Отчёта ещё не было.")]
+    lines += [
+        t("Последний отчёт: {when}").format(when=esc(when)) if when else t("Отчёта ещё не было."),
+        "",
+        t("Сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты открывали твои страницы — раз в "
+          "неделю, в «🧾 Итоги недели»; «📨 Отчёт сейчас» — подробно. Нужен свой сайт в Google Search Console, "
+          "Яндекс.Вебмастере или Cloudflare: без сайта этот раздел можно пропустить."),
+        t("Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой, а редкие "
+          "запросы Google не показывает — поиски по личному имени часто дают 0."),
+        t("Я только читаю; ключи не показываю и в бэкап не кладу."),
+    ]
     if any([await monitors.is_on(db, config, s.monitor) for s in reputation.SOURCES]):
         rows.append([_button(t("📨 Отчёт сейчас"), f"{REPUTATION}:now")])
     rows.append(_back(CONNECTIONS, t("Подключения")))
@@ -827,7 +824,7 @@ async def _mail_senders(db: Database, config: Config) -> list[str]:
     if last:
         newest = sorted(last.items(), key=lambda kv: kv[1], reverse=True)[:6]
         lines.append(t("Последние письма: {senders}").format(senders=" · ".join(
-            f"{esc(sender)} {parse_utc(at).astimezone(tz):%d.%m}" for sender, at in newest)))
+            f"{esc(sender)} {_day(at, tz)}" for sender, at in newest)))
     silent = [p.label for p in platforms.enabled(config)
               if p.id in MAIL_SENDERS and not any(s in last for s in MAIL_SENDERS[p.id])]
     if silent:
@@ -847,12 +844,6 @@ async def leaks_screen(db: Database, config: Config) -> Screen:
         "",
         t("Есть ли твои почты в базах, слитых со взломанных сайтов, — по Have I Been Pwned."),
         "",
-        t("<b>Бесплатно</b>: подпиши почты на уведомления HIBP (haveibeenpwned.com/NotifyMe) и добавь отправителя "
-          "noreply@haveibeenpwned.com в фильтр, который пересылает мне письма безопасности, — о новой утечке "
-          "скажу, как о любом таком письме."),
-        t("<b>С ключом</b> API HIBP (тариф Core 1 — от $4,39 в месяц): раз в неделю проверяю почты из списка и "
-          "говорю о новых утечках, а старые — здесь."),
-        "",
         t("🔑 Ключ: {state}").format(state=t("задан") if key else t("не задан")),
         t("📧 Почты: {addresses}").format(addresses=esc(", ".join(addresses)) if addresses else t("не заданы")),
     ]
@@ -860,7 +851,7 @@ async def leaks_screen(db: Database, config: Config) -> Screen:
         lines.append(t("🟠 Последняя проверка не удалась: {reason}").format(reason=esc(leaks.reason(found["error"]))))
     checked = found.get("checked_at")
     if checked:
-        when = parse_utc(checked).astimezone(await get_report_tz(db, config)).strftime("%d.%m")
+        when = _day(checked, await get_report_tz(db, config))
         info = found.get("info") or {}
         hits = [(email, name) for email, names in (found.get("breaches") or {}).items() for name in names]
         if hits:
@@ -869,6 +860,12 @@ async def leaks_screen(db: Database, config: Config) -> Screen:
         else:
             lines += ["", t("✅ Ни одной почты нет в известных утечках · проверено {when}").format(when=when)]
     lines += [
+        "",
+        t("<b>Бесплатно</b>: подпиши почты на уведомления HIBP (haveibeenpwned.com/NotifyMe) и добавь отправителя "
+          "noreply@haveibeenpwned.com в фильтр, который пересылает мне письма безопасности, — о новой утечке "
+          "скажу, как о любом таком письме."),
+        t("<b>С ключом</b> API HIBP (тариф Core 1 — от $4,39 в месяц): раз в неделю проверяю почты из списка и "
+          "говорю о новых утечках, а старые — здесь."),
         "",
         t("Пароли я не проверяю и не спрашиваю: их сверяет с утечками менеджер паролей — у Google это "
           "passwords.google.com → «Проверка паролей»."),
@@ -885,7 +882,7 @@ _LC_LEAVES = {
     "google": "уходит не ссылка, а 4 байта её хеша",
     "yandex": "адрес без части после «?», где бывают токены и почта",
     "urlhaus": "только имя сайта",
-    "virustotal": "только домен — VirusTotal сохраняет всё, о чём его спросили",
+    "virustotal": "только домен: VirusTotal сохраняет всё, о чём его спросили",
 }
 LC_SHORT = {"google": "Google", "yandex": "Яндекс", "urlhaus": "URLhaus", "virustotal": "VirusTotal"}
 
@@ -898,10 +895,10 @@ async def linkcheck_screen(db: Database, config: Config) -> Screen:
         t("<b>🔗 Проверка ссылок</b>"),
         "",
         t("Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку я не "
-          "открываю: одноразовая ссылка не сгорит, а мошенник не узнает, что по ней нажали."),
+          "открываю."),
         "",
-        t("Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, нет ли в нём букв разных "
-          "алфавитов, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:"),
+        t("Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован "
+          "домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:"),
     ]
     for source in linkcheck.KEYS:
         icon = ON if source in have else UNAVAILABLE
@@ -1012,12 +1009,12 @@ def loading() -> Screen:
     return Screen(t("⏳ Собираю свежие данные — это займёт несколько секунд…"))
 
 
-async def dynamics(db: Database) -> Screen:
+async def dynamics(db: Database, config: Config) -> Screen:
     rows = [
         [_button(t("🖼 График за 30 дней"), CHART), _button(t("📋 По дням"), TABLE)],
         _home(),
     ]
-    return Screen(_titled(await build_week_report(db)), InlineKeyboardMarkup(rows))
+    return Screen(_titled(await build_week_report(db, config.enabled_platforms)), InlineKeyboardMarkup(rows))
 
 
 async def channel_screen(db: Database, config: Config) -> Screen:
@@ -1031,19 +1028,15 @@ async def channel_screen(db: Database, config: Config) -> Screen:
         return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
     on = await monitors.is_switched_on(db, channel.MONITOR_ID)
     if not on:
-        lines.append(t("⬜ Выключено — события не записываются. Включить — кнопкой ниже."))
+        lines.append(t("⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги."))
         lines.append("")
     lines += await channel.overview(db, config, await get_report_tz(db, config))
     lines += [
         "",
-        t("Просмотры, пересылки и цитирование Bot API не отдаёт — они в статистике самого Telegram "
+        t("Просмотры, пересылки и цитирование Telegram боту не сообщает — они в статистике канала "
           "(в канале: ⋮ → Статистика)."),
     ]
-    rows = [
-        [_button(f"{_check(on)} {t(monitor.label)}", f"{MONITORS}:{channel.MONITOR_ID}:{CHANNEL}")],
-        _home(),
-    ]
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
 
 
 async def table(db: Database, config: Config, platform_id: str = "all", days: int = 7) -> Screen:
@@ -1112,10 +1105,8 @@ async def security(db: Database, config: Config, top: int = 5) -> Screen:
     if events:
         lines += ["", t("<b>Последние события</b>")]
         for e in events:
-            day = parse_utc(e["occurred_at"]).strftime("%d.%m")
-            lines.append(f"• {day} {esc(security_log.line(e['detail']))}")
+            lines.append(f"• {_day(e['occurred_at'])} {esc(security_log.line(e['detail']))}")
     lines += ["", t("Сами пароли чек-листу не нужны.")]
-    rows.append([_button(t("💬 Комментарии канала"), COMMENTS)])
     rows.append(_home())
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
@@ -1156,7 +1147,7 @@ async def _spending(db: Database, config: Config) -> list[str]:
                          .format(model=esc(row["model"]), tokens_in=_fmt(row["input_tokens"]),
                                  tokens_out=_fmt(row["output_tokens"])))
     lines.append(t("<i>По ценам Anthropic на {date}; точный счёт — на console.anthropic.com.</i>").format(
-        date=datetime.fromisoformat(price.PRICES_AS_OF).strftime("%d.%m.%Y")))
+        date=_dated(datetime.fromisoformat(price.PRICES_AS_OF))))
     return lines
 
 
@@ -1188,8 +1179,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                            "участников.").format(chat=esc(config.comments_chat_id)))
         lines.append(t("Модель: {model}").format(model=esc(config.comments_model)))
         if not on:
-            lines.append(t("⬜ Выключено — комментарии не проверяются. Включить — кнопкой ниже."))
-        rows.append([_button(f"{_check(on)} {t(monitor.label)}", f"{MONITORS}:{comments.MONITOR_ID}:{COMMENTS}")])
+            lines.append(t("⬜ Выключено — комментарии не проверяются. Включить: ⚙️ Настройки → 🧩 Мониторинги."))
 
     # The key, the money, the limit: what makes the check safe to leave on.
     if config.anthropic_api_key:
@@ -1236,9 +1226,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                 )
             else:
                 lines.append(t("Отмечай карточки кнопками — из отметок складывается точность."))
-    # Reached from 🛡 Безопасность and from 🔌 Подключения: a way back to each
-    # (until 1.23.0 only «← Безопасность», also from Подключения).
-    rows.append(_back(SECURITY, t("Безопасность")) + _back(CONNECTIONS, t("Подключения")))
+    rows.append(_back(CONNECTIONS, t("Подключения")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -1388,8 +1376,7 @@ async def settings(db: Database, config: Config) -> Screen:
         [_button(t("📅 Дни отчёта"), f"{SETTINGS}:days"), _button(t("🕗 Время отчёта"), f"{SETTINGS}:time")],
         [_button(t("🌍 Часовой пояс"), f"{SETTINGS}:tz"), _button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")],
         [_button(f"{_check(quiet)} {t('Коротко без изменений')}", f"{SETTINGS}:quiet"), _button(t("🔔 Когда писать"), f"{SETTINGS}:when")],
-        [_button(t("🧩 Мониторинги"), MONITORS), _button(t("🔌 Подключения"), CONNECTIONS)],
-        [_button(t("📦 Бэкап сейчас"), BACKUP)],
+        [_button(t("🧩 Мониторинги"), MONITORS), _button(t("📦 Бэкап сейчас"), BACKUP)],
         _home(),
     ]
     return Screen(text, InlineKeyboardMarkup(rows))
@@ -1414,15 +1401,14 @@ async def _when_summary(db: Database, config: Config) -> str:
     text = t("тихие часы {hours}").format(hours=notifier.quiet_hours_pretty(hours)) if hours else t("всегда")
     until = await notifier.mute_until_local(db, config)
     if until:
-        text += " · " + t("тишина до {until}").format(until=until)
+        text += " · " + t("молчу до {until}").format(until=until)
     return text
 
 
 async def when_to_write(db: Database, config: Config) -> Screen:
-    """Quiet hours (presets, off) and «🔕 Помолчать»: what rings through either is fixed."""
+    """Quiet hours: presets and off. «🔕 Помолчать…» for a few hours is on the home screen."""
     hours = await notifier.quiet_hours(db)
     tz = await get_report_tz(db, config)
-    until = await notifier.mute_until_local(db, config)
     lines = [
         t("<b>🔔 Когда писать</b>"),
         "",
@@ -1433,25 +1419,19 @@ async def when_to_write(db: Database, config: Config) -> Screen:
             tz=esc(tz_name(tz))
         ),
         "",
-        t("🔕 Помолчать: {state}").format(state=t("до {until}").format(until=until) if until else t("сейчас не молчу")),
-        t("На время: всё, кроме критичного, ждёт и приходит сводкой, когда тишина закончится."),
-        "",
         t("Сводка — строка на событие, 🔴 и 🟠 первыми, у каждого время; «ℹ️ N» под ней присылает пункт целиком. "
           "Полные тексты храню {days} дн.").format(days=HELD_KEEP_DAYS),
         "",
         esc(notifier.what_rings_through()),
+        "",
+        t("Помолчать несколько часов днём — «🔕 Помолчать…» на главной."),
     ]
     current = f"{hours[0]}-{hours[1]}" if hours else None
     quiet_row = [
         _button(_picked(preset == current, f"🌙 {notifier.quiet_hours_pretty(notifier.parse_quiet_hours(preset))}"), f"{SETTINGS}:qh:{preset}")
         for preset in notifier.QUIET_PRESETS
     ] + [_button(_picked(hours is None, t("🌙 выкл")), f"{SETTINGS}:qh:off")]
-    mute_row = [_button(f"🔕 {_duration_label(choice)}", f"{SETTINGS}:mute:{choice}") for choice in MUTE_CHOICES]
-    rows = [quiet_row, mute_row]
-    if until:
-        rows.append([_button(t("🔔 Снять тишину"), f"{SETTINGS}:mute:off")])
-    rows.append(_back(SETTINGS, t("Настройки")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup([quiet_row, _back(SETTINGS, t("Настройки"))]))
 
 
 def _duration_label(choice: str) -> str:
@@ -1462,15 +1442,6 @@ def _duration_label(choice: str) -> str:
     if unit == "h":
         return f"{n} {plural(n, 'час', 'часа', 'часов')}"
     return f"{n} {plural(n, 'минута', 'минуты', 'минут')}"
-
-
-def mute_note(until: str) -> str:
-    """The answer to the 🔕 buttons of ⚙️ Настройки → 🔔 Когда писать."""
-    return (
-        t("🔕 Молчу до {until}.").format(until=until) + "\n"
-        + notifier.what_rings_through() + "\n"
-        + t("Снова писать обо всём: ⚙️ Настройки → 🔔 Когда писать → «🔔 Снять тишину»")
-    )
 
 
 async def report_days(db: Database, config: Config) -> Screen:
@@ -1493,7 +1464,7 @@ async def report_days(db: Database, config: Config) -> Screen:
 async def report_time(db: Database, config: Config) -> Screen:
     _, hour, minute, tz = await _schedule(db, config)
     if tz.key == "UTC":
-        zone = t("Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи часовой пояс.")
+        zone = t("Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: ⚙️ Настройки → 🌍 Часовой пояс.")
     else:
         zone = t("Часы ниже — по поясу {tz}.").format(tz=esc(tz_name(tz)))
     text = t(
@@ -1503,7 +1474,7 @@ async def report_time(db: Database, config: Config) -> Screen:
     ).format(time=clock(hour, minute, tz), zone=zone)
     hours = [_button(_picked(h == hour, f"{h:02d}:00"), f"{SETTINGS}:hour:{h}") for h in range(24)]
     minutes = [_button(_picked(m == minute, f":{m:02d}"), f"{SETTINGS}:minute:{m}") for m in MINUTE_CHOICES]
-    rows = _rows(hours, 4) + [minutes, [_button(t("🌍 Часовой пояс"), f"{SETTINGS}:tz")], _back(SETTINGS, t("Настройки"))]
+    rows = _rows(hours, 4) + [minutes, _back(SETTINGS, t("Настройки"))]
     return Screen(text, InlineKeyboardMarkup(rows))
 
 
@@ -1524,27 +1495,23 @@ async def timezone(db: Database, config: Config) -> Screen:
 
 
 async def monitors_screen(db: Database, config: Config) -> Screen:
-    lines = [t("<b>🧩 Мониторинги</b>"), "", t("<b>Платформы</b> — подключаются в «🔌 Подключения»")]
-    for p in PLATFORMS:
-        if p.enabled(config):
-            lines.append(f"{ON} {p.label} — {esc(p.target(config))}")
-        else:
-            lines.append(f"{UNAVAILABLE} {p.label} — {t('не подключено')}")
-    lines += ["", t("<b>Проверки</b> — нажми, чтобы включить или выключить")]
+    """The checks: what each watches as a line, its switch as a button. The
+    networks are 🔌 Подключения's; «Для разработчика» is listed only where
+    the hosting lets the bot watch its repository."""
+    lines = [t("<b>🧩 Мониторинги</b>"), "", t("Нажми на проверку, чтобы включить или выключить её.")]
     rows: list[list[InlineKeyboardButton]] = []
     for m in monitors.MONITORS:
+        label = esc(t(m.label))
         if not m.requires(config):
-            lines.append(
-                t("{icon} {label} — нужно: {needs}").format(icon=UNAVAILABLE, label=esc(t(m.label)), needs=esc(t(m.needs)))
-            )
+            if m.id != monitors.DEV_NOTICES:
+                lines.append(t("{icon} {label} — нужно: {needs}").format(icon=UNAVAILABLE, label=label, needs=esc(t(m.needs))))
             continue
         if not await monitors.is_connected(db, m.id):
-            lines.append(t("{icon} {label} — не подключено: 🔌 Подключения → 🔎 Репутация").format(
-                icon=UNAVAILABLE, label=esc(t(m.label))))
+            lines.append(t("{icon} {label} — не подключено: 🔌 Подключения → {screen}").format(
+                icon=UNAVAILABLE, label=label, screen=t(SCREEN_LABELS[LEAKS if m.id == leaks.MONITOR_ID else REPUTATION])))
             continue
-        on = await monitors.is_switched_on(db, m.id)
-        lines.append(f"{_check(on)} {esc(t(m.label))} — {esc(t(m.description))}")
-        rows.append([_button(f"{_check(on)} {t(m.label)}", f"{MONITORS}:{m.id}")])
+        lines.append(f"• {label} — {esc(t(m.description))}")
+        rows.append([_button(f"{_check(await monitors.is_switched_on(db, m.id))} {t(m.label)}", f"{MONITORS}:{m.id}")])
     rows.append(_back(SETTINGS, t("Настройки")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
@@ -1559,10 +1526,8 @@ async def linkedin(db: Database, config: Config) -> Screen:
     latest = await db.get_latest("linkedin")
     if latest:
         how = t("введено вручную") if latest["source"] == "manual" else t("собрано по cookie")
-        when = parse_utc(latest["collected_at"]).strftime("%d.%m")
-        lines.append(
-            t("Последнее значение: {count} — {how} {when}").format(count=_fmt(latest["count"]), how=how, when=when)
-        )
+        lines.append(t("Последнее значение: {count} — {how} {when}").format(
+            count=_fmt(latest["count"]), how=how, when=_day(latest["collected_at"])))
     else:
         lines.append(t("Последнее значение: пока нет"))
     lines.append("")
@@ -1590,7 +1555,7 @@ async def linkedin(db: Database, config: Config) -> Screen:
             )
         )
     else:
-        lines.append(t("✏️ Число вводится вручную: cookie не задан."))
+        lines.append(t("🔢 Число вводится вручную: cookie не задан."))
     lines += [
         "",
         t(
@@ -1601,7 +1566,8 @@ async def linkedin(db: Database, config: Config) -> Screen:
         t("<i>LinkedIn запрещает автоматический доступ, так что автосбор — на твой риск.</i>"),
     ]
     rows = [
-        [_button(t("🔑 Прислать cookie"), LI_COOKIE), _button(t("✏️ Ввести число вручную"), LI_ENTER)],
+        [_button(t("🔑 Прислать cookie"), LI_COOKIE), _button(t("🔢 Ввести число вручную"), LI_ENTER)],
+        [_button(t("✏️ Сменить профиль"), CONN_ADD["linkedin"])],
         _back(CONNECTIONS, t("Подключения")),
     ]
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
@@ -1619,8 +1585,8 @@ async def instagram(db: Database, config: Config) -> Screen:
     ]
     latest = await db.get_latest("instagram")
     if latest:
-        when = parse_utc(latest["collected_at"]).strftime("%d.%m")
-        lines.append(t("Последнее значение: {count} — собрано {when}").format(count=_fmt(latest["count"]), when=when))
+        lines.append(t("Последнее значение: {count} — собрано {when}").format(
+            count=_fmt(latest["count"]), when=_day(latest["collected_at"])))
     else:
         lines.append(t("Последнее значение: пока нет"))
     lines.append("")
@@ -1634,7 +1600,7 @@ async def instagram(db: Database, config: Config) -> Screen:
     elif await db.get_setting("instagram_token_alerted") == "1":
         lines.append(t("🟠 Instagram отклонил токен: отозван или истёк — пришли новый: «🔑 Прислать токен» ниже."))
     elif isinstance(expiry, datetime) and ig.days_left(expiry) <= ig.EXPIRY_WARN_DAYS:
-        date = expiry.astimezone(await get_report_tz(db, config)).strftime("%d.%m.%Y")
+        date = _dated(expiry.astimezone(await get_report_tz(db, config)))
         lines.append(
             t(
                 "🟠 Токен истекает {date}: продлить его сам я не могу. Нажми «Generate token» в кабинете Meta "
@@ -1651,7 +1617,7 @@ async def instagram(db: Database, config: Config) -> Screen:
         if expiry == ig.NEVER:
             lines.append(t("По данным Meta, срока у токена нет: если Meta его отзовёт, я скажу."))
         elif isinstance(expiry, datetime):
-            date = expiry.astimezone(await get_report_tz(db, config)).strftime("%d.%m.%Y")
+            date = _dated(expiry.astimezone(await get_report_tz(db, config)))
             lines.append(
                 t(
                     "Действует до {date}: срок задан в настройках приложения Meta, продлить токен сам я не могу. "
@@ -1677,7 +1643,8 @@ async def instagram(db: Database, config: Config) -> Screen:
         ),
         t("<i>Это официальный API: бот читает только публичные данные своего аккаунта.</i>"),
     ]
-    rows = [[_button(t("🔑 Прислать токен"), IG_TOKEN)], _back(CONNECTIONS, t("Подключения"))]
+    rows = [[_button(t("🔑 Прислать токен"), IG_TOKEN), _button(t("✏️ Сменить аккаунт"), CONN_ADD["instagram"])],
+            _back(CONNECTIONS, t("Подключения"))]
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -1685,7 +1652,7 @@ async def linkedin_prompt(db: Database) -> Screen:
     latest = await db.get_latest("linkedin")
     current = t("\nСейчас: {count}").format(count=_fmt(latest["count"])) if latest else ""
     return Screen(
-        t("<b>✏️ LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}").format(
+        t("<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}").format(
             current=current
         ),
         InlineKeyboardMarkup([[_cancel(LI_CANCEL)]]),
@@ -1869,12 +1836,12 @@ def linkedin_confirm(prev: int, count: int) -> Screen:
     """A number far from the last one is likely a typo: ask before it becomes the baseline."""
     return Screen(
         t(
-            "<b>✏️ Проверь число</b>\n\n{count} сильно отличается от прошлого значения "
+            "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения "
             "{prev}. Возможно, это опечатка."
         ).format(count=_fmt(count), prev=_fmt(prev)),
         InlineKeyboardMarkup([
             [_button(t("Сохранить {count}").format(count=_fmt(count)), f"{LINKEDIN}:save:{count}")],
-            [_button(t("✏️ Ввести заново"), LI_ENTER)],
+            [_button(t("🔢 Ввести заново"), LI_ENTER)],
             [_cancel(HOME)],
         ]),
     )
@@ -1940,14 +1907,12 @@ def about_screen() -> Screen:
         t("<b>Сам за собой</b>"),
         t("• По воскресеньям присылаю бэкап базы (и по кнопке «📦 Бэкап сейчас» в настройках). Пришли файл "
           "обратно — верну историю, уже собранное не перезапишется."),
-        t("• После обновления пишу «🔄 Бот обновился». Упавший деплой и уязвимости в пакетах — проверка «Для "
-          "разработчика» в 🧩 Мониторингах: она для того, кто ведёт код бота."),
+        t("• После обновления до новой версии пишу «🔄 Бот обновился»."),
         t("• Если обновление поменяло, когда и как я пишу, а ты — нет, скажу об этом один раз, с кнопкой на настройку."),
         "",
         t("<b>Где что</b>"),
-        t("🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; "
-          "«🔄 Обновить данные», «🧾 Итоги недели», 🩺 Все статусы, 📈 Динамика, 🛡 Безопасность, 📣 Канал, "
-          "🔌 Подключения, «🔕 Помолчать…», ⚙️ Настройки."),
+        t("🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; под ними — "
+          "кнопки всех разделов."),
         t("❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться."),
     ])
     return Screen(text, InlineKeyboardMarkup([_home()]))
@@ -1969,8 +1934,8 @@ def icons_screen() -> Screen:
         "",
         t("<b>Что звонит</b>"),
         t(
-            "Звонит только 🔴 — даже ночью, в тихие часы и в «🔕 Помолчать». Остальное приходит без звука, "
-            "а в тихие часы и в тишине ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука."
+            "Звонит только 🔴 — даже в тихие часы и в «🔕 Помолчать». Остальное приходит без звука, "
+            "а в тихие часы и пока я молчу ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука."
         ),
         t("Помолчать — «🔕 Помолчать…» на главной; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
           "«⚙️ Не присылать такие» под тревогой выключает такие уведомления."),

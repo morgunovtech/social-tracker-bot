@@ -11,8 +11,6 @@ from bot.platforms import BY_ID, LABELS, PLATFORM_IDS
 # Crossed when count moves up through one of these.
 MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000]
 
-_BLOCKS = "▁▂▃▄▅▆▇█"
-
 # Collected values are refreshed daily; older than this means collection is failing.
 AUTO_STALE_DAYS = 2
 # A week-ago or month-ago baseline is the row of that day or, when that
@@ -50,12 +48,6 @@ def _delta_str(current: int, previous: int | None) -> str:
     return "" if previous is None else _signed(current - previous)
 
 
-def _week_delta(current: int, previous: int | None) -> str:
-    """📅 Неделя's change: «±0» for none, as «🧾 Итоги недели» says it."""
-    delta = _delta_str(current, previous)
-    return "±0" if delta == "0" else delta
-
-
 def _decimal(text: str) -> str:
     """The decimal separator of the chat language: «6,7» in Russian, "6.7" in English."""
     return text.replace(".", ",") if language() == "ru" else text
@@ -72,6 +64,16 @@ def day_month(day: date) -> str:
     the 12th of January to an American — and never broken in two."""
     month = _MONTHS["en" if language() == "en" else "ru"][day.month - 1]
     return f"{month}{NBSP}{day.day}" if language() == "en" else f"{day.day}{NBSP}{month}"
+
+
+def stamp(at: datetime, today: date | None = None) -> str:
+    """«08:00» today, «25 ноя 08:00» on another day — a moment in the reader's zone."""
+    return f"{at:%H:%M}" if at.date() == today else f"{day_month(at.date())} {at:%H:%M}"
+
+
+def week_of(today: date) -> tuple[date, date]:
+    """The bot's week, the same on every screen: the seven whole days that ended yesterday."""
+    return today - timedelta(days=7), today - timedelta(days=1)
 
 
 def period(start: date, end: date) -> str:
@@ -92,17 +94,6 @@ def usd(value: float) -> str:
 def _pct(value: float) -> str:
     """+6.66 → «+6,7%»: the decimal separator of the language and a real minus sign."""
     return _decimal(f"{value:+.1f}%").replace("-", MINUS)
-
-
-def _sparkline(values: list[int]) -> str:
-    """Render a unicode sparkline. Empty if fewer than 2 points."""
-    if len(values) < 2:
-        return ""
-    lo, hi = min(values), max(values)
-    if lo == hi:
-        return _BLOCKS[0] * len(values)
-    span = hi - lo
-    return "".join(_BLOCKS[int((v - lo) * 7 / span)] for v in values)
 
 
 def _crossed_milestone(prev: int | None, current: int) -> int | None:
@@ -129,48 +120,34 @@ async def _platform_snapshot(
     week_row = await db.get_on_or_before(platform, week_ago, WEEK_BASELINE_SLACK_DAYS)
     month_row = await db.get_on_or_before(platform, month_ago, MONTH_BASELINE_SLACK_DAYS)
 
-    # Sparkline: last 14 days, take all available points
-    history = await db.get_history(platform, 14)
-    spark_values = [r["count"] for r in history[-14:]]
-
     return {
         "latest": latest,
         "day": day_row["count"] if day_row else None,
         "week": week_row["count"] if week_row else None,
         "month": month_row["count"] if month_row else None,
-        "spark_values": spark_values,
     }
 
 
-def _compact(current: int, day: int | None, week: int | None, month: int | None) -> str:
-    """The home screen's change: the day and the week when they moved, else the
-    month, else «без изменений» — one line per network fits a phone. '' while
-    there is nothing to compare with: that is not «no change»."""
-    if day is None and week is None and month is None:
+def _compact(current: int, week: int | None, month: int | None) -> str:
+    """The home screen's change: the week — the report's number —, else the
+    month, else «без изменений». '' while there is nothing to compare with:
+    that is not «no change»."""
+    if week is None and month is None:
         return ""
-    moved = [
-        template.format(delta=delta)
-        for delta, template in (
-            (_delta_str(current, day), t("{delta} за день")),
-            (_delta_str(current, week), t("{delta} за неделю")),
-        )
-        if delta and delta != "0"
-    ]
-    if not moved:
-        month_delta = _delta_str(current, month)
-        if month_delta and month_delta != "0":
-            moved = [t("{delta} за месяц").format(delta=month_delta)]
-    return " · ".join(moved) or t("без изменений")
+    for delta, template in ((_delta_str(current, week), t("{delta} за неделю")),
+                            (_delta_str(current, month), t("{delta} за месяц"))):
+        if delta and delta != "0":
+            return template.format(delta=delta)
+    return t("без изменений")
 
 
 async def home_lines(db: Database, platforms: list[str]) -> list[str]:
-    """The networks on the home screen, one line each: the number, a week of
-    sparkline, what changed (_compact); then the total's change. The weekly
+    """The networks on the home screen, one line each: the number and what
+    changed over the week (_compact); then the total's change. The weekly
     report is bot/summary.py."""
     today = utcnow().date()
     lines: list[str] = []
     total = 0
-    day_sum: int | None = 0
     week_sum: int | None = 0
     month_sum: int | None = 0
     for platform in PLATFORM_IDS:
@@ -184,14 +161,12 @@ async def home_lines(db: Database, platforms: list[str]) -> list[str]:
             continue
         count = latest["count"]
         total += count
-        spark = _sparkline(snap["spark_values"][-7:])
-        head = f"{label} — {_fmt(count)}" + (f"  {spark}" if spark else "")
-        change = _compact(count, snap["day"], snap["week"], snap["month"])
+        head = f"{label} — {_fmt(count)}"
+        change = _compact(count, snap["week"], snap["month"])
         lines.append(f"{head} · {change}" if change else head)
-        day_sum = day_sum + snap["day"] if day_sum is not None and snap["day"] is not None else None
         week_sum = week_sum + snap["week"] if week_sum is not None and snap["week"] is not None else None
         month_sum = month_sum + snap["month"] if month_sum is not None and snap["month"] is not None else None
-    change = _compact(total, day_sum, week_sum, month_sum) if total else ""
+    change = _compact(total, week_sum, month_sum) if total else ""
     if change and len([p for p in platforms if p in PLATFORM_IDS]) > 1:
         lines.append(t("Всего: {change}").format(change=change))
     return lines
@@ -315,64 +290,18 @@ async def changed(db: Database, platforms: list[str]) -> bool:
     return False
 
 
-async def build_week_report(db: Database) -> str:
-    today = utcnow().date()
-    week_start = today - timedelta(days=today.weekday())
-    last_week_end = week_start - timedelta(days=1)
-
-    lines = [
-        t("📅 Неделя {start} — {end}").format(start=week_start.strftime("%d.%m"), end=today.strftime("%d.%m.%Y")),
-        t("В сравнении с концом прошлой недели"),
-        "",
-    ]
-
-    total_now = 0
-    total_prev = 0
-    # The total delta is only meaningful when every counted platform has a baseline.
-    prev_complete = True
-    has_data = False
-
-    for platform in PLATFORM_IDS:
-        label = LABELS[platform]
-
-        latest = await db.get_latest(platform)
-        if latest is None:
-            continue
-
-        has_data = True
-        count_now = latest["count"]
-        total_now += count_now
-
-        # Walk back from Sunday of last week up to 7 days,
-        # taking the most recent available data point inside last week.
-        prev_row = None
-        for offset in range(7):
-            prev_row = await db.get_by_date(platform, last_week_end - timedelta(days=offset))
-            if prev_row:
-                break
-
-        count_prev = prev_row["count"] if prev_row else None
-        if count_prev is not None:
-            total_prev += count_prev
-            lines.append(
-                t("{label} — {count} ({delta}, было {prev})").format(
-                    label=label, count=_fmt(count_now), delta=_week_delta(count_now, count_prev), prev=_fmt(count_prev)
-                )
-            )
-        else:
-            prev_complete = False
-            lines.append(t("{label} — {count} (за прошлую неделю данных нет)").format(label=label, count=_fmt(count_now)))
-
-    if not has_data:
+async def build_week_report(db: Database, platforms: list[str]) -> str:
+    """📈 Динамика: the week of «🧾 Итоги недели» — the same days, the same
+    numbers, the networks alone."""
+    audience = await audience_week(db, platforms)
+    if audience is None:
         return t("📅 Неделя\n\nДанных пока нет — недельное сравнение появится после первых сборов.")
-
-    lines.append("")
-    total_line = t("📈 Всего — {total}").format(total=_fmt(total_now))
-    if prev_complete:
-        # This week is since Monday — the home screen's «за неделю» is the last 7 days (until 1.23.0 both read so).
-        total_line += t(" ({delta} с понедельника)").format(delta=_week_delta(total_now, total_prev))
-    lines.append(total_line)
-
+    lines = [t("📅 Неделя · {period}").format(period=period(*week_of(utcnow().date()))), ""]
+    for n in audience.networks:
+        lines.append(" · ".join(part for part in (f"{n.label} — {_fmt(n.count)}", change(n.delta, n.pct)) if part))
+    if len(audience.networks) > 1:
+        lines.append(" · ".join(part for part in (t("Всего — {total}").format(total=_fmt(audience.total)),
+                                                  change(audience.delta, audience.pct)) if part))
     return "\n".join(lines)
 
 
@@ -401,7 +330,6 @@ async def build_month_report(db: Database, today: date | None = None) -> str | N
         "",
     ]
 
-    growth_pct: dict[str, float] = {}
     total_now = 0
     total_base = 0
     # The total delta is only meaningful when every counted platform has a baseline.
@@ -433,28 +361,14 @@ async def build_month_report(db: Database, today: date | None = None) -> str | N
         base = base_row["count"]
         total_base += base
         diff = count_now - base
-        pct = diff / base * 100 if base > 0 else 0.0
-        if base > 0:
-            growth_pct[label] = pct
-        lines.append(f"{label} — {_fmt(count_now)} ({_signed(diff)}, {_pct(pct)})")
+        lines.append(f"{label} — {_fmt(count_now)} · {change(diff, diff / base * 100 if base > 0 else None)}")
 
     if not has_data:
         return None
 
-    if len(growth_pct) >= 2:
-        best = max(growth_pct.items(), key=lambda kv: kv[1])
-        worst = min(growth_pct.items(), key=lambda kv: kv[1])
-        lines.append("")
-        lines.append(t("🏆 Лучшая платформа: {label}, {pct}").format(label=best[0], pct=_pct(best[1])))
-        lines.append(t("🐌 Слабее всех: {label}, {pct}").format(label=worst[0], pct=_pct(worst[1])))
-
     if base_complete:
         lines.append("")
-        lines.append(
-            t("📈 Всего — {total} ({delta} за месяц)").format(
-                total=_fmt(total_now), delta=_signed(total_now - total_base)
-            )
-        )
+        lines.append(t("Всего — {total}").format(total=_fmt(total_now)) + f" · {change(total_now - total_base, None)}")
 
     return "\n".join(lines)
 

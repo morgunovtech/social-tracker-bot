@@ -56,7 +56,7 @@ async def test_a_day_without_a_landed_push_is_one_warning_and_its_end_one_recove
     assert "SOCIALBOT_INGEST_TOKEN" in text and "Тех.: последняя удачная" in text and "rejected:401" in text
     assert bot.silent == [True]
     assert buttons(bot.markups[0]) == {
-        "open:set": "⚙️ Настройки", "mute:8h": "🔕 Тихо 8 ч", "mod:outgoing:off": "⚙️ Не присылать такие",
+        "open:set": "⚙️ Настройки", "mute:8h": "🔕 Помолчать 8 ч", "mod:outgoing:off": "⚙️ Не присылать такие",
     }
     await record(bot, config, db, SITE, "timeout", "s.example.com")
     assert len(bot.messages) == 1                               # once until it recovers
