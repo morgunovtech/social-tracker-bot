@@ -265,7 +265,7 @@ async def test_alert_ack_and_no_duplicate_on_redelivery(bot, mail_config, db, wo
                              "subject": "Your password was changed", "text": ""})
     assert await _check(bot, mail_config, db) == 1
     assert worker["auth"][0] == "Bearer s3cret" and worker["acked"] == ["evt:1"]
-    assert bot.messages[0].startswith("🔴 LinkedIn: похоже на взлом — пароль изменён") and "/security" in bot.messages[0]
+    assert bot.messages[0].startswith("🔴 LinkedIn: похоже на взлом — пароль изменён") and "🛡 Безопасность" in bot.messages[0]
     assert await db.get_setting("hygiene_linkedin_pwd") == utcnow().date().isoformat()
     (event,) = await db.recent_events()
     assert event["kind"] == "password_changed"
@@ -427,8 +427,8 @@ async def test_a_mail_fills_the_checklist_and_says_so(bot, mail_config, db, work
         {"id": "evt:2", "from": GOOGLE_PHONE[0], "subject": GOOGLE_PHONE[1], "text": GOOGLE_PHONE[2]},
     ]
     assert await _check(bot, mail_config, db) == 2
-    assert bot.messages[0].endswith("✍️ Отмечено в чек-листе /security (LinkedIn): 2FA — приложение/ключ.")
-    assert bot.messages[1].endswith("✍️ Отмечено в чек-листе /security (YouTube): Почта и телефон актуальны — да.")
+    assert bot.messages[0].endswith("✍️ Отмечено в чек-листе 🛡 Безопасность (LinkedIn): 2FA — приложение/ключ.")
+    assert bot.messages[1].endswith("✍️ Отмечено в чек-листе 🛡 Безопасность (YouTube): Почта и телефон актуальны — да.")
     today = utcnow().date().isoformat()
     assert await db.get_setting("hygiene_linkedin_2fa") == "app"
     assert await db.get_setting("hygiene_linkedin_2fa_by") == f"mail:{today}"
@@ -438,5 +438,5 @@ async def test_a_mail_fills_the_checklist_and_says_so(bot, mail_config, db, work
     worker["events"].append({"id": "evt:3", "from": "security-noreply@linkedin.com",
                              "subject": "Two-step verification", "text": ""})
     await _check(bot, mail_config, db)
-    assert "Отметку «2FA» в чек-листе /security снял" in bot.messages[-1]
+    assert "Отметку «2FA» в чек-листе 🛡 Безопасность снял" in bot.messages[-1]
     assert await db.get_setting("hygiene_linkedin_2fa") == ""

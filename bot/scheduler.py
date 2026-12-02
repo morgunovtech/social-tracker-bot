@@ -324,11 +324,11 @@ async def _send_backup(bot: Bot, config: Config, db: Database, today: date | Non
             t(
                 "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
                 "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-                "восстановления пришли их заново через /setcookie и /igtoken."
+                "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
             ) if weekly else t(
                 "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
                 "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-                "восстановления пришли их заново через /setcookie и /igtoken."
+                "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
             ),
         )
         logger.info("DB backup sent (%d bytes)", len(data))

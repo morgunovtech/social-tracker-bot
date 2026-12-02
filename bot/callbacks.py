@@ -28,7 +28,6 @@ LINKEDIN = "li"
 INSTAGRAM = "ig"
 ABOUT = "about"          # «📖 Что я умею»
 ICONS = "icons"          # «❓ Значки»
-HELP = "help"            # the «❓ Помощь» of 1.0–1.4: opens «📖 Что я умею»
 CONNECTIONS = "conn"     # 🔌 Подключения: conn | conn:pick:<channel id> under the offer of a channel
 CHANNEL_PICK = f"{CONNECTIONS}:pick"
 COMMENTS = "cm"

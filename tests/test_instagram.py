@@ -272,14 +272,14 @@ async def test_profile_monitor_watches_instagram(graph, config, db):
 async def test_report_and_status_lines(config, db, insert):
     # The weekly report says what the last collection found, first.
     await tofs_status.remember_errors(db, {"instagram_token_missing": True})
-    assert "🟠 Instagram: нет токена — пришли его через /igtoken" in await summary.build(db, config)
+    assert "🟠 Instagram: нет токена — пришли его: 🔌 Подключения → 📸 Instagram" in await summary.build(db, config)
     await tofs_status.remember_errors(db, {"instagram_token_expired": True})
-    assert "🟠 Instagram: токен истёк — пришли новый через /igtoken" in await summary.build(db, config)
+    assert "🟠 Instagram: токен истёк — пришли новый: 🔌 Подключения → 📸 Instagram" in await summary.build(db, config)
 
     items = {i["name"]: i for i in (await tofs_status.build(db, config, {"instagram_token_missing": True}))["items"]}
-    assert items["Instagram"]["level"] == "warning" and items["Instagram"]["text"] == "нет токена — пришли его через /igtoken"
+    assert items["Instagram"]["level"] == "warning" and items["Instagram"]["text"] == "нет токена — пришли его: 🔌 Подключения → 📸 Instagram"
     items = {i["name"]: i for i in (await tofs_status.build(db, config, {"instagram_token_expired": True}))["items"]}
-    assert items["Instagram"]["text"] == "токен истёк — пришли новый через /igtoken"
+    assert items["Instagram"]["text"] == "токен истёк — пришли новый: 🔌 Подключения → 📸 Instagram"
 
     insert("instagram", 1234, 0)
     await tofs_status.remember_errors(db, {"instagram_token_expiring": 3})
@@ -303,7 +303,7 @@ async def test_expiring_token_alerts_once_per_token(db):
     soon = CollectOutcome(errors={"instagram_token_expiring": 6},
                           collected={"instagram": (1234, "api")})
     lines = await collection.alert_lines(db, soon)
-    assert len(lines) == 1 and lines[0].startswith("🟠 Токен Instagram истекает через 6 дн. — пришли новый через /igtoken")
+    assert len(lines) == 1 and lines[0].startswith("🟠 Токен Instagram истекает через 6 дн. — пришли новый: 🔌 Подключения → 📸 Instagram")
     assert "Generate token" in lines[0] and "debug_token: действует до 03.12.2026" in lines[0]
     soon.errors["instagram_token_expiring"] = 5
     assert await collection.alert_lines(db, soon) == []      # once, not daily
@@ -344,12 +344,12 @@ async def test_connections_and_instagram_screen(config, db):
 
 async def test_igtoken_command(graph, config, make_update, make_context, db):
     update = make_update()
-    await handlers.cmd_igtoken(update, make_context("short"))
+    await handlers._store_token(update, make_context(), "short")
     assert update.message.deleted and "слишком короткое" in update.effective_chat.sent[-1]
 
     graph["assigned"] = [{"id": "1", "username": "someone_else"}]
     update = make_update()
-    await handlers.cmd_igtoken(update, make_context(TOKEN))
+    await handlers._store_token(update, make_context(), TOKEN)
     assert "токен выдан не для @semyon" in update.effective_chat.sent[-1]
     assert await db.get_setting(ig.TOKEN_KEY) is None
 
@@ -357,7 +357,7 @@ async def test_igtoken_command(graph, config, make_update, make_context, db):
     graph["user"]["username"] = "Semyon"
     await db.set_setting("instagram_token_alerted", "1")
     update = make_update()
-    await handlers.cmd_igtoken(update, make_context(TOKEN))
+    await handlers._store_token(update, make_context(), TOKEN)
     assert update.message.deleted and "✅ Токен сохранён" in update.effective_chat.sent[-1]
     assert "@Semyon, 1 234 подписчиков" in update.effective_chat.sent[-1]
     assert await db.get_setting(ig.TOKEN_KEY) == TOKEN and await db.get_setting(ig.USER_ID_KEY) == USER_ID
@@ -370,14 +370,14 @@ async def test_igtoken_command(graph, config, make_update, make_context, db):
     graph["debug"] = {"data": {"is_valid": True, "expires_at": at}}
     await db.set_setting(ig.EXPIRY_ALERTED_KEY, "1")
     update = make_update()
-    await handlers.cmd_igtoken(update, make_context(TOKEN))
+    await handlers._store_token(update, make_context(), TOKEN)
     date = datetime.fromtimestamp(at, await get_report_tz(db, config)).strftime("%d.%m.%Y")
     assert f"Действует до {date}" in update.effective_chat.sent[-1]
     assert await db.get_setting(ig.EXPIRY_ALERTED_KEY) == "0"
 
     graph["status"] = 190
     update = make_update()
-    await handlers.cmd_igtoken(update, make_context("EAAdead" + "z" * 100))
+    await handlers._store_token(update, make_context(), "EAAdead" + "z" * 100)
     assert "Instagram отклонил токен" in update.effective_chat.sent[-1]
     assert await db.get_setting(ig.TOKEN_KEY) == TOKEN  # the working one stays
 

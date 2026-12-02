@@ -95,8 +95,8 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
     if needed:
         if await db.get_setting("linkedin_baseline_alerted") != "1":
             await db.set_setting("linkedin_baseline_alerted", "1")
-            head = t("🟠 LinkedIn: по cookie получено {count} — первое число подтверди командой /linkedin {raw}, "
-                     "дальше буду собирать сам").format(count=_fmt(needed), raw=needed)
+            head = t("🟠 LinkedIn: по cookie получено {count} — первое число введи сам: 🔌 Подключения → "
+                     "💼 LinkedIn → «✏️ Ввести число вручную», дальше буду собирать сам").format(count=_fmt(needed))
             alerts.append(humanize.alert(head, "linkedin_baseline"))
     elif "linkedin" in outcome.collected:
         await db.set_setting("linkedin_baseline_alerted", "0")
@@ -105,7 +105,7 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
         if await db.get_setting("cookie_expired_alerted") != "1":
             await db.set_setting("cookie_expired_alerted", "1")
             alerts.append(humanize.alert(
-                t("🟠 LinkedIn cookie истёк или отклонён — обнови через /setcookie"), "cookie_expired",
+                t("🟠 LinkedIn cookie истёк или отклонён — пришли новый: 🔌 Подключения → 💼 LinkedIn"), "cookie_expired",
                 t("LinkedIn отправил на вход вместо профиля"),
             ))
     elif outcome.collected.get("linkedin", (None, None))[1] == "cookie":
@@ -116,12 +116,12 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
             await db.set_setting("instagram_token_alerted", "1")
             if outcome.errors.get("instagram_token_expired"):
                 alerts.append(humanize.alert(
-                    t("🟠 Instagram отклонил токен: истёк или отозван — пришли новый через /igtoken"), "token_rejected",
+                    t("🟠 Instagram отклонил токен: истёк или отозван — пришли новый: 🔌 Подключения → 📸 Instagram"), "token_rejected",
                     t("Graph API: ошибка авторизации"),
                 ))
             else:
                 alerts.append(humanize.alert(
-                    t("🟠 Instagram подключён, но токена нет — пришли его через /igtoken"), "token_missing",
+                    t("🟠 Instagram подключён, но токена нет — пришли его: 🔌 Подключения → 📸 Instagram"), "token_missing",
                     "INSTAGRAM_USERNAME",
                 ))
     elif "instagram" in outcome.collected:
@@ -135,7 +135,7 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
             expiry = await ig.get_expiry(db)
             date = expiry.astimezone(tz).strftime("%d.%m.%Y") if isinstance(expiry, datetime) else "?"
             alerts.append(humanize.alert(
-                t("🟠 Токен Instagram истекает через {left} {d} — пришли новый через /igtoken").format(
+                t("🟠 Токен Instagram истекает через {left} {d} — пришли новый: 🔌 Подключения → 📸 Instagram").format(
                     left=left, d=plural(left, "дн.", "дн.", "дн.")),
                 "token_expiring", t("debug_token: действует до {date}").format(date=date),
             ))

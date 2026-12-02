@@ -357,19 +357,19 @@ def test_the_password_buttons_store_a_day_or_a_range():
 
 
 async def test_overall_counts_what_is_known_and_names_the_worst_problem(config, db):
-    assert await hygiene.report_line(db, config) == "🛡 Безопасность: пока ничего не проверено — /security"
+    assert await hygiene.report_line(db, config) == "🛡 Безопасность: пока ничего не проверено"
 
     today = utcnow().date().isoformat()
     for key, value in {"2fa": "on", "backup": "yes", "sessions": "yes", "unique": "yes", "pwd": today}.items():
         await hygiene.set_answer(db, "telegram", key, value)
     summary = await hygiene.overall(db, config)
     assert (summary.known, summary.total, summary.problems) == (4, 4 + 4 + 3, ())      # «unique» is advice
-    assert await hygiene.report_line(db, config) == "🛡 Безопасность: проверено 4 из 11, проблем нет — /security"
+    assert await hygiene.report_line(db, config) == "🛡 Безопасность: проверено 4 из 11, проблем нет"
 
     await hygiene.set_answer(db, "linkedin", "2fa", "off")
     await hygiene.set_answer(db, "youtube", "recovery", "no")
     line = await hygiene.report_line(db, config)
-    assert line == "🛡 Безопасность: проверено 6 из 11, 🟠 LinkedIn · 2FA: нет и ещё 1 — /security"
+    assert line == "🛡 Безопасность: проверено 6 из 11, 🟠 LinkedIn · 2FA: нет и ещё 1"
 
 
 async def test_overall_puts_the_most_valuable_advice_first(config, db):
@@ -385,7 +385,7 @@ async def test_overall_puts_the_most_valuable_advice_first(config, db):
 
 async def test_nudge_advises_once_then_only_on_problems(config, db, monkeypatch):
     first = await hygiene.nudge(db, config)
-    assert first.startswith("🛡 Безопасность: пока ничего не проверено") and first.endswith("/security")
+    assert first.startswith("🛡 Безопасность: пока ничего не проверено") and first.endswith("🛡 Безопасность")
     assert "совет один раз" in first and "уникальный пароль" in first and "резервные коды 2FA" in first
     assert "LinkedIn: сохрани резервные коды" in first                 # YouTube's are an item, not advice
     assert "подключи их: 🔌 Подключения" in first                      # no security mails yet

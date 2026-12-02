@@ -80,9 +80,9 @@ async def test_first_collect_records_everything_but_an_unconfirmed_linkedin_numb
     # The page carries other profiles' counters: the first cookie value is confirmed by hand, not stored.
     assert outcome.errors == {"linkedin_baseline_needed": 4520} and not outcome.drops and not outcome.milestones
     report = await summary.build(db, config)                           # the weekly report says it first
-    assert report.split("\n\n")[1].startswith("🟠 LinkedIn: по cookie получено 4") and "/linkedin 4520" in report
+    assert report.split("\n\n")[1].startswith("🟠 LinkedIn: по cookie получено 4") and "💼 LinkedIn" in report
     alerts = await _build_alerts(db, config, outcome)
-    assert alerts and "/linkedin 4520" in alerts[0] and await _build_alerts(db, config, outcome) == []   # said once
+    assert alerts and "«✏️ Ввести число вручную»" in alerts[0] and await _build_alerts(db, config, outcome) == []   # said once
 
     await db.upsert("linkedin", 4500, source="manual")                 # the owner confirmed
     outcome = await collect_and_report(bot, config, db)
@@ -124,7 +124,7 @@ async def test_failures_and_cookie_state(bot, config, db, collectors):
         "linkedin_cookie_expired": True,
         "linkedin_cookie_aging": 340,
     }
-    assert "🟠 LinkedIn: cookie истёк — обнови через /setcookie" in await summary.build(db, config)
+    assert "🟠 LinkedIn: cookie истёк — пришли новый: 🔌 Подключения → 💼 LinkedIn" in await summary.build(db, config)
 
 
 async def test_disabled_platform_is_not_collected(bot, config, db, collectors):
@@ -244,7 +244,7 @@ async def test_hygiene_reminder_rides_with_the_report(bot, config, db, insert, f
     insert("telegram", 1000, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[-1].startswith("🛡 Безопасность") and "/security" in bot.messages[-1]
+    assert bot.messages[-1].startswith("🛡 Безопасность") and "Открыть чек-лист: 🛡 Безопасность" in bot.messages[-1]
     bot.messages.clear()
     await _scheduled_job(bot, config, db, job_scheduler)  # next day: not again for a month
     assert not any(m.startswith("🛡") for m in bot.messages)

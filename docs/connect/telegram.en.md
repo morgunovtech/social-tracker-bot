@@ -20,7 +20,7 @@ Two minutes. You need a channel where you are the owner or an admin who can add 
 
 Everything comes through the Telegram Bot API, and only what Telegram shows any admin bot: the subscriber count, the title, description, avatar, the list of admins; joins and leaves — with the name and the invite link; posts and their reaction counts. Views, forwards and citations are not in the Bot API — they stay in Telegram's own statistics. None of it leaves your server. Joins and leaves with names are kept for 90 days.
 
-Once a week the bot also opens the links in the profile's description — one request per hop, sending nothing of yours (the «Profile links» check, switched off in /modules).
+Once a week the bot also opens the links in the profile's description — one request per hop, sending nothing of yours (the «Profile links» check, switched off in ⚙️ Settings → 🧩 Monitors).
 
 ## How to switch it off and remove it
 

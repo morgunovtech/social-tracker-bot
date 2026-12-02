@@ -49,10 +49,6 @@ VIA_LABELS = {VIA_LINK: "по ссылке без имени", VIA_REQUEST: "п�
 
 # A post's kind, by its attachment; a service message is not a post.
 POST_KINDS = ("photo", "video", "animation", "document", "audio", "voice", "video_note", "sticker", "poll", "text")
-POST_LABELS = {
-    "text": "текст", "photo": "фото", "video": "видео", "animation": "GIF", "document": "файл", "audio": "аудио",
-    "voice": "голосовое", "video_note": "кружок", "sticker": "стикер", "poll": "опрос",
-}
 
 # A custom emoji has no character to show; a paid reaction is a star.
 CUSTOM_EMOJI = "🙂"
