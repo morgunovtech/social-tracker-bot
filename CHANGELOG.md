@@ -2,6 +2,13 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.27.1 — 2026-12-02
+
+A follow-up to 1.25.5. No new settings, keys or requests.
+
+**🔗 Проверка ссылок**
+- **A typo of a short brand is caught again.** 1.25.5 stopped comparing words shorter than six letters with a brand by one letter of difference, because that read mail.ru as Google and avto.ru as Авито — and with it went `gmial.com`, `appple.com`, `steaam.com`. For a word of four or five letters (gmail, apple, steam, avito, tbank, payme, ozon, uzum) two slips are 🟠 now: two neighbouring letters swapped, and one letter typed twice. Neither makes another real word, so mail.ru, avto.ru, stream.com and bank.ru stay clean. A letter dropped or replaced in a short word is still not judged.
+
 ## 1.27.0 — 2026-12-02
 
 **Every screen by the rules of «🧾 Итоги недели».** The weekly report was rebuilt in 1.21–1.22: one fact once, a fact a line, what needs you first, nothing about what is off, one name for one thing, dates in words. The rest of the bot had not caught up; an audit of every screen found one bug and a list of places that broke those rules.

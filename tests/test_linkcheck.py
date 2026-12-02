@@ -74,7 +74,8 @@ def _kinds(url, shown=None):
     ("https://paypal.xyz", "PayPal"),                  # the brand in another zone
     ("https://google.top/login", "Google"),            # … of a brand with country sites too (1.25.5)
     ("https://yandex.click/x", "Яндекс"),
-    ("https://tinkof.ru", "Т-Банк"),                   # one letter less
+    # one letter less; a short word: two letters swapped, one typed twice (1.27.1)
+    ("https://tinkof.ru", "Т-Банк"), ("https://gmial.com", "Google"), ("https://appple.com", "Apple"),
 ])
 def test_a_site_dressed_up_as_a_brand(url, brand):
     signal = next(s for s in addr.signals(addr.parse(url)) if s.kind == "lookalike")
@@ -87,7 +88,7 @@ def test_a_site_dressed_up_as_a_brand(url, brand):
     "https://ozone.com", "https://payment.com", "https://example.com",
     # One letter from a short brand word, and real sites: all read 🟠 until 1.25.5.
     "https://mail.ru/", "https://e.mail.ru/inbox", "https://email.com", "https://avto.ru", "https://stream.com",
-    "https://bank.ru", "https://team.com", "https://apply.com", "https://paypay.ne.jp", "https://amazon.co.uk",
+    "https://bank.ru", "https://team.com", "https://apply.com", "https://gmails.com", "https://stean.com", "https://paypay.ne.jp", "https://amazon.co.uk",
 ])
 def test_real_and_unrelated_sites_are_not_lookalikes(url):
     assert "lookalike" not in [kind for _, kind in _kinds(url)]

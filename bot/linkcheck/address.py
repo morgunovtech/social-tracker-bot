@@ -333,6 +333,13 @@ def _distance(a: str, b: str) -> int:
     return rows[len(a)][len(b)]
 
 
+def _slip(text: str, word: str) -> bool:
+    """text is word with two neighbouring letters swapped or one letter typed
+    twice — given that the two are one edit apart."""
+    return sorted(text) == sorted(word) or (len(text) > len(word) and any(
+        text[i] == text[i + 1] and text[:i] + text[i + 1:] == word for i in range(len(word))))
+
+
 def _official(brand: Brand, site: str) -> bool:
     if site in brand.sites:
         return True
@@ -365,18 +372,18 @@ def impersonated(address: Address) -> Brand | None:
         if _official(brand, address.site) or any(_official(b, address.site) for b in BRANDS if b.name == brand.name):
             continue
         word = brand.word
-        if skeleton == word and label != word:                     # «paypa1», «раураl»
+        if skeleton == word:                     # «paypal.xyz», «google.top», «paypa1», «раураl»
             return brand
-        if label == word:                                          # «paypal.xyz», «google.top»
+        # «paypal-secure», «telegrampremium», «accounts.google.com.verify.ru»
+        if word in words or word in sub_labels or (len(word) >= 6 and word in skeleton):
             return brand
-        if word in words or (len(word) >= 6 and word in skeleton):  # «paypal-secure», «telegrampremium»
-            return brand
-        # One letter off — for a word of six letters or more: a shorter one is
-        # one letter from a real site («gmail» — mail.ru, «avito» — avto.ru,
-        # «steam» — stream.com, «tbank» — bank.ru; all read 🟠 until 1.25.5).
-        if len(word) >= 6 and skeleton not in NOT_LOOKALIKES and _distance(skeleton, word) == 1:   # «gooogle», «tinkof»
-            return brand
-        if word in sub_labels:                                      # «accounts.google.com.verify.ru»
+        # One letter off, «gooogle», «tinkof» — for a word of six letters or more:
+        # a shorter one is one letter from a real site («gmail» — mail.ru, «avito»
+        # — avto.ru, «steam» — stream.com, «tbank» — bank.ru; all read 🟠 until
+        # 1.25.5). A word of four or five: only the slips that make no other real
+        # word — two letters swapped, one typed twice («gmial», «appple»; 1.27.1).
+        if (skeleton not in NOT_LOOKALIKES and _distance(skeleton, word) == 1
+                and (len(word) >= 6 or (len(word) >= 4 and _slip(skeleton, word)))):
             return brand
     return None
 
