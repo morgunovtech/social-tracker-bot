@@ -9,7 +9,7 @@ report. Views, forwards and the citation index are not in the Bot API:
 those stay with Telegram's own statistics.
 
 Nothing here is alerted — a drop in followers is the followers monitor's
-job. The switch in /modules decides whether events are recorded at all: a
+job. The switch in 🧩 Мониторинги decides whether events are recorded at all: a
 join or a leave names a person, and switched off the bot keeps nothing.
 """
 

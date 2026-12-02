@@ -47,7 +47,7 @@ class Platform:
 
     id: str
     label: str
-    short: str             # column header in the combined /history table
+    short: str             # column header in the combined «📋 По дням» table
     account: str           # whose security the hygiene checklist is about
     checklist: str = "generic"
     # Watched public profile fields: name -> (label, kind). Empty = not supported.
@@ -57,7 +57,7 @@ class Platform:
         raise NotImplementedError
 
     def target(self, config: Config) -> str:
-        """What is tracked, for /modules: a channel, a profile URL."""
+        """What is tracked, for 🔌 Подключения: a channel, a profile URL."""
         raise NotImplementedError
 
     async def collect(self, ctx: Context) -> Snapshot:

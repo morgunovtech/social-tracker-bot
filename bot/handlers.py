@@ -87,7 +87,7 @@ _BARE_SITE = re.compile(r"^[^\s/@]+\.[^\W\d_]{2,}(?:[/?#]\S*)?$")
 # A service-account key file is small; anything bigger is not one.
 KEY_FILE_MAX_BYTES = 20_000
 
-# Longest /history period: keeps the table under Telegram's 4096-char message limit.
+# Longest period of «📋 По дням»: keeps the table under Telegram's 4096-char message limit.
 HISTORY_MAX_DAYS = 90
 
 # Bot API getFile refuses files above 20 MB.
@@ -96,7 +96,6 @@ RESTORE_MAX_BYTES = 20 * 1024 * 1024
 # Messages queued while the bot restarts (a deploy) are handled after start;
 # older ones (a long outage) are dropped rather than replayed.
 PENDING_MAX_AGE = timedelta(minutes=10)
-# Commands whose argument is a secret: a stale one is deleted from the chat, not just dropped.
 
 # What the bot asks Telegram for. Joins and leaves (chat_member) and the
 # reactions on posts (message_reaction_count) are not sent unless asked
@@ -422,7 +421,7 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 # ---------------------------------------------------------------------------
 
 def collect_lock(bot_data: dict) -> asyncio.Lock:
-    """The one lock around a collection: /now, the 🔄 button and the scheduler's
+    """The one lock around a collection: the 🔄 button and the scheduler's
     daily run (bot/scheduler.py) share it, so two collections never overlap."""
     return bot_data.setdefault("collect_lock", asyncio.Lock())
 

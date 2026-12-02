@@ -203,7 +203,7 @@ NO_CHANGE = "😴 Без изменений за неделю — всё ста�
 
 async def send_report(bot: Bot, config: Config, db: Database, asked: bool = False) -> None:
     """The weekly report (bot/summary.py): on the report days, and at any
-    moment by «🧾 Итоги недели» or /summary (asked) — the same message, then
+    moment by «🧾 Итоги недели» (asked) — the same message, then
     the 30-day chart. «Коротко без изменений» turns a quiet week into one line
     on schedule; asked for, the report is whole. A report held by a mute goes
     out with the digest, and the chart, which a digest can't hold, stays out;
@@ -233,7 +233,7 @@ def _report_actions(config: Config) -> tuple[str, ...]:
 
 
 async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOutcome) -> None:
-    """Send proactive alerts for a collection pass, scheduled or manual (/now).
+    """Send proactive alerts for a collection pass, scheduled or manual («🔄 Обновить данные»).
 
     Must run after every collect: the next pass compares against the stored
     value, so a drop or spike that isn't alerted now is never alerted.
@@ -305,7 +305,7 @@ async def _send_backup(bot: Bot, config: Config, db: Database, today: date | Non
     today (the owner's local date) names the file.
 
     The LinkedIn cookie and the Instagram token are wiped from the copy:
-    /setcookie and /igtoken delete them from the chat, so the backup must not
+    the message that brings either is deleted from the chat, so the backup must not
     bring them back.
     """
     try:
@@ -392,7 +392,7 @@ async def _scheduled_job(
     daily outputs: instant problem alerts, retries for failed platforms, monthly
     digest (1st), weekly DB backup (Sunday), watchdog ping.
 
-    lock is handlers.collect_lock: a /now in progress is waited for, never
+    lock is handlers.collect_lock: a manual collection in progress is waited for, never
     doubled.
     """
     lock = lock or asyncio.Lock()
@@ -641,7 +641,7 @@ async def reschedule(scheduler: AsyncIOScheduler, db: Database, config: Config) 
 async def setup_scheduler(
     bot: Bot, config: Config, db: Database, lock: asyncio.Lock | None = None
 ) -> AsyncIOScheduler:
-    """lock: handlers.collect_lock, so the daily run and /now never collect at once."""
+    """lock: handlers.collect_lock, so the daily run and «🔄 Обновить данные» never collect at once."""
     dow, hour, minute = await get_report_schedule(db, config)
     tz = await get_report_tz(db, config)
     scheduler = AsyncIOScheduler(timezone=UTC)
@@ -662,7 +662,7 @@ async def setup_scheduler(
         id="deploy_watch",
         replace_existing=True,
     )
-    # Every minute: what quiet hours or /mute held back goes out as one digest.
+    # Every minute: what quiet hours or a mute held back goes out as one digest.
     scheduler.add_job(
         notifier.flush_queue,
         trigger=IntervalTrigger(minutes=1, timezone=UTC),

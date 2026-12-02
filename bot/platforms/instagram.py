@@ -229,7 +229,7 @@ async def fetch_instagram_profile(
 
 
 # ---------------------------------------------------------------------------
-# Token storage: DB (set via /igtoken) > env (INSTAGRAM_ACCESS_TOKEN)
+# Token storage: DB (sent in the chat, «🔑 Прислать токен») > env (INSTAGRAM_ACCESS_TOKEN)
 # ---------------------------------------------------------------------------
 
 async def get_active_token(db: Database, config) -> str | None:
@@ -294,7 +294,7 @@ class Instagram(Platform):
     async def collect(self, ctx: Context) -> Snapshot:
         token = await get_active_token(ctx.db, ctx.config)
         if not token:
-            # Not an error: retrying won't help until /igtoken, which the report asks for.
+            # Not an error: retrying won't help until a token is sent, which the report asks for.
             return Snapshot(None, flags={"instagram_token_missing": True})
         try:
             user_id = await get_account_id(ctx.db, ctx.config, ctx.session, token)
@@ -310,7 +310,7 @@ class Instagram(Platform):
             return Snapshot(None, flags={"instagram_token_expired": True})
         flags: dict[str, bool | int] = {}
         if count is not None:
-            # Once a day with the collect: an env token never passes /igtoken.
+            # Once a day with the collect: an env token never passes the «🔑 Прислать токен» step.
             expiry = await refresh_expiry(ctx.db, ctx.session, token)
             if expiry and expiry != NEVER:
                 left = days_left(parse_utc(expiry))

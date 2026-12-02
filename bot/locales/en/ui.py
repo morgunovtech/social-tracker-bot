@@ -205,7 +205,7 @@ STRINGS: dict[str, str] = {
     "пункт чек-листа, о котором ещё нет ни письма, ни твоей отметки": (
         "a checklist item with neither an email nor your own mark yet"
     ),
-    # 🔔 Когда писать: quiet hours and /mute (bot/ui.py when_to_write, bot/notifier.py)
+    # 🔔 Когда писать: quiet hours and «🔕 Помолчать…» (bot/ui.py when_to_write, bot/notifier.py)
     "🔔 Когда писать: {when}": "🔔 When to write: {when}",
     "🔔 Когда писать": "🔔 When to write",
     "тихие часы {hours}": "quiet hours {hours}",

@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS security_events (
 );
 """
 
-# Notifications held back by quiet hours or /mute (bot/notifier.py), delivered
+# Notifications held back by quiet hours or a mute (bot/notifier.py), delivered
 # as one digest of headlines when the silence ends. markup is the inline
 # keyboard as JSON. shown_at is NULL while a row waits; once the digest with
 # its headline went out, the full text stays for «ℹ️ N» under the digest
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS pending_notifications (
     shown_at TIMESTAMP
 );
 """
-# The queue keeps the newest this many waiting rows: a week of /mute must not
+# The queue keeps the newest this many waiting rows: a long silence must not
 # turn into a hundred-message morning.
 PENDING_MAX = 100
 
@@ -222,12 +222,12 @@ def _remember_secret(key: str, value: str | None) -> None:
 
 # Retention, applied once a day by the scheduler (prune). A join and a flagged
 # comment name a person, and the weekly backup carries every row to the chat,
-# so nothing stays longer than a screen reads it: /channel and /comments look
+# so nothing stays longer than a screen reads it: 📣 Канал and 💬 Комментарии look
 # 30 days back, the report 7.
-REVIEW_OK_KEEP_DAYS = 30          # comments the model called fine: only a count on /comments
+REVIEW_OK_KEEP_DAYS = 30          # comments the model called fine: only a count on 💬 Комментарии
 REVIEW_FLAGGED_KEEP_DAYS = 180    # cards: their buttons keep working for a while
 CHANNEL_EVENTS_KEEP_DAYS = 90     # joins and leaves, with names
-HELD_KEEP_DAYS = 7                # full texts behind a digest's «ℹ️ N»: as long as the longest /mute
+HELD_KEEP_DAYS = 7                # full texts behind a digest's «ℹ️ N»: a week, the longest /mute before 1.26.0
 API_USAGE_KEEP_DAYS = 90          # what the comment check spent: 💬 Комментарии reads 7 days
 
 
