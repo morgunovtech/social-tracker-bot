@@ -156,6 +156,41 @@ async def test_the_first_check_says_what_is_known_then_only_what_is_new(bot, con
     assert bot.messages[2].startswith("🟠 Почта в новых утечках: 2\n• me@x.io — Canva (2013)\n• me@x.io — Dropbox")
 
 
+async def test_an_address_added_later_is_a_first_check_not_an_alert(bot, config, db, hibp):
+    """Its breaches of years ago came as «🟠 Почта в новых утечках» (until 1.25.5)."""
+    await db.set_setting(leaks.EMAILS_KEY, "me@x.io")
+    hibp.found = {"me@x.io": [LINKEDIN], "old@z.io": [ADOBE]}
+    assert await leaks.run(bot, config, db) == 1
+    await db.set_setting(leaks.EMAILS_KEY, "me@x.io, old@z.io")
+    assert await leaks.run(bot, config, db, force=True) == 1
+    assert bot.messages[1].startswith("🔓 Утечки почты — первая проверка: 1\n• old@z.io — Adobe (2013)")
+    assert bot.silent == [True, True]
+    # A new breach of the known address and a new address at once: the alert and the quiet list.
+    await db.set_setting(leaks.EMAILS_KEY, "me@x.io, old@z.io, work@y.io")
+    hibp.found["me@x.io"] = [LINKEDIN, {**ADOBE, "Name": "Canva", "Title": "Canva"}]
+    assert await leaks.run(bot, config, db, force=True) == 2
+    assert bot.messages[2].startswith("✅ Утечки почты: ни одного из адресов (1) нет в известных утечках")
+    assert bot.messages[3].startswith("🟠 Почта в утечке: me@x.io — Canva")
+
+
+async def test_a_removed_address_leaves_the_screen_at_once(make_update, make_context, bot, config, db, hibp):
+    hibp.found = {"me@x.io": [LINKEDIN], "work@y.io": [ADOBE]}
+    await leaks.run(bot, config, db)
+    context = make_context()
+    context.user_data["awaiting"] = "leak_emails"
+    await handlers.input_conv_value(make_update(text="me@x.io"), context)
+    found = await leaks.state(db)
+    assert found["breaches"] == {"me@x.io": ["LinkedIn"]} and list(found["info"]) == ["LinkedIn"]
+    assert "Adobe" not in (await ui.leaks_screen(db, config)).text
+
+
+async def test_check_now_without_a_key_says_why(make_update, make_context, db):
+    await db.set_setting(leaks.EMAILS_KEY, "")
+    update = make_update(callback=f"{cb.LEAKS}:now")
+    await handlers.on_callback(update, make_context())
+    assert update.callback_query.answers[0]["text"] == "Для проверки нужны ключ HIBP и почты"
+
+
 async def test_a_clean_first_check_is_said_once(bot, config, db, hibp):
     await leaks.run(bot, config, db)
     assert bot.messages == ["✅ Утечки почты: ни одного из адресов (2) нет в известных утечках. Проверяю раз в неделю."]
@@ -211,6 +246,10 @@ async def test_due_once_a_week(db):
     "You've been pwned in the Example data breach",
     "You\u2019ve been pwned!",
     "Fwd: Have I Been Pwned: new breach notification",
+    # The breach's own name holds an account word: read as account mail until 1.25.5.
+    "You're one of 763,117,241 people pwned in the Verifications.io data breach",
+    "You've been pwned in the Example Payments data breach",
+    "New breach: SubscriptionBox",
 ])
 def test_hibps_notification_is_a_breach(subject):
     mail = Mail(id="evt:1", sender="noreply@haveibeenpwned.com", subject=subject, text="")

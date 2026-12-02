@@ -2,6 +2,22 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.25.5 — 2026-12-01
+
+What a review of 1.24 and 1.25 found, fixed. No new settings, keys or requests.
+
+**🔗 Проверка ссылок**
+- **mail.ru is not «a site dressed up as Google».** A site one letter from a brand's word read 🟠: mail.ru and email.com as Google («gmail»), avto.ru as Авито, stream.com as Steam, bank.ru as Т-Банк. The one-letter rule now needs a word of six letters or more; a short word still counts when it stands whole in the address («gmail-login.ru») or is written with look-alike letters.
+- **A link's text that is a phrase is not an address.** «Читать на vc.ru» leading to vc.ru read 🟠 «текст ссылки — одно, а ведёт на другое»: any text with a dot in it was compared as a site. Now only a text without spaces is.
+- **google.top is not Google's site.** A brand with country sites (Google, Яндекс, Amazon) had its word accepted in any zone, so `google.top` and `yandex.click` got no warning — and, counted as the brand's own platform, lost URLhaus's verdict as well. Only a country's zone counts now (`google.de`, `amazon.co.uk`); the rest read 🟠 like `paypal.xyz`.
+- **VirusTotal on a shared site judges nothing.** Its verdict is about the whole domain, so a harmless link on a file host — catbox.moe, mediafire.com — could read 🔴 for other people's uploads. On a site anyone uploads to it no longer decides, as URLhaus since 1.25.3.
+
+**🔓 Утечки почты**
+- **A breach whose name holds an account word is still a breach.** HIBP's mail «…pwned in the Verifications.io data breach» was taken for its account mail («verification») and reached you as ℹ️. «pwned» in the subject now decides first, and the account words count as whole words only.
+- **An address added later gets a quiet first check.** Its breaches of years ago came as «🟠 Почта в новых утечках». Now they come once as a list, like the first check; 🟠 is for a breach that appeared since the address was last looked up.
+- **An address taken off the list leaves the screen at once**, not after the next weekly check.
+- «🔄 Проверить сейчас» pressed on an older screen, with the key or the addresses gone, says so and shows the screen as it is.
+
 ## 1.25.4 — 2026-12-01
 
 Docs and the setup skill only; the bot is unchanged since 1.25.3. What 1.24 and 1.25 added — 🔓 Утечки почты and 🔗 Проверка ссылок — was in the README's feature list and in its own guides, but not everywhere the bot is described.

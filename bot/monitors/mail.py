@@ -312,7 +312,12 @@ def kind_of(mail: Mail) -> Kind | None:
     subject = _FWD_PREFIX.sub("", mail.subject)
     if sender_of(mail)[0] == HIBP:
         text = _normalize(subject).replace(HIBP.lower(), "")
-        if any(w in text for w in HIBP_ACCOUNT):
+        # «pwned» first: a breach's own name may hold an account word («pwned
+        # in the Verifications.io data breach» read as account mail until
+        # 1.25.5) — and the account words as whole words only.
+        if "pwned" in text:
+            return BREACH
+        if any(re.search(rf"\b{re.escape(w)}\b", text) for w in HIBP_ACCOUNT):
             return None
         return BREACH if any(w in text for w in BREACH.words) else None
     kind = _match(subject, _SUBJECT_KINDS)

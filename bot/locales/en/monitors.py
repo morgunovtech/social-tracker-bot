@@ -699,6 +699,7 @@ STRINGS: dict[str, str] = {
     "Теперь пришли почты: «📧 Почты».": "Now send the addresses: «📧 Addresses».",
     "✅ Ключ HIBP принят.": "✅ HIBP accepted the key.",
     "⏳ Проверяю — по несколько секунд на почту": "⏳ Checking — a few seconds an address",
+    "Для проверки нужны ключ HIBP и почты": "The check needs the HIBP key and the addresses",
     "❌ HIBP не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».":
         "❌ HIBP did not accept the key: {reason}. Send it again or press «✖️ Cancel».",
     "Почты убраны": "Addresses removed",

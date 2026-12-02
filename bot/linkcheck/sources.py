@@ -384,6 +384,8 @@ async def virustotal(session: aiohttp.ClientSession, key: str, address: Address)
     detail = {"malicious": malicious, "suspicious": suspicious, "total": total}
     if attributes.get("creation_date"):
         detail["created"] = datetime.fromtimestamp(int(attributes["creation_date"]), UTC)
+    if shared(address):            # a file host, a brand's own site: the verdict is about others' uploads
+        return Answer("virustotal", "clean", (), detail)
     if malicious >= 2:
         return Answer("virustotal", "listed", ("malicious",), detail)
     if malicious == 1 or suspicious >= 2:
