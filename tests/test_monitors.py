@@ -270,7 +270,9 @@ def test_unknown_is_not_a_failure():
     best = _marks(**{"2fa": "app", "backup": "yes", "recovery": "yes", "pwd": today.isoformat()})
     assert hygiene.account(YOUTUBE, best, today) == hygiene.Summary(4, 4, ())
 
-    weak = _marks(**{"2fa": "sms", "pwd": (today - timedelta(days=400)).isoformat()})
+    # Dated today: an undated day 400 days back can fall where _undated_tap reads
+    # it as the «больше года» button of 1.22.1 (it did from 2026-12-07 on).
+    weak = {k: hygiene.Mark(v, hygiene.BY_YOU, today) for k, v in (("2fa", "sms"), ("pwd", str(today - timedelta(400))))}
     summary = hygiene.account(YOUTUBE, weak, today)
     assert (summary.known, summary.total) == (2, 4)
     recs = [p.todo for p in summary.problems]              # the most important first

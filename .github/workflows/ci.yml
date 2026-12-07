@@ -31,7 +31,14 @@ jobs:
       - run: ruff check .
       # The code may shrink, not grow: logical lines against [tool.loc.budget].
       - run: python -m botkit.loc --check
-      - run: pytest -q
+      # Coverage for SonarCloud: one leg (the image's Python) uploads it.
+      - run: pytest -q --cov=bot --cov-report=xml
+      - if: matrix.python == '3.15'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-python
+          path: coverage.xml
+          retention-days: 1
       # Known vulnerabilities in the pinned dependencies fail the build:
       # the fix is a version bump (Dependabot opens it).
       # botkit is our own wheel from a GitHub release, not on PyPI: pip-audit
@@ -80,8 +87,42 @@ jobs:
           cache-dependency-path: mail-worker/package-lock.json
       # No lifecycle scripts: the one dependency (postal-mime) is plain JS.
       - run: npm ci --ignore-scripts
-      - run: npm test
+      # npm test plus an lcov report for SonarCloud. Its paths are relative
+      # to mail-worker/; Sonar reads them from the repository root.
+      - run: |
+          npm run test:coverage
+          sed -i 's#^SF:#SF:mail-worker/#' lcov.info
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-mail-worker
+          path: mail-worker/lcov.info
+          retention-days: 1
       - run: npm audit --omit=dev
+
+  # SonarCloud (Automatic Analysis is off: this is the only analysis), with the
+  # coverage of both test jobs. Not a required check. Dependabot and fork PRs
+  # get no secrets: the scan is skipped there, not failed.
+  sonarcloud:
+    name: SonarCloud
+    needs: [test, mail-worker]
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - if: env.SONAR_TOKEN != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # blame and new-code detection need the history
+      - if: env.SONAR_TOKEN != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      # coverage.xml lands at the root, lcov.info too: put it back under mail-worker/.
+      - if: env.SONAR_TOKEN != ''
+        run: mv lcov.info mail-worker/lcov.info
+      - if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
 
   # The image on ghcr.io — for running the bot on any machine with Docker
   # without cloning or building: every green main publishes :latest and
