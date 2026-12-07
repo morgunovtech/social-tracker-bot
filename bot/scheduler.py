@@ -334,7 +334,7 @@ async def _send_backup(bot: Bot, config: Config, db: Database, today: date | Non
 def _bot_username(bot) -> str | None:
     try:
         return bot.username if bot is not None else None
-    except Exception:   # not initialised yet (tests, early start)
+    except (RuntimeError, AttributeError):   # not initialised yet (early start) or a stand-in bot
         return None
 
 

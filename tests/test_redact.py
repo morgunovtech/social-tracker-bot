@@ -44,3 +44,11 @@ async def test_secrets_sent_in_the_chat_are_masked_by_value(config, db, monkeypa
     monkeypatch.setattr(dbmod, "_known_secrets", set())
     await Database(config.db_path).init()
     assert line(f"graph said no to {token}") == "graph said no to <secret>"
+
+
+def test_log_level_comes_from_the_environment(monkeypatch):
+    from bot import main
+    for raw, want in (("", logging.INFO), ("debug", logging.DEBUG), (" WARNING ", logging.WARNING),
+                      ("loud", logging.INFO), ("Level 7", logging.INFO)):
+        monkeypatch.setenv("LOG_LEVEL", raw)
+        assert main.log_level() == want, raw

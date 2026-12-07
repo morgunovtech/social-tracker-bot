@@ -118,8 +118,8 @@ def app_password(raw: str) -> str:
 def _logout(conn: imaplib.IMAP4) -> None:
     try:
         conn.logout()
-    except Exception:
-        pass
+    except (imaplib.IMAP4.error, OSError):
+        pass   # the connection is closing anyway: a failed LOGOUT changes nothing
 
 
 def _connect(addr: str, password: str) -> imaplib.IMAP4_SSL:
@@ -456,6 +456,7 @@ async def check(bot: Bot, config: Config, db: Database) -> int:
             logger.info("Mailbox: mail %s from an unknown sender left unread", uid)
             continue
         if not authentic(msg):
+            # log-ok: sender is a known service address (known_sender above), not a person
             logger.warning("Mailbox: mail %s claims %s without a provider-checked DKIM — skipped", uid, sender)
             continue
         trusted.append((uid, to_mail(batch.validity, uid, msg)))

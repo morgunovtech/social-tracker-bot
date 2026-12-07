@@ -8,3 +8,9 @@ services:
     volumes:
       - ./data:/app/data
     restart: unless-stopped
+    # Docker's json-file log grows without a limit: three files of 10 MB.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

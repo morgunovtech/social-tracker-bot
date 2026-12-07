@@ -9,6 +9,15 @@ compatibility_date = "2026-10-01"
 binding = "EVENTS"
 id = "REPLACE_WITH_KV_NAMESPACE_ID"
 
+# Workers Logs: what the Worker prints (a rejected sender, a failure) can be
+# read back later, not only in a live `wrangler tail`. Invocation logs — a line
+# per mail with its headers — stay off: they would keep who wrote to whom.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
 [vars]
 # Required: the mailbox(es) that forward here, comma-separated (e.g. your
 # Gmail address). Mail from anyone else is rejected; empty rejects all.

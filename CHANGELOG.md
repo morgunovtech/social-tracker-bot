@@ -2,6 +2,19 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.28.1 — 2026-12-07
+
+**The log says which build runs and how much to say.** What the bot collects, checks and writes to the chat does not change.
+
+- **`LOG_LEVEL`**: `DEBUG`, `INFO` (the default), `WARNING` or `ERROR`. Anything else reads as `INFO` and does not stop the bot.
+- **A start line with the version and the commit** (`Bot starting: SocialTracker 1.28.1 (commit …)`) and **a stop line**, so the Railway log shows which build came up and when it went down.
+- **One line format with TofsDevOps**: `time [LEVEL] logger: message`.
+- **Docker Compose caps the log**: three files of 10 MB (`logging:` in `docker-compose.yml`); before, Docker's json-file log grew without a limit.
+- **mail-worker keeps its own lines in Workers Logs** (`[observability]` in `mail-worker/wrangler.toml`), so a rejected sender can be read back later, not only in a live `wrangler tail`. Invocation logs, a line per mail with its headers, stay off. It takes effect at the next `npx wrangler deploy` of the Worker.
+- Two silent `except` blocks catch only what is expected: a failed IMAP `LOGOUT` and a bot that is not initialised yet.
+
+Ceilings: code 12132 → 12137 (`LOG_LEVEL`, the stop line), tests 8596 → 8602.
+
 ## 1.28.0 — 2026-12-07
 
 **Railway knows when the bot is up, and healthchecks.io knows how the daily run went.** No new settings for the bot; `PORT` is Railway's own.
