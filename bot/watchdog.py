@@ -73,22 +73,29 @@ def parse(text: str) -> str | None:
     return found if found and found.startswith("https://") and len(found) >= 20 else None
 
 
+def _host(address: str) -> str:
+    """The host, or "" for an address that does not parse («https://[hc-ping.com/…»)."""
+    try:
+        return (urlsplit(address).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
 def name(address: str) -> str:
     """What the screens say instead of the address: never the address itself."""
     if tofs_status.is_tofs_url(address):
         return "TofsDevOps"
-    host = (urlsplit(address).hostname or "").lower()
+    host = _host(address)
     return "healthchecks.io" if host.endswith(("hc-ping.com", "healthchecks.io")) else host
 
 
 def is_healthchecks(address: str | None) -> bool:
     """A healthchecks check: hc-ping.com, or a self-hosted instance, whose ping
     addresses start with /ping/. Only these take the /start and /fail suffixes."""
-    if not address or tofs_status.is_tofs_url(address):
+    host = _host(address or "")
+    if not host or tofs_status.is_tofs_url(address):
         return False
-    parts = urlsplit(address)
-    host = (parts.hostname or "").lower()
-    return host == "hc-ping.com" or host.endswith(".hc-ping.com") or parts.path.startswith("/ping/")
+    return host == "hc-ping.com" or host.endswith(".hc-ping.com") or urlsplit(address).path.startswith("/ping/")
 
 
 def reason(code: str) -> str:

@@ -1,6 +1,7 @@
 """GET /health for Railway (bot/health.py): only when PORT is set, 503 until
 python-telegram-bot polls, 200 {"status": "ok"} then; one route, nothing logged."""
 
+import asyncio
 from types import SimpleNamespace
 
 import aiohttp
@@ -36,3 +37,17 @@ async def test_503_until_polling_then_200(caplog):
     finally:
         await runner.cleanup()
     assert "/health" not in caplog.text                           # no line per request
+
+
+async def test_a_polling_task_that_ended_is_not_healthy():
+    """A token revoked mid-run ends the polling task with InvalidToken and
+    leaves the running flags True: the task decides. The slot is private to
+    python-telegram-bot — this fails if a release renames it."""
+    from telegram.ext import Updater
+
+    assert hasattr(Updater, "_Updater__polling_task")
+    app = _app(True)
+    app.updater._Updater__polling_task = asyncio.get_running_loop().create_future()
+    assert health.polling(app)
+    app.updater._Updater__polling_task.set_result(None)
+    assert not health.polling(app)

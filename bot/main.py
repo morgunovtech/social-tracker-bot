@@ -35,10 +35,7 @@ def secret_values() -> list[str]:
     c = _config
     if c is None:
         return []
-    return [c.bot_token, c.youtube_api_key or "", c.instagram_access_token or "", c.linkedin_li_at or "",
-            c.site_ingest_url or "", c.site_ingest_token or "", c.healthcheck_url or "",
-            c.github_token or "", c.security_mail_url or "", c.security_mail_token or "",
-            c.anthropic_api_key or "", c.mailbox_password or "", *known_secrets()]
+    return [*c.secrets(), *known_secrets()]
 
 
 def setup_logging() -> None:

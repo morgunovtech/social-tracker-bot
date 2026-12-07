@@ -18,7 +18,15 @@ logger = logging.getLogger(__name__)
 
 
 def polling(app: Application) -> bool:
-    return bool(app.running and app.updater is not None and app.updater.running)
+    """Running, and the polling task alive. A token revoked while the bot runs
+    ends that task with InvalidToken but leaves both `running` flags True, so
+    the task itself is asked; python-telegram-bot keeps it in a private slot
+    (tests/test_health.py fails if a release renames it)."""
+    updater = app.updater
+    if not (app.running and updater is not None and updater.running):
+        return False
+    task = getattr(updater, "_Updater__polling_task", None)
+    return task is None or not task.done()
 
 
 async def start(app: Application, port: str | None = None) -> web.AppRunner | None:

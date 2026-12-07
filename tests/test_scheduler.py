@@ -8,7 +8,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import COOKIE
 
-from bot import main, notifier, reputation, scheduler, summary, watchdog
+from bot import notifier, reputation, scheduler, summary, watchdog
 from bot.db import utcnow
 from bot.monitors import collection
 from bot.platforms import linkedin as linkedin_platform
@@ -514,7 +514,7 @@ CHECK = "/ping/1b2c3d4e-5f60-7182-93a4-b5c6d7e8f901"
 
 
 @pytest.fixture
-async def hc_check(config, monkeypatch):
+async def hc_check(config):
     """A self-hosted healthchecks instance (its ping paths start with /ping/):
     records (method, path after the check, body) of every signal."""
     signals: list[tuple[str, str, str]] = []
@@ -529,7 +529,6 @@ async def hc_check(config, monkeypatch):
     server = TestServer(app)
     await server.start_server()
     cfg = dataclasses.replace(config, healthcheck_url=str(server.make_url(CHECK)))
-    monkeypatch.setattr(main, "_config", cfg)            # what /fail's body is masked with
     yield cfg, signals
     await server.close()
 
@@ -539,6 +538,26 @@ def test_only_a_healthchecks_address_takes_the_suffixes():
     assert watchdog.is_healthchecks("https://hc.example.org/ping/1b2c3d4e-5f60")      # self-hosted
     assert not watchdog.is_healthchecks("https://tofs.example/api/heartbeat/s3cr3t/social")
     assert not watchdog.is_healthchecks("https://uptime.example/hook") and not watchdog.is_healthchecks(None)
+    assert not watchdog.is_healthchecks("https://[hc-ping.com/abc")                   # broken: not a check
+
+
+async def test_a_watchdog_never_stands_in_the_way_of_the_collection(bot, config, db, fake_collect, job_scheduler,
+                                                                     mid_month, monkeypatch):
+    broken = dataclasses.replace(config, healthcheck_url="https://[hc-ping.com/abc")
+    await _scheduled_job(bot, broken, db, job_scheduler)
+    assert await db.get_setting("last_daily_run") is not None                       # collected all the same
+
+    reads = []
+
+    async def unreadable(*args):                         # locked at the start, readable by the closing ping
+        reads.append(1)
+        if len(reads) == 1:
+            raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(watchdog, "url", unreadable)
+    await db.set_setting("last_daily_run", "")
+    await _scheduled_job(bot, config, db, job_scheduler)
+    assert await db.get_setting("last_daily_run")                                    # the run went on
 
 
 async def test_a_run_is_started_then_pinged_with_its_stats(bot, db, fake_collect, job_scheduler, mid_month, hc_check, caplog):
