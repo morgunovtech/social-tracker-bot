@@ -121,7 +121,7 @@ Open the template, press **Deploy SocialTracker** and **Configure** — the Depl
 
 By hand: create a service from this repository, set the variables from `.env.example`, and **attach a volume at `/app/data`** — without one the database is lost on every deploy.
 
-**`railway.json`** pins the service's deploy settings in the repository: the Dockerfile build, one replica, no overlap between the old and the new deployment (two bots polling one token get 409 Conflict), 20 s between SIGTERM and SIGKILL — the bot stops polling and closes on SIGTERM — restart on failure up to 10 times, and the healthcheck `GET /health` with 60 s to pass. The bot serves `/health` only when `PORT` is set (Railway sets it): 503 while it starts, `{"status":"ok"}` once it polls Telegram; one route, nothing in the answer, nothing in the log. Without a public domain on the service it is reachable only by Railway's healthcheck.
+**Healthcheck.** The bot serves `/health` only when `PORT` is set (Railway sets it): 503 while it starts, `{"status":"ok"}` once it polls Telegram; one route, nothing in the answer, nothing in the log. Set the service's healthcheck path to `/health` (Settings → Deploy); without a public domain on the service it is reachable only by Railway's healthcheck. On SIGTERM (a redeploy) the bot stops polling and closes.
 
 The database lives in `./data` (on Railway, in the volume at `/app/data`). The container starts as root only to hand that directory to the unprivileged `appuser`, then drops root for good.
 

@@ -1,4 +1,4 @@
-"""GET /health for the platform's healthcheck (railway.json): 200 once the bot
+"""GET /health for the platform's healthcheck (Railway): 200 once the bot
 polls Telegram, 503 before that and while it stops. Served only when PORT is
 set (Railway injects it); one route, no data in the body, no access log.
 

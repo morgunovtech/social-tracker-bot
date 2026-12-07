@@ -160,7 +160,7 @@ def main() -> None:
     # dropped by handlers.drop_stale_messages. Joins, leaves and reactions in
     # the channel only come when asked for (ALLOWED_UPDATES). SIGTERM (a
     # redeploy) stops it cleanly — one of run_polling's default stop signals;
-    # Railway sends SIGKILL drainingSeconds (20, railway.json) later.
+    # Railway sends SIGKILL after the service's draining time.
     try:
         app.run_polling(drop_pending_updates=False, allowed_updates=list(ALLOWED_UPDATES))
     except InvalidToken:
