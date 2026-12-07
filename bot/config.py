@@ -285,6 +285,14 @@ class Config:
             comments_daily_limit=_int("COMMENTS_DAILY_LIMIT", DEFAULT_COMMENTS_DAILY_LIMIT, 0, 100_000),
         )
 
+    def secrets(self) -> list[str]:
+        """The values from .env that must never leave the bot in a text: a log
+        line (bot/main.py) or the body of a watchdog's /fail (bot/scheduler.py)."""
+        return [self.bot_token, self.youtube_api_key or "", self.instagram_access_token or "",
+                self.linkedin_li_at or "", self.site_ingest_url or "", self.site_ingest_token or "",
+                self.healthcheck_url or "", self.github_token or "", self.security_mail_url or "",
+                self.security_mail_token or "", self.anthropic_api_key or "", self.mailbox_password or ""]
+
     def set_lang(self, lang: str) -> None:
         """The chat language chosen at runtime (the second exception to the
         frozen dataclass, next to set_owner)."""

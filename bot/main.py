@@ -6,7 +6,7 @@ from botkit.redact import RedactingFormatter
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
-from bot import behavior, connections
+from bot import behavior, connections, health
 from bot.config import Config
 from bot.db import Database, known_secrets
 from bot.handlers import (
@@ -35,10 +35,7 @@ def secret_values() -> list[str]:
     c = _config
     if c is None:
         return []
-    return [c.bot_token, c.youtube_api_key or "", c.instagram_access_token or "", c.linkedin_li_at or "",
-            c.site_ingest_url or "", c.site_ingest_token or "", c.healthcheck_url or "",
-            c.github_token or "", c.security_mail_url or "", c.security_mail_token or "",
-            c.anthropic_api_key or "", c.mailbox_password or "", *known_secrets()]
+    return [*c.secrets(), *known_secrets()]
 
 
 def setup_logging() -> None:
@@ -66,6 +63,9 @@ async def _post_init(app: Application) -> None:
     config: Config = app.bot_data["config"]
     db: Database = app.bot_data["db"]
 
+    # First, so the platform's healthcheck hears 503 rather than nothing while
+    # the bot starts; 200 once polling runs (bot/health.py).
+    app.bot_data["health"] = await health.start(app)
     await db.init()   # also hands the secrets kept in the DB to the log redactor
     await restore_owner(config, db)
     await restore_language(config, db)
@@ -111,6 +111,9 @@ async def _post_shutdown(app: Application) -> None:
     scheduler = app.bot_data.get("scheduler")
     if scheduler is not None:
         scheduler.shutdown(wait=False)
+    runner = app.bot_data.get("health")
+    if runner is not None:
+        await runner.cleanup()
 
 
 def build_application(config: Config, db: Database) -> Application:
@@ -152,7 +155,9 @@ def main() -> None:
     logger.info("Bot starting...")
     # Keep what was sent while the bot was down for a deploy; stale messages are
     # dropped by handlers.drop_stale_messages. Joins, leaves and reactions in
-    # the channel only come when asked for (ALLOWED_UPDATES).
+    # the channel only come when asked for (ALLOWED_UPDATES). SIGTERM (a
+    # redeploy) stops it cleanly — one of run_polling's default stop signals;
+    # Railway sends SIGKILL after the service's draining time.
     try:
         app.run_polling(drop_pending_updates=False, allowed_updates=list(ALLOWED_UPDATES))
     except InvalidToken:

@@ -8,7 +8,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import COOKIE
 
-from bot import notifier, reputation, scheduler, summary
+from bot import notifier, reputation, scheduler, summary, watchdog
 from bot.db import utcnow
 from bot.monitors import collection
 from bot.platforms import linkedin as linkedin_platform
@@ -506,6 +506,102 @@ async def test_rejected_healthcheck_ping_is_a_warning(config, receiver, caplog):
     server, _ = receiver
     await scheduler._ping_healthcheck(dataclasses.replace(config, healthcheck_url=str(server.make_url("/wrong-secret"))))
     assert "did not land: rejected:403" in caplog.text
+
+
+# --- healthchecks.io signals ---------------------------------------------------
+
+CHECK = "/ping/1b2c3d4e-5f60-7182-93a4-b5c6d7e8f901"
+
+
+@pytest.fixture
+async def hc_check(config):
+    """A self-hosted healthchecks instance (its ping paths start with /ping/):
+    records (method, path after the check, body) of every signal."""
+    signals: list[tuple[str, str, str]] = []
+
+    async def ping(request):
+        signals.append((request.method, request.path.removeprefix(CHECK), await request.text()))
+        return web.Response(text="OK")
+
+    app = web.Application()
+    for kind in ("", "/start", "/fail"):
+        app.router.add_route("*", CHECK + kind, ping)
+    server = TestServer(app)
+    await server.start_server()
+    cfg = dataclasses.replace(config, healthcheck_url=str(server.make_url(CHECK)))
+    yield cfg, signals
+    await server.close()
+
+
+def test_only_a_healthchecks_address_takes_the_suffixes():
+    assert watchdog.is_healthchecks("https://hc-ping.com/1b2c3d4e-5f60")
+    assert watchdog.is_healthchecks("https://hc.example.org/ping/1b2c3d4e-5f60")      # self-hosted
+    assert not watchdog.is_healthchecks("https://tofs.example/api/heartbeat/s3cr3t/social")
+    assert not watchdog.is_healthchecks("https://uptime.example/hook") and not watchdog.is_healthchecks(None)
+    assert not watchdog.is_healthchecks("https://[hc-ping.com/abc")                   # broken: not a check
+
+
+async def test_a_watchdog_never_stands_in_the_way_of_the_collection(bot, config, db, fake_collect, job_scheduler,
+                                                                     mid_month, monkeypatch):
+    broken = dataclasses.replace(config, healthcheck_url="https://[hc-ping.com/abc")
+    await _scheduled_job(bot, broken, db, job_scheduler)
+    assert await db.get_setting("last_daily_run") is not None                       # collected all the same
+
+    reads = []
+
+    async def unreadable(*args):                         # locked at the start, readable by the closing ping
+        reads.append(1)
+        if len(reads) == 1:
+            raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(watchdog, "url", unreadable)
+    await db.set_setting("last_daily_run", "")
+    await _scheduled_job(bot, config, db, job_scheduler)
+    assert await db.get_setting("last_daily_run")                                    # the run went on
+
+
+async def test_a_run_is_started_then_pinged_with_its_stats(bot, db, fake_collect, job_scheduler, mid_month, hc_check, caplog):
+    cfg, signals = hc_check
+    fake_collect["errors"] = {"youtube": True, "linkedin_cookie_expired": True}     # a flag is not a network
+    await _scheduled_job(bot, cfg, db, job_scheduler)
+    assert signals == [("GET", "/start", ""), ("POST", "", "platforms ok: 0, failed: 1 (youtube)")]
+    assert CHECK not in caplog.text                                                  # the address is never logged
+
+    signals.clear()                                                                  # the retry an hour later
+    fake_collect["errors"] = {}
+    await _scheduled_job(bot, cfg, db, job_scheduler, attempt=2)
+    assert signals == [("GET", "/start", ""), ("POST", "", "platforms ok: 0, failed: 0")]
+
+
+async def test_a_run_that_raises_signals_fail_with_a_masked_reason(bot, db, job_scheduler, hc_check, monkeypatch, caplog):
+    cfg, signals = hc_check
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError(f"no luck with {cfg.bot_token} at https://api.example/v1?apikey=s3cr3t-value " + "x" * 5000)
+
+    monkeypatch.setattr(scheduler, "collect_and_report", boom)
+    await _scheduled_job(bot, cfg, db, job_scheduler)
+    (start, (method, kind, body)) = signals
+    assert start == ("GET", "/start", "") and (method, kind) == ("POST", "/fail")
+    assert body.startswith("RuntimeError: no luck with <secret> at https://api.example/v1?…")
+    assert "s3cr3t" not in body and len(body) <= watchdog.BODY_LIMIT
+    assert CHECK not in caplog.text
+
+
+async def test_another_watchdog_hears_only_the_plain_ping(bot, config, db, fake_collect, job_scheduler, mid_month,
+                                                          receiver, monkeypatch):
+    server, received = receiver
+    cfg = dataclasses.replace(config, healthcheck_url=str(server.make_url("/hook")))
+    await _scheduled_job(bot, cfg, db, job_scheduler)
+    assert received == [{"method": "GET", "auth": None, "body": None}]               # no /start, no body
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("db locked")
+
+    received.clear()
+    monkeypatch.setattr(scheduler, "collect_and_report", boom)
+    await _scheduled_job(bot, cfg, db, job_scheduler)
+    assert received == []                                                            # no /fail: silence
 
 
 # --- profile watch -----------------------------------------------------------

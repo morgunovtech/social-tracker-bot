@@ -14,13 +14,14 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from botkit.redact import redact, without_query
 from telegram import Bot
 
 from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
 from bot.callbacks import CONNECTIONS, DYNAMICS, SECURITY, STATUS, WATCHDOG
 from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
-from bot.db import Database, parse_utc, utcnow
+from bot.db import Database, known_secrets, parse_utc, utcnow
 from bot.i18n import t
 from bot.monitors import collection, followers, hygiene, leaks, links, mail, outgoing, profile
 from bot.notifier import Priority
@@ -337,15 +338,31 @@ def _bot_username(bot) -> str | None:
         return None
 
 
+def _run_stats(outcome: CollectOutcome) -> str:
+    """The closing ping's body for healthchecks.io: counts and the names of the
+    networks that failed — never an account, a number of followers or a key."""
+    failed = [p for p in PLATFORM_IDS if outcome.errors.get(p)]
+    line = f"platforms ok: {len(outcome.collected)}, failed: {len(failed)}"
+    return f"{line} ({', '.join(failed)})" if failed else line
+
+
+def _failure_body(exc: BaseException, config: Config) -> str:
+    """/fail's body: the exception, masked like a log line (the same secrets:
+    .env's and those sent in the chat) and without any URL query."""
+    secrets = [*config.secrets(), *known_secrets()]
+    return without_query(redact(f"{type(exc).__name__}: {exc}", secrets))[:watchdog.BODY_LIMIT]
+
+
 async def _ping_healthcheck(config: Config, db: Database | None = None, bot=None,
-                            errors: dict | None = None) -> None:
+                            errors: dict | None = None, stats: str | None = None, address: str | None = None) -> None:
     """Dead man's switch: no ping today → the watchdog (healthchecks.io, a
     TofsDevOps heartbeat) notifies the admin. The address set in the chat
     wins over HEALTHCHECK_URL (bot/watchdog.py); the answer's body is read —
     healthchecks.io says «OK (not found)» with HTTP 200 for a deleted check —
     and the outcome is kept for the ⏱ Сторож screen. To TofsDevOps the ping
-    carries a line per network for its main screen (bot.tofs_status)."""
-    address = await watchdog.url(db, config)
+    carries a line per network for its main screen (bot.tofs_status); to a
+    healthchecks check, the run's stats line (a POST)."""
+    address = address or await watchdog.url(db, config)   # the run's own, when it heard /start
     if not address:
         return
     if db is not None and tofs_status.is_tofs_url(address):
@@ -356,7 +373,7 @@ async def _ping_healthcheck(config: Config, db: Database | None = None, bot=None
         # even while the plain mark still lands.
         await outgoing.record(bot, config, db, outgoing.TOFS, delivery.lines_error)
     else:
-        error = await watchdog.probe(address)
+        error = await watchdog.probe(address, stats if watchdog.is_healthchecks(address) else None)
         if db is not None:
             await outgoing.record(bot, config, db, outgoing.WATCHDOG, error, watchdog.name(address))
     if error is None:
@@ -366,6 +383,14 @@ async def _ping_healthcheck(config: Config, db: Database | None = None, bot=None
         logger.warning("Watchdog ping to %s did not land: %s — check the address", watchdog.name(address), error)
     if db is not None:
         await watchdog.record(db, error)
+
+
+async def _watchdog_address(db: Database, config: Config) -> str | None:
+    try:
+        return await watchdog.url(db, config)
+    except Exception:
+        logger.exception("Watchdog address could not be read — no /start for this run")
+        return None
 
 
 def _schedule_retry(
@@ -396,14 +421,22 @@ async def _scheduled_job(
     doubled.
     """
     lock = lock or asyncio.Lock()
+    # healthchecks.io: /start now, then /fail or the ping with the run's stats
+    # (every attempt, so a started run never hangs); TofsDevOps hears neither.
+    # Never in the way of the collection: a DB that cannot be read goes to
+    # the retry below, a watchdog that cannot be reached is only logged.
+    address = await _watchdog_address(db, config)
+    await watchdog.signal(address, "start")
     try:
         async with lock:
             outcome = await collect_and_report(bot, config, db)
-    except Exception:
-        # No healthcheck ping on failure — the watchdog will fire. The whole run
-        # is retried like a failed platform, and an owner without a watchdog
-        # hears on the second day in a row (bot/monitors/collection.py).
+    except Exception as exc:
+        # No ping on failure — /fail to healthchecks.io, silence to TofsDevOps:
+        # the watchdog fires. The whole run is retried like a failed platform,
+        # and an owner without a watchdog hears on the second day in a row
+        # (bot/monitors/collection.py).
         logger.exception("Scheduled collection failed")
+        await watchdog.signal(address, "fail", _failure_body(exc, config))
         if attempt < COLLECT_MAX_ATTEMPTS:
             _schedule_retry(scheduler, bot, config, db, lock, attempt)
         if attempt == 1:
@@ -436,7 +469,11 @@ async def _scheduled_job(
         )
 
     if attempt > 1:
-        return  # retries only fill data and alert; the rest already ran today
+        # Retries only fill data and alert; the rest already ran today. A
+        # healthchecks check still gets its closing ping (it heard /start).
+        if watchdog.is_healthchecks(address):
+            await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome), address)
+        return
 
     # What no screen reads any more goes (bot/db.py, the retention constants).
     try:
@@ -492,7 +529,7 @@ async def _scheduled_job(
         except Exception:
             logger.exception("Dependency watch failed")
 
-    await _ping_healthcheck(config, db, bot, outcome.errors)
+    await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome), address)
 
     # Weekly, counted from the last check (the first one with the first run):
     # where the links in the profile descriptions lead. After the mark, so a

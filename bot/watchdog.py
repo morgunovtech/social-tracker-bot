@@ -9,14 +9,17 @@ whoever has it can ping in the bot's name — so it never reaches a screen, a
 log line or the Sunday backup.
 
 healthchecks.io answers a check that does not exist with HTTP 200 and
-«OK (not found)»: the body is read, not only the status code.
+«OK (not found)»: the body is read, not only the status code. A healthchecks
+check (hc-ping.com or a self-hosted instance) also hears /start before the
+daily run and /fail when it raised, and the closing ping carries a line of run
+stats — a TofsDevOps address keeps its own protocol.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
@@ -43,6 +46,8 @@ _REASONS = {
 # Not reaching the watchdog says nothing about the address (⚠️ «could not
 # check»); an answer that refuses it does (🟠 — fix the address).
 UNCHECKED_REASONS = frozenset({"timeout", "connect", "error"})
+# healthchecks.io keeps up to 100 KB of a ping's body; a few lines (characters) is all we send.
+BODY_LIMIT = 2048
 
 async def url(db: Database | None, config: Config) -> str | None:
     """The address in use: the one set in the chat, else HEALTHCHECK_URL.
@@ -68,12 +73,29 @@ def parse(text: str) -> str | None:
     return found if found and found.startswith("https://") and len(found) >= 20 else None
 
 
+def _host(address: str) -> str:
+    """The host, or "" for an address that does not parse («https://[hc-ping.com/…»)."""
+    try:
+        return (urlsplit(address).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
 def name(address: str) -> str:
     """What the screens say instead of the address: never the address itself."""
     if tofs_status.is_tofs_url(address):
         return "TofsDevOps"
-    host = (urlsplit(address).hostname or "").lower()
+    host = _host(address)
     return "healthchecks.io" if host.endswith(("hc-ping.com", "healthchecks.io")) else host
+
+
+def is_healthchecks(address: str | None) -> bool:
+    """A healthchecks check: hc-ping.com, or a self-hosted instance, whose ping
+    addresses start with /ping/. Only these take the /start and /fail suffixes."""
+    host = _host(address or "")
+    if not host or tofs_status.is_tofs_url(address):
+        return False
+    return host == "hc-ping.com" or host.endswith(".hc-ping.com") or urlsplit(address).path.startswith("/ping/")
 
 
 def reason(code: str) -> str:
@@ -82,11 +104,14 @@ def reason(code: str) -> str:
     return t(_REASONS.get(kind, _REASONS["error"])).format(status=status)
 
 
-async def probe(address: str) -> str | None:
-    """One ping: None when the watchdog took the mark, else why not, as a code."""
+async def probe(address: str, body: str | None = None) -> str | None:
+    """One ping: None when the watchdog took the mark, else why not, as a code.
+    With a body it is a POST (healthchecks.io shows the body in the check's log)."""
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
-            async with session.get(address) as resp:
+            request = session.get(address) if body is None else session.post(
+                address, data=body[:BODY_LIMIT].encode(), headers={"Content-Type": "text/plain; charset=utf-8"})
+            async with request as resp:
                 status, body = resp.status, (await resp.content.read(512)).decode(errors="replace")
     except TimeoutError:
         return "timeout"
@@ -101,6 +126,17 @@ async def probe(address: str) -> str | None:
     if "not found" in body.lower():
         return "not_found"
     return None
+
+
+async def signal(address: str | None, kind: str, body: str | None = None) -> None:
+    """/start before the daily run, /fail when it raised — to a healthchecks
+    check only; anything else hears nothing. Never logs the address."""
+    if not is_healthchecks(address):
+        return
+    parts = urlsplit(address)
+    error = await probe(urlunsplit(parts._replace(path=parts.path.rstrip("/") + "/" + kind)), body)
+    if error is not None:
+        logger.warning("Watchdog %s signal to %s did not land: %s", kind, name(address), error)
 
 
 async def record(db: Database, error: str | None) -> None:
