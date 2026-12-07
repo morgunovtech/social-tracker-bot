@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Receives forwarded security emails for the bot (Cloudflare Email Worker + KV)",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude='test/**' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info test/"
   },
   "dependencies": {
     "postal-mime": "4.2.1"

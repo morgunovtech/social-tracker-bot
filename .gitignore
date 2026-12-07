@@ -31,3 +31,8 @@ data/
 
 # The skill zip for a GitHub Release (scripts/package_skill.py)
 dist/
+
+# Coverage reports (CI uploads them to SonarCloud)
+coverage.xml
+.coverage
+lcov.info
