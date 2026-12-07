@@ -99,7 +99,7 @@ async def resolve_account(session: aiohttp.ClientSession, token: str, username: 
     for account in accounts:
         if str(account.get("username", "")).lower() == username.lower():
             return str(account["id"])
-    logger.error(
+    logger.error(  # log-ok: the owner's own account and the ones his token grants
         "Instagram token is not granted for @%s (granted: %s)",
         username, ", ".join(f"@{a.get('username')}" for a in accounts) or "none",
     )

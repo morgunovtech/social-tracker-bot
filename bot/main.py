@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from botkit.redact import RedactingFormatter
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
-from bot import behavior, connections, health
+from bot import __version__, behavior, connections, health
 from bot.config import Config
 from bot.db import Database, known_secrets
 from bot.handlers import (
@@ -21,7 +22,7 @@ from bot.i18n import set_language
 from bot.scheduler import setup_scheduler
 from bot.updates import SNAPSHOT_KEY, adopt_dev_notices, report_startup_changes
 
-LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 _config: Config | None = None
 
 
@@ -38,10 +39,17 @@ def secret_values() -> list[str]:
     return [*c.secrets(), *known_secrets()]
 
 
+def log_level() -> int:
+    """LOG_LEVEL from the environment (DEBUG, INFO, WARNING, ERROR); INFO when
+    it is empty or not a level name — a typo must not stop the bot."""
+    level = logging.getLevelName((os.getenv("LOG_LEVEL") or "INFO").strip().upper())
+    return level if isinstance(level, int) else logging.INFO
+
+
 def setup_logging() -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(RedactingFormatter(LOG_FORMAT, secret_values))
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    logging.basicConfig(level=log_level(), handlers=[handler])
     # httpx logs every request URL at INFO — the Bot API URL with the token
     # on each call. The formatter would mask it; the line is still noise.
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -108,6 +116,7 @@ async def _post_init(app: Application) -> None:
 
 
 async def _post_shutdown(app: Application) -> None:
+    logger.info("Bot stopping: SocialTracker %s", __version__)
     scheduler = app.bot_data.get("scheduler")
     if scheduler is not None:
         scheduler.shutdown(wait=False)
@@ -152,7 +161,7 @@ def main() -> None:
     db = Database(config.db_path)
     app = build_application(config, db)
 
-    logger.info("Bot starting...")
+    logger.info("Bot starting: SocialTracker %s (commit %s)", __version__, config.app_commit or "unknown")
     # Keep what was sent while the bot was down for a deploy; stale messages are
     # dropped by handlers.drop_stale_messages. Joins, leaves and reactions in
     # the channel only come when asked for (ALLOWED_UPDATES). SIGTERM (a
