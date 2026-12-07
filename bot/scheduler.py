@@ -14,6 +14,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from botkit.redact import redact, without_query
 from telegram import Bot
 
 from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
@@ -337,14 +338,30 @@ def _bot_username(bot) -> str | None:
         return None
 
 
+def _run_stats(outcome: CollectOutcome) -> str:
+    """The closing ping's body for healthchecks.io: counts and the names of the
+    networks that failed — never an account, a number of followers or a key."""
+    failed = [p for p in PLATFORM_IDS if outcome.errors.get(p)]
+    line = f"platforms ok: {len(outcome.collected)}, failed: {len(failed)}"
+    return f"{line} ({', '.join(failed)})" if failed else line
+
+
+def _failure_body(exc: BaseException) -> str:
+    """/fail's body: the exception, masked like a log line and without any URL query."""
+    from bot.main import secret_values  # bot.main imports this module
+
+    return without_query(redact(f"{type(exc).__name__}: {exc}", secret_values()))[:watchdog.BODY_LIMIT]
+
+
 async def _ping_healthcheck(config: Config, db: Database | None = None, bot=None,
-                            errors: dict | None = None) -> None:
+                            errors: dict | None = None, stats: str | None = None) -> None:
     """Dead man's switch: no ping today → the watchdog (healthchecks.io, a
     TofsDevOps heartbeat) notifies the admin. The address set in the chat
     wins over HEALTHCHECK_URL (bot/watchdog.py); the answer's body is read —
     healthchecks.io says «OK (not found)» with HTTP 200 for a deleted check —
     and the outcome is kept for the ⏱ Сторож screen. To TofsDevOps the ping
-    carries a line per network for its main screen (bot.tofs_status)."""
+    carries a line per network for its main screen (bot.tofs_status); to a
+    healthchecks check, the run's stats line (a POST)."""
     address = await watchdog.url(db, config)
     if not address:
         return
@@ -356,7 +373,7 @@ async def _ping_healthcheck(config: Config, db: Database | None = None, bot=None
         # even while the plain mark still lands.
         await outgoing.record(bot, config, db, outgoing.TOFS, delivery.lines_error)
     else:
-        error = await watchdog.probe(address)
+        error = await watchdog.probe(address, stats if watchdog.is_healthchecks(address) else None)
         if db is not None:
             await outgoing.record(bot, config, db, outgoing.WATCHDOG, error, watchdog.name(address))
     if error is None:
@@ -396,14 +413,20 @@ async def _scheduled_job(
     doubled.
     """
     lock = lock or asyncio.Lock()
+    # healthchecks.io: /start now, then /fail or the ping with the run's stats
+    # (every attempt, so a started run never hangs); TofsDevOps hears neither.
+    address = await watchdog.url(db, config)
+    await watchdog.signal(address, "start")
     try:
         async with lock:
             outcome = await collect_and_report(bot, config, db)
-    except Exception:
-        # No healthcheck ping on failure — the watchdog will fire. The whole run
-        # is retried like a failed platform, and an owner without a watchdog
-        # hears on the second day in a row (bot/monitors/collection.py).
+    except Exception as exc:
+        # No ping on failure — /fail to healthchecks.io, silence to TofsDevOps:
+        # the watchdog fires. The whole run is retried like a failed platform,
+        # and an owner without a watchdog hears on the second day in a row
+        # (bot/monitors/collection.py).
         logger.exception("Scheduled collection failed")
+        await watchdog.signal(address, "fail", _failure_body(exc))
         if attempt < COLLECT_MAX_ATTEMPTS:
             _schedule_retry(scheduler, bot, config, db, lock, attempt)
         if attempt == 1:
@@ -436,7 +459,11 @@ async def _scheduled_job(
         )
 
     if attempt > 1:
-        return  # retries only fill data and alert; the rest already ran today
+        # Retries only fill data and alert; the rest already ran today. A
+        # healthchecks check still gets its closing ping (it heard /start).
+        if watchdog.is_healthchecks(address):
+            await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome))
+        return
 
     # What no screen reads any more goes (bot/db.py, the retention constants).
     try:
@@ -492,7 +519,7 @@ async def _scheduled_job(
         except Exception:
             logger.exception("Dependency watch failed")
 
-    await _ping_healthcheck(config, db, bot, outcome.errors)
+    await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome))
 
     # Weekly, counted from the last check (the first one with the first run):
     # where the links in the profile descriptions lead. After the mark, so a

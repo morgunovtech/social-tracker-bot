@@ -2,6 +2,17 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.28.0 — 2026-12-07
+
+**Railway knows when the bot is up, and healthchecks.io knows how the daily run went.** No new settings for the bot; `PORT` is Railway's own.
+
+- **`GET /health`** for the hosting's healthcheck: 503 while the bot starts, `{"status":"ok"}` once it polls Telegram, 503 again while it stops. Served only when `PORT` is set (Railway sets it); one route, nothing in the answer, nothing in the log per request.
+- **`railway.json`** pins the deploy settings in the repository: the Dockerfile build, one replica, no overlap between deployments, 20 s from SIGTERM to SIGKILL (the bot stops on SIGTERM), restart on failure up to 10 times, the healthcheck at `/health` with 60 s to pass.
+- **⏱ Сторож on healthchecks.io** (hc-ping.com or a self-hosted server) hears `/start` before the daily collection and, after it, a ping with one line — `platforms ok: 3, failed: 1 (instagram)`: counts and the names of the networks that failed, no accounts or keys. A run that breaks sends `/fail` with the error masked like a log line, without any URL query, at most 2 KB — healthchecks.io writes at once instead of after the grace time. A retry an hour later closes its own `/start` with a ping. A TofsDevOps address keeps its protocol: no `/start`, no `/fail`.
+- A test of the security checklist failed on the days when a password age of 400 days happened to fit an old button of 1.22.1; it uses a dated mark now.
+
+Ceilings: code 12058 → 12116 (the health endpoint and the healthchecks.io signals), tests 8492 → 8573.
+
 ## 1.27.1 — 2026-12-02
 
 A follow-up to 1.25.5. No new settings, keys or requests.
