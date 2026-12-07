@@ -37,4 +37,4 @@ tests = ["tests"]
 [tool.loc.budget]
 code = 12137
 locales = 1969
-tests = 8602
+tests = 8600

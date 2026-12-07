@@ -16,28 +16,17 @@ import re
 import sqlite3
 from datetime import timedelta
 
-from conftest import buttons
+from conftest import buttons, mail_event
 
 from bot import callbacks as cb
 from bot import handlers, humanize, notifier, reporter, reputation, scheduler, summary, ui
 from bot.db import utcnow
 from bot.monitors import hygiene, links, outgoing
-from bot.monitors.mail import Mail, headline
 
 NBSP = " "
 # A phone shows about 35 characters of a message line; a line of the report
 # may wrap once (a long link name, a quoted change), never break a list.
 PHONE_LINE = 48
-
-
-async def _mail_event(db, uid: str, subject: str, days_ago: int = 0) -> None:
-    """A security mail logged the way the mail monitor logs it."""
-    mail = Mail(id=uid, sender="no-reply@accounts.google.com", subject=subject, text="")
-    await db.add_event(uid, "Google", "security_alert", humanize.dump(headline(mail)))
-    if days_ago:
-        with sqlite3.connect(db._db_path) as conn:
-            at = (utcnow() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
-            conn.execute("UPDATE security_events SET occurred_at = ? WHERE uid = ?", (at, uid))
 
 
 def _week(insert, platform: str, counts: list[int]) -> None:
@@ -77,7 +66,7 @@ async def test_a_busy_week_a_fact_a_line(db, config, insert):
     await db.set_post_reactions(-100, 10, 12, '{"👍": 6, "❤": 3, "🔥": 2, "🙏": 1}', day)
     await db.set_setting("rep_cloudflare_token", "cf")
     await db.set_setting(reputation.LAST_KEY, _ai_week())
-    await _mail_event(db, "mail:1", "Security alert", days_ago=2)
+    await mail_event(db, "mail:1", "Security alert", days_ago=2)
 
     text = await summary.build(db, config)
     blocks = text.split("\n\n")
@@ -221,9 +210,9 @@ async def test_collection_gaps_count_only_the_days_a_network_could_have_had(db, 
 async def test_security_events_put_a_hijack_first_and_stop_at_three(db, config, insert):
     insert("telegram", 1000, 0)
     for i, subject in enumerate(["Security alert"] * 3 + ["Your password has changed"]):
-        await _mail_event(db, f"mail:{i}", subject, days_ago=5 - i)
-    await _mail_event(db, "mail:old", "Your password has changed", days_ago=9)    # last week: not this one
-    await _mail_event(db, "mail:today", "Your password has changed")             # today: next week's
+        await mail_event(db, f"mail:{i}", subject, days_ago=5 - i)
+    await mail_event(db, "mail:old", "Your password has changed", days_ago=9)    # last week: not this one
+    await mail_event(db, "mail:today", "Your password has changed")             # today: next week's
     lines = _section(await summary.build(db, config), "🛡 Безопасность")
     head = lines.index("События: 4")
     assert "🔴 Google: похоже на взлом — пароль изменён" in lines[head + 1]

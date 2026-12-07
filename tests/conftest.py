@@ -51,9 +51,11 @@ from types import SimpleNamespace  # noqa: E402
 
 import pytest  # noqa: E402
 
-from bot import i18n
+from bot import handlers, humanize, i18n  # noqa: E402
 from bot.config import Config  # noqa: E402
 from bot.db import Database, utcnow  # noqa: E402
+from bot.monitors.mail import Mail, headline  # noqa: E402
+from bot.scheduler import setup_scheduler  # noqa: E402
 
 ADMIN_ID = 42
 STRANGER_ID = 7
@@ -223,6 +225,27 @@ class FakeQuery:
     async def edit_message_text(self, text, **kwargs):
         self.edits.append(text)
         self.markups.append(kwargs.get("reply_markup"))
+
+
+@pytest.fixture
+async def sched(bot, config, db):
+    return await setup_scheduler(bot, config, db)
+
+
+async def press(make_update, make_context, data: str, **context_kwargs):
+    update = make_update(callback=data)
+    await handlers.on_callback(update, make_context(**context_kwargs))
+    return update.callback_query
+
+
+async def mail_event(db, uid: str, subject: str, days_ago: int = 0) -> None:
+    """A security mail logged the way the mail monitor logs it."""
+    mail = Mail(id=uid, sender="no-reply@accounts.google.com", subject=subject, text="")
+    await db.add_event(uid, "Google", "security_alert", humanize.dump(headline(mail)))
+    if days_ago:
+        with sqlite3.connect(db._db_path) as conn:
+            at = (utcnow() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
+            conn.execute("UPDATE security_events SET occurred_at = ? WHERE uid = ?", (at, uid))
 
 
 def buttons(markup) -> dict[str, str]:

@@ -7,28 +7,16 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import sqlite3
 from datetime import timedelta
 
-from conftest import buttons
+from conftest import buttons, mail_event
 
-from bot import attention, humanize, reputation, ui
+from bot import attention, reputation, ui
 from bot.db import utcnow
 from bot.monitors import hygiene, outgoing
-from bot.monitors.mail import Mail, headline
 from bot.reporter import day_month
 
 NBSP = " "
-
-
-async def _mail_event(db, uid: str, subject: str, days_ago: int = 0) -> None:
-    """A security mail logged the way the mail monitor logs it."""
-    mail = Mail(id=uid, sender="no-reply@accounts.google.com", subject=subject, text="")
-    await db.add_event(uid, "Google", "security_alert", humanize.dump(headline(mail)))
-    if days_ago:
-        with sqlite3.connect(db._db_path) as conn:
-            at = (utcnow() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
-            conn.execute("UPDATE security_events SET occurred_at = ? WHERE uid = ?", (at, uid))
 
 
 async def test_nothing_is_called_fine_before_the_first_collection(db, config):
@@ -54,8 +42,8 @@ async def test_a_quiet_day_is_one_fine_line_and_a_line_per_network(db, config, i
 
 async def test_a_security_mail_stays_on_top_until_security_is_opened(db, config, insert):
     insert("telegram", 1000, 0)
-    await _mail_event(db, "mail:old", "Security alert", days_ago=8)       # past the week: not on top
-    await _mail_event(db, "mail:new", "Security alert")
+    await mail_event(db, "mail:old", "Security alert", days_ago=8)       # past the week: not on top
+    await mail_event(db, "mail:new", "Security alert")
     screen = await ui.home(db, config)
     top = screen.text.split("\n")[2]
     assert top.startswith("🟠 Google:") and top.endswith(day_month(utcnow().date()))
@@ -80,7 +68,7 @@ async def test_the_worst_comes_first_three_at_most(db, config, insert):
     # The profile of the channel stopped being readable: 🔴, the most urgent.
     await db.set_setting("profile_fail_telegram", "99")
     # A security mail today: 🟠.
-    await _mail_event(db, "mail:1", "Security alert")
+    await mail_event(db, "mail:1", "Security alert")
     # The site has refused the counts for two days: 🟠, fixed in ⚙️ Настройки.
     await outgoing.record(None, with_site, db, outgoing.SITE, "rejected:401")
     state = await outgoing.state(db, outgoing.SITE)

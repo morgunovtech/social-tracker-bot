@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 
 from bot.config import Config, normalize_dow, normalize_tz
@@ -208,3 +210,18 @@ def test_main_stops_with_one_readable_line(monkeypatch, caplog):
         main.main()
     assert stop.value.code == 1
     assert "Telegram refused BOT_TOKEN" in caplog.text and secret not in caplog.text
+
+
+async def test_the_stop_says_the_version_and_lets_go_of_the_scheduler_and_health(caplog):
+    """On the way out the bot names its version in the log, stops the scheduler
+    without waiting for a running job, and closes the /health server; when
+    neither was started there is nothing to stop and no error."""
+    from bot import __version__, main
+
+    app = MagicMock(bot_data={"scheduler": MagicMock(), "health": AsyncMock()})
+    with caplog.at_level("INFO", logger="bot.main"):
+        await main._post_shutdown(app)
+    assert f"Bot stopping: SocialTracker {__version__}" in caplog.text
+    app.bot_data["scheduler"].shutdown.assert_called_once_with(wait=False)
+    app.bot_data["health"].cleanup.assert_awaited_once()
+    await main._post_shutdown(MagicMock(bot_data={}))
