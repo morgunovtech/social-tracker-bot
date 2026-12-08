@@ -153,7 +153,7 @@ Everything is a button away. Three buttons live under the input field: «🏠 Ho
 │              «☁️ Your own Cloudflare worker (advanced)» / «✏️ Worker», «⏏ Disconnect the mailbox» / «⏏ Disconnect the worker»
 │           🔓 Email breaches — «🔑 HIBP key» (tried live) · «📧 Addresses»; «🔄 Check now» once both are set; the breaches found
 │           🔗 Link check — «🔗 Check a link», a «🔑» per database (tried live), «⏏» by a connected one; or just send a link to the chat
-│           «✏️ Telegram» · «✏️ YouTube» for each of the two that is connected
+│           «✏️ Telegram» · «✏️ YouTube» · «✏️ GitHub» for each of these that is connected (🐙 GitHub, like the two, has no screen of its own)
 ├── 🔌 Connect a network · 🌍 Choose the time zone · 📸 Instagram token · 💼 First LinkedIn count — a button per «Left to set up» item
 └── 🔕 Mute… (or 🔔 Unmute) · ⚙️ Settings
     └── ⚙️ — 📅 Report days · 🕗 Report time / 🌍 Time zone · 🗣 Language / Short when unchanged · 🔔 When to write /
