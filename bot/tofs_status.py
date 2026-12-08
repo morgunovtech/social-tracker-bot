@@ -19,16 +19,22 @@ from datetime import timedelta
 
 import aiohttp
 
-from bot import platforms
+from bot import monitors, platforms
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
+from bot.humanize import fmt_duration
 from bot.i18n import plural, t
-from bot.monitors import followers, profile
+from bot.monitors import followers, mail, profile
 from bot.reporter import AUTO_STALE_DAYS, _fmt, _signed
 
 logger = logging.getLogger(__name__)
 
 TITLE = "Соцсети"
+MAIL_NAME = "Почта безопасности"
+# A missed poll or two is a blip; from the second in a row the line says so.
+MAIL_WARN_AFTER = 2
+# No answer recorded for this long with no failed poll either: the polling itself stalled.
+MAIL_LATE = mail.POLL_INTERVAL * mail.UNREACHABLE_AFTER
 # The last collection's problems (a failed platform, LinkedIn cookie age, Instagram token):
 # the profile check between two collections must not forget them.
 LAST_ERRORS_KEY = "tofs_last_errors"
@@ -104,6 +110,48 @@ async def platform_status(db: Database, config: Config, platform, errors: dict) 
     return {"name": name, "level": "ok", "text": head}
 
 
+def _since(raw: str | None):
+    try:
+        return utcnow() - parse_utc(raw) if raw else None
+    except (ValueError, TypeError):
+        return None
+
+
+async def mail_status(db: Database, config: Config) -> dict | None:
+    """The security mail worker: does it answer, when did the last mail come.
+    None when the worker is not connected or its monitor is switched off —
+    nothing is watched then, and a line would only be noise."""
+    if not (config.security_mail_url and config.security_mail_token) or not await monitors.is_on(db, config, "mail"):
+        return None
+    name = t(MAIL_NAME)
+    fails = int(await db.get_setting("mail_fail_streak") or "0")
+    if fails >= mail.UNREACHABLE_AFTER:
+        minutes = fails * mail.POLL_INTERVAL.total_seconds() / 60
+        return {"name": name, "level": "critical",
+                "text": t("воркер не отвечает {duration} — письма безопасности не доходят").format(
+                    duration=fmt_duration(minutes))}
+    if fails >= MAIL_WARN_AFTER:
+        return {"name": name, "level": "warning",
+                "text": t("воркер не ответил {n} {times} подряд, опрос раз в 5 мин").format(
+                    n=fails, times=plural(fails, "раз", "раза", "раз"))}
+    polled = _since(await db.get_setting(mail.POLLED_KEY))
+    if polled is None:
+        return {"name": name, "level": "unknown", "text": t("воркер ещё не опрошен — первый опрос через 5 мин")}
+    if polled > MAIL_LATE:
+        return {"name": name, "level": "warning",
+                "text": t("воркер не опрашивался {duration} — письма ждут у него").format(
+                    duration=fmt_duration(polled.total_seconds() / 60))}
+    last = _since(await db.last_worker_mail())
+    if last is None:
+        text = t("воркер отвечает, писем ещё не было")
+    elif last.days == 0:
+        text = t("воркер отвечает, последнее письмо меньше суток назад")
+    else:
+        text = t("воркер отвечает, последнее письмо {days} {d} назад").format(
+            days=last.days, d=plural(last.days, "дн.", "дн.", "дн."))
+    return {"name": name, "level": "ok", "text": text}
+
+
 async def title(db: Database, enabled) -> str:
     """«Соцсети · 16 860 подписчиков» — the sum of the last known counts:
     the one thing the lines under the title do not say (TofsDevOps puts in
@@ -127,6 +175,9 @@ async def build(db: Database, config: Config, errors: dict | None = None, bot_us
         errors = await last_errors(db)
     enabled = platforms.enabled(config)
     items = [await platform_status(db, config, p, errors) for p in enabled]
+    mail_line = await mail_status(db, config)
+    if mail_line:
+        items.append(mail_line)
     payload: dict = {"title": await title(db, enabled), "items": items}
     if bot_username:
         payload["open_url"] = f"https://t.me/{bot_username}"

@@ -2,6 +2,15 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.29.0 — 2026-12-08
+
+**The security mail worker has its own line next to the networks in TofsDevOps.** Before, a silent worker was told only in this chat; now the same screen that shows your sites and networks shows it too. Nothing to set up: the line appears when the worker is connected (🔌 Подключения → ✉️ Письма безопасности) and the watchdog address is a TofsDevOps one.
+
+- **«Почта безопасности»**: «воркер отвечает, последнее письмо 3 дн. назад» (or «писем ещё не было»); 🟠 from the second missed poll in a row, and when no poll has run for 30 minutes; 🔴 after 30 minutes of silence — the same moment this bot rings about it. Only the worker's mail counts as «last mail», not the separate mailbox's.
+- No worker connected, or its monitor switched off in 🧩 Мониторинги: no line.
+
+Ceilings: code 12137 → 12184, locales 1969 → 1978 (the line and its English), tests 8600 → 8659.
+
 ## 1.28.1 — 2026-12-07
 
 **The log says which build runs and how much to say.** What the bot collects, checks and writes to the chat does not change.

@@ -1,6 +1,6 @@
 [project]
 name = "social-tracker-bot"
-version = "1.28.1"
+version = "1.29.0"
 description = "A free, self-hosted Telegram bot for people who want to run their social media without getting stuck in it: audience growth on Telegram, YouTube, Instagram and LinkedIn, signs of a hijack, risky comments and how people and AI assistants find you"
 requires-python = ">=3.12"
 license = { text = "MIT" }
@@ -35,6 +35,6 @@ locales = ["bot/locales"]
 tests = ["tests"]
 
 [tool.loc.budget]
-code = 12137
-locales = 1969
-tests = 8600
+code = 12184
+locales = 1978
+tests = 8659
