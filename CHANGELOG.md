@@ -6,7 +6,7 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 
 **The security mail worker has its own line next to the networks in TofsDevOps.** Before, a silent worker was told only in this chat; now the same screen that shows your sites and networks shows it too. Nothing to set up: the line appears when the worker is connected (🔌 Подключения → ✉️ Письма безопасности) and the watchdog address is a TofsDevOps one.
 
-- **«Почта безопасности»**: «воркер отвечает, последнее письмо 3 дн. назад» (or «писем ещё не было»); 🟠 from the second missed poll in a row, and when no poll has run for 30 minutes; 🔴 after 30 minutes of silence — the same moment this bot rings about it. Only the worker's mail counts as «last mail», not the separate mailbox's.
+- **«Почта безопасности»**: «воркер отвечает, последнее письмо 3 дн. назад» (or «писем ещё не было»); 🟠 from the second failed poll in a row; 🔴 after six failed polls in a row (~30 minutes, polled every 5) — the same moment this bot rings about it. If no poll has run at all for 30 minutes (the bot's own polling stalled, not the worker), the line stays 🟠 and says how long. Only the worker's mail counts as «last mail», not the separate mailbox's.
 - No worker connected, or its monitor switched off in 🧩 Мониторинги: no line.
 
 Ceilings: code 12137 → 12184, locales 1969 → 1978 (the line and its English), tests 8600 → 8659.
