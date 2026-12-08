@@ -2,7 +2,7 @@
 
 🇷🇺 [По-русски](github.md) · [All connections](../SETUP.en.md#the-other-connections)
 
-Once a day the bot reads your GitHub profile's follower count, the stars and forks of your repositories and your achievements, and every half hour it compares your name, bio, profile link and the number of public repositories. New stars, forks and achievements come in one message on the day of the collection; a stranger's link in your bio and vanished repositories are signs of a hijack, and the bot warns you about them.
+Once a day the bot reads your GitHub profile's follower count, the stars and forks of your repositories and your achievements, and every half hour it compares your name, bio, profile link and the number of public repositories. New stars, forks and achievements come in one message on the day of the collection; a stranger's link in your bio and repositories vanishing at once (3 or more and at least 10 %) are signs of a hijack, and the bot warns you about them with 🔴.
 
 ## How long it takes and what you need
 
@@ -22,4 +22,4 @@ In the weekly report, under GitHub: the stars over the week and new achievements
 
 ## How to switch it off and remove it
 
-🔌 Connections → «✏️ GitHub» → send «-». There are no keys or tokens to delete: there were none.
+🔌 Connections → «✏️ GitHub» → send «-». If the login is also set in `GITHUB_USERNAME`, «-» brings it back: remove the variable and restart the bot. There are no keys to delete: there were none.

@@ -144,7 +144,7 @@ async def _collection(db: Database, config: Config, now: datetime) -> Row:
 
 
 async def _github(db: Database, config: Config, now: datetime) -> Row:
-    stars = await db.get_latest(github_news.STARS)
+    stars = await db.get_latest(github_news.stars_key(config.github_username))
     at = _at(stars["collected_at"]) if stars else None
     if at is None:
         return Row(PENDING, t("проверю при ежедневном сборе"))

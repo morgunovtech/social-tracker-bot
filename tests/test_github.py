@@ -2,6 +2,7 @@
 (read from the profile page), and the news they turn into."""
 
 import dataclasses
+from datetime import timedelta
 
 import aiohttp
 import pytest
@@ -9,6 +10,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from bot import connections
+from bot.db import utcnow
 from bot.monitors import github as news
 from bot.platforms import github
 from bot.platforms.base import Context
@@ -95,10 +97,12 @@ async def test_followers_and_the_profile(gh, db):
     assert snapshot.count is None and snapshot.error and await platform.fetch_profile(ctx) is None
 
 
-async def test_repositories_come_in_pages_without_forks(gh):
+async def test_repositories_come_in_pages_without_forks(gh, monkeypatch):
     gh["repos"] = [_repo("fork", 50, fork=True)] + [_repo(f"r{i}", i) for i in range(149)]
     found = await github.repos(gh["session"], gh["config"], "octo")
     assert len(found) == 149 and "fork" not in found and found["r7"] == (7, 0) and gh["pages"] == [1, 2]
+    monkeypatch.setattr(github, "MAX_PAGES", 1)
+    assert await github.repos(gh["session"], gh["config"], "octo") is None      # a part is not the account
     gh["repos"] = None
     assert await github.repos(gh["session"], gh["config"], "octo") is None      # unknown, not «no repositories»
 
@@ -113,7 +117,7 @@ async def test_a_page_that_did_not_open_or_shows_no_badges_is_unknown(gh):
 async def test_the_first_look_is_quiet_then_stars_forks_and_badges_are_news(gh, db, insert):
     config = gh["config"]
     assert await news.collect(gh["session"], config, db) == []           # the baseline
-    assert (await db.get_latest(news.STARS))["count"] == 5
+    assert (await db.get_latest(news.stars_key("Octo")))["count"] == 5
     gh["repos"] = [_repo("a", 8, 2), _repo("b", 1), _repo("c", 10)]      # «c» is new to the account: not a gain
     gh["page"] = _badge("pull-shark", "Pull Shark", 3) + _badge("yolo", "YOLO") + _badge("starstruck", "Starstruck")
     assert await news.collect(gh["session"], config, db) == [
@@ -126,11 +130,15 @@ async def test_the_first_look_is_quiet_then_stars_forks_and_badges_are_news(gh, 
     gh["page"] = None                                                    # neither is a page that did not open
     assert await news.collect(gh["session"], config, db) == []
 
-    insert(news.STARS, 10, days_ago=7)
-    assert await news.week_lines(db, config) == [
+    insert(news.stars_key("octo"), 10, days_ago=7)
+    week = (utcnow() - timedelta(days=7), utcnow())
+    assert await news.week_lines(db, config, *week) == [
         "⭐ 18 звёзд в репозиториях · +8", "🏅 новые достижения: Pull Shark ×3, Starstruck"]
+    last_week = await news.week_lines(db, config, week[0] - timedelta(days=7), week[0])
+    assert last_week == ["⭐ 10 звёзд в репозиториях"]                   # this week's badges are not last week's
     other = dataclasses.replace(config, github_username="someone")
     assert await news.collect(gh["session"], other, db) == []            # another account starts over
+    assert await news.week_lines(db, other, *week) == ["⭐ 18 звёзд в репозиториях"]    # not «+8» against octo
 
 
 def test_more_repositories_than_one_line_names():

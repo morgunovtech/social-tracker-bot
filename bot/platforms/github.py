@@ -25,7 +25,7 @@ API = "https://api.github.com"
 WEB = "https://github.com"
 # aiohttp's own default is five minutes: a hung request held the whole daily collect that long.
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
-# Repositories read in pages of 100; an account with more than this many pages is cut here.
+# Repositories read in pages of 100; an account with more than this many pages is not read.
 MAX_PAGES = 5
 
 # A badge on the profile page: <a href="/login?achievement=pull-shark&amp;tab=achievements" …>
@@ -58,7 +58,8 @@ async def user(session: aiohttp.ClientSession, config, login: str) -> dict | Non
 
 async def repos(session: aiohttp.ClientSession, config, login: str) -> dict[str, tuple[int, int]] | None:
     """The account's own public repositories, forks left out: name → (stars,
-    forks). None when GitHub did not answer: an unknown, not an empty account."""
+    forks). None when GitHub did not answer or the list is longer than
+    MAX_PAGES: an unknown, not an empty or smaller account."""
     found: dict[str, tuple[int, int]] = {}
     for page in range(1, MAX_PAGES + 1):
         data = await api(session, config, f"/users/{login}/repos", type="owner", per_page="100", page=str(page))
@@ -68,8 +69,8 @@ async def repos(session: aiohttp.ClientSession, config, login: str) -> dict[str,
             if isinstance(repo, dict) and not repo.get("fork") and repo.get("name"):
                 found[repo["name"]] = (int(repo.get("stargazers_count") or 0), int(repo.get("forks_count") or 0))
         if len(data) < 100:
-            break
-    return found
+            return found
+    return None     # more than MAX_PAGES pages: a part is not the account
 
 
 def parse_achievements(page: str) -> dict[str, tuple[str, int]]:

@@ -141,12 +141,14 @@ async def _audience(db: Database, config: Config, audience: AudienceWeek | None,
         delta = change(network.delta, network.pct)
         line = f"{network.label} — {_fmt(network.count)}" + (f" · {delta}" if delta else "")
         lines.append(esc(line + (f" {MARK}" if network.milestone else "")))
-        if network.id == "telegram" and network.until is not None:
-            since = network.since or network.until - timedelta(days=DAYS)
+        if network.until is None:
+            continue
+        since = network.since or network.until - timedelta(days=DAYS)
+        if network.id == "telegram":
             moves = await channel.week_moves(db, config, since, network.until, network.delta)
             lines += [esc(f"{SUB} {move}") for move in moves]
         elif network.id == "github":
-            lines += [esc(f"{SUB} {line}") for line in await github_news.week_lines(db, config)]
+            lines += [esc(f"{SUB} {line}") for line in await github_news.week_lines(db, config, since, network.until)]
     if len(audience.networks) > 1:
         total = change(audience.delta, audience.pct)
         lines.append(esc(t("Всего — {total}").format(total=_fmt(audience.total)) + (f" · {total}" if total else "")))

@@ -12,7 +12,7 @@ news; the first look at an account only stores the baseline.
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import datetime
 
 import aiohttp
 
@@ -27,6 +27,7 @@ REPOS_KEY = "github_repos"
 # {"login": …, "badges": {slug: [name, tier, the day it was first seen as new, or ""]}}
 BADGES_KEY = "github_achievements"
 # The daily total of stars, kept next to the follower counts: the weekly ⭐ line's «+N».
+# One series per account: another login must not read as −95 stars.
 STARS = "github_stars"
 # Repositories named in one line; the rest is «и ещё N».
 SHOWN = 5
@@ -42,6 +43,10 @@ def _stored(raw: str | None, login: str, part: str) -> dict | None:
     if not isinstance(kept, dict) or kept.get("login") != login or not isinstance(kept.get(part), dict):
         return None
     return kept[part]
+
+
+def stars_key(login: str) -> str:
+    return f"{STARS}:{login.lower()}"
 
 
 def badge(name: str, tier: int) -> str:
@@ -86,7 +91,7 @@ async def collect(session: aiohttp.ClientSession, config: Config, db: Database) 
         if old is not None:
             lines += repo_news(old, current)
         await db.set_setting(REPOS_KEY, json.dumps({"login": login, "repos": current}, ensure_ascii=False))
-        await db.upsert(STARS, sum(stars for stars, _ in current.values()))
+        await db.upsert(stars_key(login), sum(stars for stars, _ in current.values()))
     badges = await github.achievements(session, login)
     if badges is not None:
         old = _stored(await db.get_setting(BADGES_KEY), login, "badges")
@@ -104,23 +109,23 @@ async def collect(session: aiohttp.ClientSession, config: Config, db: Database) 
     return lines
 
 
-async def week_lines(db: Database, config: Config) -> list[str]:
-    """Under GitHub in «🧾 Итоги недели»: the stars and their change over the
-    week, the achievements that came this week."""
+async def week_lines(db: Database, config: Config, since: datetime, until: datetime) -> list[str]:
+    """Under GitHub in «🧾 Итоги недели»: the stars and their change, the
+    achievements that came — over the follower line's own window (since → until)."""
     lines = []
-    today = utcnow().date()
-    latest = await db.get_latest(STARS)
+    key = stars_key(config.github_username)
+    latest = await db.get_on_or_before(key, until.date(), WEEK_BASELINE_SLACK_DAYS)
     if latest is not None:
         total = latest["count"]
         line = t("⭐ {n} {stars} в репозиториях").format(
             n=_fmt(total), stars=plural(total, "звезда", "звезды", "звёзд"))
-        week = await db.get_on_or_before(STARS, today - timedelta(days=7), WEEK_BASELINE_SLACK_DAYS)
+        week = await db.get_on_or_before(key, since.date(), WEEK_BASELINE_SLACK_DAYS)
         if week is not None and total != week["count"]:
             line += f" · {_signed(total - week['count'])}"
         lines.append(line)
     badges = _stored(await db.get_setting(BADGES_KEY), config.github_username, "badges") or {}
-    since = (today - timedelta(days=7)).isoformat()
-    new = [badge(name, tier) for name, tier, seen in badges.values() if seen and seen > since]
+    window = (since.date().isoformat(), until.date().isoformat())
+    new = [badge(name, tier) for name, tier, seen in badges.values() if seen and window[0] < seen <= window[1]]
     if new:
         lines.append(t("🏅 новые достижения: {badges}").format(badges=", ".join(new)))
     return lines

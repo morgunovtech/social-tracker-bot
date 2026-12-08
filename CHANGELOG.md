@@ -9,13 +9,13 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 - **Followers** like every other network: the home screen, the weekly report, drops and milestones, 🩺 Все статусы, the site push (`"github": N`) and the TofsDevOps lines.
 - **«Звёзды GitHub»** in 🧩 Мониторинги (on by default): one message on the day of the collection when something was added — «⭐ GitHub: +4 звезды — repo +3 (120), other +1 (8)», «🍴 GitHub: +1 форк — …», «🏅 GitHub: новое достижение — Pull Shark ×3». A star taken back is not news; connecting only remembers what there is. The bot knows how many starred, not who.
 - **The weekly report** under GitHub: the stars with their change over the week, and the week's achievements.
-- **Profile integrity** watches the name, bio, link and the number of public repositories: a new link in the bio is 🔴 «похоже на взлом», a mass drop of repositories 🟠. The avatar is not watched: its address stays the same when it changes.
+- **Profile integrity** watches the name, bio, link and the number of public repositories: a new link in the bio and a mass drop of repositories (3 or more and at least 10 %) are 🔴 «похоже на взлом». The avatar is not watched: its address stays the same when it changes.
 - **Achievements have no API**: they are read from the profile page once a day; a page GitHub redraws reads as unknown, never as «every badge is gone».
 - **Security emails** from GitHub now count as GitHub's in its hygiene checklist (🛡 Безопасность).
 - `GITHUB_USERNAME` in `.env` works too. `GITHUB_TOKEN` (already used by the update watch) only lifts the anonymous limit of 60 requests an hour; the bot needs about a dozen.
 - Setup skill 1.2.0: GitHub among the networks.
 
-Ceilings: code 12184 → 12412 (the network, its news monitor and the connection step), locales 1978 → 2008, tests 8659 → 8796.
+Ceilings: code 12184 → 12416 (the network, its news monitor and the connection step), locales 1978 → 2008, tests 8659 → 8804.
 
 ## 1.29.0 — 2026-12-08
 
