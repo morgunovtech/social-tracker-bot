@@ -710,6 +710,70 @@ STRINGS: dict[str, str] = {
     "🔢 Число вводится вручную: cookie не задан.": "🔢 The count is entered by hand: no cookie is set.",
     "🔢 число вручную": "🔢 the number by hand",
     "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, проверка писем молчит, опасный комментарий — придёт сразу, со звуком. Остальное подождёт и придёт одной сводкой.": "🔴 — a likely hijack, a new sign-in, a changed password, a vanished profile, a mail check gone silent, a dangerous comment — comes at once, with sound. Everything else waits and comes as one digest.",
+    # bot/ui.py — 💭 Без ответа, and its lines in attention.py and status.py
+    "💭 Без ответа": "💭 Unanswered",
+    "Без ответа": "Unanswered",
+    "<b>💭 Без ответа</b>": "<b>💭 Unanswered</b>",
+    "Комментарии, на которые ты ещё не ответил и не поставил реакцию. Ответишь — уйдут отсюда сами; раз в день напомню о тех, что ждут дольше 8 часов.": (
+        "Comments you have not answered or reacted to yet. Answer and they leave by themselves; "
+        "once a day I remind you of those waiting for more than 8 hours."
+    ),
+    "Не подключено: нужен Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub — 🔌 Подключения.": (
+        "Not connected: needs a Telegram channel with a discussion group, YouTube, Instagram or GitHub — 🔌 Connections."
+    ),
+    "⬜ Выключено — новые комментарии не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": (
+        "⬜ Switched off — new comments are not recorded. To switch it on: ⚙️ Settings → 🧩 Monitors."
+    ),
+    "<b>Ждут ответа: {n}</b> · дольше 8 ч: {late}": "<b>Waiting for an answer: {n}</b> · over 8 h: {late}",
+    "✍️ Черновики ответов": "✍️ Reply drafts",
+    "<b>✍️ Черновики ответов</b>": "<b>✍️ Reply drafts</b>",
+    "<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>": (
+        "<i>Reply drafts in your style — with a Claude key: 🔌 Connections → 💬 Comments.</i>"
+    ),
+    "✅ Все комментарии отвечены.": "✅ Every comment is answered.",
+    "<b>Откуда читаю</b>": "<b>Where I read from</b>",
+    "<i>Лайк или ♥ API YouTube и Instagram не показывают: ответил так — отметь кнопкой ниже.</i>": (
+        "<i>The YouTube and Instagram APIs do not show a like or a ♥: if that was your answer, mark it with the button below.</i>"
+    ),
+    "🔎 Собрать прошлые": "🔎 Collect past ones",
+    "✅ Все отвечены": "✅ All answered",
+    "✅ Да, все отвечены": "✅ Yes, all answered",
+    "Отметить все {n} {comments} отвеченными? Они уйдут из списка и из напоминаний, вернуть их нельзя.": (
+        "Mark all {n} {comments} as answered? They leave the list and the reminders, and cannot be brought back."
+    ),
+    "Нашёл старых без ответа: {found}.": "Old unanswered ones found: {found}.",
+    "Прочитать прошлое не удалось — причина ниже, в «Откуда читаю».": "Could not read the past — the reason is below, in «Where I read from».",
+    "Прошлое Telegram бот не видит — для него скрипт scripts/unanswered_history.py (docs/connect/replies.md).": (
+        "A bot cannot see Telegram's past — there is the script scripts/unanswered_history.py for it (docs/connect/replies.en.md)."
+    ),
+    "<i>Нажми на черновик — он скопируется; поправь и ответь сам. Я ничего не публикую.</i>": (
+        "<i>Tap a draft to copy it; edit it and answer yourself. I publish nothing.</i>"
+    ),
+    "<i>без черновика: похоже на спам — реакция или удаление</i>": "<i>no draft: looks like spam — a reaction or deletion</i>",
+    "{icon} {network} — не подключён": "{icon} {network} — not connected",
+    "{icon} Telegram — ответы и реакции в группе обсуждения вижу сразу, если бот в ней админ": (
+        "{icon} Telegram — I see answers and reactions in the discussion group at once, if the bot is its admin"
+    ),
+    "{icon} {network} — ещё не читал: читаю раз в час": "{icon} {network} — not read yet: I read once an hour",
+    "issues и PR, обсуждения": "issues and PRs, discussions",
+    "issues и PR; обсуждения — с GITHUB_TOKEN": "issues and PRs; discussions with GITHUB_TOKEN",
+    "раз в час": "once an hour",
+    "{icon} {network} — {what}, прочитан {when}": "{icon} {network} — {what}, read {when}",
+    "не смог прочитать комментарии — попробую через час": "could not read the comments — I will try in an hour",
+    "нет доступа к комментариям": "no access to the comments",
+    "нет токена — 📸 Instagram → «🔑 Прислать токен»": "no token — 📸 Instagram → «🔑 Send the token»",
+    "ключ YouTube API отклонён или кончилась квота на сутки": "the YouTube API key was refused or the daily quota ran out",
+    "токену нужно разрешение instagram_manage_comments: добавь его в конфигурацию входа "
+    "приложения Meta и пришли новый токен (📸 Instagram)": (
+        "the token needs the instagram_manage_comments permission: add it to the Meta app's login configuration "
+        "and send a new token (📸 Instagram)"
+    ),
+    "Без ответа дольше 8 ч: {n} {comments}": "Unanswered for over 8 h: {n} {comments}",
+    "{network}: нет доступа к комментариям": "{network}: no access to the comments",
+    "не читаются комментарии: {networks}": "comments are not read: {networks}",
+    "без ответа дольше 8 ч: {n}": "unanswered for over 8 h: {n}",
+    "ждут ответа: {n}, все моложе 8 ч": "waiting: {n}, all under 8 h",
+    "всё отвечено": "everything answered",
 }
 
 # Russian singular → (English singular, English plural).
@@ -721,4 +785,5 @@ PLURALS: dict[str, tuple[str, str]] = {
     "день": ("day", "days"),
     "час": ("hour", "hours"),
     "минута": ("minute", "minutes"),
+    "комментарий": ("comment", "comments"),
 }

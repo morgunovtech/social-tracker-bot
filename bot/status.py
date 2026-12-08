@@ -41,6 +41,7 @@ from bot.monitors import (
     mail,
     outgoing,
     profile,
+    replies,
 )
 from bot.monitors import github as github_news
 from bot.platforms import instagram as ig
@@ -272,6 +273,20 @@ async def _comments(db: Database, config: Config, now: datetime) -> Row:
     return Row(OK, t("{n} за неделю").format(n=checked))
 
 
+async def _replies(db: Database, config: Config, now: datetime) -> Row:
+    waiting = await db.awaiting()
+    late = replies.overdue(waiting, now)
+    state = await replies.state(db)
+    broken = [replies.LABELS[n] for n in monitors.reply_networks(config) if (state.get(n) or {}).get("error")]
+    if broken:
+        return Row(UNCHECKED, t("не читаются комментарии: {networks}").format(networks=", ".join(broken)))
+    if late:
+        return Row(WARNING, t("без ответа дольше 8 ч: {n}").format(n=len(late)))
+    if waiting:
+        return Row(OK, t("ждут ответа: {n}, все моложе 8 ч").format(n=len(waiting)))
+    return Row(OK, t("всё отвечено"))
+
+
 async def _state(db: Database, config: Config, monitor: monitors.Monitor) -> str:
     """'on', 'off' (the owner's switch) or 'absent' (not configured, no key)."""
     if not monitor.requires(config) or not await monitors.is_connected(db, monitor.id):
@@ -326,7 +341,7 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
 # Where a line that is not green is looked into. The site's address and token
 # are the hosting's settings: ⚙️ Настройки shows the deliveries.
 _FIX = {"followers": cb.DYNAMICS, "github": cb.DYNAMICS, "collection": cb.CONNECTIONS, "hygiene": cb.SECURITY, "mail": cb.MAIL,
-        "channel": cb.CHANNEL, "comments": cb.COMMENTS, "leaks": cb.LEAKS}
+        "channel": cb.CHANNEL, "comments": cb.COMMENTS, "leaks": cb.LEAKS, "replies": cb.REPLIES}
 _DELIVERY_FIX = {outgoing.SITE: cb.SETTINGS, outgoing.TOFS: cb.WATCHDOG, outgoing.WATCHDOG: cb.WATCHDOG}
 # The lines that ask for a look: the problems, and what could not be checked or is not checked yet.
 NEEDS_A_LOOK = frozenset({CRITICAL, WARNING, UNCHECKED, UNMARKED})
@@ -352,6 +367,7 @@ _BUILDERS = {
     "channel": _channel,
     "comments": _comments,
     "leaks": _leaks,
+    "replies": _replies,
 }
 
 

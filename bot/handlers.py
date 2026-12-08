@@ -42,7 +42,7 @@ from bot import (
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
 from bot.db import HELD_KEEP_DAYS, Database, utcnow
 from bot.i18n import LANGUAGES, set_language, t
-from bot.monitors import NO_PREVIEW, channel, comments, hygiene, leaks
+from bot.monitors import NO_PREVIEW, channel, comments, hygiene, leaks, replies
 from bot.monitors import github as github_news
 from bot.platforms import BY_ID, PLATFORM_IDS, github
 from bot.platforms import instagram as ig
@@ -111,6 +111,7 @@ ALLOWED_UPDATES = (
     Update.CHANNEL_POST,
     Update.CHAT_MEMBER,
     Update.MESSAGE_REACTION_COUNT,
+    Update.MESSAGE_REACTION,   # the owner's reaction on a comment answers it (bot/monitors/replies.py)
 )
 
 
@@ -368,6 +369,12 @@ async def on_group_update(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             comments.review(context.bot, config, db, _watch(context), message, edited=edited is not None),
             update=update,
         )
+        if edited is None:
+            context.application.create_task(
+                replies.on_group_message(context.bot, config, db, _watch(context), message), update=update,
+            )
+    elif (reaction := getattr(update, "message_reaction", None)) is not None:
+        await replies.on_reaction(context.bot, config, db, _watch(context), reaction)
     elif chat.type == ChatType.CHANNEL:
         if (promoted := getattr(update, "my_chat_member", None)) is not None:
             await _offer_channel(context, promoted)
@@ -522,6 +529,7 @@ _SCREENS = {
     cb.SECURITY: ui.security,
     cb.CHANNEL: ui.channel_screen,
     cb.COMMENTS: ui.comments_screen,
+    cb.REPLIES: ui.replies_screen,
     cb.CONNECTIONS: ui.connections,
     cb.WATCHDOG: ui.watchdog_screen,
     cb.REPUTATION: ui.reputation_screen,
@@ -1314,6 +1322,43 @@ async def _cb_leaks(press: _Press, context, args: list[str]) -> None:
     await _show(press.query, await ui.leaks_screen(db, config))
 
 
+async def _cb_replies(press: _Press, context, args: list[str]) -> None:
+    """rp — the screen; rp:draft — drafts for the oldest waiting comments;
+    rp:scan — the past of YouTube, Instagram and GitHub read now;
+    rp:clear — asks, rp:clear:yes — every waiting comment marked answered."""
+    config, db = _deps(context)
+    note = ""
+    if args == ["draft"]:
+        if not config.anthropic_api_key or not await db.awaiting():
+            await press.answer(t("Для черновиков нужны ключ Claude и комментарии без ответа"))
+        else:
+            await press.answer(t("✍️ Пишу черновики — несколько секунд"))
+            try:
+                written = await replies.make_drafts(config, db)
+            except Exception as e:   # the API, a malformed answer: say so, keep the screen
+                logger.warning("Reply drafts failed: %s", type(e).__name__)
+                note = t("Черновики не получились ({error}) — попробуй ещё раз.").format(error=type(e).__name__)
+            else:
+                await _show(press.query, ui.drafts_screen(written))
+                return
+    elif args == ["scan"]:
+        if not await monitors.is_on(db, config, replies.MONITOR_ID):
+            await press.answer(t("Сначала включи «Комментарии без ответа» в 🧩 Мониторингах"))
+        else:
+            await press.answer(t("🔎 Собираю — до пары минут"))
+            note = ui.scan_note(config, await replies.poll(config, db, deep=True))
+    elif args == ["clear"]:
+        await _show(press.query, await ui.replies_clear_confirm(db))
+        return
+    elif args == ["clear", "yes"]:
+        done = await db.resolve_all_awaiting()
+        note = t("Отметил отвеченными: {n}.").format(n=done)
+    elif args:
+        return
+    screen = await ui.replies_screen(db, config)
+    await _show(press.query, screen.noted(note) if note else screen)
+
+
 async def _cb_linkcheck(press: _Press, context, args: list[str]) -> None:
     """lc — the screen; lc:off:<source> — that database's key removed."""
     config, db = _deps(context)
@@ -1442,6 +1487,7 @@ _ROUTES: dict[str, Route] = {
     cb.WATCHDOG: _cb_watchdog,
     cb.REPUTATION: _cb_reputation,
     cb.LEAKS: _cb_leaks,
+    cb.REPLIES: _cb_replies,
     cb.LINKCHECK: _cb_linkcheck,
     cb.SUMMARY: _cb_summary,
     cb.STATUS: _cb_screen(cb.STATUS),

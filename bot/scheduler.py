@@ -23,7 +23,7 @@ from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, known_secrets, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import collection, followers, hygiene, leaks, links, mail, outgoing, profile
+from bot.monitors import collection, followers, hygiene, leaks, links, mail, outgoing, profile, replies
 from bot.monitors import github as github_news
 from bot.notifier import Priority
 from bot.platforms import LABELS, PLATFORM_IDS
@@ -493,6 +493,13 @@ async def _scheduled_job(
     except Exception:
         logger.exception("Prune failed")
 
+    # The comments that crossed 8 hours without the owner's answer, in one message a day.
+    try:
+        if await replies.remind(bot, config, db):
+            logger.info("Unanswered comments reminder sent")
+    except Exception:
+        logger.exception("Unanswered comments reminder failed")
+
     # Report push on configured day(s)
     dow = await db.get_setting("report_dow") or config.report_dow
     if _today_matches_dow(dow, local_now):
@@ -606,6 +613,20 @@ async def _mail_job(bot: Bot, config: Config, db: Database) -> None:
             logger.exception("Mailbox check failed")
     if sent:
         logger.info("Sent %d security mail alert(s)", sent)
+
+
+async def _replies_job(bot: Bot, config: Config, db: Database) -> None:
+    """Read the comments of YouTube, Instagram and GitHub every
+    replies.POLL_INTERVAL; Telegram's come by themselves. Says nothing:
+    the daily run reminds (replies.remind)."""
+    if not await monitors.is_on(db, config, replies.MONITOR_ID):
+        return
+    try:
+        added = await replies.poll(config, db)
+        if any(added.values()):
+            logger.info("Comments waiting for an answer: %s", added)
+    except Exception:
+        logger.exception("Unanswered comments poll failed")
 
 
 async def get_report_schedule(db: Database, config: Config) -> tuple[str, int, int]:
@@ -729,6 +750,16 @@ async def setup_scheduler(
         id="profile_check",
         replace_existing=True,
         next_run_time=now + CATCH_UP_DELAY,  # the first look after a start refreshes the baseline
+        coalesce=True,
+        max_instances=1,
+    )
+    scheduler.add_job(
+        _replies_job,
+        trigger=IntervalTrigger(seconds=int(replies.POLL_INTERVAL.total_seconds()), timezone=UTC),
+        args=[bot, config, db],
+        id="replies_poll",
+        replace_existing=True,
+        next_run_time=now + CATCH_UP_DELAY,
         coalesce=True,
         max_instances=1,
     )

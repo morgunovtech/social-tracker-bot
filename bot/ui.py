@@ -69,6 +69,7 @@ from bot.callbacks import (
     NOW,
     REP_KEYS,
     REP_WORDS,
+    REPLIES,
     REPUTATION,
     RESTORE,
     SCREEN_LABELS,
@@ -84,7 +85,7 @@ from bot.callbacks import (
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import HELD_KEEP_DAYS, Database, parse_utc, utcnow
 from bot.i18n import language, plural, t
-from bot.monitors import channel, comments, hygiene, leaks, outgoing
+from bot.monitors import channel, comments, hygiene, leaks, outgoing, replies
 from bot.monitors import mail as mail_monitor
 from bot.platforms import BY_ID, PLATFORMS
 from bot.platforms import instagram as ig
@@ -470,7 +471,7 @@ async def setup_todo(db: Database, config: Config) -> list[tuple[str, str, str]]
 
 # A problem on the home screen gets a button to the screen that fixes it,
 # unless one of the home screen's own buttons already opens that screen.
-_HOME_OWN_SCREENS = frozenset({DYNAMICS, SECURITY, CHANNEL, CONNECTIONS, SETTINGS})
+_HOME_OWN_SCREENS = frozenset({DYNAMICS, SECURITY, CHANNEL, REPLIES, CONNECTIONS, SETTINGS})
 _NETWORK_LABELS = {INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn"}
 _NETWORK_SCREENS = {"instagram": INSTAGRAM, "linkedin": LINKEDIN}
 
@@ -534,6 +535,8 @@ async def home(db: Database, config: Config) -> Screen:
                                 shown[0].screen)])
     rows.append([_button(t("📈 Динамика"), DYNAMICS), _button(t("🛡 Безопасность"), SECURITY)])
     middle = [_button(t("📣 Канал"), CHANNEL)] if BY_ID["telegram"].enabled(config) else []
+    if monitors.BY_ID[replies.MONITOR_ID].requires(config):
+        middle.append(_button(t("💭 Без ответа"), REPLIES))
     if not any(callback == CONNECTIONS for callback, _, _ in todo):   # else «🔌 Подключить сеть» below is the way
         middle.append(_button(t("🔌 Подключения"), CONNECTIONS))
     if middle:
@@ -570,7 +573,7 @@ async def status_screen(db: Database, config: Config) -> Screen:
 # The screens a line of 🩺 Все статусы may lead to, by their buttons' words elsewhere.
 _SCREEN_LABELS = {
     SECURITY: "🛡 Безопасность", MAIL: "✉️ Письма безопасности", REPUTATION: "🔎 Репутация",
-    COMMENTS: "💬 Комментарии", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
+    COMMENTS: "💬 Комментарии", REPLIES: "💭 Без ответа", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
     DYNAMICS: "📈 Динамика", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
     LEAKS: "🔓 Утечки почты", LINKCHECK: "🔗 Проверка ссылок",
 }
@@ -1229,6 +1232,125 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                 lines.append(t("Отмечай карточки кнопками — из отметок складывается точность."))
     rows.append(_back(CONNECTIONS, t("Подключения")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+
+
+# 💭 Без ответа: the comments listed on the screen; the rest are «…и ещё N».
+REPLIES_SHOWN = 15
+# Why a network could not be read, as the screen says it (replies.FAILED, NO_ACCESS, NO_TOKEN).
+_REPLY_ERRORS = {
+    replies.FAILED: "не смог прочитать комментарии — попробую через час",
+    replies.NO_ACCESS: "нет доступа к комментариям",
+    replies.NO_TOKEN: "нет токена — 📸 Instagram → «🔑 Прислать токен»",
+}
+# What a network's comments need, when access was refused.
+_REPLY_ACCESS = {
+    replies.YOUTUBE: "ключ YouTube API отклонён или кончилась квота на сутки",
+    replies.INSTAGRAM: "токену нужно разрешение instagram_manage_comments: добавь его в конфигурацию входа "
+                       "приложения Meta и пришли новый токен (📸 Instagram)",
+}
+
+
+async def _reply_sources(db: Database, config: Config) -> list[str]:
+    """A line per network: whether its comments are read, how, and what is wrong."""
+    found = await replies.state(db)
+    tz = await get_report_tz(db, config)
+    connected = monitors.reply_networks(config)
+    lines = []
+    for network, label in replies.LABELS.items():
+        if network not in connected:
+            lines.append(t("{icon} {network} — не подключён").format(icon=UNAVAILABLE, network=label))
+        elif network == replies.TELEGRAM:
+            lines.append(t("{icon} Telegram — ответы и реакции в группе обсуждения вижу сразу, если бот в ней админ")
+                         .format(icon=ON))
+        elif (last := found.get(network)) is None:
+            lines.append(t("{icon} {network} — ещё не читал: читаю раз в час").format(icon=monitors.PENDING, network=label))
+        elif error := last.get("error"):
+            reason = t(_REPLY_ACCESS[network]) if error == replies.NO_ACCESS and network in _REPLY_ACCESS \
+                else t(_REPLY_ERRORS.get(error, _REPLY_ERRORS[replies.FAILED]))
+            lines.append(t("{icon} {network} — {reason}").format(icon=monitors.UNCHECKED, network=label,
+                                                                  reason=esc(reason)))
+        else:
+            what = t("issues и PR, обсуждения") if network == replies.GITHUB and config.github_token \
+                else t("issues и PR; обсуждения — с GITHUB_TOKEN") if network == replies.GITHUB \
+                else t("раз в час")
+            lines.append(t("{icon} {network} — {what}, прочитан {when}").format(
+                icon=ON, network=label, what=what, when=esc(_local(last.get("at"), tz))))
+    return lines
+
+
+async def replies_screen(db: Database, config: Config) -> Screen:
+    """💭 Без ответа (bot/monitors/replies.py): the comments that wait for the
+    owner's answer, oldest first; where each network is read from; drafts in
+    his voice, the scan of the past, «all answered»."""
+    monitor = monitors.BY_ID[replies.MONITOR_ID]
+    configured = monitor.requires(config)
+    lines = [t("<b>💭 Без ответа</b>"), "",
+             t("Комментарии, на которые ты ещё не ответил и не поставил реакцию. Ответишь — уйдут отсюда сами; "
+               "раз в день напомню о тех, что ждут дольше 8 часов.")]
+    if not configured:
+        lines.append(t("Не подключено: нужен Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub — "
+                       "🔌 Подключения."))
+    elif not await monitors.is_switched_on(db, replies.MONITOR_ID):
+        lines.append(t("⬜ Выключено — новые комментарии не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги."))
+    waiting = await db.awaiting()
+    rows: list[list[InlineKeyboardButton]] = []
+    if waiting:
+        lines += ["", t("<b>Ждут ответа: {n}</b> · дольше 8 ч: {late}").format(
+            n=len(waiting), late=len(replies.overdue(waiting)))]
+        lines += [replies.row_line(row) for row in waiting[:REPLIES_SHOWN]]
+        if len(waiting) > REPLIES_SHOWN:
+            lines.append(t("…и ещё {n}").format(n=len(waiting) - REPLIES_SHOWN))
+        if config.anthropic_api_key:
+            rows.append([_button(t("✍️ Черновики ответов"), f"{REPLIES}:draft")])
+        else:
+            lines.append(t("<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>"))
+    elif configured:
+        lines += ["", t("✅ Все комментарии отвечены.")]
+    if configured:
+        lines += ["", t("<b>Откуда читаю</b>"), *await _reply_sources(db, config),
+                  t("<i>Лайк или ♥ API YouTube и Instagram не показывают: ответил так — отметь кнопкой ниже.</i>")]
+        rows.append([_button(t("🔎 Собрать прошлые"), f"{REPLIES}:scan")])
+    if waiting:
+        rows.append([_button(t("✅ Все отвечены"), f"{REPLIES}:clear")])
+    rows.append(_home())
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+
+
+async def replies_clear_confirm(db: Database) -> Screen:
+    """«✅ Все отвечены» asks first: the list cannot be brought back."""
+    n = len(await db.awaiting())
+    text = t("Отметить все {n} {comments} отвеченными? Они уйдут из списка и из напоминаний, вернуть их нельзя.").format(
+        n=n, comments=plural(n, "комментарий", "комментария", "комментариев"))
+    return Screen(text, InlineKeyboardMarkup([
+        [_button(t("✅ Да, все отвечены"), f"{REPLIES}:clear:yes")],
+        _back(REPLIES, t("Без ответа")),
+    ]))
+
+
+def scan_note(config: Config, added: dict[str, int]) -> str:
+    """What «🔎 Собрать прошлые» found, network by network (plain text, for Screen.noted)."""
+    found = ", ".join(f"{replies.LABELS[network]} — {n}" for network, n in added.items())
+    lines = [t("Нашёл старых без ответа: {found}.").format(found=found) if found
+             else t("Прочитать прошлое не удалось — причина ниже, в «Откуда читаю».")]
+    if replies.TELEGRAM in monitors.reply_networks(config):
+        lines.append(t("Прошлое Telegram бот не видит — для него скрипт scripts/unanswered_history.py "
+                       "(docs/connect/replies.md)."))
+    return " ".join(lines)
+
+
+def drafts_screen(written: list[tuple[dict, str]]) -> Screen:
+    """The drafts: each comment's excerpt, its draft as <code> (a tap copies
+    it) and the link to answer. Nothing is posted by the bot."""
+    lines = [t("<b>✍️ Черновики ответов</b>"),
+             t("<i>Нажми на черновик — он скопируется; поправь и ответь сам. Я ничего не публикую.</i>")]
+    for n, (row, draft) in enumerate(written, 1):
+        excerpt = replies.row_line(row).removeprefix("• ")
+        body = f"<code>{esc(draft)}</code>" if draft else t("<i>без черновика: похоже на спам — реакция или удаление</i>")
+        block = ["", f"{n}. {excerpt}", body]
+        if len("\n".join([*lines, *block])) > notifier.SAFE_LIMIT:
+            break
+        lines += block
+    return Screen("\n".join(lines), InlineKeyboardMarkup([_back(REPLIES, t("Без ответа")), _home()]))
 
 
 def question_keys(platform: Platform) -> list[str]:

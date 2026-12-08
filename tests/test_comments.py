@@ -64,11 +64,13 @@ def verdicts(monkeypatch):
 def message(
     text: str = "", user_id: int = 5, chat_id: int = GROUP, message_id: int = 7, *, photo: list | None = None,
     video=None, is_bot: bool = False, sender_chat=None, automatic: bool = False, forwarded: bool = False,
-    username: str | None = "ivan", caption: str = "", edit_date=None,
+    username: str | None = "ivan", caption: str = "", edit_date=None, reply_to=None, date=None,
 ):
     return SimpleNamespace(
         message_id=message_id,
         edit_date=edit_date,
+        date=date,
+        reply_to_message=reply_to,
         chat=SimpleNamespace(id=chat_id, type="supergroup"),
         from_user=SimpleNamespace(id=user_id, is_bot=is_bot, full_name="Иван", username=username),
         sender_chat=sender_chat,
@@ -461,7 +463,7 @@ async def test_group_traffic_never_reaches_the_owner_handlers(group_bot, config,
         await handlers.on_group_update(group_update(None, "channel"), context)
     with pytest.raises(ApplicationHandlerStop):                                # a group without a message (a member joined)
         await handlers.on_group_update(group_update(None), context)
-    assert len(context.application.tasks) == 1
+    assert len(context.application.tasks) == 2                                 # the review and the replies bookkeeping of the first one
 
     # A private chat passes through to the owner-only handlers untouched.
     assert await handlers.on_group_update(SimpleNamespace(effective_chat=SimpleNamespace(type="private")), context) is None

@@ -181,6 +181,23 @@ async def test_restore_accepts_a_backup_without_the_security_log(db, tmp_path):
     assert (await live.restore_from(backup))["total"] == 1
 
 
+async def test_restore_brings_back_the_unanswered_comments(db, tmp_path):
+    await db.add_awaiting("youtube", "t1", utcnow() - timedelta(hours=9), author="Ann", text="вопрос")
+    await db.add_awaiting("youtube", "t2", utcnow() - timedelta(hours=9), text="отвечен")
+    await db.resolve_awaiting("youtube", "t2")
+    await db.set_setting("replies_state", '{"youtube": {"error": "access"}}')
+    backup = str(tmp_path / "backup.db")
+    await db.snapshot_without_secrets(backup)
+
+    live = Database(str(tmp_path / "live.db"))
+    await live.init()
+    await live.restore_from(backup)
+    await live.restore_from(backup)                        # twice: still no duplicates
+    assert [(r["item_id"], r["text"]) for r in await live.awaiting()] == [("t1", "вопрос")]
+    assert not await live.add_awaiting("youtube", "t2", utcnow())          # answered stays answered
+    assert await live.get_setting("replies_state") is None                  # how it was read is live state
+
+
 async def test_restore_skips_live_state(db, tmp_path):
     await db.set_setting("profile_telegram", '{"title": "old"}')
     await db.set_setting("profile_fail_telegram", "5")
@@ -221,8 +238,8 @@ async def test_prune_drops_what_no_screen_reads(db):
                 (text, old(days), old(days)),
             )
     await db.queue_notification("still waiting", created_at=old(30))     # waiting rows never expire
-    assert await db.prune(now) == {"comment_reviews": 2, "channel_events": 1, "pending_notifications": 1, "api_usage": 0}
-    assert await db.prune(now) == {"comment_reviews": 0, "channel_events": 0, "pending_notifications": 0, "api_usage": 0}
+    assert await db.prune(now) == {"comment_reviews": 2, "channel_events": 1, "pending_notifications": 1, "api_usage": 0, "awaiting_replies": 0}
+    assert await db.prune(now) == {"comment_reviews": 0, "channel_events": 0, "pending_notifications": 0, "api_usage": 0, "awaiting_replies": 0}
     assert [r["text"] for r in await db.peek_notifications()] == ["still waiting"]
     assert {r["message_id"] for r in [await db.get_review_by_message(1, m) for m in (2, 4)] if r} == {2, 4}
     assert await db.get_review_by_message(1, 1) is None and await db.get_review_by_message(1, 3) is None

@@ -19,11 +19,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from bot import mailbox, monitors, platforms, reputation, security_log, tofs_status, watchdog
-from bot.callbacks import CONNECTIONS, INSTAGRAM, LINKEDIN, MAIL, REPUTATION, SECURITY
+from bot.callbacks import CONNECTIONS, INSTAGRAM, LINKEDIN, MAIL, REPLIES, REPUTATION, SECURITY
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
-from bot.i18n import t
-from bot.monitors import CRITICAL, UNCHECKED, WARNING, hygiene, outgoing
+from bot.i18n import plural, t
+from bot.monitors import CRITICAL, UNCHECKED, WARNING, hygiene, outgoing, replies
 from bot.reporter import day_month
 
 CRITICAL_LEVEL, WARNING_LEVEL, UNCHECKED_LEVEL = "critical", "warning", "unchecked"
@@ -151,6 +151,23 @@ async def _reputation(db: Database, config: Config) -> list[Item]:
     return found
 
 
+async def _replies(db: Database, config: Config) -> list[Item]:
+    """Comments waiting longer than 8 hours for the owner's answer (🟠), and a
+    network whose comments cannot be read for want of access (⚠️)."""
+    if not await monitors.is_on(db, config, replies.MONITOR_ID):
+        return []
+    found = []
+    if late := replies.overdue(await db.awaiting()):
+        found.append(Item(WARNING_LEVEL, t("Без ответа дольше 8 ч: {n} {comments}").format(
+            n=len(late), comments=plural(len(late), "комментарий", "комментария", "комментариев")), REPLIES))
+    state = await replies.state(db)
+    for network in monitors.reply_networks(config):
+        if (state.get(network) or {}).get("error") in (replies.NO_ACCESS, replies.NO_TOKEN):
+            found.append(Item(UNCHECKED_LEVEL, t("{network}: нет доступа к комментариям").format(
+                network=replies.LABELS[network]), REPLIES))
+    return found
+
+
 async def items(db: Database, config: Config, events: bool = True) -> list[Item]:
     """Every open problem, 🔴 first, then 🟠, then ⚠️; within a level in the
     order above: the networks, the security mails, the checklist, the
@@ -164,6 +181,7 @@ async def items(db: Database, config: Config, events: bool = True) -> list[Item]
         *await _outgoing(db, config),
         *await _mailbox(db, config),
         *await _reputation(db, config),
+        *await _replies(db, config),
     ]
     return sorted(found, key=lambda item: _ORDER[item.level])
 

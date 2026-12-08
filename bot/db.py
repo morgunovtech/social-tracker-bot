@@ -157,6 +157,28 @@ CREATE TABLE IF NOT EXISTS api_usage (
 );
 """
 
+# Comments waiting for the owner's answer (bot/monitors/replies.py): one row
+# per comment in every network; the text and the author are wiped once it is
+# answered — the row stays, so a rescan does not bring it back.
+_CREATE_AWAITING = """
+CREATE TABLE IF NOT EXISTS awaiting_replies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    network TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL DEFAULT '',
+    author TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    context TEXT NOT NULL DEFAULT '',
+    link TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL,
+    seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    resolved_at TIMESTAMP,
+    reminded_at TIMESTAMP,
+    UNIQUE(network, item_id)
+);
+"""
+
 # Settings that must never leave the server (wiped from off-site backups):
 # the cookie, the token and the watchdog address — whoever has it can ping
 # in the bot's name.
@@ -229,6 +251,8 @@ REVIEW_FLAGGED_KEEP_DAYS = 180    # cards: their buttons keep working for a whil
 CHANNEL_EVENTS_KEEP_DAYS = 90     # joins and leaves, with names
 HELD_KEEP_DAYS = 7                # full texts behind a digest's «ℹ️ N»: a week, the longest /mute before 1.26.0
 API_USAGE_KEEP_DAYS = 90          # what the comment check spent: 💬 Комментарии reads 7 days
+AWAITING_KEEP_DAYS = 90           # a comment nobody answered for this long stops being asked about
+AWAITING_DONE_KEEP_DAYS = 365     # an answered one, text wiped: only so a rescan does not bring it back
 
 
 def _check_backup(path: str) -> None:
@@ -302,6 +326,7 @@ class Database:
             await db.execute(_CREATE_CHANNEL_EVENTS)
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
+            await db.execute(_CREATE_AWAITING)
             await db.commit()
             placeholders = ",".join("?" * len(_SECRET_SETTINGS))
             for key, value in await (await db.execute(
@@ -367,6 +392,8 @@ class Database:
                       -- a recovery that never happened.
                       AND key NOT LIKE 'profile\\_%' ESCAPE '\\'
                       AND key NOT LIKE '%fail%'
+                      -- How each network was read last and Instagram's comment counts.
+                      AND key NOT IN ('replies_state', 'replies_ig_counts')
                     """,
                     skip,
                 )
@@ -403,6 +430,18 @@ class Database:
                         """
                         INSERT OR IGNORE INTO api_usage (day, model, calls, input_tokens, output_tokens)
                         SELECT day, model, calls, input_tokens, output_tokens FROM backup.api_usage
+                        """
+                    )
+                # Comments waiting for the owner and the marks of those answered: the live rows win.
+                if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'awaiting_replies'"):
+                    await db.execute(
+                        """
+                        INSERT OR IGNORE INTO awaiting_replies
+                            (network, item_id, thread_id, author, text, context, link, created_at, seen_at,
+                             status, resolved_at, reminded_at)
+                        SELECT network, item_id, thread_id, author, text, context, link, created_at, seen_at,
+                               status, resolved_at, reminded_at
+                        FROM backup.awaiting_replies
                         """
                     )
                 await db.commit()
@@ -661,6 +700,78 @@ class Database:
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         return await self._value("SELECT COUNT(*) FROM comment_reviews WHERE reviewed_at >= ?", (stamp,))
 
+    # --- comments waiting for an answer (bot/monitors/replies.py) ----------
+
+    async def add_awaiting(
+        self, network: str, item_id: str, created_at: datetime, *, thread_id: str = "", author: str = "",
+        text: str = "", context: str = "", link: str = "", reminded: bool = False,
+    ) -> bool:
+        """Record a comment that waits for the owner; False when it is known
+        already (waiting, answered or given up on). reminded: found by the
+        scan of the past and shown at once, so the daily reminder skips it."""
+        cursor = await self._run(
+            """
+            INSERT OR IGNORE INTO awaiting_replies
+                (network, item_id, thread_id, author, text, context, link, created_at, reminded_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (network, item_id, thread_id, author, text, context, link, utc_stamp(created_at),
+             utc_stamp(utcnow()) if reminded else None),
+        )
+        return cursor.rowcount == 1
+
+    async def resolve_awaiting(self, network: str, item_id: str, status: str = "answered") -> dict | None:
+        """The owner answered (or the comment is gone): the row stops waiting
+        and loses its text. Returns the row as it was, None when it was not waiting."""
+        row = await self._row(
+            "SELECT * FROM awaiting_replies WHERE network = ? AND item_id = ? AND status = 'waiting'",
+            (network, item_id),
+        )
+        if row is None:
+            return None
+        await self._run(
+            "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? WHERE id = ?",
+            (status, utc_stamp(utcnow()), row["id"]),
+        )
+        return row
+
+    async def awaiting(self, network: str | None = None) -> list[dict]:
+        """The comments still waiting, oldest first; of one network when given."""
+        if network is None:
+            return await self._rows("SELECT * FROM awaiting_replies WHERE status = 'waiting' ORDER BY created_at, id")
+        return await self._rows(
+            "SELECT * FROM awaiting_replies WHERE status = 'waiting' AND network = ? ORDER BY created_at, id",
+            (network,),
+        )
+
+    async def awaiting_known(self, network: str, item_ids: list[str]) -> set[str]:
+        """Which of these comments the table has already, in any status."""
+        known: set[str] = set()
+        for start in range(0, len(item_ids), 500):
+            chunk = item_ids[start:start + 500]
+            rows = await self._rows(
+                f"SELECT item_id FROM awaiting_replies WHERE network = ? AND item_id IN ({','.join('?' * len(chunk))})",
+                (network, *chunk),
+            )
+            known |= {row["item_id"] for row in rows}
+        return known
+
+    async def mark_reminded(self, ids: list[int]) -> None:
+        if ids:
+            await self._run(
+                f"UPDATE awaiting_replies SET reminded_at = ? WHERE id IN ({','.join('?' * len(ids))})",
+                (utc_stamp(utcnow()), *ids),
+            )
+
+    async def resolve_all_awaiting(self, status: str = "dismissed") -> int:
+        """«✅ Отметить все отвеченными»: every waiting comment at once."""
+        cursor = await self._run(
+            "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? WHERE status = 'waiting'",
+            (status, utc_stamp(utcnow())),
+        )
+        return cursor.rowcount
+
+
     async def prune(self, now: datetime | None = None) -> dict[str, int]:
         """Drop what no screen reads any more; returns the rows removed per table."""
         now = now or utcnow()
@@ -685,12 +796,22 @@ class Database:
             usage = await db.execute(
                 "DELETE FROM api_usage WHERE day < ?", (before(API_USAGE_KEEP_DAYS)[:10],)
             )
+            # A comment left waiting this long is given up on, and its text goes.
+            expired = await db.execute(
+                "UPDATE awaiting_replies SET status = 'expired', text = '', author = '', resolved_at = ? "
+                "WHERE status = 'waiting' AND seen_at < ?", (utc_stamp(now), before(AWAITING_KEEP_DAYS)),
+            )
+            done = await db.execute(
+                "DELETE FROM awaiting_replies WHERE status != 'waiting' AND resolved_at < ?",
+                (before(AWAITING_DONE_KEEP_DAYS),),
+            )
             await db.commit()
         return {
             "comment_reviews": ok.rowcount + flagged.rowcount,
             "channel_events": events.rowcount,
             "pending_notifications": held.rowcount,
             "api_usage": usage.rowcount,
+            "awaiting_replies": expired.rowcount + done.rowcount,
         }
 
     async def add_api_usage(self, model: str, input_tokens: int, output_tokens: int, day: date | None = None) -> None:

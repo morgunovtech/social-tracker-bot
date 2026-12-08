@@ -58,7 +58,7 @@ async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
     # A line a phone shows whole, but for that list: no status runs past about 40 characters here.
     shown = [row.line for rows in found.values() for row in rows][:-1]
     assert max(len(line) for line in shown if not line.startswith("➖ Не подключено")) <= 40, max(shown, key=len)
-    assert status.tally(found) == "✅ 8 в порядке · посмотреть: 1"         # the ❓ of the checklist; in words, not icons
+    assert status.tally(found) == "✅ 9 в порядке · посмотреть: 1"         # the ❓ of the checklist; in words, not icons
 
 
 async def test_a_late_check_is_not_green(db, config, insert):
