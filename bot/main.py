@@ -128,7 +128,7 @@ async def _post_shutdown(app: Application) -> None:
 def build_application(config: Config, db: Database) -> Application:
     """The bot with its handlers. Updates are handled concurrently: by default
     python-telegram-bot awaits one update after another, so a «🔄 Обновить
-    данные» that collects for half a minute (four networks, each with a timeout)
+    данные» that collects for half a minute (every network, each with a timeout)
     held every other button until it was done. The collection itself is
     behind one lock (handlers.collect_lock), shared with the scheduler's daily
     run, so two collections never overlap."""
