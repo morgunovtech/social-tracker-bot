@@ -72,7 +72,7 @@ def test_classification(sender, subject, text, network, kind):
 )
 def test_infrastructure_accounts(sender, subject, network, kind):
     m = _mail(sender, subject)
-    assert sender_of(m) == (network, None)
+    assert sender_of(m) == (network, "github" if network == "GitHub" else None)   # GitHub's mail fills its checklist
     assert kind_of(m).id == kind
 
 

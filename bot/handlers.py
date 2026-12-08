@@ -43,7 +43,8 @@ from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_t
 from bot.db import HELD_KEEP_DAYS, Database, utcnow
 from bot.i18n import LANGUAGES, set_language, t
 from bot.monitors import NO_PREVIEW, channel, comments, hygiene, leaks
-from bot.platforms import BY_ID, PLATFORM_IDS
+from bot.monitors import github as github_news
+from bot.platforms import BY_ID, PLATFORM_IDS, github
 from bot.platforms import instagram as ig
 from bot.platforms.linkedin import collect_linkedin, plausible_count
 from bot.platforms.telegram import channel_info, collect_telegram
@@ -1633,6 +1634,7 @@ _CONN_ATTRS = {
     "conn_youtube_key": ("youtube_channel_id", "youtube_api_key"),
     "conn_instagram": ("instagram_username",),
     "conn_linkedin": ("linkedin_profile_url",),
+    "conn_github": ("github_username",),
 }
 
 
@@ -1757,6 +1759,22 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
             return await again(t("❌ Нужна ссылка на профиль вида linkedin.com/in/…. Пришли ещё раз или нажми «✖️ Отмена»."))
         await connections.save(config, db, linkedin_profile_url=url)
         await done(t("✅ Профиль LinkedIn записан. Дальше — cookie или число вручную: кнопка «💼 LinkedIn» ниже."))
+    elif kind == "conn_github":
+        login = connections.github_username(value)
+        if login is None:
+            return await again(t("❌ Нужен логин GitHub или ссылка github.com/…. Пришли ещё раз или нажми «✖️ Отмена»."))
+        async with aiohttp.ClientSession() as session:
+            found = await github.user(session, config, login)
+            if found is None:
+                return await again(t("❌ GitHub не нашёл профиль {login} или не ответил. Проверь логин и пришли ещё "
+                                     "раз или нажми «✖️ Отмена».").format(login=login))
+            login = found.get("login") or login       # as GitHub spells it
+            await connections.save(config, db, github_username=login)
+            await github_news.collect(session, config, db)      # today's stars and badges: the baseline
+        await _keep_first_count(db, "github", found["followers"])
+        await done(t("✅ GitHub {login} подключён: сейчас {count}. Звёзды и достижения начну сравнивать со "
+                     "следующего сбора.").format(login=login, count=_fmt(found["followers"])))
+        await _offer_watchdog_now(context)
     return None
 
 

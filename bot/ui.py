@@ -811,7 +811,8 @@ async def _worker_state(db: Database) -> str:
 
 # The senders whose mails speak of a connected network's account (bot/monitors/mail.py
 # SENDERS). Telegram mails nothing about the account's protection.
-MAIL_SENDERS = {"youtube": ("Google", "YouTube"), "instagram": ("Instagram",), "linkedin": ("LinkedIn",)}
+MAIL_SENDERS = {"youtube": ("Google", "YouTube"), "instagram": ("Instagram",), "linkedin": ("LinkedIn",),
+                "github": ("GitHub",)}
 
 
 async def _mail_senders(db: Database, config: Config) -> list[str]:
@@ -1733,6 +1734,10 @@ INPUT_PROMPTS = {
         "💼 Пришли ссылку на свой профиль LinkedIn вида https://www.linkedin.com/in/имя/. "
         "Убрать профиль, заданный здесь, — пришли «-»."
     ),
+    "conn_github": (
+        "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики, звёзды и достижения "
+        "открыты всем. Убрать профиль, заданный здесь, — пришли «-»."
+    ),
     "cookie": (
         "🔑 Пришли cookie li_at одним сообщением. Это длинная строка, по которой LinkedIn узнаёт, что ты вошёл. "
         "На компьютере в Chrome: linkedin.com → правый клик → «Просмотреть код» → Application → Cookies → "
@@ -1884,7 +1889,9 @@ def about_screen() -> Screen:
         ),
         "",
         t("<b>Подписчики</b>"),
-        t("• Каждый день собираю подписчиков Telegram, YouTube, Instagram и LinkedIn — тех сетей, что подключены."),
+        t("• Каждый день собираю подписчиков Telegram, YouTube, Instagram, LinkedIn и GitHub — тех сетей, что "
+          "подключены."),
+        t("• GitHub: новые звёзды и форки твоих репозиториев и новые достижения — одним сообщением в день сбора."),
         t("• Еженедельный отчёт «🧾 Итоги недели» — по расписанию и кнопкой на главной в любой момент: что "
           "требует тебя, аудитория — сети по росту за неделю, с круглыми числами и прошлой неделей, канал, "
           "репутация, безопасность и как работал я сам; за ним — график за 30 дней. 1-го числа — итоги месяца."),
@@ -1893,7 +1900,7 @@ def about_screen() -> Screen:
         "",
         t("<b>Безопасность</b>"),
         t("• Каждые 30 минут сверяю профиль: название, описание и ссылки, аватарку, админов и владельца, "
-          "число видео и публикаций."),
+          "число видео, публикаций и репозиториев."),
         t("• Письма безопасности, если они подключены: новый вход, смена пароля, почты или 2FA, код входа."),
         t("• Комментарии канала, если есть ключ Claude: карточка с кнопками на то, за что блокируют группу. "
           "Сам ничего не удаляю."),

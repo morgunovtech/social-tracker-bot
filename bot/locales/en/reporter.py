@@ -222,6 +222,8 @@ STRINGS: dict[str, str] = {
     "ссылка в профиле": "profile link",
     "публикаций": "posts",
     "аккаунт LinkedIn": "LinkedIn account",
+    "аккаунт GitHub": "GitHub account",
+    "публичные репозитории": "public repositories",
     "Данных пока нет: сначала подключи сеть — кнопка ниже.":
         "No data yet: connect a network first — the button below.",
     "• Лимит проверок комментариев в сутки: {now} — было {before}":

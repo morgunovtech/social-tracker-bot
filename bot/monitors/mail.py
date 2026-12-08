@@ -6,8 +6,9 @@ filter on the sender) to the mail-worker address; the worker keeps them
 until the bot fetches and acknowledges them. Classification lives here:
 the worker only stores sender, subject and the start of the text.
 
-The accounts are the social networks and the infrastructure that holds the
-products and the domain — GitHub, Railway, Proton, Microsoft (Bing), Yandex.
+The accounts are the social networks, GitHub (its mail fills its checklist
+when it is connected) and the infrastructure that holds the products and
+the domain — Railway, Proton, Microsoft (Bing), Yandex.
 Cloudflare is not here on purpose: TofsDevOps reads its audit log through
 the API and tells new logins and new API tokens itself; a second alert from
 its mail would say everything twice (BOT_PRINCIPLES, «Кто за что отвечает»). Every sender and every phrase below was taken from a real
@@ -69,7 +70,7 @@ SENDERS: tuple[tuple[str, str, str | None], ...] = (
     ("tiktok.com", "TikTok", None),
     ("x.com", "X", None),
     ("twitter.com", "X", None),
-    ("github.com", "GitHub", None),
+    ("github.com", "GitHub", "github"),
     ("railway.app", "Railway", None),
     ("proton.me", "Proton", None),
     ("microsoft.com", "Microsoft", None),

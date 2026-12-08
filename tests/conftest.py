@@ -17,6 +17,7 @@ os.environ.update({
     "INSTAGRAM_ACCESS_TOKEN": "",
     "LINKEDIN_PROFILE_URL": "https://www.linkedin.com/in/test/",
     "LINKEDIN_LI_AT": "",
+    "GITHUB_USERNAME": "",
     "LINKEDIN_STALE_DAYS": "7",
     "REPORT_HOUR": "8",
     "REPORT_HOUR_UTC": "",

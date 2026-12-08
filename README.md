@@ -1,6 +1,6 @@
 # SocialTracker
 
-> A free, open-source Telegram bot for people who want to run their social media without getting stuck in it: it tracks your audience on Telegram, YouTube, Instagram and LinkedIn, spots signs of a hijack and your email in data breaches, checks comments and suspicious links, and shows how people and AI find you. Quiet while all is well.
+> A free, open-source Telegram bot for people who want to run their social media without getting stuck in it: it tracks your audience on Telegram, YouTube, Instagram, LinkedIn and GitHub, spots signs of a hijack and your email in data breaches, checks comments and suspicious links, and shows how people and AI find you. Quiet while all is well.
 
 It takes over what isn't the content but needs regular attention. The posts stay yours: the bot never writes or publishes anything. Its principles are those of [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): free, self-hosted, open source, privacy first and attention last.
 
@@ -38,7 +38,7 @@ Home — what needs you first, then a line per network · Security — what is c
 
 ## What it does
 
-- **One report instead of four apps.** Once a week — on the day and at the hour you pick — and on a button at any moment: one short message about everything the bot saw over the week. What needs you, the audience on Telegram, YouTube, Instagram and LinkedIn — the most grown first, with milestones and the total —, the channel, reputation, security and how the bot itself worked, every date of the same seven days. A 30-day chart follows; on the 1st, the month in review. And «🩺 All statuses» shows every check, the green ones too, with when it last ran — to see for yourself that everything works.
+- **One report instead of five apps.** Once a week — on the day and at the hour you pick — and on a button at any moment: one short message about everything the bot saw over the week. What needs you, the audience on Telegram, YouTube, Instagram, LinkedIn and GitHub — the most grown first, with milestones and the total —, the channel, reputation, security and how the bot itself worked, every date of the same seven days. A 30-day chart follows; on the 1st, the month in review. And «🩺 All statuses» shows every check, the green ones too, with when it last ran — to see for yourself that everything works.
 - **Account security.** Every half hour the bot compares your profiles — a new admin or owner, a stranger's link in the description, a new title or avatar, vanished videos, a profile that stopped opening — and tells you at once. «New sign-in», «password changed», «key added» emails from the social networks, GitHub, Microsoft and Yandex reach Telegram within 5 minutes, forwarded to a separate mailbox the bot reads. A checklist per account — 2FA, recovery contacts, password age — is marked from those emails, and the bot says what to fix first. And, by [Have I Been Pwned](https://haveibeenpwned.com), whether your address is in a database leaked from a hacked site; the bot neither asks for passwords nor checks them. Send the bot a link, or forward a message with one, and it tells you whether the link is safe to open without opening it: by the address itself and, with free keys, against Google's, Yandex's, URLhaus's and VirusTotal's databases.
 - **The links in your profiles.** Once a week the bot follows every link in your profile descriptions and tells you when one stops opening, redirects somewhere else or leads to a technical address — a broken booking link, say.
 - **Your reputation.** How often people search for you and your products on Google and Yandex, how that interest changes, and how often AI assistants open your site — in the weekly summary, for those who have a site.
@@ -71,7 +71,7 @@ The bot is built to take things off your mind, not to add another feed.
 
 - **No promise of safety.** The bot notices the usual signs of a hijack and forwards security emails; it does not make an account impossible to take over, and it sees only what the networks show it.
 - **Not everything is automatic.** LinkedIn has no official API for a personal profile's follower count, so by default you type the number in; collecting it with a cookie is against LinkedIn's User Agreement and at your own risk. Telegram gives bots no views, forwards or citations. Instagram's token can expire and needs a new one by hand.
-- **Outside services can change or stop.** Railway, Telegram, Meta, Google, Yandex, LinkedIn, Cloudflare, Anthropic, Have I Been Pwned, URLhaus and VirusTotal set their own terms and APIs; a connection can break until a new version of the bot fixes it.
+- **Outside services can change or stop.** Railway, Telegram, Meta, Google, Yandex, LinkedIn, GitHub, Cloudflare, Anthropic, Have I Been Pwned, URLhaus and VirusTotal set their own terms and APIs; a connection can break until a new version of the bot fixes it.
 - **No guaranteed support.** Issues are read, but an answer and its timing are not promised.
 
 ## For developers and self-hosting
@@ -93,7 +93,7 @@ Everything below is off the path of a first install.
 | Document | What is in it |
 |---|---|
 | [docs/SETUP.en.md](docs/SETUP.en.md) | Setup in clicks, costs, what to do when something goes wrong |
-| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, watchdog, security emails, email breaches, link check, comments, reputation |
+| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, GitHub, watchdog, security emails, email breaches, link check, comments, reputation |
 | [docs/WHY.en.md](docs/WHY.en.md) | What it is for, what it doesn't do |
 | [docs/FEATURES.en.md](docs/FEATURES.en.md) | Every feature, the menu, the commands, the report, the schedule, when it writes, the icons, privacy, updates, development |
 | [mail-worker/README.md](mail-worker/README.md) | The Cloudflare mail worker — the advanced way to security emails |
@@ -121,4 +121,4 @@ Designed and built by [Semyon Morgunov](https://s.morgunov.tech) with Claude Cod
 
 ## License
 
-[MIT](LICENSE). Not affiliated with Telegram, YouTube, Meta or LinkedIn. Security reports: see [SECURITY.md](SECURITY.md).
+[MIT](LICENSE). Not affiliated with Telegram, YouTube, Meta, LinkedIn or GitHub. Security reports: see [SECURITY.md](SECURITY.md).

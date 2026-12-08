@@ -72,6 +72,14 @@ STRINGS: dict[str, str] = {
         "❌ I need a profile link like linkedin.com/in/…. Send it again or press «✖️ Cancel».",
     "✅ Профиль LinkedIn записан. Дальше — cookie или число вручную: кнопка «💼 LinkedIn» ниже.":
         "✅ The LinkedIn profile is saved. Next — the cookie or the number by hand: the «💼 LinkedIn» button below.",
+    "❌ Нужен логин GitHub или ссылка github.com/…. Пришли ещё раз или нажми «✖️ Отмена».":
+        "❌ I need a GitHub login or a github.com/… link. Send it again or press «✖️ Cancel».",
+    "❌ GitHub не нашёл профиль {login} или не ответил. Проверь логин и пришли ещё раз или нажми «✖️ Отмена».":
+        "❌ GitHub did not find the profile {login} or did not answer. Check the login and send it again or press "
+        "«✖️ Cancel».",
+    "✅ GitHub {login} подключён: сейчас {count}. Звёзды и достижения начну сравнивать со следующего сбора.":
+        "✅ GitHub {login} is connected: {count} now. I will start comparing the stars and achievements from the "
+        "next collection.",
     "⏳ Проверяю токен…": "⏳ Checking the token…",
     "Instagram отклонил токен": "Instagram rejected the token",
     "не удалось связаться с Instagram (подробности в логах)": "could not reach Instagram (details in the logs)",

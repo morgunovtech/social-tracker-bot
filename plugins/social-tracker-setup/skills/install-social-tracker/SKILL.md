@@ -6,7 +6,7 @@ license: MIT
 
 # Install SocialTracker
 
-SocialTracker is a self-hosted Telegram bot: followers on Telegram, YouTube, Instagram and LinkedIn in one report, hijack signs, security emails, email breaches, a check of suspicious links, risky comments. It is **a personal tool shared as is** — free and open source, not a supported service. You guide the person through setting it up in their own browser; they keep control of every account.
+SocialTracker is a self-hosted Telegram bot: followers on Telegram, YouTube, Instagram, LinkedIn and GitHub in one report, hijack signs, security emails, email breaches, a check of suspicious links, risky comments. It is **a personal tool shared as is** — free and open source, not a supported service. You guide the person through setting it up in their own browser; they keep control of every account.
 
 Talk to the person **in their language** (Russian or English — whichever they write in). Keep messages short: one step, what you see, what they need to do.
 
@@ -18,7 +18,7 @@ Talk to the person **in their language** (Russian or English — whichever they 
 4. **They sign in themselves** — Telegram, Railway, Meta, Google, Yandex, Anthropic, Have I Been Pwned, abuse.ch, VirusTotal, their mail. You never type passwords.
 5. **You never pay or enter card details.** Anything with a price is their decision and their hands.
 
-Then ask which network to connect first — one is enough for the first report: Telegram channel, YouTube, Instagram, LinkedIn. Offer the extras only after the first network works: the watchdog (recommended), security emails, email breaches (free through security emails, or a paid HIBP key for the weekly check), the link check (works without keys; free database keys), the comment check (paid Claude key), the reputation report (only if they own a site).
+Then ask which network to connect first — one is enough for the first report: Telegram channel, YouTube, Instagram, LinkedIn, GitHub. Offer the extras only after the first network works: the watchdog (recommended), security emails, email breaches (free through security emails, or a paid HIBP key for the weekly check), the link check (works without keys; free database keys), the comment check (paid Claude key), the reputation report (only if they own a site).
 
 ## The browser
 
@@ -36,6 +36,7 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
    - YouTube — [references/youtube.md](references/youtube.md)
    - Instagram — [references/instagram.md](references/instagram.md) (warn: the longest path)
    - LinkedIn — [references/linkedin.md](references/linkedin.md)
+   - GitHub — [references/github.md](references/github.md) (a login, no key)
    - Watchdog — [references/watchdog.md](references/watchdog.md)
    - Security emails — [references/mail.md](references/mail.md)
    - Email breaches — [references/leaks.md](references/leaks.md)

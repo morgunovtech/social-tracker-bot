@@ -212,7 +212,7 @@ async def test_connections_screen_states(config, db):
     assert "➖ Instagram — не подключено\n" in screen.text
     assert "LinkedIn — linkedin.com/in/test · 🔢 число вручную" in screen.text
     assert buttons(screen.keyboard) == {
-        "conn:ig": "➕ Instagram", "li": "💼 LinkedIn", "wd": "⏱ Сторож", "rep": "🔎 Репутация", "cm": "💬 Комментарии", "mail": "✉️ Письма безопасности", "leak": "🔓 Утечки почты", "lc": "🔗 Проверка ссылок",
+        "conn:ig": "➕ Instagram", "conn:gh": "➕ GitHub", "li": "💼 LinkedIn", "wd": "⏱ Сторож", "rep": "🔎 Репутация", "cm": "💬 Комментарии", "mail": "✉️ Письма безопасности", "leak": "🔓 Утечки почты", "lc": "🔗 Проверка ссылок",
         "conn:tg": "✏️ Telegram", "conn:yt": "✏️ YouTube", "home": "🏠 Главная"}   # LinkedIn changes on its own screen
     await db.set_setting("linkedin_li_at", COOKIE)
     assert "🟠 подтверди первое число" in (await ui.connections(db, config)).text

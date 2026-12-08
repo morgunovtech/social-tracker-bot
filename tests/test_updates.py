@@ -9,6 +9,7 @@ from aiohttp.test_utils import TestServer
 from telegram.error import NetworkError
 
 from bot import __version__, monitors, updates
+from bot.platforms import github as github_api
 from bot.updates import (
     DEPLOY_ALERTED_KEY,
     SNAPSHOT_KEY,
@@ -152,7 +153,7 @@ async def github(monkeypatch):
     app.router.add_post("/osv", osv)
     server = TestServer(app)
     await server.start_server()
-    monkeypatch.setattr(updates, "GITHUB_API", str(server.make_url("")).rstrip("/"))
+    monkeypatch.setattr(github_api, "API", str(server.make_url("")).rstrip("/"))
     monkeypatch.setattr(updates, "OSV_BATCH", str(server.make_url("/osv")))
     yield state
     await server.close()
