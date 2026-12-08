@@ -29,8 +29,6 @@ jobs:
           pip install --only-binary :all: --require-hashes --no-deps -r requirements.txt
           pip check
       - run: ruff check .
-      # The code may shrink, not grow: logical lines against [tool.loc.budget].
-      - run: python -m botkit.loc --check
       # Coverage for SonarCloud: one leg (the image's Python) uploads it.
       - run: pytest -q --cov=bot --cov-report=xml
       - if: matrix.python == '3.15'

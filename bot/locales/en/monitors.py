@@ -824,6 +824,21 @@ STRINGS: dict[str, str] = {
         "• 🔗 Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself.",
     "🔑 {source}": "🔑 {source}",
     "⏏ {source}": "⏏ {source}",
+    # bot/monitors/__init__.py and bot/monitors/replies.py — comments without an answer
+    "Комментарии без ответа": "Unanswered comments",
+    "раз в день — комментарии в Telegram, YouTube, Instagram и GitHub, на которые ты не ответил и не "
+    "поставил реакцию дольше 8 часов: одним сообщением, со ссылками": (
+        "once a day — comments on Telegram, YouTube, Instagram and GitHub you have not answered or reacted to "
+        "for more than 8 hours: one message, with links"
+    ),
+    "Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub":
+        "a Telegram channel with a discussion group, YouTube, Instagram or GitHub",
+    "открыть": "open",
+    "{icon} Без ответа дольше {hours} ч: {n} {comments}": "{icon} Unanswered for more than {hours} h: {n} {comments}",
+    "И ещё {n} ждут с прошлых напоминаний.": "And {n} more are waiting since earlier reminders.",
+    "Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — на экране «💭 Без ответа».": (
+        "Reply or react — the comment leaves the list by itself. Reply drafts in your style are on the «💭 Unanswered» screen."
+    ),
 }
 
 PLURALS: dict[str, tuple[str, str]] = {

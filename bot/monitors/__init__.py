@@ -131,6 +131,20 @@ def _has_comments(config: Config) -> bool:
     return bool(config.anthropic_api_key and (config.telegram_channel_id or config.comments_chat_id))
 
 
+def reply_networks(config: Config) -> list[str]:
+    """The networks whose comments «Комментарии без ответа» can watch (bot/monitors/replies.py)."""
+    found = []
+    if config.telegram_channel_id or config.comments_chat_id:
+        found.append("telegram")
+    if config.youtube_api_key and config.youtube_channel_id:
+        found.append("youtube")
+    if config.instagram_username:
+        found.append("instagram")
+    if config.github_username:
+        found.append("github")
+    return found
+
+
 MONITORS: tuple[Monitor, ...] = (
     Monitor("followers", "Подписчики", "падения, наплыв ботов, круглые числа"),
     Monitor(
@@ -212,6 +226,14 @@ MONITORS: tuple[Monitor, ...] = (
         "запрещённый контент в обсуждении канала: наркотики, порно, экстремизм, мошенничество — карточка с кнопками",
         requires=_has_comments,
         needs="ключ Claude (🔌 Подключения → 💬 Комментарии) и Telegram-канал с группой обсуждения",
+    ),
+    Monitor(
+        "replies",
+        "Комментарии без ответа",
+        "раз в день — комментарии в Telegram, YouTube, Instagram и GitHub, на которые ты не ответил и не "
+        "поставил реакцию дольше 8 часов: одним сообщением, со ссылками",
+        requires=lambda config: bool(reply_networks(config)),
+        needs="Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub",
     ),
     # A failed deploy, the weekly vulnerabilities in the bot's packages and the
     # Dependabot PRs waiting for a human: only whoever owns the code can act on

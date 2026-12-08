@@ -100,9 +100,13 @@ class Watch:
     group_username: str = ""
     channel_id: int | None = None   # the channel the group belongs to: its own voice is not reviewed
     group_checked_at: datetime | None = None
+    group_source: str = ""          # the connection the group was looked up from (connection())
     admins: set[int] = field(default_factory=set)
     admins_at: datetime | None = None
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(CONCURRENCY))
+    # The comment review and the unanswered list read the group side by side: one lookup, both wait for it.
+    group_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    replies_seen: str = ""          # the connection whose group the unanswered list heard from this run
 
 
 @dataclass(frozen=True)
@@ -125,12 +129,28 @@ class Comment:
 
 async def group_id(bot: Bot, config: Config, watch: Watch) -> int | None:
     """The discussion group: COMMENTS_CHAT_ID, or the channel's linked group.
-    Looked up at most once per GROUP_TTL; None when there is none."""
+    Looked up at most once per GROUP_TTL; None when there is none. A second
+    caller during a lookup waits for its answer instead of a cached None."""
+    async with watch.group_lock:
+        return await _group_id(bot, config, watch)
+
+
+def connection(config: Config) -> str:
+    """The connection a discussion group is looked up from: the group set by hand, or the channel."""
+    return str(config.comments_chat_id or config.telegram_channel_id or "")
+
+
+async def _group_id(bot: Bot, config: Config, watch: Watch) -> int | None:
     now = utcnow()
-    if watch.group_checked_at is not None:
+    source = connection(config)
+    # The cache belongs to the connection it was looked up for: another channel is looked up at once.
+    if watch.group_checked_at is not None and watch.group_source == source:
         ttl = GROUP_TTL if watch.group_id is not None else GROUP_RETRY
         if now - watch.group_checked_at < ttl:
             return watch.group_id
+    if watch.group_source != source:
+        watch.group_id, watch.group_source = None, source
+        watch.admins, watch.admins_at = set(), None
     watch.group_checked_at = now
     try:
         if config.comments_chat_id is not None:
@@ -158,14 +178,18 @@ async def admin_ids(bot: Bot, watch: Watch) -> set[int]:
     now = utcnow()
     if watch.admins_at is not None and now - watch.admins_at < ADMINS_TTL:
         return watch.admins
+    group = watch.group_id
     try:
-        members = await bot.get_chat_administrators(chat_id=watch.group_id)
+        members = await bot.get_chat_administrators(chat_id=group)
     except TelegramError:
         logger.warning("Group admin list fetch failed", exc_info=True)
         return watch.admins
-    watch.admins = {m.user.id for m in members}
-    watch.admins_at = now
-    return watch.admins
+    found = {m.user.id for m in members}
+    # The answer belongs to the group it was asked for: one that came back after the
+    # owner connected another channel answers its caller but never fills the new group's cache.
+    if watch.group_id == group:
+        watch.admins, watch.admins_at = found, now
+    return found
 
 
 # ── From a Telegram message to a sample ─────────────────────────────────────

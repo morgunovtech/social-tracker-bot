@@ -176,6 +176,7 @@ Connect what you need, when you feel like it: each is a button in 🔌 Connectio
 | [🐙 GitHub](connect/github.en.md) | a minute, no key: followers, stars, achievements |
 | [✉️ Security emails](connect/mail.en.md) | about 15 minutes, a separate mailbox |
 | [💬 Channel comments](connect/comments.en.md) | 5 minutes, a paid Claude key |
+| [💭 Unanswered comments](connect/replies.en.md) | works at once for the connected networks; reply drafts with a Claude key |
 | [🔎 Reputation report](connect/reputation.en.md) | only for site owners |
 | [🔗 Link check](connect/linkcheck.en.md) | works at once; databases — 5–10 minutes per free key |
 | [🔓 Email breaches](connect/leaks.en.md) | 5 minutes, free, through security emails; weekly — with a paid HIBP key |

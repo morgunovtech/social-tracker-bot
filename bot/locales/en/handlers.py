@@ -272,5 +272,12 @@ STRINGS: dict[str, str] = {
     "✅ Воркер подключён: забираю у него письма раз в 5 минут.":
         "✅ The worker is connected: I fetch its mail every 5 minutes.",
     "🧾 Итоги недели — ниже": "🧾 The weekly summary — below",
+    # bot/handlers.py — 💭 Без ответа
+    "Для черновиков нужны ключ Claude и комментарии без ответа": "Drafts need a Claude key and unanswered comments",
+    "✍️ Пишу черновики — несколько секунд": "✍️ Writing drafts — a few seconds",
+    "Черновики не получились ({error}) — попробуй ещё раз.": "The drafts failed ({error}) — try again.",
+    "Сначала включи «Комментарии без ответа» в 🧩 Мониторингах": "First switch on «Unanswered comments» in 🧩 Monitors",
+    "🔎 Собираю — до пары минут": "🔎 Collecting — up to a couple of minutes",
+    "Отметил отвеченными: {n}.": "Marked as answered: {n}.",
 }
 PLURALS: dict[str, tuple[str, str]] = {}

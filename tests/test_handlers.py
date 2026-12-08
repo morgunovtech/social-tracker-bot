@@ -106,16 +106,23 @@ async def test_nothing_is_sent_or_queued_before_the_owner_exists(bot, config, db
 
 # --- navigation --------------------------------------------------------------
 
-async def test_every_button_answers_once_and_leads_back(make_update, make_context, bot, insert, monkeypatch):
+async def test_every_button_answers_once_and_leads_back(make_update, make_context, bot, insert, monkeypatch, db):
     """Walk the whole menu from the home screen: no dead button, no dead end."""
     insert("telegram", 1000, 1)
     insert("telegram", 1010, 0)
     insert("youtube", 128, 0)
+    await db.add_awaiting("youtube", "c1", utcnow() - timedelta(hours=9), author="a", text="hi",
+                          link="https://www.youtube.com/watch?v=x&lc=c1")       # so 💭 Без ответа has its buttons
 
     async def collect(*args, **kwargs):
         return CollectOutcome()
 
     monkeypatch.setattr(handlers, "collect_and_report", collect)
+
+    async def poll(*args, **kwargs):                                     # 🔎 Собрать прошлые reads no network here
+        return {}
+
+    monkeypatch.setattr(handlers.replies, "poll", poll)
 
     start = make_update()
     await handlers._reply_screen(start, make_context(), "home")
@@ -144,7 +151,9 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
                     f"{data}: no way back"
                 )
             queue.extend(targets)
-    assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", ui.MONITORS, "mute"} <= seen
+    assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", ui.MONITORS, "mute",
+            cb.REPLIES, "rp:scan", "rp:clear"} <= seen
+    assert any(data.startswith("rp:clear:yes:") for data in seen)
     for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons
         query = await press(make_update, make_context, data)
         assert query.edits[0].startswith(("<b>📖", "<b>❓")) and buttons(query.markups[0]) == {"home": "🏠 Главная"}

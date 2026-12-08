@@ -20,6 +20,7 @@ The bot is modular: connect only the platforms you have, and switch monitors on 
 - **Rings only when it matters**: 🔴 — a likely hijack, a new sign-in, a changed password, a vanished profile, a silent mail worker — rings at once, even at night; everything else arrives silently, and during quiet hours or a «🔕 Mute…» it waits and comes as one digest. One set of icons everywhere, the same as TofsDevOps's: see [Icons](#icons) and [When it writes](#when-it-writes).
 - **Instagram** — through the official API, with a token of your own Meta app (🔌 Connections → 📸 Instagram → «🔑 Send the token»): the bot shows the token's term and reminds you a week before it ends; **LinkedIn** — by itself with the `li_at` cookie (🔌 Connections → 💼 LinkedIn → «🔑 Send the cookie») or by hand with a button.
 - **GitHub** — by login, no key (🔌 Connections → «➕ GitHub», [step by step](connect/github.en.md)): followers in the report like every other network; new stars and forks of your repositories and new achievements in one message on the day of the collection (switched off in 🧩 Monitors: «GitHub stars»); under GitHub in «🧾 Weekly summary», the stars over the week and the week's achievements. The bot doesn't know who starred — only how many did.
+- **Unanswered comments** ([step by step](connect/replies.en.md)): a list of the comments in the channel's discussion group, on YouTube, on Instagram and in the issues, pull requests and discussions of your repositories that you have neither answered nor reacted to. Telegram at once (the bot is an admin of the group), the others once an hour. Once a day one 🟠 message with those that have crossed 8 hours since the last reminder, with links (nothing new late — no message); a line on the home screen while there are any. The «💭 Unanswered» screen has the whole list, a message's worth at a time, «✍️ Reply drafts» (with a Claude key: drafts for the six oldest in your voice, from your earlier replies; you post them), «🔎 Collect past ones» (the history of YouTube, Instagram and GitHub) and «✅ All answered». Telegram's history is read by the script `scripts/unanswered_history.py` from your laptop.
 
 **Security**
 
@@ -139,6 +140,7 @@ Everything is a button away. Three buttons live under the input field: «🏠 Ho
 ├── 📈 Trends · 🛡 Security
 │   ├── 📈 → 🖼 30-day chart · 📋 By day (platform and period switched on the same screen)
 │   └── 🛡 → a button per account → its checklist → one question at a time
+├── 💭 Unanswered (with a connected network) — the comments waiting for an answer and where the bot reads them; «✍️ Reply drafts», «🔎 Collect past ones», «✅ All answered»
 ├── 📣 Channel (only with Telegram) · 🔌 Connections (while no network is connected, «🔌 Connect a network» instead)
 │   └── 🔌 → «➕ <network>» for each one not connected
 │           📸 Instagram (when connected) — «🔑 Send the token» · «✏️ Change account»
@@ -151,7 +153,7 @@ Everything is a button away. Three buttons live under the input field: «🏠 Ho
 │              «☁️ Your own Cloudflare worker (advanced)» / «✏️ Worker», «⏏ Disconnect the mailbox» / «⏏ Disconnect the worker»
 │           🔓 Email breaches — «🔑 HIBP key» (tried live) · «📧 Addresses»; «🔄 Check now» once both are set; the breaches found
 │           🔗 Link check — «🔗 Check a link», a «🔑» per database (tried live), «⏏» by a connected one; or just send a link to the chat
-│           «✏️ Telegram» · «✏️ YouTube» for each of the two that is connected
+│           «✏️ Telegram» · «✏️ YouTube» · «✏️ GitHub» for each of these that is connected (🐙 GitHub, like the two, has no screen of its own)
 ├── 🔌 Connect a network · 🌍 Choose the time zone · 📸 Instagram token · 💼 First LinkedIn count — a button per «Left to set up» item
 └── 🔕 Mute… (or 🔔 Unmute) · ⚙️ Settings
     └── ⚙️ — 📅 Report days · 🕗 Report time / 🌍 Time zone · 🗣 Language / Short when unchanged · 🔔 When to write /

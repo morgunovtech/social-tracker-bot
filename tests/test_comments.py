@@ -64,11 +64,13 @@ def verdicts(monkeypatch):
 def message(
     text: str = "", user_id: int = 5, chat_id: int = GROUP, message_id: int = 7, *, photo: list | None = None,
     video=None, is_bot: bool = False, sender_chat=None, automatic: bool = False, forwarded: bool = False,
-    username: str | None = "ivan", caption: str = "", edit_date=None,
+    username: str | None = "ivan", caption: str = "", edit_date=None, reply_to=None, date=None,
 ):
     return SimpleNamespace(
         message_id=message_id,
         edit_date=edit_date,
+        date=date,
+        reply_to_message=reply_to,
         chat=SimpleNamespace(id=chat_id, type="supergroup"),
         from_user=SimpleNamespace(id=user_id, is_bot=is_bot, full_name="Иван", username=username),
         sender_chat=sender_chat,
@@ -198,6 +200,39 @@ async def test_group_is_the_channels_linked_group_and_is_cached(group_bot, confi
     no_group = comments.Watch()
     group_bot.chats[CHANNEL] = SimpleNamespace(linked_chat_id=None)
     assert await comments.group_id(group_bot, config, no_group) is None
+
+
+async def test_another_channel_is_looked_up_at_once(group_bot, config):
+    watch = comments.Watch()
+    assert await comments.group_id(group_bot, config, watch) == GROUP
+    assert watch.group_source == comments.connection(config)
+    # The owner connects another channel: its group is asked for now, not after the cache runs out.
+    group_bot.chats["@other_channel"] = SimpleNamespace(linked_chat_id=OTHER_GROUP)
+    group_bot.chats[OTHER_GROUP] = SimpleNamespace(title="Другая", username=None, linked_chat_id=None)
+    other = dataclasses.replace(config, telegram_channel_id="@other_channel")
+    assert await comments.group_id(group_bot, other, watch) == OTHER_GROUP
+    assert watch.group_source == "@other_channel"
+
+
+async def test_a_late_admin_list_stays_with_its_own_group():
+    """The owner switches channels while the old group's admins are being fetched:
+    the late answer must not become the new group's admins."""
+    asked = asyncio.Event()
+    release = asyncio.Event()
+
+    class SlowBot:
+        async def get_chat_administrators(self, chat_id):
+            asked.set()
+            await release.wait()
+            return [SimpleNamespace(user=SimpleNamespace(id=42))]
+
+    watch = comments.Watch(group_id=GROUP)
+    fetch = asyncio.create_task(comments.admin_ids(SlowBot(), watch))
+    await asked.wait()
+    watch.group_id, watch.admins, watch.admins_at = OTHER_GROUP, set(), None    # the switch resets the cache
+    release.set()
+    assert await fetch == {42}                 # the caller asked about the old group: it gets that group's admins
+    assert watch.admins == set() and watch.admins_at is None
 
 
 # --- the review -------------------------------------------------------------
@@ -461,7 +496,7 @@ async def test_group_traffic_never_reaches_the_owner_handlers(group_bot, config,
         await handlers.on_group_update(group_update(None, "channel"), context)
     with pytest.raises(ApplicationHandlerStop):                                # a group without a message (a member joined)
         await handlers.on_group_update(group_update(None), context)
-    assert len(context.application.tasks) == 1
+    assert len(context.application.tasks) == 2                                 # the review and the replies bookkeeping of the first one
 
     # A private chat passes through to the owner-only handlers untouched.
     assert await handlers.on_group_update(SimpleNamespace(effective_chat=SimpleNamespace(type="private")), context) is None
