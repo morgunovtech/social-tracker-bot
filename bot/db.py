@@ -393,7 +393,7 @@ class Database:
                       AND key NOT LIKE 'profile\\_%' ESCAPE '\\'
                       AND key NOT LIKE '%fail%'
                       -- How each network was read last and Instagram's comment counts.
-                      AND key NOT IN ('replies_state', 'replies_ig_counts')
+                      AND key NOT IN ('replies_state', 'replies_ig_counts', 'replies_ig_failed', 'replies_gh_checked')
                     """,
                     skip,
                 )
@@ -720,14 +720,26 @@ class Database:
         )
         return cursor.rowcount == 1
 
-    async def resolve_awaiting(self, network: str, item_id: str, status: str = "answered") -> dict | None:
+    async def resolve_awaiting(
+        self, network: str, item_id: str, status: str = "answered", *, mark_unseen: bool = False,
+    ) -> dict | None:
         """The owner answered (or the comment is gone): the row stops waiting
-        and loses its text. Returns the row as it was, None when it was not waiting."""
+        and loses its text. Returns the row as it was, None when it was not waiting.
+        mark_unseen: a comment not recorded yet (Telegram handles updates side by
+        side, so the owner's reaction may come before the comment is written)
+        gets a mark in this status, and add_awaiting will not record it later."""
         row = await self._row(
             "SELECT * FROM awaiting_replies WHERE network = ? AND item_id = ? AND status = 'waiting'",
             (network, item_id),
         )
         if row is None:
+            if mark_unseen:
+                now = utc_stamp(utcnow())
+                await self._run(
+                    "INSERT OR IGNORE INTO awaiting_replies (network, item_id, created_at, status, resolved_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (network, item_id, now, status, now),
+                )
             return None
         await self._run(
             "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? WHERE id = ?",

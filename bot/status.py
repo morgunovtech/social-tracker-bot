@@ -53,6 +53,7 @@ from bot.reporter import _fmt, day_month
 PROFILE_LATE = profile.CHECK_INTERVAL * 3
 MAIL_LATE = mail.POLL_INTERVAL * mail.UNREACHABLE_AFTER
 DAILY_LATE = timedelta(hours=26)
+REPLIES_LATE = replies.POLL_INTERVAL * 3
 WEEKLY_LATE = timedelta(days=8)
 
 _LEVEL_ICONS = {"critical": CRITICAL, "warning": WARNING, "unknown": PENDING, "ok": OK}
@@ -277,9 +278,19 @@ async def _replies(db: Database, config: Config, now: datetime) -> Row:
     waiting = await db.awaiting()
     late = replies.overdue(waiting, now)
     state = await replies.state(db)
-    broken = [replies.LABELS[n] for n in monitors.reply_networks(config) if (state.get(n) or {}).get("error")]
+    # Telegram's comments come by themselves; the others are read once an hour.
+    polled = [n for n in monitors.reply_networks(config) if n in replies.SOURCES]
+    broken = [replies.LABELS[n] for n in polled if (state.get(n) or {}).get("error")]
     if broken:
         return Row(UNCHECKED, t("не читаются комментарии: {networks}").format(networks=", ".join(broken)))
+    read = {n: _at((state.get(n) or {}).get("at")) for n in polled}
+    stale = [n for n, at in read.items() if at is not None and _late(at, REPLIES_LATE, now)]
+    if stale:
+        when = await _local(db, config, min(read[n] for n in stale))
+        return Row(UNCHECKED, t("{networks}: не читал с {when}").format(
+            networks=", ".join(replies.LABELS[n] for n in stale), when=when))
+    if not late and any(at is None for at in read.values()):
+        return Row(PENDING, t("прочитаю за час"))
     if late:
         return Row(WARNING, t("без ответа дольше 8 ч: {n}").format(n=len(late)))
     if waiting:

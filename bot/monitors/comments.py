@@ -103,6 +103,8 @@ class Watch:
     admins: set[int] = field(default_factory=set)
     admins_at: datetime | None = None
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(CONCURRENCY))
+    # The comment review and the unanswered list read the group side by side: one lookup, both wait for it.
+    group_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 @dataclass(frozen=True)
@@ -125,7 +127,13 @@ class Comment:
 
 async def group_id(bot: Bot, config: Config, watch: Watch) -> int | None:
     """The discussion group: COMMENTS_CHAT_ID, or the channel's linked group.
-    Looked up at most once per GROUP_TTL; None when there is none."""
+    Looked up at most once per GROUP_TTL; None when there is none. A second
+    caller during a lookup waits for its answer instead of a cached None."""
+    async with watch.group_lock:
+        return await _group_id(bot, config, watch)
+
+
+async def _group_id(bot: Bot, config: Config, watch: Watch) -> int | None:
     now = utcnow()
     if watch.group_checked_at is not None:
         ttl = GROUP_TTL if watch.group_id is not None else GROUP_RETRY

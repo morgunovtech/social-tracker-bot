@@ -62,6 +62,11 @@ VOICE_KEY = "replies_voice"
 VOICE_KEEP = 40
 # Instagram: comments_count per post at the last poll; a post whose count did not move is not re-read.
 IG_COUNTS_KEY = "replies_ig_counts"
+# Instagram: failed reads in a row of a post that is no longer in the account's list (deleted, most likely).
+IG_FAILED_KEY = "replies_ig_failed"
+IG_GONE_AFTER = 24   # a day of hourly reads: its waiting comments are given up on as gone
+# GitHub: when each issue with reactions was last checked for the owner's: the oldest checks go first.
+GH_CHECKED_KEY = "replies_gh_checked"
 
 TEXT_LEN = 1000      # a comment as stored
 SAMPLE_LEN = 400     # a comment or a reply kept as an example of the voice
@@ -86,6 +91,8 @@ YT_DEEP_PAGES = 20
 IG_DEEP_MEDIA_PAGES = 10
 IG_COMMENT_PAGES = 4
 IG_DEEP_COMMENT_PAGES = 20
+# GitHub search pages of 100 (issues) or 50 (discussions): search has a limit of its own, 10 a minute without a token.
+GH_POLL_PAGES = 5
 GH_DEEP_PAGES = 10
 # GitHub reactions are one REST call per issue (60 an hour without a token): at most this many a poll.
 GH_REACTION_CHECKS = 15
@@ -110,11 +117,13 @@ class Found:
 class Seen:
     """One read of a source: the comments still waiting, the ones that stopped
     (item id → ANSWERED or GONE, with the owner's reply when there is one),
-    and pairs of the owner's answers seen along the way (the scan only)."""
+    and pairs of the owner's answers seen along the way (the scan only);
+    settings: the source's checkpoints, written once the read is stored."""
 
     waiting: list[Found] = field(default_factory=list)
     resolved: dict[str, tuple[str, str]] = field(default_factory=dict)
     voice: list[tuple[str, str]] = field(default_factory=list)
+    settings: dict[str, str] = field(default_factory=dict)
 
 
 class SourceError(Exception):
@@ -132,6 +141,14 @@ def _flat(text: str, limit: int) -> str:
 
 def _when(raw: str) -> datetime:
     return parse_utc(raw.replace("Z", "+00:00"))
+
+
+async def _json_setting(db: Database, key: str) -> dict:
+    try:
+        found = json.loads(await db.get_setting(key) or "{}")
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
 
 
 # ── The owner's voice ───────────────────────────────────────────────────────
@@ -198,10 +215,17 @@ async def on_group_message(bot: Bot, config: Config, db: Database, watch: commen
     if await _ours(bot, config, watch, message.from_user, message.sender_chat):
         if parent is None or parent.is_automatic_forward:
             return
-        row = await db.resolve_awaiting(TELEGRAM, _tg_id(group, parent.message_id))
+        # Updates are handled side by side: the reply may come before the comment is written down.
+        row = await db.resolve_awaiting(TELEGRAM, _tg_id(group, parent.message_id), mark_unseen=True)
         reply = message.text or message.caption or ""
-        if row is not None and reply and not row["text"].startswith(_MEDIA_OPEN):
-            await remember_voice(db, [(row["text"], reply)])
+        if row is not None:
+            comment = row["text"]
+        elif await _ours(bot, config, watch, parent.from_user, parent.sender_chat):
+            comment = ""
+        else:
+            comment = parent.text or parent.caption or ""
+        if reply and comment and not comment.startswith(_MEDIA_OPEN):
+            await remember_voice(db, [(comment, reply)])
         return
     comment = comments.extract(message, watch.channel_id)
     if comment is None:
@@ -224,7 +248,7 @@ async def on_reaction(
     if group is None or reaction.chat.id != group:
         return
     if await _ours(bot, config, watch, reaction.user, reaction.actor_chat):
-        await db.resolve_awaiting(TELEGRAM, _tg_id(group, reaction.message_id))
+        await db.resolve_awaiting(TELEGRAM, _tg_id(group, reaction.message_id), mark_unseen=True)
 
 
 # ── YouTube ─────────────────────────────────────────────────────────────────
@@ -344,22 +368,33 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
     media, _ = await _ig_pages(session, f"{user_id}/media", {**fields, "limit": 50 if deep else 25},
                                IG_DEEP_MEDIA_PAGES if deep else 1)
     by_id = {m["id"]: m for m in media}
-    try:
-        counts = json.loads(await db.get_setting(IG_COUNTS_KEY) or "{}")
-    except ValueError:
-        counts = {}
+    counts = await _json_setting(db, IG_COUNTS_KEY)
+    failed = await _json_setting(db, IG_FAILED_KEY)
     waiting = await db.awaiting(INSTAGRAM)
     to_read = {m["id"] for m in media if m.get("comments_count") and (deep or counts.get(m["id"]) != m["comments_count"])}
     to_read |= {row["thread_id"] for row in waiting if row["thread_id"]}
     seen = Seen()
     for media_id in sorted(to_read):
         post = by_id.get(media_id, {})
-        listed, complete = await _ig_pages(
-            session, f"{media_id}/comments",
-            {"fields": "id,text,timestamp,username,replies{id,text,timestamp,username}", "limit": 50,
-             "access_token": token},
-            IG_DEEP_COMMENT_PAGES if deep else IG_COMMENT_PAGES,
-        )
+        try:
+            listed, complete = await _ig_pages(
+                session, f"{media_id}/comments",
+                {"fields": "id,text,timestamp,username,replies{id,text,timestamp,username}", "limit": 50,
+                 "access_token": token},
+                IG_DEEP_COMMENT_PAGES if deep else IG_COMMENT_PAGES,
+            )
+        except SourceError as e:
+            # One post that cannot be read does not stop the others. A post still in the
+            # account's list is read again in an hour; one gone from it, a day in a row — gone.
+            if e.code != FAILED:
+                raise
+            if media_id not in by_id:
+                failed[media_id] = int(failed.get(media_id, 0)) + 1
+                if failed[media_id] >= IG_GONE_AFTER:
+                    seen.resolved |= {row["item_id"]: (GONE, "") for row in waiting if row["thread_id"] == media_id}
+                    del failed[media_id]
+            continue
+        failed.pop(media_id, None)
         ids = set()
         for item in listed:
             ids.add(item["id"])
@@ -382,7 +417,8 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
                               if row["thread_id"] == media_id and row["item_id"] not in ids}
         if media_id in by_id:
             counts[media_id] = by_id[media_id].get("comments_count", 0)
-    await db.set_setting(IG_COUNTS_KEY, json.dumps(counts))
+    # Written after the comments are: a read that fails to store them is not marked as done.
+    seen.settings = {IG_COUNTS_KEY: json.dumps(counts), IG_FAILED_KEY: json.dumps(failed)}
     # A waiting comment on a post that is no longer in the list keeps its stored caption and link.
     stored = {row["item_id"]: row for row in waiting}
     seen.waiting = [dataclasses.replace(f, context=f.context or stored[f.item_id]["context"],
@@ -393,26 +429,39 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
 
 # ── GitHub ──────────────────────────────────────────────────────────────────
 
-async def _discussions(session: aiohttp.ClientSession, config: Config, login: str, deep: bool) -> list[Found]:
-    """Open discussions on the owner's repositories he has not commented on;
-    GraphQL only, so with GITHUB_TOKEN only."""
-    query = ("query($q:String!){search(query:$q,type:DISCUSSION,first:50){nodes{... on Discussion{"
+async def _discussions(session: aiohttp.ClientSession, config: Config, login: str, deep: bool) -> tuple[list[Found], bool]:
+    """Open discussions on the owner's repositories he has not commented on,
+    and whether the list is whole; GraphQL only, so with GITHUB_TOKEN only."""
+    query = ("query($q:String!,$after:String){search(query:$q,type:DISCUSSION,first:50,after:$after){"
+             "pageInfo{hasNextPage endCursor} nodes{... on Discussion{"
              "id url title body createdAt author{login} repository{nameWithOwner}}}}}")
     search = f"user:{login} -author:{login} -commenter:{login}"
     headers = {"Authorization": f"Bearer {config.github_token}", "User-Agent": "social-tracker-bot"}
-    async with session.post(f"{github.API}/graphql", json={"query": query, "variables": {"q": search}},
-                            headers=headers, timeout=_TIMEOUT) as resp:
-        if resp.status != 200:
-            logger.warning("GitHub discussions: HTTP %d", resp.status)
+    found: list[Found] = []
+    after = None
+    for _ in range(GH_DEEP_PAGES if deep else GH_POLL_PAGES):
+        async with session.post(f"{github.API}/graphql", json={"query": query, "variables": {"q": search, "after": after}},
+                                headers=headers, timeout=_TIMEOUT) as resp:
+            if resp.status != 200:
+                logger.warning("GitHub discussions: HTTP %d", resp.status)
+                raise SourceError(FAILED)
+            data = await resp.json(content_type=None)
+        # GraphQL answers 200 to a rate limit too: an error or no list is a failed read, not an empty one.
+        result = (data.get("data") or {}).get("search") if isinstance(data, dict) else None
+        if not isinstance(result, dict) or not isinstance(result.get("nodes"), list) or data.get("errors"):
+            logger.warning("GitHub discussions: no list in the answer")
             raise SourceError(FAILED)
-        data = await resp.json(content_type=None)
-    nodes = ((data.get("data") or {}).get("search") or {}).get("nodes") or []
-    return [
-        Found(item_id=node["id"], created_at=_when(node["createdAt"]), author=(node.get("author") or {}).get("login", ""),
-              text=_flat(f"{node.get('title', '')}\n{node.get('body', '')}", TEXT_LEN),
-              context=node["repository"]["nameWithOwner"], link=node["url"])
-        for node in nodes if node.get("id")
-    ]
+        found += [
+            Found(item_id=node["id"], created_at=_when(node["createdAt"]), author=(node.get("author") or {}).get("login", ""),
+                  text=_flat(f"{node.get('title', '')}\n{node.get('body', '')}", TEXT_LEN),
+                  context=node["repository"]["nameWithOwner"], link=node["url"])
+            for node in result["nodes"] if isinstance(node, dict) and node.get("id")
+        ]
+        page = result.get("pageInfo") or {}
+        if not page.get("hasNextPage") or not page.get("endCursor"):
+            return found, True
+        after = page["endCursor"]
+    return found, False
 
 
 async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, number: int, login: str) -> bool | None:
@@ -422,15 +471,19 @@ async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, nu
     return any(str((r.get("user") or {}).get("login", "")).lower() == login.lower() for r in data)
 
 
+def _gh_id(item: dict) -> str:
+    return f"{item['repository_url'].split('/repos/', 1)[-1]}#{item['number']}"
+
+
 async def github_items(session: aiohttp.ClientSession, config: Config, db: Database, deep: bool) -> Seen:
     """Open issues and pull requests on the owner's repositories that he
     neither wrote, commented on, reviewed nor reacted to; bots' are left out.
-    One search an hour (its own limit, 10 a minute without a token)."""
+    Up to GH_POLL_PAGES searches an hour (search has its own limit)."""
     login = config.github_username or ""
     query = f"user:{login} is:open archived:false -author:{login} -commenter:{login} -reviewed-by:{login}"
     items: list[dict] = []
     complete = False
-    for page in range(1, (GH_DEEP_PAGES if deep else 1) + 1):
+    for page in range(1, (GH_DEEP_PAGES if deep else GH_POLL_PAGES) + 1):
         data = await github.api(session, config, "/search/issues", q=query, per_page=100, sort="created",
                                 order="desc", page=page)
         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
@@ -439,15 +492,22 @@ async def github_items(session: aiohttp.ClientSession, config: Config, db: Datab
         if len(items) >= data.get("total_count", 0) or not data["items"]:
             complete = True
             break
+    items = [item for item in items if (item.get("user") or {}).get("type") != "Bot"]
+    # Search cannot filter by reactions: one call per issue, GH_REACTION_CHECKS a poll, the
+    # longest unchecked first, so every waiting issue gets its turn. Answered ones are not checked.
+    waiting = await db.awaiting(GITHUB)
+    open_ids = {row["item_id"] for row in waiting}
+    known = await db.awaiting_known(GITHUB, [_gh_id(item) for item in items])
+    reacted = [_gh_id(item) for item in items if (item.get("reactions") or {}).get("total_count")
+               and (_gh_id(item) in open_ids or _gh_id(item) not in known)]
+    checked = await _json_setting(db, GH_CHECKED_KEY)
+    turn = set(sorted(reacted, key=lambda item_id: str(checked.get(item_id, "")))[:GH_REACTION_CHECKS])
+    now = utc_stamp(utcnow())
     seen = Seen()
-    checks = 0
     for item in items:
-        if (item.get("user") or {}).get("type") == "Bot":
-            continue
-        repo = item["repository_url"].split("/repos/", 1)[-1]
-        item_id = f"{repo}#{item['number']}"
-        if (item.get("reactions") or {}).get("total_count") and checks < GH_REACTION_CHECKS:
-            checks += 1
+        repo, item_id = item["repository_url"].split("/repos/", 1)[-1], _gh_id(item)
+        if item_id in turn:
+            checked[item_id] = now
             if await _reacted(session, config, repo, item["number"], login):
                 seen.resolved[item_id] = (ANSWERED, "")
                 continue
@@ -457,14 +517,16 @@ async def github_items(session: aiohttp.ClientSession, config: Config, db: Datab
             text=_flat(f"{item.get('title', '')}\n{item.get('body') or ''}", TEXT_LEN),
             context=f"{repo} · {kind} #{item['number']}", link=item.get("html_url", ""),
         ))
+    seen.settings[GH_CHECKED_KEY] = json.dumps({k: v for k, v in checked.items() if k in set(reacted)})
+    discussions_complete = False
     if config.github_token:
-        seen.waiting += await _discussions(session, config, login, deep)
-    if complete:
-        # Not among the unanswered any more: answered, closed or gone. A discussion is
-        # only listed with a token; without one its rows are left as they are.
-        still = {f.item_id for f in seen.waiting} | set(seen.resolved)
-        seen.resolved |= {row["item_id"]: (ANSWERED, "") for row in await db.awaiting(GITHUB)
-                          if row["item_id"] not in still and ("#" in row["item_id"] or config.github_token)}
+        discussions, discussions_complete = await _discussions(session, config, login, deep)
+        seen.waiting += discussions
+    # Not among the unanswered any more: answered, closed or gone — said only by a whole list.
+    # A discussion's id has no «#»; without a token its rows are left as they are.
+    still = {f.item_id for f in seen.waiting} | set(seen.resolved)
+    seen.resolved |= {row["item_id"]: (ANSWERED, "") for row in waiting if row["item_id"] not in still
+                      and (complete if "#" in row["item_id"] else discussions_complete)}
     return seen
 
 
@@ -540,6 +602,8 @@ async def poll(config: Config, db: Database, *, deep: bool = False) -> dict[str,
                 await _set_state(db, network, FAILED)
                 continue
             added[network] = await _merge(db, network, seen, start, deep)
+            for key, value in seen.settings.items():
+                await db.set_setting(key, value)
             await _set_state(db, network, "")
     return added
 
@@ -587,10 +651,11 @@ async def remind(bot: Bot, config: Config, db: Database) -> bool:
         lines.append(t("И ещё {n} ждут с прошлых напоминаний.").format(n=older))
     lines += ["", t("Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — "
                     "на экране «💭 Без ответа».")]
-    await notifier.send(bot, config, db, "\n".join(lines), Priority.NORMAL, actions=(callbacks.REPLIES,),
-                        monitor=MONITOR_ID, no_preview=True, html=True)
-    await db.mark_reminded([row["id"] for row in fresh])
-    return True
+    sent = await notifier.send(bot, config, db, "\n".join(lines), Priority.NORMAL, actions=(callbacks.REPLIES,),
+                               monitor=MONITOR_ID, no_preview=True, html=True)
+    if sent:   # before the first /start nothing goes out: these wait for the next reminder
+        await db.mark_reminded([row["id"] for row in fresh])
+    return sent
 
 
 async def make_drafts(config: Config, db: Database) -> list[tuple[dict, str]]:

@@ -1325,7 +1325,8 @@ async def _cb_leaks(press: _Press, context, args: list[str]) -> None:
 async def _cb_replies(press: _Press, context, args: list[str]) -> None:
     """rp — the screen; rp:draft — drafts for the oldest waiting comments;
     rp:scan — the past of YouTube, Instagram and GitHub read now;
-    rp:clear — asks, rp:clear:yes — every waiting comment marked answered."""
+    rp:clear — asks, rp:clear:yes — every waiting comment marked answered;
+    rp:o:<n> — the list from its n-th comment."""
     config, db = _deps(context)
     note = ""
     if args == ["draft"]:
@@ -1339,7 +1340,10 @@ async def _cb_replies(press: _Press, context, args: list[str]) -> None:
                 logger.warning("Reply drafts failed: %s", type(e).__name__)
                 note = t("Черновики не получились ({error}) — попробуй ещё раз.").format(error=type(e).__name__)
             else:
-                await _show(press.query, ui.drafts_screen(written))
+                first, *more = ui.drafts_screens(written)
+                await _show(press.query, first)
+                for screen in more:
+                    await context.bot.send_message(config.admin_chat_id, screen.text, **_markup(screen))
                 return
     elif args == ["scan"]:
         if not await monitors.is_on(db, config, replies.MONITOR_ID):
@@ -1353,6 +1357,9 @@ async def _cb_replies(press: _Press, context, args: list[str]) -> None:
     elif args == ["clear", "yes"]:
         done = await db.resolve_all_awaiting()
         note = t("Отметил отвеченными: {n}.").format(n=done)
+    elif len(args) == 2 and args[0] == "o" and args[1].isdigit():
+        await _show(press.query, await ui.replies_screen(db, config, int(args[1])))
+        return
     elif args:
         return
     screen = await ui.replies_screen(db, config)

@@ -1234,7 +1234,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
-# 💭 Без ответа: the comments listed on the screen; the rest are «…и ещё N».
+# 💭 Без ответа: the comments listed on one page, as many as fit in a message; «Следующие →» pages on.
 REPLIES_SHOWN = 15
 # Why a network could not be read, as the screen says it (replies.FAILED, NO_ACCESS, NO_TOKEN).
 _REPLY_ERRORS = {
@@ -1278,10 +1278,11 @@ async def _reply_sources(db: Database, config: Config) -> list[str]:
     return lines
 
 
-async def replies_screen(db: Database, config: Config) -> Screen:
+async def replies_screen(db: Database, config: Config, offset: int = 0) -> Screen:
     """💭 Без ответа (bot/monitors/replies.py): the comments that wait for the
-    owner's answer, oldest first; where each network is read from; drafts in
-    his voice, the scan of the past, «all answered»."""
+    owner's answer, oldest first, a page from offset — REPLIES_SHOWN at most and
+    no more than fit in one message; where each network is read from; drafts
+    in his voice, the scan of the past, «all answered»."""
     monitor = monitors.BY_ID[replies.MONITOR_ID]
     configured = monitor.requires(config)
     lines = [t("<b>💭 Без ответа</b>"), "",
@@ -1293,27 +1294,46 @@ async def replies_screen(db: Database, config: Config) -> Screen:
     elif not await monitors.is_switched_on(db, replies.MONITOR_ID):
         lines.append(t("⬜ Выключено — новые комментарии не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги."))
     waiting = await db.awaiting()
+    offset = min(max(offset, 0), max(len(waiting) - 1, 0))
     rows: list[list[InlineKeyboardButton]] = []
+    tail: list[str] = []
     if waiting:
         lines += ["", t("<b>Ждут ответа: {n}</b> · дольше 8 ч: {late}").format(
             n=len(waiting), late=len(replies.overdue(waiting)))]
-        lines += [replies.row_line(row) for row in waiting[:REPLIES_SHOWN]]
-        if len(waiting) > REPLIES_SHOWN:
-            lines.append(t("…и ещё {n}").format(n=len(waiting) - REPLIES_SHOWN))
         if config.anthropic_api_key:
             rows.append([_button(t("✍️ Черновики ответов"), f"{REPLIES}:draft")])
         else:
-            lines.append(t("<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>"))
+            tail.append(t("<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>"))
     elif configured:
         lines += ["", t("✅ Все комментарии отвечены.")]
     if configured:
-        lines += ["", t("<b>Откуда читаю</b>"), *await _reply_sources(db, config),
-                  t("<i>Лайк или ♥ API YouTube и Instagram не показывают: ответил так — отметь кнопкой ниже.</i>")]
+        tail += ["", t("<b>Откуда читаю</b>"), *await _reply_sources(db, config),
+                 t("<i>Лайк или ♥ API YouTube и Instagram не показывают: ответил так — отметь кнопкой ниже.</i>")]
         rows.append([_button(t("🔎 Собрать прошлые"), f"{REPLIES}:scan")])
     if waiting:
+        # Whole lines only, as many as fit beside the fixed parts and the «…и ещё» line.
+        room = notifier.SAFE_LIMIT - len("\n".join([*lines, *tail])) - 100
+        shown: list[str] = []
+        for row in waiting[offset:offset + REPLIES_SHOWN]:
+            line = replies.row_line(row)
+            if shown and len(line) + 1 > room:
+                break
+            shown.append(line)
+            room -= len(line) + 1
+        lines += shown
+        rest = len(waiting) - offset - len(shown)
+        if rest > 0:
+            lines.append(t("…и ещё {n}").format(n=rest))
+        paging = []
+        if offset:
+            paging.append(_button(t("← К первым"), REPLIES))
+        if rest > 0:
+            paging.append(_button(t("Следующие →"), f"{REPLIES}:o:{offset + len(shown)}"))
+        if paging:
+            rows.insert(0, paging)
         rows.append([_button(t("✅ Все отвечены"), f"{REPLIES}:clear")])
     rows.append(_home())
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join([*lines, *tail]), InlineKeyboardMarkup(rows))
 
 
 async def replies_clear_confirm(db: Database) -> Screen:
@@ -1338,19 +1358,23 @@ def scan_note(config: Config, added: dict[str, int]) -> str:
     return " ".join(lines)
 
 
-def drafts_screen(written: list[tuple[dict, str]]) -> Screen:
+def drafts_screens(written: list[tuple[dict, str]]) -> list[Screen]:
     """The drafts: each comment's excerpt, its draft as <code> (a tap copies
-    it) and the link to answer. Nothing is posted by the bot."""
-    lines = [t("<b>✍️ Черновики ответов</b>"),
-             t("<i>Нажми на черновик — он скопируется; поправь и ответь сам. Я ничего не публикую.</i>")]
+    it) and the link to answer — in as many messages as they need (a draft
+    is paid for: none is left out); the buttons under the last one. Nothing
+    is posted by the bot."""
+    pages: list[list[str]] = [[t("<b>✍️ Черновики ответов</b>"),
+                               t("<i>Нажми на черновик — он скопируется; поправь и ответь сам. Я ничего не публикую.</i>")]]
     for n, (row, draft) in enumerate(written, 1):
         excerpt = replies.row_line(row).removeprefix("• ")
         body = f"<code>{esc(draft)}</code>" if draft else t("<i>без черновика: похоже на спам — реакция или удаление</i>")
         block = ["", f"{n}. {excerpt}", body]
-        if len("\n".join([*lines, *block])) > notifier.SAFE_LIMIT:
-            break
-        lines += block
-    return Screen("\n".join(lines), InlineKeyboardMarkup([_back(REPLIES, t("Без ответа")), _home()]))
+        if len("\n".join([*pages[-1], *block])) > notifier.SAFE_LIMIT:
+            pages.append(block[1:])
+        else:
+            pages[-1] += block
+    keyboard = InlineKeyboardMarkup([_back(REPLIES, t("Без ответа")), _home()])
+    return [Screen("\n".join(page), keyboard if n == len(pages) else None) for n, page in enumerate(pages, 1)]
 
 
 def question_keys(platform: Platform) -> list[str]:

@@ -737,6 +737,8 @@ STRINGS: dict[str, str] = {
     ),
     "🔎 Собрать прошлые": "🔎 Collect past ones",
     "✅ Все отвечены": "✅ All answered",
+    "← К первым": "← To the first",
+    "Следующие →": "Next →",
     "✅ Да, все отвечены": "✅ Yes, all answered",
     "Отметить все {n} {comments} отвеченными? Они уйдут из списка и из напоминаний, вернуть их нельзя.": (
         "Mark all {n} {comments} as answered? They leave the list and the reminders, and cannot be brought back."
@@ -771,6 +773,8 @@ STRINGS: dict[str, str] = {
     "Без ответа дольше 8 ч: {n} {comments}": "Unanswered for over 8 h: {n} {comments}",
     "{network}: нет доступа к комментариям": "{network}: no access to the comments",
     "не читаются комментарии: {networks}": "comments are not read: {networks}",
+    "{networks}: не читал с {when}": "{networks}: not read since {when}",
+    "прочитаю за час": "will read within an hour",
     "без ответа дольше 8 ч: {n}": "unanswered for over 8 h: {n}",
     "ждут ответа: {n}, все моложе 8 ч": "waiting: {n}, all under 8 h",
     "всё отвечено": "everything answered",

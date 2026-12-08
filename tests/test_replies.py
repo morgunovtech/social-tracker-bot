@@ -5,19 +5,21 @@ and a fake Claude."""
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 import sqlite3
 from datetime import timedelta
 from types import SimpleNamespace
 
+import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import ADMIN_ID, buttons, press
 from telegram.ext import ApplicationHandlerStop
 
-from bot import attention, classifier, drafts, handlers, monitors, status, ui
+from bot import attention, classifier, drafts, handlers, monitors, notifier, status, ui
 from bot import callbacks as cb
 from bot.db import utc_stamp, utcnow
 from bot.monitors import comments, replies
@@ -157,6 +159,35 @@ async def test_a_reaction_update_is_routed_and_stopped(group_bot, config, db, ma
     assert await db.awaiting() == []
 
 
+async def test_an_answer_handled_before_the_comment_still_counts(group_bot, config, db):
+    """Updates are handled side by side: the owner's reaction or reply may be written before the comment."""
+    watch = comments.Watch()
+    await replies.on_reaction(group_bot, config, db, watch, reaction(60))
+    await replies.on_group_message(group_bot, config, db, watch, message("Вопрос?", message_id=60, reply_to=POST))
+    asked = message("Ещё вопрос", message_id=61, reply_to=POST)
+    await replies.on_group_message(group_bot, config, db, watch,
+                                   message("Ответ", user_id=ADMIN_ID, message_id=62, reply_to=asked))
+    await replies.on_group_message(group_bot, config, db, watch, asked)
+    assert await db.awaiting() == []
+    assert await replies.voice(db) == [{"comment": "Ещё вопрос", "reply": "Ответ"}]
+
+
+async def test_two_readers_of_the_group_share_one_lookup(group_bot, config):
+    """The comment review and this monitor ask for the group at once: both get it, one lookup is made."""
+    asked = []
+    chats = group_bot.chats
+
+    async def slow(chat_id):
+        asked.append(chat_id)
+        await asyncio.sleep(0.01)
+        return chats[chat_id]
+
+    group_bot.get_chat = slow
+    watch = comments.Watch()
+    found = await asyncio.gather(comments.group_id(group_bot, config, watch), comments.group_id(group_bot, config, watch))
+    assert found == [GROUP, GROUP] and asked == [CHANNEL, GROUP]
+
+
 # --- YouTube -----------------------------------------------------------------
 
 def _yt_comment(author: str, text: str, when: str = "2026-12-09T08:00:00Z") -> dict:
@@ -249,7 +280,7 @@ async def test_youtube_refused_is_no_access(yt, config, db):
 @pytest.fixture
 async def graph(monkeypatch):
     """A local Graph API: the account's posts and each post's comments."""
-    state = {"media": [], "comments": {}, "reads": [], "error": None}
+    state = {"media": [], "comments": {}, "reads": [], "error": None, "broken": set()}
 
     async def media(request):
         if state["error"]:
@@ -259,6 +290,8 @@ async def graph(monkeypatch):
     async def post_comments(request):
         media_id = request.match_info["media"]
         state["reads"].append(media_id)
+        if media_id in state["broken"]:      # a deleted post: Graph's «object does not exist»
+            return web.json_response({"error": {"code": 100, "error_subcode": 33, "message": "does not exist"}}, status=400)
         return web.json_response({"data": state["comments"].get(media_id, [])})
 
     app = web.Application()
@@ -318,6 +351,25 @@ async def test_instagram_without_the_permission_or_a_token(graph, ig_config, db)
     assert (await replies.state(db))["instagram"]["error"] == replies.NO_TOKEN
 
 
+async def test_one_unreadable_post_does_not_stop_the_others(graph, ig_config, db, monkeypatch):
+    monkeypatch.setattr(replies, "IG_GONE_AFTER", 2)
+    await db.add_awaiting("instagram", "old", utcnow() - timedelta(days=3), thread_id="gone", text="под удалённым")
+    graph["media"] = [{"id": "m1", "caption": "Пост", "permalink": "https://www.instagram.com/p/A/", "comments_count": 1}]
+    graph["comments"] = {"m1": [_ig_comment("c1", "ann", "Привет")]}
+    graph["broken"] = {"gone"}
+
+    # The read keeps its checkpoints for the poll to write once the comments are stored.
+    async with aiohttp.ClientSession() as session:
+        seen = await replies.instagram(session, ig_config, db, False)
+    assert await db.get_setting(replies.IG_COUNTS_KEY) is None and json.loads(seen.settings[replies.IG_COUNTS_KEY]) == {"m1": 1}
+
+    assert await replies.poll(ig_config, db) == {"instagram": 1}
+    assert sorted(await _waiting(db, "instagram")) == ["c1", "old"]
+    assert (await replies.state(db))["instagram"]["error"] == ""
+    await replies.poll(ig_config, db)                     # the post is still gone: its comment is given up on
+    assert sorted(await _waiting(db, "instagram")) == ["c1"]
+
+
 # --- GitHub ------------------------------------------------------------------
 
 def _issue(repo: str, number: int, user: str = "stranger", *, kind: str = "User", reactions: int = 0,
@@ -334,21 +386,27 @@ def _issue(repo: str, number: int, user: str = "stranger", *, kind: str = "User"
 @pytest.fixture
 async def gh(monkeypatch):
     """A local GitHub: the issue search, an issue's reactions, GraphQL for discussions."""
-    state = {"items": [], "reactions": {}, "queries": [], "status": 200, "discussions": [], "graphql": []}
+    state = {"items": [], "reactions": {}, "queries": [], "status": 200, "discussions": [], "graphql": [],
+             "total": None, "more_discussions": False, "graphql_errors": False, "reaction_reads": []}
 
     async def search(request):
         state["queries"].append(request.query["q"])
         if state["status"] != 200:
             return web.Response(status=state["status"])
-        return web.json_response({"total_count": len(state["items"]), "items": state["items"]})
+        total = len(state["items"]) if state["total"] is None else state["total"]
+        return web.json_response({"total_count": total, "items": state["items"]})
 
     async def issue_reactions(request):
         key = f"{request.match_info['owner']}/{request.match_info['repo']}#{request.match_info['n']}"
+        state["reaction_reads"].append(key)
         return web.json_response([{"user": {"login": login}} for login in state["reactions"].get(key, [])])
 
     async def graphql(request):
         state["graphql"].append(request.headers.get("Authorization"))
-        return web.json_response({"data": {"search": {"nodes": state["discussions"]}}})
+        if state["graphql_errors"]:          # GraphQL says «rate limited» with HTTP 200
+            return web.json_response({"data": None, "errors": [{"type": "RATE_LIMITED", "message": "limit"}]})
+        page = {"hasNextPage": state["more_discussions"], "endCursor": "next" if state["more_discussions"] else None}
+        return web.json_response({"data": {"search": {"pageInfo": page, "nodes": state["discussions"]}}})
 
     app = web.Application()
     app.router.add_get("/search/issues", search)
@@ -387,6 +445,45 @@ async def test_github_discussions_with_a_token(gh, config, db):
     assert (await db.awaiting())[0]["link"] == "https://github.com/octo/a/discussions/5"
 
 
+async def test_github_discussions_leave_only_by_a_whole_list(gh, config, db):
+    cfg = dataclasses.replace(config, github_username="octo", github_token="ghp_test", youtube_api_key=None)
+    await db.add_awaiting("github", "D_old", utcnow() - timedelta(hours=5), text="Старое обсуждение")
+    gh["more_discussions"] = True                       # more than the poll reads: the list is cut
+    await replies.poll(cfg, db)
+    assert len(gh["graphql"]) == replies.GH_POLL_PAGES and "D_old" in await _waiting(db, "github")
+
+    gh["more_discussions"], gh["graphql_errors"] = False, True
+    assert await replies.poll(cfg, db) == {}
+    assert (await replies.state(db))["github"]["error"] == replies.FAILED and "D_old" in await _waiting(db, "github")
+
+    gh["graphql_errors"] = False                        # a whole list without it: answered
+    await replies.poll(cfg, db)
+    assert "D_old" not in await _waiting(db, "github")
+
+
+async def test_github_an_unfinished_search_answers_nothing(gh, config, db):
+    cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    await db.add_awaiting("github", "octo/a#9", utcnow() - timedelta(hours=5), text="ждёт")
+    gh["items"], gh["total"] = [_issue("octo/a", 1)], 1000
+    await replies.poll(cfg, db)
+    assert len(gh["queries"]) == replies.GH_POLL_PAGES
+    assert sorted(await _waiting(db, "github")) == ["octo/a#1", "octo/a#9"]
+
+
+async def test_github_reaction_checks_take_turns(gh, config, db, monkeypatch):
+    monkeypatch.setattr(replies, "GH_REACTION_CHECKS", 2)
+    cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    gh["items"] = [_issue("octo/a", n, reactions=1) for n in (1, 2, 3)]
+    gh["reactions"] = {"octo/a#3": ["octo"]}
+    await replies.poll(cfg, db)
+    assert gh["reaction_reads"] == ["octo/a#1", "octo/a#2"] and "octo/a#3" in await _waiting(db, "github")
+    await replies.poll(cfg, db)                         # the unchecked one goes first
+    assert sorted(gh["reaction_reads"][2:]) == ["octo/a#1", "octo/a#3"]
+    assert sorted(await _waiting(db, "github")) == ["octo/a#1", "octo/a#2"]
+
+
 async def test_github_down_keeps_the_list(gh, config, db):
     cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
     await db.add_awaiting("github", "octo/a#9", utcnow() - timedelta(hours=5), text="still waiting")
@@ -418,6 +515,27 @@ async def test_one_reminder_a_day_for_what_crossed_8_hours(bot, config, db):
     assert not await replies.remind(bot, config, db)                                # switched off
 
 
+async def test_before_the_first_start_the_reminder_waits(bot, config, db):
+    await db.add_awaiting("youtube", "late", utcnow() - timedelta(hours=9), text="x")
+    assert not await replies.remind(bot, dataclasses.replace(config, admin_chat_id=None), db)
+    assert (await db.awaiting())[0]["reminded_at"] is None and bot.messages == []
+    assert await replies.remind(bot, config, db) and len(bot.messages) == 1
+
+
+async def test_the_status_waits_for_the_first_read_and_sees_a_stale_one(config, db):
+    now = utcnow()
+    assert (await status._replies(db, config, now)).icon == status.PENDING      # YouTube not read yet
+
+    def read(at):
+        return json.dumps({n: {"error": "", "at": utc_stamp(at)} for n in monitors.reply_networks(config)})
+
+    await db.set_setting(replies.STATE_KEY, read(now - timedelta(minutes=30)))
+    assert (await status._replies(db, config, now)).icon == status.OK
+    await db.set_setting(replies.STATE_KEY, read(now - timedelta(hours=5)))
+    row = await status._replies(db, config, now)
+    assert row.icon == status.UNCHECKED and row.text.startswith("YouTube: не читал с")
+
+
 async def test_the_home_and_the_status_count_the_late_ones(config, db):
     await db.add_awaiting("youtube", "late", utcnow() - timedelta(hours=9), text="x")
     found = await attention.items(db, config)
@@ -446,7 +564,7 @@ class FakeClaude:
 
 async def test_drafts_learn_the_voice_and_never_see_the_author(config, db, monkeypatch):
     cfg = dataclasses.replace(config, anthropic_api_key="sk-test")
-    await replies.remember_voice(db, [("Круто!", "Спасибо, бро 🙌")])
+    await replies.remember_voice(db, [("Круто!", "Спасибо, бро 🙌"), ("@alice_fan топ", "@alice_fan спасибо!")])
     await db.add_awaiting("youtube", "a", utcnow() - timedelta(hours=9), author="Secret Name", text="Когда стрим?",
                           context="Видео про 2FA", link="https://www.youtube.com/watch?v=v&lc=a")
     await db.add_awaiting("github", "o/r#1", utcnow() - timedelta(hours=3), author="spammer", text="buy now")
@@ -458,11 +576,36 @@ async def test_drafts_learn_the_voice_and_never_see_the_author(config, db, monke
     assert "<comment>Круто!</comment>\n<reply>Спасибо, бро 🙌</reply>" in prompt
     assert "[1] YouTube, under: Видео про 2FA\nКогда стрим?" in prompt
     assert "Secret Name" not in prompt and "spammer" not in prompt
+    assert "alice_fan" not in prompt and "<reply>@… спасибо!</reply>" in prompt          # an @mention is masked
     assert fake.calls[0]["output_config"]["format"]["schema"] == drafts.SCHEMA and fake.closed
     assert [(u["model"], u["calls"]) for u in await db.api_usage(1)] == [("claude-opus-5-5", 1)]   # spent like a check
 
-    screen = ui.drafts_screen(written)
+    [screen] = ui.drafts_screens(written)
     assert "<code>Скоро! [уточнить: дата]</code>" in screen.text and "без черновика: похоже на спам" in screen.text
+
+
+def test_long_drafts_go_on_in_the_next_message():
+    row = {"network": "youtube", "context": "Видео", "author": "Ann", "text": "вопрос " * 20,
+           "link": "https://www.youtube.com/watch?v=v&lc=a"}
+    screens = ui.drafts_screens([(row, "ответ " * 110)] * drafts.AT_ONCE)
+    assert len(screens) == 2 and all(len(s.text) <= notifier.SAFE_LIMIT for s in screens)
+    assert sum(s.text.count("<code>") for s in screens) == drafts.AT_ONCE            # none is lost
+    assert screens[0].keyboard is None and screens[-1].keyboard is not None
+
+
+async def test_the_drafts_that_do_not_fit_come_as_a_second_message(make_update, make_context, config, db, monkeypatch):
+    await db.add_awaiting("youtube", "a", utcnow() - timedelta(hours=9), text="вопрос")
+    row = (await db.awaiting())[0]
+
+    async def make(config, db):
+        return [(row, "ответ " * 110)] * drafts.AT_ONCE
+
+    monkeypatch.setattr(replies, "make_drafts", make)
+    context = make_context()
+    context.bot_data["config"] = dataclasses.replace(config, anthropic_api_key="sk-test")
+    update = make_update(callback="rp:draft")
+    await handlers.on_callback(update, context)
+    assert update.callback_query.edits[-1].count("<code>") + context.bot.messages[-1].count("<code>") == drafts.AT_ONCE
 
 
 def test_a_cut_off_or_refused_answer_is_an_error():
@@ -514,6 +657,21 @@ async def test_the_scan_button_says_what_it_found(make_update, make_context, con
     assert len(query.answers) == 1 and query.answers[0]["text"] == "🔎 Собираю — до пары минут"
     assert "Нашёл старых без ответа: YouTube — 3." in query.edits[-1]
     assert "scripts/unanswered_history.py" in query.edits[-1]
+
+
+async def test_a_long_list_fits_one_message_and_pages_on(make_update, make_context, config, db):
+    for n in range(40):
+        await db.add_awaiting("youtube", f"t{n:02}", utcnow() - timedelta(hours=60 - n), author="A" * 32,
+                              text="слово " * 40, context="Т" * 60, link=f"https://www.youtube.com/watch?v=v&lc=t{n:02}")
+    first = await ui.replies_screen(db, config)
+    shown = first.text.count("lc=t")
+    assert len(first.text) <= notifier.SAFE_LIMIT and 0 < shown < ui.REPLIES_SHOWN
+    assert f"…и ещё {40 - shown}" in first.text and buttons(first.keyboard)[f"rp:o:{shown}"] == "Следующие →"
+
+    query = await press(make_update, make_context, f"rp:o:{shown}")
+    assert "lc=t00" not in query.edits[-1] and f"lc=t{shown:02}" in query.edits[-1]
+    second = await ui.replies_screen(db, config, shown)
+    assert buttons(second.keyboard)["rp"] == "← К первым"
 
 
 def test_the_home_offers_the_screen_when_a_network_is_there(config):

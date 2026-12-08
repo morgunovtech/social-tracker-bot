@@ -5,7 +5,7 @@ One call to Claude for a handful of comments, on the owner's press only
 each comment's text, the network and what it is under (a post's first
 words, a video's title, a repository) — and as the examples of his voice,
 his own earlier replies with the comments they answered. No author's name,
-id or @username.
+id or @username: an @mention inside a text is masked too (_masked).
 
 The bot never posts a draft: the owner copies it (a <code> block copies on
 a tap), changes what he wants and answers himself.
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 
 import anthropic
@@ -62,6 +63,14 @@ SCHEMA = {
 }
 
 
+# @alice, @some_channel: a person's handle inside a comment or a reply.
+_MENTION = re.compile(r"@\w{2,}")
+
+
+def _masked(text: str) -> str:
+    return _MENTION.sub("@…", text)
+
+
 def build_prompt(rows: list[dict], examples: list[dict], networks: dict[str, str], shown: Callable[[dict], str]) -> str:
     """The user turn: the owner's replies as examples, then the numbered comments.
     rows are db.awaiting() rows; shown draws a row's text (a picture is «📷 фото»)."""
@@ -69,13 +78,13 @@ def build_prompt(rows: list[dict], examples: list[dict], networks: dict[str, str
     if examples:
         parts.append("Examples of the owner's replies:")
         for sample in examples[-EXAMPLES:]:
-            parts.append(f"<comment>{sample['comment']}</comment>\n<reply>{sample['reply']}</reply>")
+            parts.append(f"<comment>{_masked(sample['comment'])}</comment>\n<reply>{_masked(sample['reply'])}</reply>")
     else:
         parts.append("No examples of the owner's replies yet.")
     parts.append("\nComments to answer:")
     for n, row in enumerate(rows, 1):
         under = f", under: {row['context']}" if row["context"] else ""
-        parts.append(f"[{n}] {networks.get(row['network'], row['network'])}{under}\n{shown(row)}")
+        parts.append(f"[{n}] {networks.get(row['network'], row['network'])}{under}\n{_masked(shown(row))}")
     return "\n".join(parts)
 
 

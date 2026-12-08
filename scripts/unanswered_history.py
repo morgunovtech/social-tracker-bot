@@ -71,7 +71,7 @@ def _author(message) -> str:
 
 
 async def _ours_reacted(client: TelegramClient, group, message, ours: set[int]) -> bool:
-    """Did one of ours react? The few recent reactors come with the message; the full list is one more request."""
+    """Did one of ours react? The few recent reactors come with the message; the full list takes requests of 100."""
     reactions = message.reactions
     if reactions is None:
         return False
@@ -81,8 +81,15 @@ async def _ours_reacted(client: TelegramClient, group, message, ours: set[int]) 
     total = sum(r.count for r in reactions.results)
     if not reactions.can_see_list or total <= len(recent):
         return False
-    listed = await client(functions.messages.GetMessageReactionsListRequest(peer=group, id=message.id, limit=100))
-    return any(utils.get_peer_id(r.peer_id) in ours for r in listed.reactions)
+    offset = None
+    while True:   # the full list, page by page, until one of ours or its end
+        listed = await client(functions.messages.GetMessageReactionsListRequest(
+            peer=group, id=message.id, limit=100, offset=offset))
+        if any(utils.get_peer_id(r.peer_id) in ours for r in listed.reactions):
+            return True
+        offset = listed.next_offset
+        if not offset or not listed.reactions:
+            return False
 
 
 async def run(channel_ref: str, days: int) -> int:

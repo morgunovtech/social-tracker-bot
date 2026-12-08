@@ -39,7 +39,7 @@ LINKCHECK = "lc"        # 🔗 Проверка ссылок (bot/linkcheck/): l
 SUMMARY = "sum"          # 🧾 Итоги недели: the weekly report now, below the home screen
 STATUS = "st"            # 🩺 Все статусы: every network, check and delivery, the green ones too
 MAIL = "mail"            # ✉️ Письма безопасности: mail | mail:off:<box|wk>[:yes]
-REPLIES = "rp"            # 💭 Без ответа: rp | rp:draft | rp:scan | rp:clear[:yes]
+REPLIES = "rp"            # 💭 Без ответа: rp | rp:o:<n> | rp:draft | rp:scan | rp:clear[:yes]
 # Settings screens an alert may open (open:<id>); inside the menu they are set:time, set:tz, set:when.
 OPEN_TIME = "rtime"      # 🕗 Время отчёта
 OPEN_TZ = "rtz"          # 🌍 Часовой пояс
