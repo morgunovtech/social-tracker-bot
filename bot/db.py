@@ -516,6 +516,14 @@ class Database:
             )).fetchall()
         return {platform: at for platform, at in rows}
 
+    async def last_worker_mail(self) -> str | None:
+        """When the mail-worker's last mail was handled (the separate
+        mailbox's are «mail:imap:…»), or None before the first."""
+        row = await self._row(
+            "SELECT MAX(occurred_at) AS at FROM security_events WHERE uid LIKE 'mail:%' AND uid NOT LIKE 'mail:imap:%'"
+        )
+        return row["at"] if row else None
+
     async def events_since(self, since: datetime, until: datetime | None = None) -> list[dict]:
         """The security log of [since, until) — until now by default —, the
         newest first; a mail without signs of alarm ('info') is not an event."""

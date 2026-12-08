@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import COOKIE, FakeBot
+from conftest import COOKIE, FakeBot, mail_event
 
 from bot import (
     handlers,
@@ -291,6 +291,16 @@ async def test_reports_and_tables(config, db, insert):
     await db.set_setting("profile_fail_telegram", "3")
     for item in (await tofs_status.build(db, config, {}))["items"]:
         english_only(item["text"])
+    # The security mail line in every state: its name and its text.
+    worker = dataclasses.replace(config, security_mail_url="https://mail.example.workers.dev", security_mail_token="t")
+    await mail_event(db, "mail:old", "Security alert", days_ago=3)
+    for polled, streak in ((None, "0"), (utcnow(), "0"), (utcnow(), "2"), (utcnow(), "6"),
+                           (utcnow() - timedelta(hours=2), "0")):
+        if polled:
+            await db.set_setting(mail.POLLED_KEY, polled.isoformat())
+        await db.set_setting("mail_fail_streak", streak)
+        line = (await tofs_status.build(db, worker, {}))["items"][-1]
+        english_only(line["name"] + " " + line["text"])
 
 
 async def test_alerts(config, db):
