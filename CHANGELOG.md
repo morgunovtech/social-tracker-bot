@@ -2,6 +2,10 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.30.1 — 2026-12-09
+
+Docs only; the bot is unchanged since 1.30.0. The Railway listing named «four networks» in its list of what the bot does: it now names all five — Telegram, YouTube, Instagram, LinkedIn and GitHub.
+
 ## 1.30.0 — 2026-12-09
 
 **GitHub is a network of its own: followers in the report, new stars and achievements in the chat.** No more opening the profile to see whether a repository got a star or a new badge appeared. 🔌 Подключения → «➕ GitHub» → send your login or a `github.com/login` link: no key, everything the bot reads is public ([step by step](docs/connect/github.en.md)).
