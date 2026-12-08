@@ -420,6 +420,36 @@ async def test_an_outage_never_gives_a_post_up(graph, ig_config, db, monkeypatch
     assert json.loads(await db.get_setting(replies.IG_FAILED_KEY)) == {}
 
 
+async def test_an_outage_keeps_a_post_that_only_its_cursor_remembers(graph, ig_config, db, monkeypatch):
+    monkeypatch.setattr(replies, "IG_COMMENT_PAGES", 1)
+    graph["per_page"] = 1
+    await db.set_setting(replies.IG_CURSORS_KEY, json.dumps({"older": {"after": "1", "count": 2}}))
+    graph["comments"] = {"older": [_ig_comment("c1", "ann", "первый"), _ig_comment("c2", "bob", "второй")]}
+    graph["down"] = {"older"}
+    await replies.poll(ig_config, db)               # down: the post stays, its next read starts over
+    assert json.loads(await db.get_setting(replies.IG_CURSORS_KEY)) == {"older": {"after": "", "count": 2}}
+    graph["down"] = set()
+    graph["reads"].clear()
+    await replies.poll(ig_config, db)               # from the first page, and the cap again
+    await replies.poll(ig_config, db)               # on from the cursor: the end
+    assert graph["reads"] == ["older", "older"]
+    assert sorted(await _waiting(db, "instagram")) == ["c1", "c2"]
+
+
+async def test_the_scan_s_rules_go_on_with_its_cursor(graph, ig_config, db, monkeypatch):
+    monkeypatch.setattr(replies, "IG_DEEP_COMMENT_PAGES", 1)
+    monkeypatch.setattr(replies, "IG_COMMENT_PAGES", 1)
+    graph["per_page"] = 1
+    old = (utcnow() - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%S+0000")
+    graph["media"] = [{"id": "m1", "caption": "Давний", "permalink": "https://www.instagram.com/p/D/", "comments_count": 2}]
+    graph["comments"] = {"m1": [{**_ig_comment("c1", "ann", "первый"), "timestamp": old},
+                                {**_ig_comment("c2", "bob", "второй"), "timestamp": old}]}
+    assert await replies.poll(ig_config, db, deep=True) == {"instagram": 1}      # the scan, cut by its cap
+    assert await replies.poll(ig_config, db) == {"instagram": 1}                 # the hour goes on by the scan's rules
+    rows = await _waiting(db, "instagram")
+    assert sorted(rows) == ["c1", "c2"] and all(row["reminded_at"] for row in rows.values())
+
+
 async def test_a_long_post_is_read_on_from_where_the_cap_stopped(graph, ig_config, db, monkeypatch):
     monkeypatch.setattr(replies, "IG_COMMENT_PAGES", 1)
     graph["per_page"] = 1
@@ -623,7 +653,8 @@ async def test_the_status_waits_for_the_first_read_and_sees_a_stale_one(config, 
     assert (await status._replies(db, config, now)).icon == status.PENDING      # YouTube not read yet
 
     def read(at):
-        return json.dumps({n: {"error": "", "at": utc_stamp(at)} for n in monitors.reply_networks(config)})
+        return json.dumps({n: {"error": "", "at": utc_stamp(at), "source": replies.telegram_source(config)}
+                           for n in monitors.reply_networks(config)})
 
     await db.set_setting(replies.STATE_KEY, read(now - timedelta(minutes=30)))
     assert (await status._replies(db, config, now)).icon == status.OK
@@ -760,6 +791,16 @@ async def test_the_status_is_not_green_before_the_group_is_heard_from(config, db
     message = SimpleNamespace(chat=SimpleNamespace(id=-100555), is_automatic_forward=True)
     await replies.on_group_message(None, config, db, watch, message)              # the channel's own post
     assert (await status._replies(db, config, now)).text == "всё отвечено"
+    assert replies.telegram_heard(await replies.state(db), config)
+    # Another channel connected: its group is not heard from yet, whatever the old one said.
+    other = dataclasses.replace(config, telegram_channel_id="@another_channel", comments_chat_id=None)
+    assert (await status._replies(db, other, now)).text == "Telegram: жду первое сообщение"
+    assert "⏳ Telegram — из группы обсуждения ещё ничего не пришло" in (await ui.replies_screen(db, other)).text
+
+
+async def test_the_poll_and_telegram_do_not_lose_each_others_state(db):
+    await asyncio.gather(*(replies._set_state(db, network, "") for network in ("telegram", "youtube", "github")))
+    assert sorted(await replies.state(db)) == ["github", "telegram", "youtube"]
 
 
 async def test_the_voice_keeps_the_latest_without_repeats(db):

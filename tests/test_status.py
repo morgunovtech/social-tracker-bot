@@ -23,7 +23,7 @@ def _lines(found) -> dict[str, str]:
     return {row.text.split(" — ")[0]: row.line for rows in found.values() for row in rows}
 
 
-async def _all_fresh(db, insert):
+async def _all_fresh(db, insert, config):
     now = utcnow()
     for day in range(8):
         for platform in ("telegram", "youtube", "linkedin"):
@@ -34,14 +34,15 @@ async def _all_fresh(db, insert):
     await db.set_setting(links.CHECKED_KEY, (now - timedelta(days=2)).isoformat())
     await db.add_channel_post(-100, 1, "text", now - timedelta(hours=3))
     fresh = {"error": "", "at": utc_stamp(now - timedelta(minutes=20))}
-    await db.set_setting(replies.STATE_KEY, json.dumps({"youtube": fresh, "telegram": fresh}))
+    heard = {**fresh, "source": replies.telegram_source(config)}
+    await db.set_setting(replies.STATE_KEY, json.dumps({"youtube": fresh, "telegram": heard}))
     for key in ("2fa", "recovery"):
         for platform in ("telegram", "youtube", "linkedin"):
             await db.set_setting(f"hygiene_{platform}_{key}", "on")
 
 
 async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
-    await _all_fresh(db, insert)
+    await _all_fresh(db, insert, config)
     found = await status.sections(db, config)
     lines = _lines(found)
     assert lines["Telegram"] == "✅ Telegram — 1\xa0000"
@@ -64,7 +65,7 @@ async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
 
 
 async def test_a_late_check_is_not_green(db, config, insert):
-    await _all_fresh(db, insert)
+    await _all_fresh(db, insert, config)
     await db.set_setting(profile.checked_key("youtube"), (utcnow() - timedelta(hours=3)).isoformat())
     await db.set_setting(links.CHECKED_KEY, (utcnow() - timedelta(days=9)).isoformat())
     lines = _lines(await status.sections(db, config))

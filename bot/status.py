@@ -296,7 +296,7 @@ async def _replies(db: Database, config: Config, now: datetime) -> Row:
     if waiting:
         return Row(OK, t("ждут ответа: {n}, все моложе 8 ч").format(n=len(waiting)))
     # Telegram's comments come by themselves: an empty list says nothing until the group was heard from.
-    if replies.TELEGRAM in monitors.reply_networks(config) and replies.TELEGRAM not in state:
+    if replies.TELEGRAM in monitors.reply_networks(config) and not replies.telegram_heard(state, config):
         return Row(PENDING, t("Telegram: жду первое сообщение"))
     return Row(OK, t("всё отвечено"))
 

@@ -107,8 +107,10 @@ YT_REPLY_PAGES = 5
 # The hourly poll and the scan of the past never run side by side: each reads the
 # stored rows, then the network, and resolves what the network no longer lists.
 _poll_lock = asyncio.Lock()
-# The examples of the voice: read, extended and written whole, one writer at a time.
+# The examples of the voice, and the state of the networks (the poll and Telegram's
+# updates both write it): read, changed and written whole, one writer at a time.
 _voice_lock = asyncio.Lock()
+_state_lock = asyncio.Lock()
 
 
 # ── What a source saw ───────────────────────────────────────────────────────
@@ -124,6 +126,7 @@ class Found:
     context: str = ""
     link: str = ""
     thread_id: str = ""
+    past: bool = False   # read on by the hourly poll for the scan of the past: taken at any age, shown at once
 
 
 @dataclass
@@ -216,13 +219,14 @@ async def _ours(bot: Bot, config: Config, watch: comments.Watch, user, sender_ch
     return user.id == config.admin_chat_id or user.id in await comments.admin_ids(bot, watch)
 
 
-async def _group_seen(db: Database, watch: comments.Watch) -> None:
-    """The group's updates reach the bot: Telegram's line of the state says so
-    (once a run) — until then the status cannot tell «all answered» from «not
-    seeing the group»."""
-    if not watch.replies_seen:
-        watch.replies_seen = True
-        await _set_state(db, TELEGRAM, "")
+async def _group_seen(db: Database, config: Config, watch: comments.Watch) -> None:
+    """The group's updates reach the bot: Telegram's line of the state says so,
+    with the connection it belongs to (once a run and connection) — until then
+    the status cannot tell «all answered» from «not seeing the group»."""
+    source = telegram_source(config)
+    if watch.replies_seen != source:
+        watch.replies_seen = source
+        await _set_state(db, TELEGRAM, "", source=source)
 
 
 async def on_group_message(bot: Bot, config: Config, db: Database, watch: comments.Watch, message: Message) -> None:
@@ -234,7 +238,7 @@ async def on_group_message(bot: Bot, config: Config, db: Database, watch: commen
     group = await comments.group_id(bot, config, watch)
     if group is None or message.chat.id != group:
         return
-    await _group_seen(db, watch)
+    await _group_seen(db, config, watch)
     if message.is_automatic_forward:
         return
     parent = message.reply_to_message
@@ -273,7 +277,7 @@ async def on_reaction(
     group = await comments.group_id(bot, config, watch)
     if group is None or reaction.chat.id != group:
         return
-    await _group_seen(db, watch)
+    await _group_seen(db, config, watch)
     if await _ours(bot, config, watch, reaction.user, reaction.actor_chat):
         await db.resolve_awaiting(TELEGRAM, _tg_id(group, reaction.message_id), mark_unseen=True)
 
@@ -435,12 +439,14 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
     seen = Seen()
     for media_id in sorted(to_read):
         post = by_id.get(media_id, {})
-        # A read that stopped at the page cap goes on where it stopped (the scan starts over).
+        # A read that stopped at the page cap goes on where it stopped (the scan starts over);
+        # one the scan of the past began keeps the scan's rules: old comments too, shown at once.
         resume = cursors.get(media_id) if not deep and isinstance(cursors.get(media_id), dict) else None
+        past = bool(resume and resume.get("deep"))
         params = {"fields": "id,text,timestamp,username,replies{id,text,timestamp,username}", "limit": 50,
                   "access_token": token}
-        if resume:
-            params["after"] = str(resume.get("after", ""))
+        if resume and resume.get("after"):
+            params["after"] = str(resume["after"])
         try:
             listed, complete, after = await _ig_pages(
                 session, f"{media_id}/comments", params, IG_DEEP_COMMENT_PAGES if deep else IG_COMMENT_PAGES)
@@ -450,12 +456,14 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
             # in a row — gone. An outage or a rate limit is only tried again.
             if e.code != FAILED:
                 raise
-            cursors.pop(media_id, None)    # a cursor Graph no longer takes: the next read starts over
+            if resume:   # an outage or a cursor Graph no longer takes: the post stays, its next read starts over
+                cursors[media_id] = {**resume, "after": ""}
             if media_id not in by_id and await _ig_missing(session, media_id, token):
                 failed[media_id] = int(failed.get(media_id, 0)) + 1
                 if failed[media_id] >= IG_GONE_AFTER:
                     seen.resolved |= {row["item_id"]: (GONE, "") for row in waiting if row["thread_id"] == media_id}
                     del failed[media_id]
+                    cursors.pop(media_id, None)
             continue
         failed.pop(media_id, None)
         ids = set()
@@ -467,22 +475,22 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
             if mine:
                 reply = min(mine, key=lambda r: r.get("timestamp", ""))
                 seen.resolved[item["id"]] = (ANSWERED, reply.get("text", ""))
-                if deep:
+                if deep or past:
                     seen.voice.append((item.get("text", ""), reply.get("text", "")))
                 continue
             seen.waiting.append(Found(
                 item_id=item["id"], created_at=_when(item["timestamp"]), author=f"@{item.get('username', '')}",
                 text=item.get("text", "")[:TEXT_LEN], thread_id=media_id,
-                context=_flat(post.get("caption", ""), CONTEXT_LEN), link=post.get("permalink", ""),
+                context=_flat(post.get("caption", ""), CONTEXT_LEN), link=post.get("permalink", ""), past=past,
             ))
         # The count the read began with: kept once the read reached the end, so a post whose
         # count does not move is not read again; a new comment moves it and starts a new read.
         began = resume.get("count") if resume else by_id.get(media_id, {}).get("comments_count")
         if not complete:
-            cursors[media_id] = {"after": after, "count": began}
+            cursors[media_id] = {"after": after, "count": began, "deep": deep or past}
             continue
         cursors.pop(media_id, None)
-        if not resume:   # a whole list, from its first page: a waiting comment not in it is gone
+        if "after" not in params:   # a whole list, from its first page: a waiting comment not in it is gone
             seen.resolved |= {row["item_id"]: (GONE, "") for row in waiting
                               if row["thread_id"] == media_id and row["item_id"] not in ids}
         if began is not None:
@@ -629,10 +637,22 @@ async def state(db: Database) -> dict[str, dict]:
     return found if isinstance(found, dict) else {}
 
 
-async def _set_state(db: Database, network: str, error: str) -> None:
-    current = await state(db)
-    current[network] = {"error": error, "at": utc_stamp(utcnow())}
-    await db.set_setting(STATE_KEY, json.dumps(current))
+async def _set_state(db: Database, network: str, error: str, **extra: str) -> None:
+    async with _state_lock:
+        current = await state(db)
+        current[network] = {"error": error, "at": utc_stamp(utcnow()), **extra}
+        await db.set_setting(STATE_KEY, json.dumps(current))
+
+
+def telegram_source(config: Config) -> str:
+    """The Telegram connection the group belongs to: the discussion group set by hand, or the channel."""
+    return str(config.comments_chat_id or config.telegram_channel_id or "")
+
+
+def telegram_heard(found: dict, config: Config) -> bool:
+    """Has the discussion group of the current connection been heard from (state(), _group_seen)?"""
+    entry = found.get(TELEGRAM)
+    return isinstance(entry, dict) and entry.get("source") == telegram_source(config)
 
 
 async def _merge(db: Database, network: str, seen: Seen, start: datetime, deep: bool) -> int:
@@ -646,11 +666,12 @@ async def _merge(db: Database, network: str, seen: Seen, start: datetime, deep: 
         await remember_voice(db, pairs)
     added = 0
     for found in seen.waiting:
-        if not deep and found.created_at < start:
+        past = deep or found.past
+        if not past and found.created_at < start:
             continue
         if await db.add_awaiting(network, found.item_id, found.created_at, thread_id=found.thread_id,
                                  author=found.author, text=found.text, context=found.context, link=found.link,
-                                 reminded=deep):
+                                 reminded=past):
             added += 1
     return added
 

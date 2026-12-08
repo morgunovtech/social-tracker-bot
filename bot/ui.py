@@ -1259,7 +1259,7 @@ async def _reply_sources(db: Database, config: Config) -> list[str]:
     for network, label in replies.LABELS.items():
         if network not in connected:
             lines.append(t("{icon} {network} — не подключён").format(icon=UNAVAILABLE, network=label))
-        elif network == replies.TELEGRAM and network not in found:
+        elif network == replies.TELEGRAM and not replies.telegram_heard(found, config):
             lines.append(t("{icon} Telegram — из группы обсуждения ещё ничего не пришло: бот должен быть в ней админом")
                          .format(icon=monitors.PENDING))
         elif network == replies.TELEGRAM:
