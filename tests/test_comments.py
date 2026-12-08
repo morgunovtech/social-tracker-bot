@@ -214,6 +214,27 @@ async def test_another_channel_is_looked_up_at_once(group_bot, config):
     assert watch.group_source == "@other_channel"
 
 
+async def test_a_late_admin_list_stays_with_its_own_group():
+    """The owner switches channels while the old group's admins are being fetched:
+    the late answer must not become the new group's admins."""
+    asked = asyncio.Event()
+    release = asyncio.Event()
+
+    class SlowBot:
+        async def get_chat_administrators(self, chat_id):
+            asked.set()
+            await release.wait()
+            return [SimpleNamespace(user=SimpleNamespace(id=42))]
+
+    watch = comments.Watch(group_id=GROUP)
+    fetch = asyncio.create_task(comments.admin_ids(SlowBot(), watch))
+    await asked.wait()
+    watch.group_id, watch.admins, watch.admins_at = OTHER_GROUP, set(), None    # the switch resets the cache
+    release.set()
+    assert await fetch == {42}                 # the caller asked about the old group: it gets that group's admins
+    assert watch.admins == set() and watch.admins_at is None
+
+
 # --- the review -------------------------------------------------------------
 
 async def test_a_dangerous_comment_becomes_a_ringing_card(group_bot, config, db, verdicts):

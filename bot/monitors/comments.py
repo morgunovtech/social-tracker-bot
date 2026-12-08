@@ -178,14 +178,18 @@ async def admin_ids(bot: Bot, watch: Watch) -> set[int]:
     now = utcnow()
     if watch.admins_at is not None and now - watch.admins_at < ADMINS_TTL:
         return watch.admins
+    group = watch.group_id
     try:
-        members = await bot.get_chat_administrators(chat_id=watch.group_id)
+        members = await bot.get_chat_administrators(chat_id=group)
     except TelegramError:
         logger.warning("Group admin list fetch failed", exc_info=True)
         return watch.admins
-    watch.admins = {m.user.id for m in members}
-    watch.admins_at = now
-    return watch.admins
+    found = {m.user.id for m in members}
+    # The answer belongs to the group it was asked for: one that came back after the
+    # owner connected another channel answers its caller but never fills the new group's cache.
+    if watch.group_id == group:
+        watch.admins, watch.admins_at = found, now
+    return found
 
 
 # ── From a Telegram message to a sample ─────────────────────────────────────
