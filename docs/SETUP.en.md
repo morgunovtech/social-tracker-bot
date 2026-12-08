@@ -34,7 +34,7 @@ Optional, on your own bill:
 
 - **The AI comment check** (optional) — on your own Claude API key, billed by Anthropic: about $0.01 per comment. You set a daily limit, and the bot shows what the week cost.
 - **The weekly email breach check** (optional) — a Have I Been Pwned API key, from $4.39 a month. HIBP's emails about new breaches the bot reads for free.
-- **Everything else** — YouTube, Instagram, LinkedIn, the watchdog, security emails, the reputation report, the link check — is free: it needs only free keys and accounts.
+- **Everything else** — YouTube, Instagram, LinkedIn, GitHub, the watchdog, security emails, the reputation report, the link check — is free: it needs only free keys and accounts.
 
 **Railway's terms** were checked against [its docs](https://docs.railway.com/reference/pricing/free-trial) on 30 Nov 2026 — check they haven't changed before you start:
 
@@ -137,7 +137,7 @@ One network is enough for the first report. The easiest is a Telegram channel: t
 
 **If you see something else:** no message with the button — in the bot, 🔌 Connections → «➕ Telegram», and send the channel's @username or a `t.me/…` link; a private channel has neither — forward the bot any post from the channel. In detail, and where these buttons are in Telegram Web: [connect/telegram.en.md](connect/telegram.en.md).
 
-No channel of your own? Start with what you have: LinkedIn — a minute, the number by hand ([connect/linkedin.en.md](connect/linkedin.en.md)); YouTube — 5 minutes and a free Google key ([connect/youtube.en.md](connect/youtube.en.md)).
+No channel of your own? Start with what you have: LinkedIn — a minute, the number by hand ([connect/linkedin.en.md](connect/linkedin.en.md)); YouTube — 5 minutes and a free Google key ([connect/youtube.en.md](connect/youtube.en.md)); GitHub — a minute, no key ([connect/github.en.md](connect/github.en.md)).
 
 Right after the first network the bot offers the ⏱ Watchdog: it tells you if the bot stops — say, when Railway's trial ends. Two minutes and free, but it can wait: [connect/watchdog.en.md](connect/watchdog.en.md).
 
@@ -173,6 +173,7 @@ Connect what you need, when you feel like it: each is a button in 🔌 Connectio
 | [▶️ YouTube](connect/youtube.en.md) | 5 minutes, a free Google key |
 | [📸 Instagram](connect/instagram.en.md) | about 15 minutes in Meta's dashboard |
 | [💼 LinkedIn](connect/linkedin.en.md) | a minute: the number by hand |
+| [🐙 GitHub](connect/github.en.md) | a minute, no key: followers, stars, achievements |
 | [✉️ Security emails](connect/mail.en.md) | about 15 minutes, a separate mailbox |
 | [💬 Channel comments](connect/comments.en.md) | 5 minutes, a paid Claude key |
 | [🔎 Reputation report](connect/reputation.en.md) | only for site owners |

@@ -42,6 +42,7 @@ from bot.monitors import (
     outgoing,
     profile,
 )
+from bot.monitors import github as github_news
 from bot.platforms import instagram as ig
 from bot.platforms.linkedin import get_active_cookie, get_cookie_age_days
 from bot.reporter import _fmt, day_month
@@ -140,6 +141,16 @@ async def _collection(db: Database, config: Config, now: datetime) -> Row:
         missed = ", ".join(f"{label} {n} {plural(n, 'дн.', 'дн.', 'дн.')}" for label, n in gaps)
         return Row(UNCHECKED, t("пропуски: {missed}").format(missed=missed))
     return Row(OK, t("без пропусков"))
+
+
+async def _github(db: Database, config: Config, now: datetime) -> Row:
+    stars = await db.get_latest(github_news.stars_key(config.github_username))
+    at = _at(stars["collected_at"]) if stars else None
+    if at is None:
+        return Row(PENDING, t("проверю при ежедневном сборе"))
+    when = await _local(db, config, at)
+    return Row(UNCHECKED if _late(at, DAILY_LATE, now) else OK,
+               t("⭐ {n}, сверены {when}").format(n=_fmt(stars["count"]), when=when))
 
 
 async def _profile(db: Database, config: Config, now: datetime) -> Row:
@@ -314,7 +325,7 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
 
 # Where a line that is not green is looked into. The site's address and token
 # are the hosting's settings: ⚙️ Настройки shows the deliveries.
-_FIX = {"followers": cb.DYNAMICS, "collection": cb.CONNECTIONS, "hygiene": cb.SECURITY, "mail": cb.MAIL,
+_FIX = {"followers": cb.DYNAMICS, "github": cb.DYNAMICS, "collection": cb.CONNECTIONS, "hygiene": cb.SECURITY, "mail": cb.MAIL,
         "channel": cb.CHANNEL, "comments": cb.COMMENTS, "leaks": cb.LEAKS}
 _DELIVERY_FIX = {outgoing.SITE: cb.SETTINGS, outgoing.TOFS: cb.WATCHDOG, outgoing.WATCHDOG: cb.WATCHDOG}
 # The lines that ask for a look: the problems, and what could not be checked or is not checked yet.
@@ -335,6 +346,7 @@ _BUILDERS = {
     "followers": _followers,
     "collection": _collection,
     "profile": _profile,
+    "github": _github,
     "links": _links,
     "hygiene": _hygiene,
     "channel": _channel,
@@ -370,7 +382,9 @@ async def sections(db: Database, config: Config, now: datetime | None = None) ->
         state = await _state(db, config, monitor)
         if state == "on":
             checks += await _check(db, config, monitor, now)
-        elif monitor.id != monitors.DEV_NOTICES or state == "off":   # unavailable, it is not the owner's to connect
+        # Unavailable «Для разработчика» is not the owner's to connect; unavailable «Звёзды GitHub» waits
+        # for the network, and a network that is not connected is not listed here.
+        elif monitor.id not in (monitors.DEV_NOTICES, "github") or state == "off":
             names[state].append(t(monitor.label))
     # Off and not connected are choices, a line for all of them rather than a line each.
     if names["off"]:

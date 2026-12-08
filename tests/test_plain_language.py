@@ -93,6 +93,7 @@ async def test_networks_connected_from_the_chat_speak_plainly(db, fresh, lang):
         youtube_channel_id="UC" + "x" * 22, youtube_api_key="k" * 39,
         instagram_username="my.account",
         linkedin_profile_url="https://www.linkedin.com/in/me/",
+        github_username="octocat",
     )
     assert all(platform.enabled(fresh) for platform in BY_ID.values())
     plain(f"{lang} welcome", ui.welcome(claimed=False))

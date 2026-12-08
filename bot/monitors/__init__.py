@@ -133,20 +133,27 @@ def _has_comments(config: Config) -> bool:
 
 MONITORS: tuple[Monitor, ...] = (
     Monitor("followers", "Подписчики", "падения, наплыв ботов, круглые числа"),
+    Monitor(
+        "github",
+        "Звёзды GitHub",
+        "новые звёзды и форки твоих репозиториев, новые достижения — одним сообщением в день сбора",
+        requires=lambda config: bool(config.github_username),
+        needs="GitHub — 🔌 Подключения → ➕ GitHub",
+    ),
     Monitor("collection", "Сбор данных", "сбои несколько дней подряд, истёкший cookie LinkedIn или токен Instagram"),
     Monitor(
         "profile",
         "Профиль",
-        "смена названия, описания и ссылок, аватарки; новые админы; пропавшие видео",
+        "смена названия, описания и ссылок, аватарки; новые админы; пропавшие видео и репозитории",
         requires=_has_profiles,
-        needs="Telegram-канал, YouTube или Instagram",
+        needs="Telegram-канал, YouTube, Instagram или GitHub",
     ),
     Monitor(
         "links",
         "Ссылки в профилях",
         "раз в неделю: куда ведут ссылки в описаниях — не открывается, переадресация, технический адрес",
         requires=_has_profiles,
-        needs="Telegram-канал, YouTube или Instagram",
+        needs="Telegram-канал, YouTube, Instagram или GitHub",
     ),
     Monitor(
         "hygiene",

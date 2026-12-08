@@ -17,7 +17,7 @@
 
 # Deploy and Host SocialTracker on Railway
 
-SocialTracker is a free, self-hosted Telegram bot for people who want to run their social media without getting stuck in it. It takes over what isn't the content but needs regular attention: your audience on Telegram, YouTube, Instagram and LinkedIn in one report, signs of a hijack, your security emails and your address in data breaches, the links in your profiles and any link you send it to check, risky comments in your channel's discussion, and how people and AI assistants find you. It never writes or publishes anything, and it stays quiet while things are fine.
+SocialTracker is a free, self-hosted Telegram bot for people who want to run their social media without getting stuck in it. It takes over what isn't the content but needs regular attention: your audience on Telegram, YouTube, Instagram, LinkedIn and GitHub in one report, signs of a hijack, your security emails and your address in data breaches, the links in your profiles and any link you send it to check, risky comments in your channel's discussion, and how people and AI assistants find you. It never writes or publishes anything, and it stays quiet while things are fine.
 
 It is a personal tool, shared as is: free and open source (MIT), and its author uses it every day. It is not a supported service — you set it up yourself, and the repository has a step-by-step guide for that. If enough people need it, a hosted version with nothing to install may follow.
 
@@ -49,7 +49,7 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 ### Deployment Dependencies
 
 - Source code, the setup guide, changelog, privacy and security notes: [github.com/morgunovtech/social-tracker-bot](https://github.com/morgunovtech/social-tracker-bot)
-- Optional, connected later from the chat or explained in the [setup guide](https://github.com/morgunovtech/social-tracker-bot/blob/main/docs/SETUP.en.md): a YouTube Data API key, an Instagram token of your own Meta app, the LinkedIn count typed in by hand, a Claude API key for the comment check (paid), a Have I Been Pwned key for the weekly breach check (paid), free keys of Google Safe Browsing, Yandex Safe Browsing, URLhaus and VirusTotal for the link check
+- Optional, connected later from the chat or explained in the [setup guide](https://github.com/morgunovtech/social-tracker-bot/blob/main/docs/SETUP.en.md): a YouTube Data API key, an Instagram token of your own Meta app, the LinkedIn count typed in by hand, a GitHub login (no key), a Claude API key for the comment check (paid), a Have I Been Pwned key for the weekly breach check (paid), free keys of Google Safe Browsing, Yandex Safe Browsing, URLhaus and VirusTotal for the link check
 - Prefer your own server? The same bot runs from a published Docker image: `ghcr.io/morgunovtech/social-tracker-bot`
 
 ### Implementation Details

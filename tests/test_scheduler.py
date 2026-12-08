@@ -8,9 +8,10 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import COOKIE
 
-from bot import notifier, reputation, scheduler, summary, watchdog
+from bot import monitors, notifier, reputation, scheduler, summary, watchdog
 from bot.db import utcnow
 from bot.monitors import collection
+from bot.platforms import github as github_platform
 from bot.platforms import linkedin as linkedin_platform
 from bot.platforms import telegram as telegram_platform
 from bot.platforms import youtube as youtube_platform
@@ -185,6 +186,27 @@ async def test_send_alerts(bot, config, db):
     assert drop.startswith("🟠 Telegram: −50 подписчиков за день") and "Что делать:" in drop
     assert "наплыв ботов" in spike and "Тех.: порог — в 5 раз больше" in spike
     assert milestone == "🎯 LinkedIn перешагнул 1 000!"                     # a fact: one line
+
+
+async def test_github_news_is_one_message_that_follows_its_switch(bot, config, db, collectors, monkeypatch):
+    config = dataclasses.replace(config, github_username="octo")
+
+    async def user(session, config, login):
+        return {"login": "octo", "followers": 5}
+
+    async def news(session, config, db):
+        return ["⭐ GitHub: +1 звезда — a +1 (1)", "🏅 GitHub: новое достижение — YOLO"]
+
+    monkeypatch.setattr(github_platform, "user", user)
+    monkeypatch.setattr(scheduler.github_news, "collect", news)
+    outcome = await collect_and_report(bot, config, db)
+    assert outcome.collected["github"][0] == 5
+    await send_alerts(bot, config, db, outcome)
+    sent = [m for m in bot.messages if "GitHub" in m]
+    assert sent == ["⭐ GitHub: +1 звезда — a +1 (1)\n🏅 GitHub: новое достижение — YOLO"]
+    await monitors.set_switch(db, "github", False)
+    await send_alerts(bot, config, db, outcome)
+    assert [m for m in bot.messages if "GitHub" in m] == sent
 
 
 # --- the daily job -----------------------------------------------------------

@@ -11,10 +11,21 @@ STRINGS: dict[str, str] = {
         "failures several days in a row, an expired LinkedIn cookie or Instagram token"
     ),
     "Профиль": "Profile",
-    "смена названия, описания и ссылок, аватарки; новые админы; пропавшие видео": (
-        "changed name, description, links or avatar; new admins; missing videos"
+    "смена названия, описания и ссылок, аватарки; новые админы; пропавшие видео и репозитории": (
+        "changed name, description, links or avatar; new admins; missing videos and repositories"
     ),
-    "Telegram-канал, YouTube или Instagram": "a Telegram channel, YouTube or Instagram",
+    "Telegram-канал, YouTube, Instagram или GitHub": "a Telegram channel, YouTube, Instagram or GitHub",
+    "Звёзды GitHub": "GitHub stars",
+    "новые звёзды и форки твоих репозиториев, новые достижения — одним сообщением в день сбора":
+        "new stars and forks of your repositories, new achievements — one message on the day of the collection",
+    "GitHub — 🔌 Подключения → ➕ GitHub": "GitHub — 🔌 Connections → ➕ GitHub",
+    # bot/monitors/github.py
+    "⭐ GitHub: +{n} {stars}": "⭐ GitHub: +{n} {stars}",
+    "🍴 GitHub: +{n} {forks}": "🍴 GitHub: +{n} {forks}",
+    "🏅 GitHub: новое достижение — {badge}": "🏅 GitHub: a new achievement — {badge}",
+    "⭐ {n} {stars} в репозиториях": "⭐ {n} {stars} on the repositories",
+    "🏅 новые достижения: {badges}": "🏅 new achievements: {badges}",
+    "⭐ {n}, сверены {when}": "⭐ {n}, compared {when}",
     "Чек-лист безопасности": "Security checklist",
     "2FA и пароли по письмам безопасности и твоим отметкам: в отчёте что проверено, о проблемах — не чаще раза в месяц": (
         "2FA and passwords — from security emails and your own marks: what is checked in the report, problems at most "
@@ -819,6 +830,8 @@ PLURALS: dict[str, tuple[str, str]] = {
     "год": ("year", "years"),
     "месяц": ("month", "months"),
     "проверку": ("check", "checks"),
+    "звезда": ("star", "stars"),
+    "форк": ("fork", "forks"),
     "пост": ("post", "posts"),
     "реакция": ("reaction", "reactions"),
     "подписка": ("join", "joins"),

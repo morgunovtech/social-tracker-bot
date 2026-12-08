@@ -148,6 +148,25 @@ async def test_youtube_takes_two_steps_and_the_key_leaves_the_chat(make_update, 
     assert YT_KEY not in "".join(good.message.replies + good.effective_chat.sent)
 
 
+async def test_a_github_login_is_checked_and_needs_no_key(make_update, ctx, bare, db, monkeypatch):
+    async def user(session, config, login):
+        return {"login": "Octo", "followers": 1200} if login.lower() == "octo" else None
+
+    async def baseline(session, config, db):
+        seen.append(config.github_username)
+        return []
+
+    seen = []
+    monkeypatch.setattr(handlers.github, "user", user)
+    monkeypatch.setattr(handlers.github_news, "collect", baseline)
+    _, update, state = await _send(make_update, ctx, "conn:gh", "not a login", "ghost")
+    assert state == handlers.AWAITING_INPUT and "GitHub не нашёл профиль ghost" in update.effective_chat.sent[0]
+    _, update, state = await _send(make_update, ctx, "conn:gh", "https://github.com/octo")
+    assert state == ConversationHandler.END and bare.github_username == "Octo" and "github" in bare.enabled_platforms
+    assert update.message.replies[0].startswith("✅ GitHub Octo подключён: сейчас 1\xa0200")
+    assert (await db.get_latest("github"))["count"] == 1200 and seen == ["Octo"]   # stars and badges: the baseline
+
+
 async def test_instagram_and_linkedin_point_at_their_next_step(make_update, ctx, bare):
     _, update, state = await _send(make_update, ctx, "conn:ig", "https://instagram.com/Some.Name/")
     assert state == ConversationHandler.END and bare.instagram_username == "some.name"

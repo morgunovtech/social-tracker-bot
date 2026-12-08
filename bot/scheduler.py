@@ -24,6 +24,7 @@ from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, known_secrets, parse_utc, utcnow
 from bot.i18n import t
 from bot.monitors import collection, followers, hygiene, leaks, links, mail, outgoing, profile
+from bot.monitors import github as github_news
 from bot.notifier import Priority
 from bot.platforms import LABELS, PLATFORM_IDS
 from bot.platforms.base import Context
@@ -59,6 +60,7 @@ class CollectOutcome:
     drops: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
     spikes: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
     milestones: list[tuple[str, int]] = field(default_factory=list)  # (platform, milestone)
+    news: list[str] = field(default_factory=list)  # GitHub's new stars, forks, achievements (bot/monitors/github.py)
 
 
 def _today_matches_dow(dow_expr: str, now: datetime | None = None) -> bool:
@@ -122,6 +124,12 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
                 await record(platform.id, snap.count, snap.source)
             elif snap.error:
                 outcome.errors[platform.id] = True
+
+        if config.github_username:
+            try:
+                outcome.news = await github_news.collect(session, config, db)
+            except Exception:
+                logger.exception("GitHub stars and achievements check failed")
 
         # Push finalized counts to the website (reuses the open session).
         await _push_subscribers(session, config, db, bot)
@@ -245,6 +253,8 @@ async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOu
         # leads to and its own monitor's «⚙️ Не присылать такие».
         batch = [(text, "collection", CONNECTIONS) for text in collection_lines]
         batch += [(text, "followers", DYNAMICS) for text in follower_lines]
+        if outcome.news and await monitors.is_on(db, config, "github"):
+            batch.append(("\n".join(outcome.news), "github", DYNAMICS))
         for text, monitor, screen in batch:
             await notifier.send(bot, config, db, text, notifier.priority_for(text), actions=(screen,), monitor=monitor)
         if batch:

@@ -247,6 +247,9 @@ class Config:
     # over the config by bot/connections.py; the password is an app password.
     mailbox_address: str | None = None
     mailbox_password: str | None = None
+    # GitHub (optional: off without a username). Public data: GITHUB_TOKEN
+    # above only lifts the rate limit.
+    github_username: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -283,6 +286,7 @@ class Config:
             comments_model=(os.getenv("COMMENTS_MODEL") or "").strip() or DEFAULT_COMMENTS_MODEL,
             comments_chat_id=_chat_id("COMMENTS_CHAT_ID"),
             comments_daily_limit=_int("COMMENTS_DAILY_LIMIT", DEFAULT_COMMENTS_DAILY_LIMIT, 0, 100_000),
+            github_username=(os.getenv("GITHUB_USERNAME") or "").strip().lstrip("@") or None,
         )
 
     def secrets(self) -> list[str]:

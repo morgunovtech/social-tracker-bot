@@ -39,10 +39,10 @@ from bot.config import Config
 from bot.db import Database
 from bot.i18n import t
 from bot.notifier import Priority
+from bot.platforms import github
 
 logger = logging.getLogger(__name__)
 
-GITHUB_API = "https://api.github.com"
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 DEPENDABOT_LOGIN = "dependabot[bot]"
 # A minor/patch PR still open after this long did not auto-merge: CI is red.
@@ -133,21 +133,7 @@ async def report_startup_changes(bot: Bot, config: Config, db: Database) -> list
     return lines
 
 
-# --- GitHub ------------------------------------------------------------------
-
-async def _github(session: aiohttp.ClientSession, config: Config, path: str, **params):
-    """GitHub REST: JSON, or None when it did not answer. A token is optional
-    for a public repository (it only lifts the rate limit)."""
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "social-tracker-bot"}
-    if config.github_token:
-        headers["Authorization"] = f"Bearer {config.github_token}"
-    try:
-        async with session.get(GITHUB_API + path, params=params or None, headers=headers) as resp:
-            return await resp.json() if resp.status == 200 else None
-    except Exception as e:
-        logger.debug("GitHub %s: %s", path, e)
-        return None
-
+# --- Dependabot titles -------------------------------------------------------
 
 _BUMP = re.compile(r"bump (\S+) from (\d+)(\S*) to (\d+)(\S*)", re.I)
 
@@ -172,17 +158,17 @@ async def failed_deploy(session: aiohttp.ClientSession, config: Config) -> dict 
     slug, running = config.repo_slug, config.app_commit
     if not slug or not running:
         return None
-    head = await _github(session, config, f"/repos/{slug}/commits/main")
+    head = await github.api(session, config, f"/repos/{slug}/commits/main")
     if head is None:
         raise _Unknown
     sha = str(head.get("sha") or "")
     if not sha or sha.startswith(running):
         return None
-    deployments = await _github(session, config, f"/repos/{slug}/deployments", sha=sha, per_page="5")
+    deployments = await github.api(session, config, f"/repos/{slug}/deployments", sha=sha, per_page="5")
     if deployments is None:
         raise _Unknown
     for deployment in deployments:
-        statuses = await _github(
+        statuses = await github.api(
             session, config, f"/repos/{slug}/deployments/{deployment['id']}/statuses", per_page="1"
         )
         if statuses is None:
@@ -273,7 +259,7 @@ async def waiting_prs(session: aiohttp.ClientSession, config: Config) -> list[di
     CI, so the tests failed). None when GitHub did not answer."""
     if not config.repo_slug:
         return []
-    data = await _github(session, config, f"/repos/{config.repo_slug}/pulls", state="open", per_page="50")
+    data = await github.api(session, config, f"/repos/{config.repo_slug}/pulls", state="open", per_page="50")
     if not isinstance(data, list):
         return None
     now = datetime.now(UTC)

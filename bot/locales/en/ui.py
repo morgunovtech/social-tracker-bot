@@ -324,6 +324,10 @@ STRINGS: dict[str, str] = {
     "💼 Пришли ссылку на свой профиль LinkedIn вида https://www.linkedin.com/in/имя/. Убрать профиль, заданный здесь, — пришли «-».":
         "💼 Send the link to your LinkedIn profile, like https://www.linkedin.com/in/name/. "
         "To remove a profile set here, send «-».",
+    "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики, звёзды и достижения открыты "
+    "всем. Убрать профиль, заданный здесь, — пришли «-».":
+        "🐙 Send your GitHub login or a github.com/login link. No key is needed: followers, stars and achievements "
+        "are public. To remove a profile set here, send «-».",
     "🟠 нужен токен": "🟠 a token is needed",
     "🟠 токен отклонён": "🟠 the token was rejected",
     "🟠 токен истекает {date}": "🟠 the token expires on {date}",
@@ -356,8 +360,12 @@ STRINGS: dict[str, str] = {
         "schedule. "
         "Networks, keys and the schedule are set with buttons — no files to edit.",
     "<b>Подписчики</b>": "<b>Followers</b>",
-    "• Каждый день собираю подписчиков Telegram, YouTube, Instagram и LinkedIn — тех сетей, что подключены.":
-        "• Every day I collect the followers of Telegram, YouTube, Instagram and LinkedIn — the networks connected.",
+    "• Каждый день собираю подписчиков Telegram, YouTube, Instagram, LinkedIn и GitHub — тех сетей, что подключены.":
+        "• Every day I collect the followers of Telegram, YouTube, Instagram, LinkedIn and GitHub — the networks "
+        "connected.",
+    "• GitHub: новые звёзды и форки твоих репозиториев и новые достижения — одним сообщением в день сбора.":
+        "• GitHub: new stars and forks of your repositories and new achievements — one message on the day of the "
+        "collection.",
     "• Еженедельный отчёт «🧾 Итоги недели» — по расписанию и кнопкой на главной в любой момент: что "
     "требует тебя, аудитория — сети по росту за неделю, с круглыми числами и прошлой неделей, канал, "
     "репутация, безопасность и как работал я сам; за ним — график за 30 дней. 1-го числа — итоги месяца.":
@@ -371,9 +379,9 @@ STRINGS: dict[str, str] = {
         "• 📣 Channel — joins and leaves, where they came from, posts and reactions.",
     "<b>Безопасность</b>": "<b>Security</b>",
     "• Каждые 30 минут сверяю профиль: название, описание и ссылки, аватарку, админов и владельца, "
-    "число видео и публикаций.":
+    "число видео, публикаций и репозиториев.":
         "• Every 30 minutes I compare the profile: the title, the description and its links, the avatar, "
-        "the admins and the owner, the number of videos and posts.",
+        "the admins and the owner, the number of videos, posts and repositories.",
     "• Комментарии канала, если есть ключ Claude: карточка с кнопками на то, за что блокируют группу. "
     "Сам ничего не удаляю.":
         "• The channel's comments, with a Claude key: a card with buttons for what gets a group blocked. "

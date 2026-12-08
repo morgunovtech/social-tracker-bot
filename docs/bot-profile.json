@@ -6,7 +6,7 @@
     "ru": "Соцсети без залипания: рост аудитории, признаки угона, утечки почты, подозрительные ссылки."
   },
   "description": {
-    "default": "A free, open-source bot for people who want to run their social media without getting stuck in it. It tracks your audience on Telegram, YouTube, Instagram and LinkedIn, spots signs of a hijack and your email in data breaches, checks comments and suspicious links (send or forward one to check it) and shows how people and AI find you. Quiet while all is well. This is a personal instance; set up your own: s.morgunov.tech/en/social-tracker",
-    "ru": "Бесплатный бот с открытым кодом для тех, кто хочет вести соцсети, но не хочет в них залипать. Следит за ростом аудитории в Telegram, YouTube, Instagram и LinkedIn, замечает признаки угона и утечки почты, проверяет комментарии и подозрительные ссылки (пришлите или перешлите ссылку на проверку) и показывает, как вас находят люди и ИИ. Пока всё в порядке — молчит. Это личный экземпляр; свой можно поставить: s.morgunov.tech/social-tracker"
+    "default": "A free, open-source bot for people who want to run their social media without getting stuck in it. It tracks your audience on Telegram, YouTube, Instagram, LinkedIn and GitHub, spots signs of a hijack and your email in data breaches, checks comments and suspicious links (send or forward one to check it) and shows how people and AI find you. Quiet while all is well. This is a personal instance; set up your own: s.morgunov.tech/en/social-tracker",
+    "ru": "Бесплатный бот с открытым кодом для тех, кто хочет вести соцсети, но не хочет в них залипать. Следит за ростом аудитории в Telegram, YouTube, Instagram, LinkedIn и GitHub, замечает признаки угона и утечки почты, проверяет комментарии и подозрительные ссылки (пришлите или перешлите ссылку на проверку) и показывает, как вас находят люди и ИИ. Пока всё в порядке — молчит. Это личный экземпляр; свой можно поставить: s.morgunov.tech/social-tracker"
   }
 }

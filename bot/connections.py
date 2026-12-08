@@ -1,8 +1,9 @@
 """Networks connected from the chat (🔌 Подключения → «➕ …»).
 
 What names a network — the Telegram channel, the YouTube channel and its API
-key, the Instagram @username, the LinkedIn profile — used to live only in
-.env, which on a hosted install means a trip to the panel's variables. Each
+key, the Instagram @username, the LinkedIn profile, the GitHub login — used
+to live only in .env, which on a hosted install means a trip to the panel's
+variables. Each
 can now be sent to the bot as a message: it is checked (a live request where
 one exists), kept in the database and laid over the config, so collection
 starts without a restart. A value set in the chat wins over .env (chat beats
@@ -28,6 +29,7 @@ KEYS = {
     "youtube_api_key": "conn_youtube_api_key",
     "instagram_username": "conn_instagram_username",
     "linkedin_profile_url": "conn_linkedin_profile_url",
+    "github_username": "conn_github_username",
     # The Claude key of the comment check (💬 Комментарии): a secret, like the YouTube key.
     "anthropic_api_key": "conn_anthropic_api_key",
     # Security emails (✉️ Письма безопасности): a separate mailbox and its app
@@ -46,6 +48,8 @@ _YT_ID = re.compile(r"(UC[A-Za-z0-9_-]{22})")
 _YT_KEY = re.compile(r"^[A-Za-z0-9_-]{30,60}$")
 _IG_NAME = re.compile(r"^(?:https?://)?(?:www\.)?instagram\.com/([A-Za-z0-9._]{1,30})/?(?:\?.*)?$|^@?([A-Za-z0-9._]{1,30})$")
 _ANTHROPIC_KEY = re.compile(r"^sk-ant-[A-Za-z0-9_-]{20,200}$")
+_GH_NAME = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/?(?:[?#].*)?$"
+                      r"|^@?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))$")
 _LI_URL = re.compile(r"^(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/(in/[^/?#\s]{2,100})/?(?:[?#].*)?$", re.IGNORECASE)
 
 
@@ -79,6 +83,12 @@ def youtube_key(raw: str) -> str | None:
 def instagram_username(raw: str) -> str | None:
     m = _IG_NAME.match(raw.strip())
     return (m.group(1) or m.group(2)).lower() if m else None
+
+
+def github_username(raw: str) -> str | None:
+    """The login, also out of a github.com/<login> link."""
+    m = _GH_NAME.match(raw.strip())
+    return m.group(1) or m.group(2) if m else None
 
 
 def anthropic_key(raw: str) -> str | None:
