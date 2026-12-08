@@ -9,6 +9,7 @@ import imaplib
 import re
 import time
 from email.message import EmailMessage
+from unittest.mock import MagicMock
 
 import pytest
 from aiohttp import web
@@ -402,3 +403,10 @@ async def test_the_screen_says_whose_mails_arrive_and_which_network_s_never_did(
     assert "Ни одного письма: LinkedIn — если они пишут на другой ящик, перешли и его." in text
     await db.add_event("mail:3", "LinkedIn", "info", "{}")
     assert "Ни одного письма" not in (await ui.mail_screen(db, worker)).text
+
+
+@pytest.mark.parametrize("error", [imaplib.IMAP4.error("BYE"), OSError("connection reset")])
+def test_a_failed_logout_is_not_an_error(error):
+    """The connection is closing anyway: a LOGOUT the server refuses or a socket
+    that is already gone does not turn a finished check into a failure."""
+    mailbox._logout(MagicMock(**{"logout.side_effect": error}))

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import ADMIN_ID, COOKIE, STRANGER_ID, buttons, labels
+from conftest import ADMIN_ID, COOKIE, STRANGER_ID, buttons, labels, press
 from telegram import Chat, Message, Update, User
 from telegram.error import BadRequest, Conflict, NetworkError
 from telegram.ext import ApplicationHandlerStop, ConversationHandler
@@ -17,20 +17,9 @@ from bot import callbacks as cb
 from bot import handlers, i18n, notifier, ui
 from bot.db import Database, utcnow
 from bot.reporter import day_month
-from bot.scheduler import CollectOutcome, setup_scheduler
+from bot.scheduler import CollectOutcome
 
 NBSP = " "
-
-
-@pytest.fixture
-async def sched(bot, config, db):
-    return await setup_scheduler(bot, config, db)
-
-
-async def press(make_update, make_context, data: str, **context_kwargs):
-    update = make_update(callback=data)
-    await handlers.on_callback(update, make_context(**context_kwargs))
-    return update.callback_query
 
 
 class _TelegramHTML(HTMLParser):

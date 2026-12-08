@@ -9,26 +9,14 @@ import shutil
 from datetime import timedelta
 from types import SimpleNamespace
 
-import pytest
-from conftest import COOKIE, STRANGER_ID, buttons
+from conftest import COOKIE, STRANGER_ID, buttons, press
 from telegram.ext import ConversationHandler
 
 from bot import callbacks as cb
 from bot import handlers, main, monitors, notifier, scheduler, ui
 from bot.db import Database
 from bot.notifier import Priority, flush_queue, send
-from bot.scheduler import CollectOutcome, _scheduled_job, send_alerts, setup_scheduler
-
-
-@pytest.fixture
-async def sched(bot, config, db):
-    return await setup_scheduler(bot, config, db)
-
-
-async def press(make_update, make_context, data: str, **context_kwargs):
-    update = make_update(callback=data)
-    await handlers.on_callback(update, make_context(**context_kwargs))
-    return update.callback_query
+from bot.scheduler import CollectOutcome, _scheduled_job, send_alerts
 
 
 def _document(source_path: str, name: str = "followers-2026-11-22.db", size: int = 1024):
