@@ -221,10 +221,10 @@ async def _ours(bot: Bot, config: Config, watch: comments.Watch, user, sender_ch
 
 async def _group_seen(db: Database, config: Config, watch: comments.Watch) -> None:
     """The group's updates reach the bot: Telegram's line of the state says so,
-    with the connection it belongs to (once a run and connection) — until then
-    the status cannot tell «all answered» from «not seeing the group»."""
-    source = telegram_source(config)
-    if watch.replies_seen != source:
+    with the connection the group was looked up for (once a run and connection) —
+    until then the status cannot tell «all answered» from «not seeing the group»."""
+    source = watch.group_source
+    if source and watch.replies_seen != source:
         watch.replies_seen = source
         await _set_state(db, TELEGRAM, "", source=source)
 
@@ -646,7 +646,7 @@ async def _set_state(db: Database, network: str, error: str, **extra: str) -> No
 
 def telegram_source(config: Config) -> str:
     """The Telegram connection the group belongs to: the discussion group set by hand, or the channel."""
-    return str(config.comments_chat_id or config.telegram_channel_id or "")
+    return comments.connection(config)
 
 
 def telegram_heard(found: dict, config: Config) -> bool:

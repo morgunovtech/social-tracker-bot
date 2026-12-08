@@ -202,6 +202,18 @@ async def test_group_is_the_channels_linked_group_and_is_cached(group_bot, confi
     assert await comments.group_id(group_bot, config, no_group) is None
 
 
+async def test_another_channel_is_looked_up_at_once(group_bot, config):
+    watch = comments.Watch()
+    assert await comments.group_id(group_bot, config, watch) == GROUP
+    assert watch.group_source == comments.connection(config)
+    # The owner connects another channel: its group is asked for now, not after the cache runs out.
+    group_bot.chats["@other_channel"] = SimpleNamespace(linked_chat_id=OTHER_GROUP)
+    group_bot.chats[OTHER_GROUP] = SimpleNamespace(title="Другая", username=None, linked_chat_id=None)
+    other = dataclasses.replace(config, telegram_channel_id="@other_channel")
+    assert await comments.group_id(group_bot, other, watch) == OTHER_GROUP
+    assert watch.group_source == "@other_channel"
+
+
 # --- the review -------------------------------------------------------------
 
 async def test_a_dangerous_comment_becomes_a_ringing_card(group_bot, config, db, verdicts):

@@ -100,6 +100,7 @@ class Watch:
     group_username: str = ""
     channel_id: int | None = None   # the channel the group belongs to: its own voice is not reviewed
     group_checked_at: datetime | None = None
+    group_source: str = ""          # the connection the group was looked up from (connection())
     admins: set[int] = field(default_factory=set)
     admins_at: datetime | None = None
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(CONCURRENCY))
@@ -134,12 +135,22 @@ async def group_id(bot: Bot, config: Config, watch: Watch) -> int | None:
         return await _group_id(bot, config, watch)
 
 
+def connection(config: Config) -> str:
+    """The connection a discussion group is looked up from: the group set by hand, or the channel."""
+    return str(config.comments_chat_id or config.telegram_channel_id or "")
+
+
 async def _group_id(bot: Bot, config: Config, watch: Watch) -> int | None:
     now = utcnow()
-    if watch.group_checked_at is not None:
+    source = connection(config)
+    # The cache belongs to the connection it was looked up for: another channel is looked up at once.
+    if watch.group_checked_at is not None and watch.group_source == source:
         ttl = GROUP_TTL if watch.group_id is not None else GROUP_RETRY
         if now - watch.group_checked_at < ttl:
             return watch.group_id
+    if watch.group_source != source:
+        watch.group_id, watch.group_source = None, source
+        watch.admins, watch.admins_at = set(), None
     watch.group_checked_at = now
     try:
         if config.comments_chat_id is not None:

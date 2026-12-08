@@ -787,7 +787,7 @@ async def test_the_status_is_not_green_before_the_group_is_heard_from(config, db
     await db.set_setting(replies.STATE_KEY, json.dumps({"youtube": {"error": "", "at": utc_stamp(now)}}))
     row = await status._replies(db, config, now)
     assert row.icon == status.PENDING and row.text == "Telegram: жду первое сообщение"
-    watch = comments.Watch(group_id=-100555, group_checked_at=now)
+    watch = comments.Watch(group_id=-100555, group_checked_at=now, group_source=comments.connection(config))
     message = SimpleNamespace(chat=SimpleNamespace(id=-100555), is_automatic_forward=True)
     await replies.on_group_message(None, config, db, watch, message)              # the channel's own post
     assert (await status._replies(db, config, now)).text == "всё отвечено"
