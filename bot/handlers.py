@@ -1325,7 +1325,7 @@ async def _cb_leaks(press: _Press, context, args: list[str]) -> None:
 async def _cb_replies(press: _Press, context, args: list[str]) -> None:
     """rp — the screen; rp:draft — drafts for the oldest waiting comments;
     rp:scan — the past of YouTube, Instagram and GitHub read now;
-    rp:clear — asks, rp:clear:yes — every waiting comment marked answered;
+    rp:clear — asks, rp:clear:yes:<id> — the waiting comments it counted (id ≤ <id>) marked answered;
     rp:o:<n> — the list from its n-th comment."""
     config, db = _deps(context)
     note = ""
@@ -1354,8 +1354,8 @@ async def _cb_replies(press: _Press, context, args: list[str]) -> None:
     elif args == ["clear"]:
         await _show(press.query, await ui.replies_clear_confirm(db))
         return
-    elif args == ["clear", "yes"]:
-        done = await db.resolve_all_awaiting()
+    elif len(args) == 3 and args[:2] == ["clear", "yes"] and args[2].isdigit():
+        done = await db.resolve_all_awaiting(upto=int(args[2]))
         note = t("Отметил отвеченными: {n}.").format(n=done)
     elif len(args) == 2 and args[0] == "o" and args[1].isdigit():
         await _show(press.query, await ui.replies_screen(db, config, int(args[1])))

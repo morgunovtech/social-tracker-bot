@@ -152,7 +152,8 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
                 )
             queue.extend(targets)
     assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", ui.MONITORS, "mute",
-            cb.REPLIES, "rp:scan", "rp:clear", "rp:clear:yes"} <= seen
+            cb.REPLIES, "rp:scan", "rp:clear"} <= seen
+    assert any(data.startswith("rp:clear:yes:") for data in seen)
     for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons
         query = await press(make_update, make_context, data)
         assert query.edits[0].startswith(("<b>📖", "<b>❓")) and buttons(query.markups[0]) == {"home": "🏠 Главная"}

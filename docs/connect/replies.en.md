@@ -6,7 +6,7 @@ The bot makes sure no comment goes without your answer or reaction: in your Tele
 
 ## What counts as an answer
 
-- **Telegram** — your reply to the comment or your reaction on it in the channel's discussion group. A reply or reaction as the channel, as an anonymous admin or by another admin of the group counts too. The bot must be an admin of the group: then Telegram sends it every message and every reaction. It is the same group as for [💬 Channel comments](comments.en.md), but no Claude key is needed for this.
+- **Telegram** — your reply to the comment or your reaction on it in the channel's discussion group. A reply or reaction as the channel, as an anonymous admin or by another admin of the group counts too. The bot must be an admin of the group: then Telegram sends it every message and every reaction. It is the same group as for [💬 Channel comments](comments.en.md), but no Claude key is needed for this. Until a first message comes from the group, the Telegram line on the screen is ⏳, not ✅: the bot does not hear the group yet.
 - **YouTube** — the channel's reply in the comment's thread. The YouTube API shows neither likes nor the creator's ♥ to an API key: if that was your answer, mark it with «✅ All answered» or answer in words.
 - **Instagram** — your account's reply to the comment. The API shows no likes either. The comments under a deleted post leave the list by themselves after a day.
 - **GitHub** — open issues and pull requests in your repositories that you did not write: your comment, review or reaction is the answer; a closed issue leaves the list by itself. Discussions only with `GITHUB_TOKEN` in `.env`: they have only GraphQL, which does not answer without a token. Bots (Dependabot and others) are not counted.
@@ -29,7 +29,7 @@ Once a day, at the hour of the daily check — one message with every comment th
 
 The «💭 Unanswered» screen shows the waiting comments, oldest first — as many as fit in one message, then the «Next →» button — and where the bot reads each network from: what was read and when, no access or no token. The home screen has a line «Unanswered for over 8 h» while there are such comments.
 
-«✅ All answered» clears the whole list at once — for instance, if you answered with likes. The bot asks for confirmation first.
+«✅ All answered» clears the whole list at once — for instance, if you answered with likes. The bot asks for confirmation first; a comment that comes while you read the question stays on the list.
 
 ## Reply drafts
 

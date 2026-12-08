@@ -33,7 +33,8 @@ async def _all_fresh(db, insert):
     await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))
     await db.set_setting(links.CHECKED_KEY, (now - timedelta(days=2)).isoformat())
     await db.add_channel_post(-100, 1, "text", now - timedelta(hours=3))
-    await db.set_setting(replies.STATE_KEY, json.dumps({"youtube": {"error": "", "at": utc_stamp(now - timedelta(minutes=20))}}))
+    fresh = {"error": "", "at": utc_stamp(now - timedelta(minutes=20))}
+    await db.set_setting(replies.STATE_KEY, json.dumps({"youtube": fresh, "telegram": fresh}))
     for key in ("2fa", "recovery"):
         for platform in ("telegram", "youtube", "linkedin"):
             await db.set_setting(f"hygiene_{platform}_{key}", "on")

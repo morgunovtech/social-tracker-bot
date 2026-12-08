@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -92,12 +93,25 @@ async def _ours_reacted(client: TelegramClient, group, message, ours: set[int]) 
             return False
 
 
+async def _channel(client, ref: str):
+    """The channel by @username, t.me link or id. An id is a number to Telethon
+    (a numeric string would be looked up as a phone); one the session has not
+    met yet is found among the account's chats."""
+    if not re.fullmatch(r"-?\d+", ref):
+        return await client.get_entity(ref)
+    try:
+        return await client.get_entity(int(ref))
+    except ValueError:
+        await client.get_dialogs()
+        return await client.get_entity(int(ref))
+
+
 async def run(channel_ref: str, days: int) -> int:
     client = TelegramClient(str(SESSION), int(_env("TELEGRAM_API_ID")), _env("TELEGRAM_API_HASH"))
     await client.start()
     async with client:
         me = await client.get_me()
-        channel = await client.get_entity(channel_ref)
+        channel = await _channel(client, channel_ref)
         full = await client(functions.channels.GetFullChannelRequest(channel))
         if not full.full_chat.linked_chat_id:
             sys.exit(f"{channel_ref} has no discussion group")

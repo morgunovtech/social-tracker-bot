@@ -63,8 +63,8 @@ SCHEMA = {
 }
 
 
-# @alice, @some_channel: a person's handle inside a comment or a reply.
-_MENTION = re.compile(r"@\w{2,}")
+# @alice, @some_channel, @some-user (GitHub): a person's handle inside a comment, a reply or a post.
+_MENTION = re.compile(r"@[\w-]{2,}")
 
 
 def _masked(text: str) -> str:
@@ -83,13 +83,14 @@ def build_prompt(rows: list[dict], examples: list[dict], networks: dict[str, str
         parts.append("No examples of the owner's replies yet.")
     parts.append("\nComments to answer:")
     for n, row in enumerate(rows, 1):
-        under = f", under: {row['context']}" if row["context"] else ""
+        under = f", under: {_masked(row['context'])}" if row["context"] else ""
         parts.append(f"[{n}] {networks.get(row['network'], row['network'])}{under}\n{_masked(shown(row))}")
     return "\n".join(parts)
 
 
 def parse(response, count: int) -> dict[int, str]:
-    """Draft number (1-based) → text; a cut-off or malformed answer raises ValueError."""
+    """Draft number (1-based) → text ('' — spam, by the model's word); a cut-off,
+    malformed or incomplete answer raises ValueError: a comment left out is not spam."""
     if response.stop_reason == "refusal":
         raise ValueError("the model declined")
     if response.stop_reason == "max_tokens":
@@ -102,6 +103,8 @@ def parse(response, count: int) -> dict[int, str]:
         n = int(item["n"])
         if 1 <= n <= count:
             drafts[n] = str(item["text"]).strip()[:DRAFT_LEN]
+    if missing := sorted(set(range(1, count + 1)) - drafts.keys()):
+        raise ValueError(f"no draft for {missing}")
     return drafts
 
 

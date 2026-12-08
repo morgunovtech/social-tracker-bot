@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import importlib.util
 import json
 import sqlite3
+import sys
 from datetime import timedelta
-from types import SimpleNamespace
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
 
 import aiohttp
 import pytest
@@ -25,6 +28,8 @@ from bot.db import utc_stamp, utcnow
 from bot.monitors import comments, replies
 from bot.platforms import github
 from bot.platforms import instagram as ig
+
+ROOT = Path(__file__).resolve().parent.parent
 
 CHANNEL = "@test_channel"
 GROUP = -1001234567890
@@ -214,13 +219,20 @@ async def yt(monkeypatch):
         if state["status"] != 200:
             return web.Response(status=state["status"])
         if "id" in request.query:
+            if "maxResults" in request.query:      # YouTube: «maxResults is not supported with id» — 400
+                return web.Response(status=400)
             ids = request.query["id"].split(",")
             return web.json_response({"items": [state["by_id"][i] for i in ids if i in state["by_id"]]})
         assert request.query["allThreadsRelatedToChannelId"] == YT_CHANNEL and request.query["order"] == "time"
         return web.json_response({"items": state["threads"]})
 
     async def thread_replies(request):
-        return web.json_response({"items": state["replies"].get(request.query["parentId"], [])})
+        listed = state["replies"].get(request.query["parentId"], [])
+        if not state.get("per_page"):
+            return web.json_response({"items": listed})
+        start = int(request.query.get("pageToken", "0"))
+        end = start + state["per_page"]
+        return web.json_response({"items": listed[start:end], **({"nextPageToken": str(end)} if end < len(listed) else {})})
 
     async def videos(request):
         return web.json_response({"items": [{"id": v, "snippet": {"title": f"Видео {v}"}}
@@ -265,6 +277,17 @@ async def test_youtube_threads_wait_until_the_channel_replies(yt, config, db):
     assert old["reminded_at"] is not None
 
 
+async def test_youtube_reads_a_long_thread_page_by_page(yt, config, db, monkeypatch):
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    yt["per_page"] = 1
+    monkeypatch.setattr(replies, "YT_REPLY_PAGES", 2)
+    yt["threads"] = [_thread("p2", "UCann", "Вопрос", total=2), _thread("p3", "UCbob", "Другой", total=3)]
+    yt["replies"]["p2"] = [_yt_comment("UCdan", "+1"), _yt_comment(YT_CHANNEL, "Ответ на второй странице")]
+    yt["replies"]["p3"] = [_yt_comment("UCdan", "+1"), _yt_comment("UCeve", "+1"), _yt_comment(YT_CHANNEL, "Поздно")]
+    assert await replies.poll(config, db) == {"youtube": 0}   # p2 answered on page two; p3 past the cap — later
+    assert await db.awaiting() == [] and (await replies.state(db))["youtube"]["error"] == ""
+
+
 async def test_youtube_refused_is_no_access(yt, config, db):
     yt["status"] = 403
     assert await replies.poll(config, db) == {}
@@ -280,7 +303,7 @@ async def test_youtube_refused_is_no_access(yt, config, db):
 @pytest.fixture
 async def graph(monkeypatch):
     """A local Graph API: the account's posts and each post's comments."""
-    state = {"media": [], "comments": {}, "reads": [], "error": None, "broken": set()}
+    state = {"media": [], "comments": {}, "reads": [], "error": None, "broken": set(), "down": set(), "per_page": 0}
 
     async def media(request):
         if state["error"]:
@@ -292,11 +315,28 @@ async def graph(monkeypatch):
         state["reads"].append(media_id)
         if media_id in state["broken"]:      # a deleted post: Graph's «object does not exist»
             return web.json_response({"error": {"code": 100, "error_subcode": 33, "message": "does not exist"}}, status=400)
-        return web.json_response({"data": state["comments"].get(media_id, [])})
+        if media_id in state["down"]:        # an outage: no evidence of anything
+            return web.json_response({"error": {"code": 2, "message": "Service temporarily unavailable"}}, status=503)
+        listed = state["comments"].get(media_id, [])
+        if not state["per_page"]:
+            return web.json_response({"data": listed})
+        start = int(request.query.get("after", "0"))
+        end = start + state["per_page"]
+        paging = {"cursors": {"after": str(end)}, "next": "more"} if end < len(listed) else {}
+        return web.json_response({"data": listed[start:end], "paging": paging})
+
+    async def one_post(request):
+        media_id = request.match_info["media"]
+        if media_id in state["broken"]:
+            return web.json_response({"error": {"code": 100, "error_subcode": 33, "message": "does not exist"}}, status=400)
+        if media_id in state["down"]:
+            return web.json_response({"error": {"code": 2, "message": "Service temporarily unavailable"}}, status=503)
+        return web.json_response({"id": media_id})
 
     app = web.Application()
     app.router.add_get("/17841/media", media)
     app.router.add_get("/{media}/comments", post_comments)
+    app.router.add_get("/{media}", one_post)
     server = TestServer(app)
     await server.start_server()
     monkeypatch.setattr(ig, "_GRAPH_URL", str(server.make_url("")).rstrip("/"))
@@ -370,6 +410,30 @@ async def test_one_unreadable_post_does_not_stop_the_others(graph, ig_config, db
     assert sorted(await _waiting(db, "instagram")) == ["c1"]
 
 
+async def test_an_outage_never_gives_a_post_up(graph, ig_config, db, monkeypatch):
+    monkeypatch.setattr(replies, "IG_GONE_AFTER", 2)
+    await db.add_awaiting("instagram", "old", utcnow() - timedelta(days=3), thread_id="older", text="под старым постом")
+    graph["down"] = {"older"}            # an older post, out of the latest 25, and Graph is down for it
+    for _ in range(3):
+        await replies.poll(ig_config, db)
+    assert sorted(await _waiting(db, "instagram")) == ["old"]
+    assert json.loads(await db.get_setting(replies.IG_FAILED_KEY)) == {}
+
+
+async def test_a_long_post_is_read_on_from_where_the_cap_stopped(graph, ig_config, db, monkeypatch):
+    monkeypatch.setattr(replies, "IG_COMMENT_PAGES", 1)
+    graph["per_page"] = 1
+    graph["media"] = [{"id": "m1", "caption": "Длинный", "permalink": "https://www.instagram.com/p/L/", "comments_count": 2}]
+    graph["comments"] = {"m1": [_ig_comment("c1", "ann", "Спасибо", answers=[("me", "🙏")]),
+                                _ig_comment("c2", "bob", "А второй?")]}
+    await replies.poll(ig_config, db)        # the first page only: answered — the count is not kept yet
+    assert await db.awaiting() == [] and json.loads(await db.get_setting(replies.IG_COUNTS_KEY)) == {}
+    await replies.poll(ig_config, db)        # the count did not move, the read goes on: c2 waits
+    assert sorted(await _waiting(db, "instagram")) == ["c2"]
+    assert json.loads(await db.get_setting(replies.IG_COUNTS_KEY)) == {"m1": 2}
+    assert json.loads(await db.get_setting(replies.IG_CURSORS_KEY)) == {}
+
+
 # --- GitHub ------------------------------------------------------------------
 
 def _issue(repo: str, number: int, user: str = "stranger", *, kind: str = "User", reactions: int = 0,
@@ -387,14 +451,16 @@ def _issue(repo: str, number: int, user: str = "stranger", *, kind: str = "User"
 async def gh(monkeypatch):
     """A local GitHub: the issue search, an issue's reactions, GraphQL for discussions."""
     state = {"items": [], "reactions": {}, "queries": [], "status": 200, "discussions": [], "graphql": [],
-             "total": None, "more_discussions": False, "graphql_errors": False, "reaction_reads": []}
+             "total": None, "more_discussions": False, "graphql_errors": False, "reaction_reads": [],
+             "incomplete": False}
 
     async def search(request):
         state["queries"].append(request.query["q"])
         if state["status"] != 200:
             return web.Response(status=state["status"])
         total = len(state["items"]) if state["total"] is None else state["total"]
-        return web.json_response({"total_count": total, "items": state["items"]})
+        return web.json_response({"total_count": total, "items": state["items"],
+                                  "incomplete_results": state["incomplete"]})
 
     async def issue_reactions(request):
         key = f"{request.match_info['owner']}/{request.match_info['repo']}#{request.match_info['n']}"
@@ -469,6 +535,36 @@ async def test_github_an_unfinished_search_answers_nothing(gh, config, db):
     await replies.poll(cfg, db)
     assert len(gh["queries"]) == replies.GH_POLL_PAGES
     assert sorted(await _waiting(db, "github")) == ["octo/a#1", "octo/a#9"]
+
+
+async def test_github_a_timed_out_search_finds_but_answers_nothing(gh, config, db):
+    cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    await db.add_awaiting("github", "octo/a#9", utcnow() - timedelta(hours=5), text="ждёт")
+    gh["items"], gh["incomplete"] = [_issue("octo/a", 1)], True     # 200, but the search ran out of time
+    assert await replies.poll(cfg, db) == {"github": 1}
+    assert sorted(await _waiting(db, "github")) == ["octo/a#1", "octo/a#9"]
+
+
+async def test_the_poll_and_the_scan_take_turns(gh, config, db, monkeypatch):
+    cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    inside, overlapped = 0, False
+    real = replies.SOURCES[replies.GITHUB]
+
+    async def slow(*args):
+        nonlocal inside, overlapped
+        inside += 1
+        overlapped = overlapped or inside > 1
+        await asyncio.sleep(0.05)
+        try:
+            return await real(*args)
+        finally:
+            inside -= 1
+
+    monkeypatch.setitem(replies.SOURCES, replies.GITHUB, slow)
+    await asyncio.gather(replies.poll(cfg, db), replies.poll(cfg, db, deep=True))
+    assert not overlapped
 
 
 async def test_github_reaction_checks_take_turns(gh, config, db, monkeypatch):
@@ -567,7 +663,8 @@ async def test_drafts_learn_the_voice_and_never_see_the_author(config, db, monke
     await replies.remember_voice(db, [("Круто!", "Спасибо, бро 🙌"), ("@alice_fan топ", "@alice_fan спасибо!")])
     await db.add_awaiting("youtube", "a", utcnow() - timedelta(hours=9), author="Secret Name", text="Когда стрим?",
                           context="Видео про 2FA", link="https://www.youtube.com/watch?v=v&lc=a")
-    await db.add_awaiting("github", "o/r#1", utcnow() - timedelta(hours=3), author="spammer", text="buy now")
+    await db.add_awaiting("github", "o/r#1", utcnow() - timedelta(hours=3), author="spammer", text="buy now",
+                          context="Анонс для @some-user")
     fake = FakeClaude({"drafts": [{"n": 1, "text": "Скоро! [уточнить: дата]"}, {"n": 2, "text": ""}, {"n": 9, "text": "x"}]})
     monkeypatch.setattr(classifier, "make_client", lambda key: fake)
     written = await replies.make_drafts(cfg, db)
@@ -577,6 +674,7 @@ async def test_drafts_learn_the_voice_and_never_see_the_author(config, db, monke
     assert "[1] YouTube, under: Видео про 2FA\nКогда стрим?" in prompt
     assert "Secret Name" not in prompt and "spammer" not in prompt
     assert "alice_fan" not in prompt and "<reply>@… спасибо!</reply>" in prompt          # an @mention is masked
+    assert "some-user" not in prompt and "under: Анонс для @…" in prompt                 # in the context too
     assert fake.calls[0]["output_config"]["format"]["schema"] == drafts.SCHEMA and fake.closed
     assert [(u["model"], u["calls"]) for u in await db.api_usage(1)] == [("claude-opus-5-5", 1)]   # spent like a check
 
@@ -614,6 +712,54 @@ def test_a_cut_off_or_refused_answer_is_an_error():
             drafts.parse(SimpleNamespace(stop_reason=stop, content=[]), 3)
     with pytest.raises(ValueError, match="no text"):
         drafts.parse(SimpleNamespace(stop_reason="end_turn", content=[]), 3)
+    # A comment the answer left out is not spam (spam is an empty text): the owner is asked to try again.
+    partial = [SimpleNamespace(type="text", text=json.dumps({"drafts": [{"n": 1, "text": "Спасибо!"}]}))]
+    with pytest.raises(ValueError, match=r"no draft for \[2\]"):
+        drafts.parse(SimpleNamespace(stop_reason="end_turn", content=partial), 2)
+
+
+async def test_two_replies_at_once_are_both_kept(db):
+    await asyncio.gather(replies.remember_voice(db, [("a", "первый")]), replies.remember_voice(db, [("b", "второй")]))
+    assert sorted(s["reply"] for s in await replies.voice(db)) == ["второй", "первый"]
+
+
+def test_the_history_script_takes_a_channel_id(monkeypatch):
+    fake = ModuleType("telethon")
+    for name in ("TelegramClient", "errors", "functions", "types", "utils"):
+        setattr(fake, name, None)
+    monkeypatch.setitem(sys.modules, "telethon", fake)
+    spec = importlib.util.spec_from_file_location("unanswered_history", ROOT / "scripts" / "unanswered_history.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    class Client:     # Telethon knows an id only once the session has met the chat
+        def __init__(self):
+            self.known, self.asked = {}, []
+
+        async def get_entity(self, ref):
+            self.asked.append(ref)
+            if isinstance(ref, int) and ref not in self.known:
+                raise ValueError(ref)
+            return self.known.get(ref, ref)
+
+        async def get_dialogs(self):
+            self.known[-1001234567890] = "the channel"
+
+    client = Client()
+    assert asyncio.run(script._channel(client, "-1001234567890")) == "the channel"
+    assert client.asked == [-1001234567890, -1001234567890]                      # a number, not a phone
+    assert asyncio.run(script._channel(client, "@my_channel")) == "@my_channel"
+
+
+async def test_the_status_is_not_green_before_the_group_is_heard_from(config, db, monkeypatch):
+    now = utcnow()
+    await db.set_setting(replies.STATE_KEY, json.dumps({"youtube": {"error": "", "at": utc_stamp(now)}}))
+    row = await status._replies(db, config, now)
+    assert row.icon == status.PENDING and row.text == "Telegram: жду первое сообщение"
+    watch = comments.Watch(group_id=-100555, group_checked_at=now)
+    message = SimpleNamespace(chat=SimpleNamespace(id=-100555), is_automatic_forward=True)
+    await replies.on_group_message(None, config, db, watch, message)              # the channel's own post
+    assert (await status._replies(db, config, now)).text == "всё отвечено"
 
 
 async def test_the_voice_keeps_the_latest_without_repeats(db):
@@ -631,14 +777,20 @@ async def test_the_screen_lists_and_clears(make_update, make_context, config, db
     await db.add_awaiting("youtube", "b", utcnow() - timedelta(hours=1), text="второй")
     screen = await ui.replies_screen(db, config)
     assert "<b>Ждут ответа: 2</b> · дольше 8 ч: 1" in screen.text
-    assert "✅ Telegram — ответы и реакции" in screen.text and "⏳ YouTube — ещё не читал" in screen.text
+    assert "⏳ Telegram — из группы обсуждения ещё ничего не пришло" in screen.text
+    assert "⏳ YouTube — ещё не читал" in screen.text
     assert "с ключом Claude" in screen.text
     assert buttons(screen.keyboard) == {"rp:scan": "🔎 Собрать прошлые", "rp:clear": "✅ Все отвечены", "home": "🏠 Главная"}
 
     query = await press(make_update, make_context, "rp:clear")
     assert "Отметить все 2 комментария отвеченными?" in query.edits[-1]
-    query = await press(make_update, make_context, "rp:clear:yes")
-    assert "Отметил отвеченными: 2." in query.edits[-1] and await db.awaiting() == []
+    yes = next(data for data in buttons(query.markups[-1]) if data.startswith("rp:clear:yes:"))
+    # A comment that comes while the owner reads the question is not in his «yes».
+    await db.add_awaiting("youtube", "c", utcnow(), text="третий")
+    query = await press(make_update, make_context, yes)
+    assert "Отметил отвеченными: 2." in query.edits[-1] and [r["item_id"] for r in await db.awaiting()] == ["c"]
+    await db.resolve_all_awaiting(upto=10**9)
+    query = await press(make_update, make_context, "rp")
     assert "✅ Все комментарии отвечены." in query.edits[-1]
 
 

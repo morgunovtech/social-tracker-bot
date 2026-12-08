@@ -105,6 +105,7 @@ class Watch:
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(CONCURRENCY))
     # The comment review and the unanswered list read the group side by side: one lookup, both wait for it.
     group_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    replies_seen: bool = False      # an update from the group reached the unanswered list this run
 
 
 @dataclass(frozen=True)

@@ -756,6 +756,9 @@ STRINGS: dict[str, str] = {
     "{icon} Telegram — ответы и реакции в группе обсуждения вижу сразу, если бот в ней админ": (
         "{icon} Telegram — I see answers and reactions in the discussion group at once, if the bot is its admin"
     ),
+    "{icon} Telegram — из группы обсуждения ещё ничего не пришло: бот должен быть в ней админом": (
+        "{icon} Telegram — nothing has come from the discussion group yet: the bot must be its admin"
+    ),
     "{icon} {network} — ещё не читал: читаю раз в час": "{icon} {network} — not read yet: I read once an hour",
     "issues и PR, обсуждения": "issues and PRs, discussions",
     "issues и PR; обсуждения — с GITHUB_TOKEN": "issues and PRs; discussions with GITHUB_TOKEN",
@@ -777,6 +780,7 @@ STRINGS: dict[str, str] = {
     "прочитаю за час": "will read within an hour",
     "без ответа дольше 8 ч: {n}": "unanswered for over 8 h: {n}",
     "ждут ответа: {n}, все моложе 8 ч": "waiting: {n}, all under 8 h",
+    "Telegram: жду первое сообщение": "Telegram: waiting for a first message",
     "всё отвечено": "everything answered",
 }
 

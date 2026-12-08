@@ -393,7 +393,7 @@ class Database:
                       AND key NOT LIKE 'profile\\_%' ESCAPE '\\'
                       AND key NOT LIKE '%fail%'
                       -- How each network was read last and Instagram's comment counts.
-                      AND key NOT IN ('replies_state', 'replies_ig_counts', 'replies_ig_failed', 'replies_gh_checked')
+                      AND key NOT IN ('replies_state', 'replies_ig_counts', 'replies_ig_failed', 'replies_ig_cursors', 'replies_gh_checked')
                     """,
                     skip,
                 )
@@ -728,23 +728,30 @@ class Database:
         mark_unseen: a comment not recorded yet (Telegram handles updates side by
         side, so the owner's reaction may come before the comment is written)
         gets a mark in this status, and add_awaiting will not record it later."""
-        row = await self._row(
-            "SELECT * FROM awaiting_replies WHERE network = ? AND item_id = ? AND status = 'waiting'",
-            (network, item_id),
-        )
-        if row is None:
-            if mark_unseen:
-                now = utc_stamp(utcnow())
-                await self._run(
+        now = utc_stamp(utcnow())
+        async with aiosqlite.connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            # One write transaction: a comment written down between the look and the mark
+            # waits for it, and then finds the mark (add_awaiting ignores a known one).
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT * FROM awaiting_replies WHERE network = ? AND item_id = ? AND status = 'waiting'",
+                (network, item_id),
+            )
+            found = await cursor.fetchone()
+            row = dict(found) if found is not None else None
+            if row is not None:
+                await db.execute(
+                    "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? WHERE id = ?",
+                    (status, now, row["id"]),
+                )
+            elif mark_unseen:
+                await db.execute(
                     "INSERT OR IGNORE INTO awaiting_replies (network, item_id, created_at, status, resolved_at) "
                     "VALUES (?, ?, ?, ?, ?)",
                     (network, item_id, now, status, now),
                 )
-            return None
-        await self._run(
-            "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? WHERE id = ?",
-            (status, utc_stamp(utcnow()), row["id"]),
-        )
+            await db.commit()
         return row
 
     async def awaiting(self, network: str | None = None) -> list[dict]:
@@ -775,11 +782,13 @@ class Database:
                 (utc_stamp(utcnow()), *ids),
             )
 
-    async def resolve_all_awaiting(self, status: str = "dismissed") -> int:
-        """«✅ Отметить все отвеченными»: every waiting comment at once."""
+    async def resolve_all_awaiting(self, upto: int, status: str = "dismissed") -> int:
+        """«✅ Все отвечены»: every comment waiting with an id up to upto — the
+        ones the confirmation counted; one recorded since keeps waiting."""
         cursor = await self._run(
-            "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? WHERE status = 'waiting'",
-            (status, utc_stamp(utcnow())),
+            "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? "
+            "WHERE status = 'waiting' AND id <= ?",
+            (status, utc_stamp(utcnow()), upto),
         )
         return cursor.rowcount
 

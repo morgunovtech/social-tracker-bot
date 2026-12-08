@@ -27,6 +27,7 @@ never posts an answer itself.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import html
 import json
@@ -62,9 +63,13 @@ VOICE_KEY = "replies_voice"
 VOICE_KEEP = 40
 # Instagram: comments_count per post at the last poll; a post whose count did not move is not re-read.
 IG_COUNTS_KEY = "replies_ig_counts"
-# Instagram: failed reads in a row of a post that is no longer in the account's list (deleted, most likely).
+# Instagram: reads in a row of a post no longer in the account's list that Graph answered
+# «no such object» — a deleted post; an outage or a rate limit does not count.
 IG_FAILED_KEY = "replies_ig_failed"
 IG_GONE_AFTER = 24   # a day of hourly reads: its waiting comments are given up on as gone
+# Instagram: where a post's comments read stopped at the page cap, and its count when the read
+# began; the next poll goes on from there, and the count is kept once the read reaches the end.
+IG_CURSORS_KEY = "replies_ig_cursors"
 # GitHub: when each issue with reactions was last checked for the owner's: the oldest checks go first.
 GH_CHECKED_KEY = "replies_gh_checked"
 
@@ -96,6 +101,14 @@ GH_POLL_PAGES = 5
 GH_DEEP_PAGES = 10
 # GitHub reactions are one REST call per issue (60 an hour without a token): at most this many a poll.
 GH_REACTION_CHECKS = 15
+# YouTube: pages of 100 replies read in a thread before it is left for the next poll.
+YT_REPLY_PAGES = 5
+
+# The hourly poll and the scan of the past never run side by side: each reads the
+# stored rows, then the network, and resolves what the network no longer lists.
+_poll_lock = asyncio.Lock()
+# The examples of the voice: read, extended and written whole, one writer at a time.
+_voice_lock = asyncio.Lock()
 
 
 # ── What a source saw ───────────────────────────────────────────────────────
@@ -164,14 +177,15 @@ async def voice(db: Database) -> list[dict]:
 
 async def remember_voice(db: Database, pairs: list[tuple[str, str]]) -> None:
     """Keep the owner's answers (the comment and his reply), newest last, VOICE_KEEP at most."""
-    samples = await voice(db)
-    for comment, reply in pairs:
-        reply = _flat(reply, SAMPLE_LEN)
-        if not reply:
-            continue
-        samples = [s for s in samples if s["reply"] != reply]
-        samples.append({"comment": _flat(comment, SAMPLE_LEN), "reply": reply})
-    await db.set_setting(VOICE_KEY, json.dumps(samples[-VOICE_KEEP:], ensure_ascii=False))
+    async with _voice_lock:
+        samples = await voice(db)
+        for comment, reply in pairs:
+            reply = _flat(reply, SAMPLE_LEN)
+            if not reply:
+                continue
+            samples = [s for s in samples if s["reply"] != reply]
+            samples.append({"comment": _flat(comment, SAMPLE_LEN), "reply": reply})
+        await db.set_setting(VOICE_KEY, json.dumps(samples[-VOICE_KEEP:], ensure_ascii=False))
 
 
 # ── Telegram: the discussion group, as it happens ───────────────────────────
@@ -202,6 +216,15 @@ async def _ours(bot: Bot, config: Config, watch: comments.Watch, user, sender_ch
     return user.id == config.admin_chat_id or user.id in await comments.admin_ids(bot, watch)
 
 
+async def _group_seen(db: Database, watch: comments.Watch) -> None:
+    """The group's updates reach the bot: Telegram's line of the state says so
+    (once a run) — until then the status cannot tell «all answered» from «not
+    seeing the group»."""
+    if not watch.replies_seen:
+        watch.replies_seen = True
+        await _set_state(db, TELEGRAM, "")
+
+
 async def on_group_message(bot: Bot, config: Config, db: Database, watch: comments.Watch, message: Message) -> None:
     """A new message in the discussion group: someone's comment starts
     waiting; the owner's reply to one ends its wait (and is kept as an
@@ -209,7 +232,10 @@ async def on_group_message(bot: Bot, config: Config, db: Database, watch: commen
     if not await monitors.is_on(db, config, MONITOR_ID):
         return
     group = await comments.group_id(bot, config, watch)
-    if group is None or message.chat.id != group or message.is_automatic_forward:
+    if group is None or message.chat.id != group:
+        return
+    await _group_seen(db, watch)
+    if message.is_automatic_forward:
         return
     parent = message.reply_to_message
     if await _ours(bot, config, watch, message.from_user, message.sender_chat):
@@ -247,6 +273,7 @@ async def on_reaction(
     group = await comments.group_id(bot, config, watch)
     if group is None or reaction.chat.id != group:
         return
+    await _group_seen(db, watch)
     if await _ours(bot, config, watch, reaction.user, reaction.actor_chat):
         await db.resolve_awaiting(TELEGRAM, _tg_id(group, reaction.message_id), mark_unseen=True)
 
@@ -263,6 +290,19 @@ async def _yt(session: aiohttp.ClientSession, method: str, params: dict) -> dict
 
 def _yt_author(snippet: dict) -> str:
     return (snippet.get("authorChannelId") or {}).get("value", "")
+
+
+async def _yt_channel_replies(session: aiohttp.ClientSession, key: str, thread: str, channel: str) -> tuple[list[dict], bool]:
+    """The channel's replies in a thread, page by page until one is found;
+    and whether every page was read (False: stopped at YT_REPLY_PAGES)."""
+    params = {"part": "snippet", "parentId": thread, "maxResults": 100, "textFormat": "plainText", "key": key}
+    for _ in range(YT_REPLY_PAGES):
+        data = await _yt(session, "comments", params)
+        mine = [r["snippet"] for r in data.get("items", []) if _yt_author(r["snippet"]) == channel]
+        if mine or not data.get("nextPageToken"):
+            return mine, True
+        params = {**params, "pageToken": data["nextPageToken"]}
+    return [], False
 
 
 async def youtube(session: aiohttp.ClientSession, config: Config, db: Database, deep: bool) -> Seen:
@@ -287,7 +327,8 @@ async def youtube(session: aiohttp.ClientSession, config: Config, db: Database, 
     missing = sorted({row["item_id"] for row in await db.awaiting(YOUTUBE)} - listed)
     for start in range(0, len(missing), 50):
         chunk = missing[start:start + 50]
-        items = (await _yt(session, "commentThreads", {**base, "id": ",".join(chunk), "maxResults": 50})).get("items", [])
+        # By id: maxResults is not allowed with id (YouTube answers 400).
+        items = (await _yt(session, "commentThreads", {**base, "id": ",".join(chunk)})).get("items", [])
         threads += items
         back = {thread["id"] for thread in items}
         seen.resolved.update({tid: (GONE, "") for tid in chunk if tid not in back})   # deleted or held back
@@ -299,9 +340,9 @@ async def youtube(session: aiohttp.ClientSession, config: Config, db: Database, 
         replies = [r["snippet"] for r in (thread.get("replies") or {}).get("comments", [])]
         mine = [r for r in replies if _yt_author(r) == channel]
         if not mine and snippet.get("totalReplyCount", 0) > len(replies):
-            data = await _yt(session, "comments", {"part": "snippet", "parentId": thread["id"], "maxResults": 100,
-                                                   "textFormat": "plainText", "key": key})
-            mine = [r["snippet"] for r in data.get("items", []) if _yt_author(r["snippet"]) == channel]
+            mine, whole = await _yt_channel_replies(session, key, thread["id"], channel)
+            if not mine and not whole:
+                continue      # too many replies to read in one poll: neither waiting nor answered — next time
         if mine:
             reply = min(mine, key=lambda r: r.get("publishedAt", ""))
             seen.resolved[thread["id"]] = (ANSWERED, reply.get("textDisplay", ""))
@@ -337,17 +378,33 @@ async def _ig(session: aiohttp.ClientSession, path: str, params: dict) -> dict:
     return data
 
 
-async def _ig_pages(session: aiohttp.ClientSession, path: str, params: dict, pages: int) -> tuple[list[dict], bool]:
-    """Up to `pages` pages of a Graph list; True when it ended before the cap."""
+async def _ig_pages(
+    session: aiohttp.ClientSession, path: str, params: dict, pages: int,
+) -> tuple[list[dict], bool, str]:
+    """Up to `pages` pages of a Graph list: the items, True when it ended
+    before the cap, and the cursor to go on from when it did not."""
     items: list[dict] = []
     for _ in range(pages):
         data = await _ig(session, path, params)
         items += data.get("data", [])
         after = (data.get("paging") or {}).get("cursors", {}).get("after")
         if not after or not (data.get("paging") or {}).get("next"):
-            return items, True
+            return items, True, ""
         params = {**params, "after": after}
-    return items, False
+    return items, False, params["after"]
+
+
+async def _ig_missing(session: aiohttp.ClientSession, media_id: str, token: str) -> bool:
+    """Does Graph say this post does not exist (code 100)? An outage, a rate
+    limit or no answer is not evidence: False."""
+    try:
+        async with session.get(f"{ig._GRAPH_URL}/{media_id}", params={"fields": "id", "access_token": token},
+                               timeout=_TIMEOUT) as resp:
+            data = await resp.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError):
+        return False
+    error = data.get("error") if isinstance(data, dict) else None
+    return resp.status in (400, 404) and isinstance(error, dict) and error.get("code") == 100
 
 
 async def instagram(session: aiohttp.ClientSession, config: Config, db: Database, deep: bool) -> Seen:
@@ -365,30 +422,36 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
         raise SourceError(FAILED)
     me = (config.instagram_username or "").lower()
     fields = {"fields": "id,caption,permalink,timestamp,comments_count", "access_token": token}
-    media, _ = await _ig_pages(session, f"{user_id}/media", {**fields, "limit": 50 if deep else 25},
-                               IG_DEEP_MEDIA_PAGES if deep else 1)
+    media, _, _ = await _ig_pages(session, f"{user_id}/media", {**fields, "limit": 50 if deep else 25},
+                                  IG_DEEP_MEDIA_PAGES if deep else 1)
     by_id = {m["id"]: m for m in media}
     counts = await _json_setting(db, IG_COUNTS_KEY)
     failed = await _json_setting(db, IG_FAILED_KEY)
+    cursors = await _json_setting(db, IG_CURSORS_KEY)
     waiting = await db.awaiting(INSTAGRAM)
     to_read = {m["id"] for m in media if m.get("comments_count") and (deep or counts.get(m["id"]) != m["comments_count"])}
     to_read |= {row["thread_id"] for row in waiting if row["thread_id"]}
+    to_read |= {media_id for media_id, at in cursors.items() if isinstance(at, dict)}
     seen = Seen()
     for media_id in sorted(to_read):
         post = by_id.get(media_id, {})
+        # A read that stopped at the page cap goes on where it stopped (the scan starts over).
+        resume = cursors.get(media_id) if not deep and isinstance(cursors.get(media_id), dict) else None
+        params = {"fields": "id,text,timestamp,username,replies{id,text,timestamp,username}", "limit": 50,
+                  "access_token": token}
+        if resume:
+            params["after"] = str(resume.get("after", ""))
         try:
-            listed, complete = await _ig_pages(
-                session, f"{media_id}/comments",
-                {"fields": "id,text,timestamp,username,replies{id,text,timestamp,username}", "limit": 50,
-                 "access_token": token},
-                IG_DEEP_COMMENT_PAGES if deep else IG_COMMENT_PAGES,
-            )
+            listed, complete, after = await _ig_pages(
+                session, f"{media_id}/comments", params, IG_DEEP_COMMENT_PAGES if deep else IG_COMMENT_PAGES)
         except SourceError as e:
-            # One post that cannot be read does not stop the others. A post still in the
-            # account's list is read again in an hour; one gone from it, a day in a row — gone.
+            # One post that cannot be read does not stop the others. A post still in the account's
+            # list is read again in an hour; one gone from it that Graph says does not exist, a day
+            # in a row — gone. An outage or a rate limit is only tried again.
             if e.code != FAILED:
                 raise
-            if media_id not in by_id:
+            cursors.pop(media_id, None)    # a cursor Graph no longer takes: the next read starts over
+            if media_id not in by_id and await _ig_missing(session, media_id, token):
                 failed[media_id] = int(failed.get(media_id, 0)) + 1
                 if failed[media_id] >= IG_GONE_AFTER:
                     seen.resolved |= {row["item_id"]: (GONE, "") for row in waiting if row["thread_id"] == media_id}
@@ -412,13 +475,21 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
                 text=item.get("text", "")[:TEXT_LEN], thread_id=media_id,
                 context=_flat(post.get("caption", ""), CONTEXT_LEN), link=post.get("permalink", ""),
             ))
-        if complete:
+        # The count the read began with: kept once the read reached the end, so a post whose
+        # count does not move is not read again; a new comment moves it and starts a new read.
+        began = resume.get("count") if resume else by_id.get(media_id, {}).get("comments_count")
+        if not complete:
+            cursors[media_id] = {"after": after, "count": began}
+            continue
+        cursors.pop(media_id, None)
+        if not resume:   # a whole list, from its first page: a waiting comment not in it is gone
             seen.resolved |= {row["item_id"]: (GONE, "") for row in waiting
                               if row["thread_id"] == media_id and row["item_id"] not in ids}
-        if media_id in by_id:
-            counts[media_id] = by_id[media_id].get("comments_count", 0)
+        if began is not None:
+            counts[media_id] = began
     # Written after the comments are: a read that fails to store them is not marked as done.
-    seen.settings = {IG_COUNTS_KEY: json.dumps(counts), IG_FAILED_KEY: json.dumps(failed)}
+    seen.settings = {IG_COUNTS_KEY: json.dumps(counts), IG_FAILED_KEY: json.dumps(failed),
+                     IG_CURSORS_KEY: json.dumps(cursors)}
     # A waiting comment on a post that is no longer in the list keeps its stored caption and link.
     stored = {row["item_id"]: row for row in waiting}
     seen.waiting = [dataclasses.replace(f, context=f.context or stored[f.item_id]["context"],
@@ -482,15 +553,18 @@ async def github_items(session: aiohttp.ClientSession, config: Config, db: Datab
     login = config.github_username or ""
     query = f"user:{login} is:open archived:false -author:{login} -commenter:{login} -reviewed-by:{login}"
     items: list[dict] = []
-    complete = False
+    complete, timed_out = False, False
     for page in range(1, (GH_DEEP_PAGES if deep else GH_POLL_PAGES) + 1):
         data = await github.api(session, config, "/search/issues", q=query, per_page=100, sort="created",
                                 order="desc", page=page)
         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
             raise SourceError(FAILED)
         items += data["items"]
+        # A search that ran out of time answers 200 with incomplete_results: what it found is new
+        # to the list, what it left out says nothing.
+        timed_out = timed_out or bool(data.get("incomplete_results"))
         if len(items) >= data.get("total_count", 0) or not data["items"]:
-            complete = True
+            complete = not timed_out
             break
     items = [item for item in items if (item.get("user") or {}).get("type") != "Bot"]
     # Search cannot filter by reactions: one call per issue, GH_REACTION_CHECKS a poll, the
@@ -585,27 +659,28 @@ async def poll(config: Config, db: Database, *, deep: bool = False) -> dict[str,
     """Read YouTube, Instagram and GitHub (Telegram comes by itself); network →
     comments that started waiting. deep: every page there is — the scan of the
     past; what it finds is shown on the screen at once, not in the reminder."""
-    start = await since(db)
-    added: dict[str, int] = {}
-    async with aiohttp.ClientSession() as session:
-        for network in monitors.reply_networks(config):
-            source = SOURCES.get(network)
-            if source is None:
-                continue
-            try:
-                seen = await source(session, config, db, deep)
-            except SourceError as e:
-                await _set_state(db, network, e.code)
-                continue
-            except Exception:
-                logger.exception("Reading %s comments failed", network)
-                await _set_state(db, network, FAILED)
-                continue
-            added[network] = await _merge(db, network, seen, start, deep)
-            for key, value in seen.settings.items():
-                await db.set_setting(key, value)
-            await _set_state(db, network, "")
-    return added
+    async with _poll_lock:
+        start = await since(db)
+        added: dict[str, int] = {}
+        async with aiohttp.ClientSession() as session:
+            for network in monitors.reply_networks(config):
+                source = SOURCES.get(network)
+                if source is None:
+                    continue
+                try:
+                    seen = await source(session, config, db, deep)
+                except SourceError as e:
+                    await _set_state(db, network, e.code)
+                    continue
+                except Exception:
+                    logger.exception("Reading %s comments failed", network)
+                    await _set_state(db, network, FAILED)
+                    continue
+                added[network] = await _merge(db, network, seen, start, deep)
+                for key, value in seen.settings.items():
+                    await db.set_setting(key, value)
+                await _set_state(db, network, "")
+        return added
 
 
 # ── What the owner sees ─────────────────────────────────────────────────────
@@ -660,7 +735,7 @@ async def remind(bot: Bot, config: Config, db: Database) -> bool:
 
 async def make_drafts(config: Config, db: Database) -> list[tuple[dict, str]]:
     """Drafts for the oldest waiting comments (drafts.AT_ONCE), in the owner's
-    voice: each row with its draft, '' where the model left one out. One call
+    voice: each row with its draft, '' where the model called it spam. One call
     to Claude on the owner's key, spent as the comment check is (api_usage)."""
     rows = (await db.awaiting())[:drafts.AT_ONCE]
     if not rows:
@@ -674,4 +749,4 @@ async def make_drafts(config: Config, db: Database) -> list[tuple[dict, str]]:
         )
     finally:
         await client.close()
-    return [(row, written.get(n, "")) for n, row in enumerate(rows, 1)]
+    return [(row, written[n]) for n, row in enumerate(rows, 1)]

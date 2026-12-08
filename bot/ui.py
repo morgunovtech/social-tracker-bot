@@ -1259,6 +1259,9 @@ async def _reply_sources(db: Database, config: Config) -> list[str]:
     for network, label in replies.LABELS.items():
         if network not in connected:
             lines.append(t("{icon} {network} — не подключён").format(icon=UNAVAILABLE, network=label))
+        elif network == replies.TELEGRAM and network not in found:
+            lines.append(t("{icon} Telegram — из группы обсуждения ещё ничего не пришло: бот должен быть в ней админом")
+                         .format(icon=monitors.PENDING))
         elif network == replies.TELEGRAM:
             lines.append(t("{icon} Telegram — ответы и реакции в группе обсуждения вижу сразу, если бот в ней админ")
                          .format(icon=ON))
@@ -1338,11 +1341,14 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
 
 async def replies_clear_confirm(db: Database) -> Screen:
     """«✅ Все отвечены» asks first: the list cannot be brought back."""
-    n = len(await db.awaiting())
+    waiting = await db.awaiting()
+    n = len(waiting)
     text = t("Отметить все {n} {comments} отвеченными? Они уйдут из списка и из напоминаний, вернуть их нельзя.").format(
         n=n, comments=plural(n, "комментарий", "комментария", "комментариев"))
+    # «Yes» covers the comments counted here: one that comes while the owner reads stays on the list.
+    upto = max((row["id"] for row in waiting), default=0)
     return Screen(text, InlineKeyboardMarkup([
-        [_button(t("✅ Да, все отвечены"), f"{REPLIES}:clear:yes")],
+        [_button(t("✅ Да, все отвечены"), f"{REPLIES}:clear:yes:{upto}")],
         _back(REPLIES, t("Без ответа")),
     ]))
 
