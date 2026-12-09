@@ -505,7 +505,8 @@ async def home(db: Database, config: Config) -> Screen:
             lines.append("")
         lines.append(t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled
                      else t("Данных пока нет — нажми «🔄 Обновить данные»."))
-    status = [line for line in (await channel.report_line(db, config), await reputation.line(db, config)) if line]
+    rep_line = await reputation.line(db, config)
+    status = [line for line in (await channel.report_line(db, config), rep_line) if line]
     if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
         status.append(hygiene.score_line(summary))
     if status:
@@ -530,10 +531,13 @@ async def home(db: Database, config: Config) -> Screen:
     if collected_any:
         rows.append([_button(t("🧾 Итоги недели"), SUMMARY), _button(t("🩺 Все статусы"), STATUS)])
     # The most urgent problem's screen, when no button below opens it.
-    if shown and shown[0].screen not in _HOME_OWN_SCREENS:
+    # 🔎 Репутация has a button of its own while its line is on the screen (1.32.0): the details are there.
+    own = _HOME_OWN_SCREENS | ({REPUTATION} if rep_line else set())
+    if shown and shown[0].screen not in own:
         rows.insert(0, [_button(f"{attention.ICONS[shown[0].level]} {_screen_label(shown[0].screen)}",
                                 shown[0].screen)])
-    rows.append([_button(t("📈 Динамика"), DYNAMICS), _button(t("🛡 Безопасность"), SECURITY)])
+    rows.append([_button(t("📈 Динамика"), DYNAMICS), _button(t("🛡 Безопасность"), SECURITY)]
+                + ([_button(t("🔎 Репутация"), REPUTATION)] if rep_line else []))
     middle = [_button(t("📣 Канал"), CHANNEL)] if BY_ID["telegram"].enabled(config) else []
     if monitors.BY_ID[replies.MONITOR_ID].requires(config):
         middle.append(_button(t("💭 Без ответа"), REPLIES))
@@ -752,14 +756,30 @@ _REP_FROM = {
 
 
 async def reputation_screen(db: Database, config: Config) -> Screen:
-    """🔎 Репутация: the weekly report's sources, the brand words, the keys."""
+    """🔎 Репутация: the last report in detail (reputation.details()), then
+    its sources, the brand words and the keys. The home screen and «🧾 Итоги
+    недели» open it while they show the reputation line; «🔄 Обновить цифры»
+    asks the sources again and redraws it (handlers._cb_reputation)."""
+    shown = {s.monitor for s in reputation.SOURCES if await monitors.is_on(db, config, s.monitor)}
+    data = await reputation.last(db) or {}
+    found = reputation.details(data, shown) if shown else []
+    when = _local(await db.get_setting(reputation.SENT_KEY), await get_report_tz(db, config))
+    title = t("<b>🔎 Репутация</b>")
+    if found and (week := reputation.week_of(data, shown)):
+        title += f" · {esc(week)}"
+    lines = [title, ""]
+    if found:
+        lines += [esc(line) for line in found]
+        if when:
+            lines.append(t("Обновлено: {when}").format(when=esc(when)))
+        lines.append("")
+    elif shown:
+        lines += [t("За неделю подключённые источники ничего не нашли.") if when
+                  else t("Цифр ещё нет — нажми «🔄 Обновить цифры»."), ""]
     words = await reputation.words(db)
-    lines = [
-        t("<b>🔎 Репутация</b>"),
-        "",
+    lines.append(
         t("🏷 Брендовые слова: {words}").format(words=esc(", ".join(words))) if words
-        else t("{icon} Брендовые слова не заданы — без них поиски не считаются").format(icon=monitors.WARNING),
-    ]
+        else t("{icon} Брендовые слова не заданы — без них поиски не считаются").format(icon=monitors.WARNING))
     rows = [[_button(t("🏷 Брендовые слова"), REP_WORDS)]]
     keys = []
     for source in reputation.SOURCES:
@@ -773,20 +793,17 @@ async def reputation_screen(db: Database, config: Config) -> Screen:
         lines.append(f"{icon} {esc(t(m.label))} — {esc(t(_REP_FROM[m.id]))}")
         keys.append(_button(f"🔑 {t(source.label)}", REP_KEYS[m.id]))
     rows += _rows(keys)
-    sent = await db.get_setting(reputation.SENT_KEY)
-    when = _local(sent, await get_report_tz(db, config))
     lines += [
-        t("Последний отчёт: {when}").format(when=esc(when)) if when else t("Отчёта ещё не было."),
         "",
-        t("Сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты открывали твои страницы — раз в "
-          "неделю, в «🧾 Итоги недели»; «📨 Отчёт сейчас» — подробно. Нужен свой сайт в Google Search Console, "
+        t("Сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты открывали твои страницы. Раз в "
+          "неделю цифры приходят в «🧾 Итоги недели», подробно — здесь. Нужен свой сайт в Google Search Console, "
           "Яндекс.Вебмастере или Cloudflare: без сайта этот раздел можно пропустить."),
         t("Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой, а редкие "
           "запросы Google не показывает — поиски по личному имени часто дают 0."),
         t("Я только читаю; ключи не показываю и в бэкап не кладу."),
     ]
-    if any([await monitors.is_on(db, config, s.monitor) for s in reputation.SOURCES]):
-        rows.append([_button(t("📨 Отчёт сейчас"), f"{REPUTATION}:now")])
+    if shown:
+        rows.append([_button(t("🔄 Обновить цифры"), f"{REPUTATION}:now")])
     rows.append(_back(CONNECTIONS, t("Подключения")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 

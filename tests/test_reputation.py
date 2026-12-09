@@ -1,7 +1,7 @@
 """Reputation (bot/reputation/): the sources against local servers that play
 Google, Yandex, Cloudflare and Bing, the numbers «🧾 Итоги недели» carries and
-the detailed report of «📨 Отчёт сейчас», each source's week, the keys from
-the chat."""
+the details on the 🔎 Репутация screen and «🔄 Обновить цифры», each
+source's week, the keys from the chat."""
 
 from __future__ import annotations
 
@@ -170,11 +170,11 @@ async def _connect(db, *monitor_ids):
         await db.set_setting(monitors.BY_ID[monitor_id].secret, f"key-{monitor_id}")
 
 
-async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, insert):
+async def test_the_report_says_what_the_sources_saw(config, db, sources):
     """Each source has its own week: the search engines give their data three
-    days late, Cloudflare a day — its week is the weekly summary's."""
-    now = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
-    today = now.date()
+    days late, Cloudflare a day — its week is the weekly summary's. What each
+    found is kept, so the screen says it in detail without asking again."""
+    today = date(2026, 11, 24)
     start, _, prev_start, _ = reputation.window(today)
     assert (start, prev_start) == (date(2026, 11, 15), date(2026, 11, 8))
     ai_start, _, ai_prev, _ = reputation.window(today, reputation.AI_LAG_DAYS)
@@ -185,25 +185,28 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
                                    prev_start: _week(92, 5)}
     sources["rep_ai"].weeks = {ai_start: _week(343, 0, {"ChatGPT-User": 200, "Perplexity-User": 100},
                                                {"foundyou.morgunov.tech": 250}), ai_prev: _week(76)}
-    # Dated from the same fixed day as the report: by the real clock a row «7 days ago»
-    # lands on 18.11 after midnight UTC — past the baseline window of today − 7 days.
-    insert("telegram", 1000, 7, now=now)
-    insert("telegram", 1120, 0, now=now)
     async with aiohttp.ClientSession() as session:
-        text, keep = await reputation.build(db, config, session, today)
-    assert text.splitlines()[0] == "🔎 Репутация за неделю · 17–23\xa0ноя"         # plain: no parse mode
-    assert "🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30" in text
-    assert "🤖 ИИ-ассистенты открывали твои страницы 343 раза (+351%) · ChatGPT-User 200, Perplexity-User 100 · " \
-           "чаще всего — foundyou.morgunov.tech\n   подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, " \
-           "не «AI Answer retrievals» из его панели" in text
-    assert "Поиски — за 15–21\xa0ноя: поисковики отдают данные с задержкой в 3 дня" in text
-    assert "👥 Подписчики: 1\xa0120, +120 за неделю" in text        # a number never breaks
-    assert "Яндекс" not in text                                            # not connected: not mentioned
-    assert json.loads(keep[reputation.LAST_KEY]) == {                   # for the home screen and the summary
+        data = await reputation.build(db, config, session, today)
+    kept = json.loads(json.dumps(data))                                 # as the database gives it back
+    assert kept == {
         "windows": {"rep_google": ["2026-11-15", "2026-11-21"], "rep_ai": ["2026-11-17", "2026-11-23"]},
-        "totals": {"rep_google": 120, "rep_ai": 343}, "before": {"rep_google": 92, "rep_ai": 76}, "failed": {}}
+        "totals": {"rep_google": 120, "rep_ai": 343}, "before": {"rep_google": 92, "rep_ai": 76}, "failed": {},
+        "details": {"rep_google": {"clicks": 8, "by": [["good pass", 40], ["foundyou", 30]], "where": []},
+                    "rep_ai": {"clicks": 0, "by": [["ChatGPT-User", 200], ["Perplexity-User", 100]],
+                               "where": [["foundyou.morgunov.tech", 250]]}}}
+    shown = {"rep_google", "rep_ai"}
+    assert reputation.details(kept, shown) == [
+        "🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30",
+        "🤖 ИИ-ассистенты открывали твои страницы 343 раза (+351%) · ChatGPT-User 200, Perplexity-User 100 · "
+        "чаще всего — foundyou.morgunov.tech\n   подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, "
+        "не «AI Answer retrievals» из его панели",
+        "Поиски — за 15–21\xa0ноя: поисковики отдают данные с задержкой в 3 дня",
+    ]
+    assert reputation.week_of(kept, shown) == "17–23\xa0ноя"
+    # A source switched off since is not said.
+    assert reputation.details(kept, {"rep_ai"})[0].startswith("🤖") and len(reputation.details(kept, {"rep_ai"})) == 1
     # The home screen and «🧾 Итоги недели» read it with the change, asking no source again.
-    await db.set_setting(reputation.LAST_KEY, keep[reputation.LAST_KEY])
+    await db.set_setting(reputation.LAST_KEY, json.dumps(data))
     assert await reputation.line(db, config) == \
         "🔎 Репутация 17–23\xa0ноя: ИИ-ассистенты — 343 (+351%) · поиски по бренду — 120 (+30%)"
     figures = await reputation.figures(db, config)
@@ -212,7 +215,7 @@ async def test_the_report_says_what_the_sources_saw(bot, config, db, sources, in
     assert sources["rep_google"].calls[0][:2] == ("key-rep_google", ["foundyou", "good pass"])
 
 
-async def test_a_zero_is_said_once_the_report_says_anything(bot, config, db, sources):
+async def test_a_zero_is_said_once_the_report_says_anything(config, db, sources):
     """Until 1.23.0 a week without brand searches left «Поиски — за …» standing over nothing."""
     today = date(2026, 11, 24)
     start, _, prev_start, _ = reputation.window(today)
@@ -222,40 +225,53 @@ async def test_a_zero_is_said_once_the_report_says_anything(bot, config, db, sou
     sources["rep_google"].weeks = {start: _week(0, 0), prev_start: _week(0, 0)}
     sources["rep_ai"].weeks = {ai_start: _week(179, 0, {"ChatGPT-User": 94}, {"s.example": 179}), ai_prev: _week(120)}
     async with aiohttp.ClientSession() as session:
-        text, _ = await reputation.build(db, config, session, today)
-    lines = text.splitlines()
+        data = await reputation.build(db, config, session, today)
+    lines = reputation.details(data, {"rep_google", "rep_ai"})
     assert "🔍 Google: 0 показов по брендовым запросам" in lines
     assert lines.index("🔍 Google: 0 показов по брендовым запросам") < lines.index("Поиски — за 15–21\xa0ноя: поисковики отдают данные с задержкой в 3 дня")
+    sources["rep_ai"].weeks = {}
+    async with aiohttp.ClientSession() as session:
+        data = await reputation.build(db, config, session, today)
+    assert reputation.details(data, {"rep_google", "rep_ai"}) == []      # zeros alone say nothing
 
 
 async def test_a_record_kept_before_the_windows_still_reads(db, config):
-    """A record of 1.21 has one start and end for every source."""
-    await _connect(db, "rep_ai")
-    await db.set_setting(reputation.LAST_KEY, json.dumps({
-        "start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_ai": 7}, "before": {}, "failed": {}}))
-    assert await reputation.line(db, config) == "🔎 Репутация 15–21\xa0ноя: ИИ-ассистенты — 7"
+    """A record of 1.21 has one start and end for every source; one before
+    1.32.0 has no details: the screen says the totals, without clicks."""
+    await _connect(db, "rep_ai", "rep_google")
+    record = {"start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_ai": 7, "rep_google": 12},
+              "before": {"rep_google": 10}, "failed": {}}
+    await db.set_setting(reputation.LAST_KEY, json.dumps(record))
+    assert await reputation.line(db, config) == \
+        "🔎 Репутация 15–21\xa0ноя: ИИ-ассистенты — 7 · поиски по бренду — 12 (+20%)"
+    assert reputation.details(record, {"rep_ai", "rep_google"})[0] == \
+        "🔍 Google: 12 показов по брендовым запросам (+20%)"
 
 
-async def test_nothing_to_say_is_silence(bot, config, db, sources):
+async def test_nothing_found_is_said_on_the_screen_not_in_a_message(bot, config, db, sources):
     await _connect(db, "rep_google")
     await db.set_setting(reputation.WORDS_KEY, "foundyou")
-    assert await reputation.send(bot, config, db) is False
+    screen = await ui.reputation_screen(db, config)
+    assert "Цифр ещё нет — нажми «🔄 Обновить цифры»." in screen.text
+    await reputation.update(db, config)
     assert bot.messages == [] and await db.get_setting(reputation.SENT_KEY)  # asked, and the numbers kept
+    screen = await ui.reputation_screen(db, config)
+    assert screen.text.startswith("<b>🔎 Репутация</b>\n\nЗа неделю подключённые источники ничего не нашли.\n")
 
 
 async def test_a_failing_source_and_missing_words_are_said(bot, config, db, sources):
     await _connect(db, "rep_google", "rep_yandex", "rep_ai")
     sources["rep_ai"].error = "rejected:403"
-    assert await reputation.send(bot, config, db)
-    (text,) = bot.messages
-    assert "⚠️ Google: не смог получить данные — не заданы брендовые слова" in text
-    assert "⚠️ Cloudflare: не смог получить данные — отвечает ошибкой 403" in text
-    assert buttons(bot.markups[0]) == {"open:rep": "🔎 Репутация"}
+    await reputation.update(db, config)
+    screen = await ui.reputation_screen(db, config)
+    assert "⚠️ Google: не смог получить данные — не заданы брендовые слова" in screen.text
+    assert "⚠️ Cloudflare: не смог получить данные — отвечает ошибкой 403" in screen.text
+    assert "Обновлено: " in screen.text and bot.messages == []
 
 
 async def test_refresh_asks_once_a_day_sends_nothing_and_needs_a_source(bot, config, db, sources):
     """The report day refreshes the numbers before «🧾 Итоги недели»: no
-    message of its own — the detailed report is «📨 Отчёт сейчас»."""
+    message of its own — the details are on the 🔎 Репутация screen."""
     now = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
     assert await reputation.refresh(config, db, now=now) is False           # nothing connected
     await _connect(db, "rep_ai")
@@ -320,7 +336,8 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     from bot import handlers
 
     screen = await ui.reputation_screen(db, config)
-    assert "🟠 Брендовые слова не заданы" in screen.text and "📨 Отчёт сейчас" not in str(screen.keyboard)
+    assert "🟠 Брендовые слова не заданы" in screen.text and "Обновить цифры" not in str(screen.keyboard)
+    assert "Цифр ещё нет" not in screen.text                              # nothing on: nothing to update
     # The words, then a key that the source refuses, then one it takes.
     context = make_context()
     update = make_update(callback=cb.REP_WORDS)
@@ -343,19 +360,20 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     assert await db.get_setting("rep_cloudflare_token") == "good-key"
     assert any("✅ Cloudflare подключён: seen" in text for text in update.effective_chat.sent)
     screen = await ui.reputation_screen(db, config)
-    assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "📨 Отчёт сейчас" in str(screen.keyboard)
+    assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "🔄 Обновить цифры" in str(screen.keyboard)
 
 
-async def test_report_now_says_it_is_on_the_way_and_answers_through_mute(make_update, make_context, bot, config,
-                                                                          db, sources):
-    """The owner pressed «📨 Отчёт сейчас» and saw nothing: the toast was gone
-    in a second, and Cloudflare took two minutes (1.20.4). Now a message says
-    the report is coming; a second press while it builds starts nothing; and
-    the report — an answer to a press — does not wait for /mute."""
+async def test_update_says_it_is_on_the_way_and_redraws_the_screen(make_update, make_context, bot, config,
+                                                                     db, sources):
+    """The owner pressed the report button and saw nothing: the toast was
+    gone in a second, and Cloudflare took two minutes (1.20.4). A message says
+    the numbers are coming; a second press while they come starts nothing;
+    then the screen shows them and the message goes — no report of its own
+    (until 1.32.0 one came as a message, and the details lived nowhere else)."""
     import asyncio
 
     from bot import callbacks as cb
-    from bot import handlers, notifier
+    from bot import handlers
 
     await _connect(db, "rep_ai")
     start, *_ = reputation.window(utcnow().date(), reputation.AI_LAG_DAYS)
@@ -368,30 +386,31 @@ async def test_report_now_says_it_is_on_the_way_and_answers_through_mute(make_up
         return await week(*args, **kwargs)
 
     sources["rep_ai"].week = slow
-    await notifier.set_mute(db, timedelta(hours=8))
     context = make_context()
-    first = asyncio.create_task(handlers.on_callback(make_update(callback=f"{cb.REPUTATION}:now"), context))
+    update = make_update(callback=f"{cb.REPUTATION}:now")
+    first = asyncio.create_task(handlers.on_callback(update, context))
     for _ in range(200):                       # the database answers from its own thread
         if bot.messages:
             break
         await asyncio.sleep(0.01)
-    assert bot.messages == ["⏳ Собираю отчёт о репутации и пришлю его сюда. Cloudflare отдаёт данные по запросу "
-                            "в секунду, так что это около двух минут на каждый сайт в нём."]
+    assert bot.messages == ["⏳ Обновляю цифры репутации. Cloudflare отдаёт данные по запросу в секунду, так что это "
+                            "около двух минут на каждый сайт в нём; экран выше обновится сам."]
     again = make_update(callback=f"{cb.REPUTATION}:now")
     await handlers.on_callback(again, context)
-    assert again.callback_query.answers == [{"text": "⏳ Уже собираю отчёт — пришлю, как будет готов",
+    assert again.callback_query.answers == [{"text": "⏳ Уже обновляю цифры — экран обновится сам",
                                              "show_alert": False}]
     release.set()
     await first
-    assert len(bot.messages) == 2 and bot.messages[1].startswith("🔎 Репутация за неделю")
-    assert await db.peek_notifications() == []                       # sent, not held for the end of the mute
+    assert len(bot.messages) == 1 and bot.deleted == [(config.admin_chat_id, 1)]     # the «⏳» is gone
+    assert "🤖 ИИ-ассистенты открывали твои страницы 12 раз · ChatGPT-User 12" in update.callback_query.edits[-1]
     # Without Cloudflare the sources answer in seconds, and the message says so.
     await db.set_setting(monitors.BY_ID["rep_ai"].secret, "")
     await _connect(db, "rep_yandex")
     await db.set_setting(reputation.WORDS_KEY, "foundyou")
-    await handlers.on_callback(make_update(callback=f"{cb.REPUTATION}:now"), context)
-    assert bot.messages[2] == "⏳ Собираю отчёт о репутации и пришлю его сюда через несколько секунд."
-    assert bot.messages[3] == "🔎 За неделю сказать нечего: подключённые источники ничего не нашли."
+    update = make_update(callback=f"{cb.REPUTATION}:now")
+    await handlers.on_callback(update, context)
+    assert bot.messages[1] == "⏳ Обновляю цифры репутации — несколько секунд."
+    assert "За неделю подключённые источники ничего не нашли." in update.callback_query.edits[-1]
 
 
 async def test_the_keys_never_leave_in_a_backup(db, tmp_path):

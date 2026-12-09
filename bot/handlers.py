@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import inspect
 import logging
@@ -14,7 +15,7 @@ from zoneinfo import ZoneInfo
 import aiohttp
 from telegram import Update
 from telegram.constants import ChatMemberStatus, ChatType, MessageOriginType, ParseMode
-from telegram.error import BadRequest, Conflict, NetworkError
+from telegram.error import BadRequest, Conflict, NetworkError, TelegramError
 from telegram.ext import (
     ApplicationHandlerStop,
     CallbackQueryHandler,
@@ -1256,30 +1257,31 @@ def _report_lock(context: ContextTypes.DEFAULT_TYPE) -> asyncio.Lock:
 
 
 async def _cb_reputation(press: _Press, context, args: list[str]) -> None:
-    """rep — the screen; rep:now — this week's report at once (a check that
-    the keys work, or a report on demand). Cloudflare answers one query a
-    second (bot/reputation/cloudflare.py, PAUSE), about two minutes a zone:
-    the press says so in a message of its own, since a toast is gone in a
-    second and the owner saw «nothing happened» (1.20.4)."""
+    """rep — the screen; rep:now — «🔄 Обновить цифры»: the sources asked
+    again and the screen redrawn with what they said (until 1.32.0 a report
+    of its own came as a message). Cloudflare answers one query a second
+    (bot/reputation/cloudflare.py, PAUSE), about two minutes a zone: the press
+    says so in a message of its own, since a toast is gone in a second and the
+    owner saw «nothing happened» (1.20.4); the message goes once the screen
+    shows the numbers."""
     config, db = _deps(context)
     if args == ["now"]:
         lock = _report_lock(context)
         if lock.locked():
-            await press.answer(t("⏳ Уже собираю отчёт — пришлю, как будет готов"))
+            await press.answer(t("⏳ Уже обновляю цифры — экран обновится сам"))
             return
         async with lock:
             await press.answer()
             slow = await monitors.is_on(db, config, "rep_ai")
-            await context.bot.send_message(chat_id=config.admin_chat_id, text=t(
-                "⏳ Собираю отчёт о репутации и пришлю его сюда. Cloudflare отдаёт данные по запросу в секунду, "
-                "так что это около двух минут на каждый сайт в нём."
-            ) if slow else t("⏳ Собираю отчёт о репутации и пришлю его сюда через несколько секунд."))
-            if not await reputation.send(context.bot, config, db, asked=True):
-                await context.bot.send_message(
-                    chat_id=config.admin_chat_id,
-                    text=t("🔎 За неделю сказать нечего: подключённые источники ничего не нашли."),
-                )
-        return
+            wait = await context.bot.send_message(chat_id=config.admin_chat_id, text=t(
+                "⏳ Обновляю цифры репутации. Cloudflare отдаёт данные по запросу в секунду, так что это около "
+                "двух минут на каждый сайт в нём; экран выше обновится сам."
+            ) if slow else t("⏳ Обновляю цифры репутации — несколько секунд."))
+            try:
+                await reputation.update(db, config)
+            finally:
+                with contextlib.suppress(TelegramError):
+                    await context.bot.delete_message(chat_id=config.admin_chat_id, message_id=wait.message_id)
     await _show(press.query, await ui.reputation_screen(db, config))
 
 

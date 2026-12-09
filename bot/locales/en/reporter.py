@@ -112,15 +112,15 @@ STRINGS: dict[str, str] = {
     "{n} на технический адрес": "{n} to a technical address",
     "строки в TofsDevOps": "lines to TofsDevOps",
     "цифры на сайт": "counts to the site",
-    # --- bot/reputation/: the weekly reputation report
+    # --- bot/reputation/: the reputation numbers and their details
     "Яндекс": "Yandex",
     "🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}":
         "🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} on brand queries{change}",
+    "🔍 {source}: {shows} {shows_word} по брендовым запросам{change}": "🔍 {source}: {shows} {shows_word} on brand queries{change}",
     "🤖 ИИ-ассистенты открывали твои страницы {n} {times}{change}": "🤖 AI assistants opened your pages {n} {times}{change}",
     "чаще всего — {host}": "most often — {host}",
     "подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, не «AI Answer retrievals» из его панели":
         "a count of requests by AI-assistant user agents in Cloudflare, not the «AI Answer retrievals» of its dashboard",
-    "👥 Подписчики: {total}, {delta} за неделю": "👥 Followers: {total}, {delta} this week",
     "это не тот ключ или он не читается": "it is not the right key, or it cannot be read",
     "у ключа нет доступа ни к одному сайту": "the key has access to no site",
     "не заданы брендовые слова": "no brand words are set",
@@ -144,7 +144,6 @@ STRINGS: dict[str, str] = {
         "ChatGPT, Perplexity and other AI assistants opened your pages. It needs a site of your own in Google "
         "Search Console, Yandex Webmaster or Cloudflare: brand words and an access key to the source, 5–10 minutes per "
         "source — button below. No site — skip it, I won't remind you again.",
-    "🔎 Репутация за неделю · {period}": "🔎 Reputation this week · {period}",
     "🔎 Репутация {period}: {parts}": "🔎 Reputation {period}: {parts}",
     "поиски по бренду": "brand searches",
     "🔍 {sources}: 0 показов по брендовым запросам": "🔍 {sources}: 0 impressions for brand queries",

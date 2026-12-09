@@ -18,7 +18,7 @@ from botkit.redact import redact, without_query
 from telegram import Bot
 
 from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
-from bot.callbacks import CONNECTIONS, DYNAMICS, SECURITY, STATUS, WATCHDOG
+from bot.callbacks import CONNECTIONS, DYNAMICS, REPUTATION, SECURITY, STATUS, WATCHDOG
 from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, known_secrets, parse_utc, utcnow
@@ -224,7 +224,7 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
     held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
     explain = not await db.get_setting(summary.MARK_EXPLAINED_KEY)
     text = await summary.build(db, config, explain=explain)
-    if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=_report_actions(config),
+    if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=await _report_actions(db, config),
                            no_preview=True, asked=asked, html=True) and explain and summary.MARK in text:
         await db.set_setting(summary.MARK_EXPLAINED_KEY, "1")    # 🎯 is said once, then ❓ Значки has it
     chart = None if held else await _build_chart_png(db)
@@ -232,13 +232,15 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
         await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))
 
 
-def _report_actions(config: Config) -> tuple[str, ...]:
-    """The row under the report: the screens it leads to — 🔌 Подключения
+async def _report_actions(db: Database, config: Config) -> tuple[str, ...]:
+    """The buttons under the report: the screens it leads to — 🔌 Подключения
     first while no network is connected (the report then says «кнопка ниже»),
     then 🩺 Все статусы: the report names the problems, the statuses show
-    the green ones too."""
+    the green ones too; 🔎 Репутация while the report has its numbers — the
+    details are on that screen (1.32.0)."""
     first = () if config.enabled_platforms else (CONNECTIONS,)
-    return first + (STATUS, DYNAMICS, SECURITY)
+    last = (REPUTATION,) if await summary.has_reputation(db, config) else ()
+    return first + (STATUS, DYNAMICS, SECURITY) + last
 
 
 async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOutcome) -> None:

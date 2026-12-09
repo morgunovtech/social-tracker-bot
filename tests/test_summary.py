@@ -275,6 +275,26 @@ async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
 
 
 
+async def test_the_report_with_reputation_leads_to_its_details(bot, config, db, insert):
+    """The report's «🔎 Репутация» is a line a figure; the details — the
+    queries, the assistants — are on the 🔎 Репутация screen, and the row
+    under the report opens it while the section is there. Four buttons go
+    two a row: four in one are cut on a phone (1.32.0)."""
+    insert("telegram", 1000, 0)
+    await db.set_setting("rep_cloudflare_token", "cf")
+    await db.set_setting(reputation.LAST_KEY, _ai_week())
+    await scheduler.send_report(bot, config, db)
+    assert "<b>🔎 Репутация</b>" in bot.messages[0]
+    rows = [[b.callback_data for b in row] for row in bot.markups[0].inline_keyboard]
+    assert rows == [["open:st", "open:dyn"], ["open:sec", "open:rep"]]
+    # All zero: no section, and no button to it.
+    await db.set_setting(reputation.LAST_KEY, json.dumps({**json.loads(_ai_week()), "totals": {"rep_ai": 0}}))
+    await scheduler.send_report(bot, config, db)
+    assert "🔎" not in bot.messages[1]
+    assert [[b.callback_data for b in row] for row in bot.markups[1].inline_keyboard] == [
+        ["open:st", "open:dyn", "open:sec"]]
+
+
 async def test_a_held_report_comes_back_as_html(bot, config, db, insert):
     """A mute holds the scheduled report: the digest shows its title without
     tags, and «ℹ️ N» brings it back as the HTML it was."""
