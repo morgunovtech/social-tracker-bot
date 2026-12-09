@@ -184,13 +184,21 @@ async def _channel(db: Database, config: Config, tz, since: datetime, until: dat
     return _section(t("📣 Канал"), lines)
 
 
+async def _reputation_figures(db: Database, config: Config) -> list[reputation.Figure]:
+    """The last reputation numbers that are not zero — a zero every week says nothing."""
+    return [figure for figure in await reputation.figures(db, config) if figure.total]
+
+
+async def has_reputation(db: Database, config: Config) -> bool:
+    """The report has a «🔎 Репутация» section: its row of buttons then opens
+    the screen with the details (scheduler._report_actions)."""
+    return bool(await _reputation_figures(db, config))
+
+
 async def _reputation(db: Database, config: Config, week: tuple[date, date]) -> list[str]:
-    """The last reputation numbers that are not zero — a zero every week says
-    nothing; a source whose week is not the report's says which it is."""
+    """The reputation numbers; a source whose week is not the report's says which it is."""
     lines = []
-    for figure in await reputation.figures(db, config):
-        if not figure.total:
-            continue
+    for figure in await _reputation_figures(db, config):
         lines.append(esc(f"{figure.name[:1].upper()}{figure.name[1:]} — {_fmt(figure.total)}{figure.change}"))
         if (figure.start, figure.end) != week:
             note = t("за {period}: поисковики отдают данные с задержкой") if figure.search else t("за {period}")

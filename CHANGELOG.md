@@ -2,6 +2,15 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.32.0 — 2026-12-09
+
+**The reputation details are one tap from the line you see.** The home screen and «🧾 Итоги недели» showed one reputation line, and the details — the top queries, the AI assistants, the most visited site — came only as a message of their own from «📨 Отчёт сейчас», three screens deep in 🔌 Подключения. Now they live on the 🔎 Репутация screen, and both places lead there.
+
+- **🔎 Репутация shows the last week in detail**: a line a source (queries with clicks and the top ones, the assistants by agent and the most visited site), why a source did not answer, and whose week is late; then the sources, the brand words and the keys as before. The bot keeps what each source found with its numbers (`rep_last`), so the screen asks nothing again; a record from before this version shows the totals until the next report day.
+- **«🔄 Обновить цифры» replaces «📨 Отчёт сейчас»**: it asks the sources, redraws the screen in place and deletes its «⏳» message — no report of its own any more. The follower growth that message carried is on the home screen already.
+- **Home screen**: while it shows the reputation line, a «🔎 Репутация» button sits beside «📈 Динамика» and «🛡 Безопасность»; a failed source no longer adds a second «⚠️ 🔎 Репутация» on top then.
+- **«🧾 Итоги недели»**: while the report has a «🔎 Репутация» section, a button under it opens the details. More than three buttons under a message now go two a row — four in one were cut on a phone.
+
 ## 1.31.0 — 2026-12-09
 
 **No comment left without your answer or reaction.** In the Telegram channel, on YouTube, on Instagram and in your GitHub repositories, the bot keeps a list of the comments you have neither answered nor reacted to, and once a day, with the daily check, one 🟠 message names those that have crossed 8 hours without an answer since the last reminder, with a count of the older ones still waiting — never a message per comment, and no message when nothing new is late. The bot publishes nothing itself ([how it works](docs/connect/replies.en.md)).

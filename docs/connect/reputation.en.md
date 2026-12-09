@@ -2,7 +2,7 @@
 
 🇷🇺 [По-русски](reputation.md) · [All connections](../SETUP.en.md#the-other-connections)
 
-Once a week, in «🧾 Weekly summary»: how often people searched Google and Yandex for you and your products, and how often ChatGPT, Claude, Perplexity and other assistants opened your pages. **It is only for a site of your own** — verified in Google Search Console or Yandex Webmaster, or served through Cloudflare. Without a site you can skip this. The detailed report — the top queries, the assistants, the sites — is on the «📨 Report now» button of the 🔎 Reputation screen.
+Once a week, in «🧾 Weekly summary»: how often people searched Google and Yandex for you and your products, and how often ChatGPT, Claude, Perplexity and other assistants opened your pages. **It is only for a site of your own** — verified in Google Search Console or Yandex Webmaster, or served through Cloudflare. Without a site you can skip this. The details — the top queries, the assistants, the most visited site — are on the 🔎 Reputation screen: the «🔎 Reputation» button on the home screen and the one under «🧾 Weekly summary» open it.
 
 ## How long it takes and what you need
 
@@ -33,11 +33,11 @@ First, in the bot: 🔌 Connections → 🔎 Reputation → «🏷 Brand words»
 2. Permissions: «Zone → Zone → Read» and «Zone → Analytics → Read»; «Zone Resources» — your zones.
 3. In the bot: «🔑 Cloudflare» → send the token.
 
-The bot tests every key with a trial request and deletes the message at once. «📨 Report now» sends the week: in seconds from Google and Yandex, in about two minutes per site from Cloudflare, since it gives its data one query a second. The bot says so while the report is being built.
+The bot tests every key with a trial request and deletes the message at once. «🔄 Update the numbers» asks the sources about the week and shows it on the same screen: in seconds from Google and Yandex, in about two minutes per site from Cloudflare, since it gives its data one query a second. The bot says so while the numbers are coming, and deletes that message once the screen is updated.
 
 ## What the bot reads and where it goes
 
-On the report days, once a day before the report, and on «📨 Report now»: from Search Console, the list of your sites and the queries that match your brand words, for two weeks; from Webmaster, your sites and their top queries for two weeks (the brand words never leave — they are matched on your side); from Cloudflare, your zones and one request count per AI assistant per day for two weeks. The keys are kept in the bot's database and never reach the backup or the log.
+On the report days, once a day before the report, and on «🔄 Update the numbers»: from Search Console, the list of your sites and the queries that match your brand words, for two weeks; from Webmaster, your sites and their top queries for two weeks (the brand words never leave — they are matched on your side); from Cloudflare, your zones and one request count per AI assistant per day for two weeks. The keys are kept in the bot's database and never reach the backup or the log.
 
 ## How to switch it off and remove it
 

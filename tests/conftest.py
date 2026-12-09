@@ -96,6 +96,7 @@ class FakeBot:
         self.messages.append(text)
         self.silent.append(bool(kwargs.get("disable_notification")))
         self.markups.append(kwargs.get("reply_markup"))
+        return SimpleNamespace(message_id=len(self.messages))
 
     async def send_photo(self, chat_id, photo, caption=None, **kwargs):
         self.photos.append({"photo": photo, "caption": caption, "silent": bool(kwargs.get("disable_notification"))})

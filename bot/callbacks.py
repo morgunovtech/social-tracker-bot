@@ -33,7 +33,7 @@ CHANNEL_PICK = f"{CONNECTIONS}:pick"
 COMMENTS = "cm"
 CHANNEL = "ch"
 WATCHDOG = "wd"          # ⏱ Сторож: wd | wd:test | wd:off[:yes]
-REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now
+REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now («🔄 Обновить цифры»)
 LEAKS = "leak"           # 🔓 Утечки почты (bot/monitors/leaks.py): leak | leak:now
 LINKCHECK = "lc"        # 🔗 Проверка ссылок (bot/linkcheck/): lc | lc:off:<source>
 SUMMARY = "sum"          # 🧾 Итоги недели: the weekly report now, below the home screen
@@ -107,11 +107,16 @@ SCREEN_LABELS = {
 }
 
 
+# The most buttons one row under a message holds.
+PER_ROW = 3
+
+
 def actions_markup(
     screens: Iterable[str] = (), *, mute: bool = False, monitor: str | None = None
 ) -> InlineKeyboardMarkup | None:
     """The row under an alert: the screens it leads to, «🔕 Помолчать 8 ч» for one
-    that may wait, and «⚙️ Не присылать такие» for the monitor that sent it."""
+    that may wait, and «⚙️ Не присылать такие» for the monitor that sent it.
+    More than three buttons go two a row: four in one are cut on a phone."""
     row = [
         InlineKeyboardButton(t(SCREEN_LABELS[screen]), callback_data=f"{OPEN}:{screen}")
         for screen in screens
@@ -119,7 +124,7 @@ def actions_markup(
     ]
     if mute:
         row.append(InlineKeyboardButton(t("🔕 Помолчать 8 ч"), callback_data=MUTE_QUICK))
-    rows = [row] if row else []
+    rows = [row[i:i + 2] for i in range(0, len(row), 2)] if len(row) > PER_ROW else [row] if row else []
     if monitor:
         rows.append([InlineKeyboardButton(t("⚙️ Не присылать такие"), callback_data=f"{MONITORS}:{monitor}:off")])
     return InlineKeyboardMarkup(rows) if rows else None

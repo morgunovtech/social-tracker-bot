@@ -3,16 +3,15 @@
 Metrics, not incidents (BOT_PRINCIPLES, «Кто за что отвечает»). Once a week,
 on the report days, the connected sources are asked (refresh) and their
 numbers become the «🔎 Репутация» of «🧾 Итоги недели» (bot/summary.py) —
-one weekly report, not a message of its own beside it. «📨 Отчёт сейчас» on
-🔎 Репутация sends the detailed report on demand:
+one weekly report, not a message of its own beside it. The details stay on
+the 🔎 Репутация screen (bot/ui.py, details()), which the home screen and
+the weekly report open; «🔄 Обновить цифры» there asks the sources again:
 
-    🔎 Репутация за неделю · 24–30 ноя
     🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30
     🔍 Яндекс: 15 показов, 2 клика · «foundyou» 10
     🤖 ИИ-ассистенты открывали страницы 343 раза (+351%) · ChatGPT-User 200, Perplexity-User 100
        подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, не «AI Answer retrievals» из его панели
     Поиски — за 21–27 ноя: поисковики отдают данные с задержкой в 3 дня
-    👥 Подписчики: 16 860, +120 за неделю
 
 Each source has its week: Cloudflare's is the weekly report's (the seven
 whole days that ended yesterday), the search engines' ends three days
@@ -34,7 +33,6 @@ signs of breakage.
 from __future__ import annotations
 
 import json
-import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from types import ModuleType
@@ -42,7 +40,7 @@ from types import ModuleType
 import aiohttp
 from telegram import Bot
 
-from bot import callbacks, monitors, notifier, platforms
+from bot import callbacks, monitors, notifier
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
@@ -52,16 +50,16 @@ from bot.reporter import period
 from bot.reputation import cloudflare, google, yandex
 from bot.reputation.base import Failure, Week
 
-logger = logging.getLogger(__name__)
-
 WORDS_KEY = "rep_brand_words"
 SENT_KEY = "rep_sent_at"
 OFFERED_KEY = "rep_offered"  # the report was offered once (offer_once)
-# The last numbers, for the home screen (bot/attention.py, bot/ui.py) and
-# «🧾 Итоги недели» (bot/summary.py): {"windows": {monitor: [start, end]} —
-# each source's week (1.21 kept one "start"/"end" for all) —, "totals":
-# {monitor: n}, "before": {monitor: n} — the week before, when the source
-# still had it —, "failed": {monitor: code}}. Codes and numbers, never
+# The last numbers, for the home screen (bot/attention.py, bot/ui.py),
+# «🧾 Итоги недели» (bot/summary.py) and the 🔎 Репутация screen:
+# {"windows": {monitor: [start, end]} — each source's week (1.21 kept one
+# "start"/"end" for all) —, "totals": {monitor: n}, "before": {monitor: n} —
+# the week before, when the source still had it —, "failed": {monitor: code},
+# "details": {monitor: {"clicks": n, "by": [[name, n], …], "where": [[host, n]]}}
+# — what the total is made of, since 1.32.0}. Codes, names and numbers, never
 # finished text, so it reads in the chat language of the day.
 LAST_KEY = "rep_last"
 # The offer waits this long after the first collection: a fresh install
@@ -136,12 +134,16 @@ def _plain(pairs: list[tuple[str, int]]) -> str:
     return ", ".join(f"{name} {grouped(count)}" for name, count in pairs)
 
 
-def search_line(label: str, now: Week, before: Week | None) -> str:
-    head = t("🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}").format(
-        source=t(label), shows=grouped(now.total), shows_word=plural(now.total, "показ", "показа", "показов"),
-        clicks=grouped(now.clicks), clicks_word=plural(now.clicks, "клик", "клика", "кликов"),
-        change=_pct(now.total, before.total if before else None),
-    )
+def search_line(label: str, now: Week, before: Week | None, clicks: bool = True) -> str:
+    """clicks=False — a record kept before 1.32.0, which has no clicks to say."""
+    shows = dict(source=t(label), shows=grouped(now.total),
+                 shows_word=plural(now.total, "показ", "показа", "показов"),
+                 change=_pct(now.total, before.total if before else None))
+    if clicks:
+        head = t("🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}").format(
+            clicks=grouped(now.clicks), clicks_word=plural(now.clicks, "клик", "клика", "кликов"), **shows)
+    else:
+        head = t("🔍 {source}: {shows} {shows_word} по брендовым запросам{change}").format(**shows)
     return head + (f" · {_quoted(now.top())}" if now.by else "")
 
 
@@ -159,22 +161,6 @@ def ai_line(now: Week, before: Week | None) -> str:
     note = t("подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, не «AI Answer retrievals» из его панели")
     return head + "".join(f" · {p}" for p in parts) + f"\n   {note}"
 
-
-
-async def followers_line(db: Database, config: Config, today: date) -> str:
-    now_total, before_total = 0, 0
-    for platform in platforms.enabled(config):
-        latest = await db.get_latest(platform.id)
-        if latest is None:
-            continue
-        before = await db.get_on_or_before(platform.id, today - timedelta(days=7), 3)
-        now_total += latest["count"]
-        before_total += before["count"] if before else latest["count"]
-    if not now_total:
-        return ""
-    delta = now_total - before_total
-    return t("👥 Подписчики: {total}, {delta} за неделю").format(
-        total=grouped(now_total), delta=f"{'+' if delta >= 0 else '−'}{grouped(abs(delta))}")
 
 
 def reason(code: str, seen: str = "") -> str:
@@ -200,25 +186,22 @@ def failure_line(label: str, code: str) -> str:
     return t("⚠️ {source}: не смог получить данные — {reason}").format(source=t(label), reason=reason(code))
 
 
-async def build(db: Database, config: Config, session: aiohttp.ClientSession, today: date | None = None,
-                ) -> tuple[str, dict]:
-    """The report's text ('' when there is nothing to say) and what to keep
-    for the next one."""
+async def build(db: Database, config: Config, session: aiohttp.ClientSession, today: date | None = None) -> dict:
+    """Ask every source that is on: the record kept as LAST_KEY, which
+    details() and figures() read."""
     today = today or utcnow().date()
     brand = await words(db)
-    windows: dict[str, tuple[date, date]] = {}
-    lines: list[str] = []
+    windows: dict[str, list[str]] = {}
     totals: dict[str, int] = {}
     previous: dict[str, int] = {}
     failed: dict[str, str] = {}
-    said = False
-    zero: list[str] = []
+    details: dict[str, dict] = {}
     for source in SOURCES:
         if not await monitors.is_on(db, config, source.monitor):
             continue
         secret = await db.get_setting(monitors.BY_ID[source.monitor].secret) or ""
         start, end, prev_start, prev_end = window(today, source.lag)
-        windows[source.monitor] = (start, end)
+        windows[source.monitor] = [start.isoformat(), end.isoformat()]
         try:
             if source.needs_words and not brand:
                 raise Failure("no_words")
@@ -229,68 +212,80 @@ async def build(db: Database, config: Config, session: aiohttp.ClientSession, to
                 before = None     # the previous week out of reach (a short retention): no change said
         except Failure as e:
             failed[source.monitor] = e.code
-            lines.append(failure_line(source.label, e.code))
-            said = True
             continue
         except (aiohttp.ClientError, TimeoutError) as e:
             failed[source.monitor] = "timeout" if isinstance(e, TimeoutError) else "connect"
-            lines.append(failure_line(source.label, failed[source.monitor]))
-            said = True
             continue
         totals[source.monitor] = now.total
         if before is not None:
             previous[source.monitor] = before.total
-        if not now.total:
+        details[source.monitor] = {"clicks": now.clicks, "by": now.top(), "where": now.top(1, "where")}
+    return {"windows": windows, "totals": totals, "before": previous, "failed": failed, "details": details}
+
+
+def details(data: dict, shown: set[str]) -> list[str]:
+    """The last report in detail, a line a source, for the 🔎 Репутация
+    screen: what each source found, why one did not answer, and whose week
+    is late. shown — the sources on now; [] when none of them has a line."""
+    lines: list[str] = []
+    zero: list[str] = []
+    stored = data.get("details") or {}
+    totals = data.get("totals") or {}
+    before = data.get("before") or {}
+    for source in SOURCES:
+        m = source.monitor
+        if m not in shown:
+            continue
+        if m in (data.get("failed") or {}):
+            lines.append(failure_line(source.label, data["failed"][m]))
+            continue
+        if m not in totals:
+            continue
+        if not totals[m]:
             zero.append(t(source.label))
             continue
-        said = True
-        lines.append(ai_line(now, before) if source.monitor == "rep_ai" else search_line(source.label, now, before))
-    if said and zero:
+        kept = stored.get(m) or {}
+        now = Week(total=totals[m], clicks=kept.get("clicks", 0),
+                   by=dict(kept.get("by") or []), where=dict(kept.get("where") or []))
+        was = Week(total=before[m]) if m in before else None
+        lines.append(ai_line(now, was) if m == "rep_ai" else search_line(source.label, now, was, "clicks" in kept))
+    if zero and lines:
         # A zero is said once the report says anything: until 1.23.0 «Поиски — за …» stood over nothing.
         lines.append(t("🔍 {sources}: 0 показов по брендовым запросам").format(sources=", ".join(zero)))
-    keep = {LAST_KEY: json.dumps({
-        "windows": {m: [a.isoformat(), b.isoformat()] for m, (a, b) in windows.items()},
-        "totals": totals, "before": previous, "failed": failed})}
-    if not said:
-        return "", keep
-    followers = await followers_line(db, config, today)
-    # Plain text like every proactive message: a tag here reached the chat as
-    # «<b>…</b>» in the first live report. Each source's week is said: the
-    # search engines' ends three days earlier than Cloudflare's.
-    ai = windows.get("rep_ai")
-    searches = next((w for m, w in windows.items() if m != "rep_ai"), None)
-    head = t("🔎 Репутация за неделю · {period}").format(period=period(*(ai or searches)))
-    note = [t("Поиски — за {period}: поисковики отдают данные с задержкой в {n} дня").format(
-        period=period(*searches), n=LAG_DAYS)] if ai and searches and searches != ai else []
-    return "\n".join([head, "", *lines, *note, *([followers] if followers else [])]), keep
+    if not lines:
+        return []
+    # Whose week is late is said only over a search engine's numbers, not over its failure.
+    ai = _window(data, "rep_ai") if "rep_ai" in shown else None
+    searches = next((w for m in ("rep_google", "rep_yandex") if m in shown and m in totals and (w := _window(data, m))),
+                    None)
+    if ai and searches and searches != ai:
+        lines.append(t("Поиски — за {period}: поисковики отдают данные с задержкой в {n} дня").format(
+            period=period(*searches), n=LAG_DAYS))
+    return lines
 
 
-async def _fetch(db: Database, config: Config, session: aiohttp.ClientSession | None,
-                 today: date | None, at: datetime | None = None) -> str:
-    """Ask the sources, keep the numbers (LAST_KEY) and when (SENT_KEY); the report's text."""
+def week_of(data: dict, shown: set[str]) -> str:
+    """«24–30 ноя»: the report's week, as the screen's title says it —
+    Cloudflare's when it is on (the weekly report's), else the search engines'."""
+    for m in ("rep_ai", "rep_google", "rep_yandex"):
+        if m in shown and (w := _window(data, m)):
+            return period(*w)
+    return ""
+
+
+async def update(db: Database, config: Config, session: aiohttp.ClientSession | None = None,
+                 today: date | None = None, at: datetime | None = None) -> None:
+    """Ask the sources, keep the numbers (LAST_KEY) and when (SENT_KEY):
+    «🔄 Обновить цифры» on 🔎 Репутация, and refresh() on the report days."""
     own = session is None
     session = session or aiohttp.ClientSession()
     try:
-        text, keep = await build(db, config, session, today)
+        data = await build(db, config, session, today or await _local_today(db, config))
     finally:
         if own:
             await session.close()
     await db.set_setting(SENT_KEY, (at or utcnow()).isoformat())
-    for key, value in keep.items():
-        await db.set_setting(key, value)
-    return text
-
-
-async def send(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession | None = None,
-               asked: bool = False) -> bool:
-    """«📨 Отчёт сейчас» on 🔎 Репутация: the detailed report — the queries,
-    the assistants, the site — now; True when one went out. An answer to a
-    press, so it comes even during /mute."""
-    text = await _fetch(db, config, session, await _local_today(db, config))
-    if not text:
-        logger.info("Reputation report: nothing to say this week")
-        return False
-    return await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(callbacks.REPUTATION,), asked=asked)
+    await db.set_setting(LAST_KEY, json.dumps(data))
 
 
 async def _local_today(db: Database, config: Config) -> date:
@@ -301,8 +296,8 @@ async def refresh(config: Config, db: Database, session: aiohttp.ClientSession |
                   now: datetime | None = None) -> bool:
     """Before the weekly report, on its days: the sources asked again, once a
     day at most, so the report's «🔎 Репутация» is of its own week. Nothing is
-    sent — the numbers are the report's (summary.py); the detailed report is
-    «📨 Отчёт сейчас». True when the sources were asked."""
+    sent — the numbers are the report's (summary.py) and the 🔎 Репутация
+    screen's. True when the sources were asked."""
     if not any([await monitors.is_on(db, config, s.monitor) for s in SOURCES]):
         return False
     tz = await notifier.owner_tz(db, config)
@@ -314,7 +309,7 @@ async def refresh(config: Config, db: Database, session: aiohttp.ClientSession |
             return False
     except ValueError:
         pass
-    await _fetch(db, config, session, today, now)
+    await update(db, config, session, today, now)
     return True
 
 

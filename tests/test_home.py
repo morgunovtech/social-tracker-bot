@@ -103,6 +103,25 @@ async def test_a_problem_on_a_screen_home_has_no_button_for_gets_one(db, config,
     assert "Cloudflare" not in screen.text and screen.keyboard.inline_keyboard[0][0].callback_data == "now"
 
 
+async def test_the_reputation_line_has_a_button_to_its_details(db, config, insert):
+    """The owner saw «🔎 Репутация …» on the home screen and could not find the
+    details: they were behind 🔌 Подключения → 🔎 Репутация → «📨 Отчёт сейчас»
+    (until 1.32.0). The line now comes with a button to the screen that shows
+    them — one button: a failed source no longer adds «⚠️ 🔎 Репутация» on top."""
+    insert("telegram", 1000, 0)
+    screen = await ui.home(db, config)
+    assert "rep" not in buttons(screen.keyboard)                           # nothing connected: no button
+    await db.set_setting("rep_cloudflare_token", "cf")
+    await db.set_setting("rep_yandex_token", "y0_token")
+    await db.set_setting(reputation.LAST_KEY, json.dumps({
+        "start": "2026-11-21", "end": "2026-11-27", "totals": {"rep_ai": 223}, "failed": {"rep_yandex": "yandex_rights"}}))
+    screen = await ui.home(db, config)
+    assert "🔎 Репутация 21–27\xa0ноя: ИИ-ассистенты — 223" in screen.text
+    rows = [[b.callback_data for b in row] for row in screen.keyboard.inline_keyboard]
+    assert rows[0] == ["now"] and ["dyn", "sec", "rep"] in rows
+    assert sum(row.count("rep") for row in rows) == 1
+
+
 async def test_the_mailbox_that_refuses_its_password_is_said(db, config, insert):
     from bot import mailbox
 

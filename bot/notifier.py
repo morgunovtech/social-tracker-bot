@@ -296,7 +296,7 @@ async def send(
     html: bool = False,
 ) -> bool:
     """Deliver now, silently unless CRITICAL, or queue for the digest.
-    asked: the owner's own press asked for it (📨 Отчёт сейчас) — an answer,
+    asked: the owner's own press asked for it («🧾 Итоги недели») — an answer,
     not a notification, so it never waits for quiet hours or /mute. html:
     the text is Telegram HTML (the weekly report); everything else is plain.
     True when delivered or queued; a Telegram error propagates — unless

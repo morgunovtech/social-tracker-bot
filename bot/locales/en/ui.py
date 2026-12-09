@@ -284,9 +284,10 @@ STRINGS: dict[str, str] = {
     "🏷 Брендовые слова": "🏷 Brand words",
     "Search Console — брендовые запросы": "Search Console — brand queries",
     "Вебмастер — брендовые запросы": "Yandex.Webmaster — brand queries",
-    "Последний отчёт: {when}": "Last report: {when}",
-    "Отчёта ещё не было.": "No report yet.",
-    "📨 Отчёт сейчас": "📨 Report now",
+    "Обновлено: {when}": "Updated: {when}",
+    "За неделю подключённые источники ничего не нашли.": "The connected sources found nothing this week.",
+    "Цифр ещё нет — нажми «🔄 Обновить цифры».": "No numbers yet — tap «🔄 Update the numbers».",
+    "🔄 Обновить цифры": "🔄 Update the numbers",
     (
         "🏷 Пришли через запятую, как тебя и твои продукты ищут: имя и фамилию (обоими алфавитами, если так ищут), "
         "названия продуктов и сайтов — например: Семён Моргунов, Semyon Morgunov, FoundYou, Fingerprint. "
@@ -682,7 +683,7 @@ STRINGS: dict[str, str] = {
     "Помолчать несколько часов днём — «🔕 Помолчать…» на главной.": "To mute for a few hours in the daytime — «🔕 Mute…» on the home screen.",
     "Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку я не открываю.": "Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself.",
     "Просмотры, пересылки и цитирование Telegram боту не сообщает — они в статистике канала (в канале: ⋮ → Статистика).": "Telegram does not tell a bot about views, forwards and citations — they are in the channel's statistics (in the channel: ⋮ → Statistics).",
-    "Сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты открывали твои страницы — раз в неделю, в «🧾 Итоги недели»; «📨 Отчёт сейчас» — подробно. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере или Cloudflare: без сайта этот раздел можно пропустить.": "How many times people searched for you and your products and how many times AI assistants opened your pages — once a week, in «🧾 Weekly summary»; «📨 Report now» — in detail. It needs a site of your own in Google Search Console, Yandex Webmaster or Cloudflare: without a site you can skip this section.",
+    "Сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты открывали твои страницы. Раз в неделю цифры приходят в «🧾 Итоги недели», подробно — здесь. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере или Cloudflare: без сайта этот раздел можно пропустить.": "How many times people searched for you and your products and how many times AI assistants opened your pages. Once a week the numbers come in «🧾 Weekly summary», in detail — here. It needs a site of your own in Google Search Console, Yandex Webmaster or Cloudflare: without a site you can skip this section.",
     "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам.": "A watchdog is a service I check in with after every daily collection; when I miss it, it writes to you itself.",
     "Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: ⚙️ Настройки → 🌍 Часовой пояс.": "The hours below are UTC. To pick by your own clock, set a zone: ⚙️ Settings → 🌍 Time zone.",
     "Я только читаю; ключи не показываю и в бэкап не кладу.": "I only read; I never show the keys or put them in the backup.",
