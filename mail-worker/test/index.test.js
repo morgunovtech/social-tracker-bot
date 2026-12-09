@@ -72,6 +72,27 @@ test("stores a parsed mail and serves it oldest first", async () => {
   assert.equal([...env.EVENTS.ttl.values()][0], 14 * 24 * 3600);
 });
 
+test("a failed KV write leaves the handler, so the sender delivers the mail again", async () => {
+  // Cloudflare turns an error that leaves email() into a temporary 4xx for the
+  // sending server. A handler that swallowed it would accept the mail and lose it.
+  class FullKV extends MemoryKV {
+    async put() {
+      throw new Error("KV put() limit exceeded for the day.");
+    }
+  }
+  const env = envWith({ EVENTS: new FullKV() });
+  const message = emailMessage(RAW);
+  await assert.rejects(() => worker.email(message, env), /limit exceeded/);
+  // Not a permanent rejection either: setReject() would make the sender give up.
+  assert.deepEqual(message.rejected, []);
+
+  // The same mail, delivered again once writes work, is stored as usual.
+  env.EVENTS = new MemoryKV();
+  await worker.email(emailMessage(RAW), env);
+  const { events } = await (await worker.fetch(request("GET", "/events"), env)).json();
+  assert.equal(events.length, 1);
+});
+
 test("ack deletes only event keys", async () => {
   const env = envWith();
   await worker.email(emailMessage(RAW), env);

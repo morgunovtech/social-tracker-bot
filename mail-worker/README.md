@@ -89,7 +89,7 @@ Good to know:
 
 ## Limits
 
-Each bot poll is one KV list operation: 288 a day at one poll per 5 minutes. Cloudflare's free plan allows 1,000 list operations a day, so don't point a second bot (say, a local dev copy) at the same worker for long. Each mail costs one write and one delete (1,000 a day each on the free plan).
+Each bot poll is one KV list operation: 288 a day at one poll per 5 minutes. Cloudflare's free plan allows 1,000 list operations a day, so don't point a second bot (say, a local dev copy) at the same worker for long. Each mail costs one write and one delete (1,000 a day each on the free plan). These limits are per Cloudflare account, shared with every other Worker and Pages project on it. When a write fails — the day's writes are spent, or KV is down — the worker does not accept the mail: the error leaves the handler, Cloudflare answers the sending server with a temporary error, and that server delivers the mail again later by its own retry schedule (the day's count starts over at 00:00 UTC). The mail is late, not lost — as long as the sender keeps retrying that long.
 
 ## API (for the bot)
 
