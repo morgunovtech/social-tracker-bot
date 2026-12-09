@@ -257,6 +257,10 @@ async def test_nothing_found_is_said_on_the_screen_not_in_a_message(bot, config,
     assert bot.messages == [] and await db.get_setting(reputation.SENT_KEY)  # asked, and the numbers kept
     screen = await ui.reputation_screen(db, config)
     assert screen.text.startswith("<b>🔎 Репутация</b>\n\nЗа неделю подключённые источники ничего не нашли.\n")
+    # A source switched on after that report was not asked: no numbers yet, not «nothing found».
+    await monitors.set_switch(db, "rep_google", False)
+    await _connect(db, "rep_ai")
+    assert "Цифр ещё нет — нажми «🔄 Обновить цифры»." in (await ui.reputation_screen(db, config)).text
 
 
 async def test_a_failing_source_and_missing_words_are_said(bot, config, db, sources):

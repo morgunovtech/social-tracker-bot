@@ -774,7 +774,9 @@ async def reputation_screen(db: Database, config: Config) -> Screen:
             lines.append(t("Обновлено: {when}").format(when=esc(when)))
         lines.append("")
     elif shown:
-        lines += [t("За неделю подключённые источники ничего не нашли.") if when
+        # «Nothing found» only of a source the last report asked: one switched on since has no numbers yet.
+        asked = shown & {m for part in ("windows", "totals", "failed") for m in data.get(part) or {}}
+        lines += [t("За неделю подключённые источники ничего не нашли.") if asked
                   else t("Цифр ещё нет — нажми «🔄 Обновить цифры»."), ""]
     words = await reputation.words(db)
     lines.append(
