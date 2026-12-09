@@ -7,10 +7,11 @@ has it. Platforms are switched on by their own configuration, not here.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from botkit.text import clean as clean  # re-exported for the monitors
+from botkit.text import defang as defang
 from telegram import LinkPreviewOptions
 
 from bot import platforms
@@ -64,38 +65,8 @@ def level_icon(level: str | None) -> str:
 # them may be a scam page, so Telegram must not fetch and preview it.
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
-# Characters that change how the rest of a line reads while staying invisible:
-# direction overrides and isolates (U+202A–U+202E, U+2066–U+2069 — «exe.png»
-# reads «gnp.exe», «evil.com moc.elgoog» reads backwards), zero-width and
-# joiner marks (U+200B–U+200F, U+2060–U+2064), the byte-order mark and C0
-# controls other than newline and tab. The same set as TofsDevOps' clean().
-_INVISIBLE = dict.fromkeys([*range(0x202A, 0x202F), *range(0x2066, 0x206A), *range(0x200B, 0x2010),
-                            *range(0x2060, 0x2065), 0xFEFF, 0x7F,
-                            *(c for c in range(0x20) if c not in (0x09, 0x0A))])
-
-
-def clean(text: object) -> str:
-    """Someone else's text as it will be shown: no direction overrides, no
-    zero-width marks, no control characters. A display name, a profile
-    description or a mail subject cannot redraw the line around it."""
-    return str(text).translate(_INVISIBLE)
-
-
-# A URL, or anything Telegram would turn into a link: a bare domain.
-_LINKISH = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b(?:/\S*)?", re.IGNORECASE)
-
-
-def defang(text: str) -> str:
-    """Quoted, untrusted text made safe to show: invisible direction and
-    format characters removed (clean), links readable but not clickable —
-    https://evil.example/x → hxxps://evil[.]example/x. Telegram links every
-    URL and bare domain whether or not previews are on."""
-
-    def _one(match: re.Match) -> str:
-        link = re.sub(r"^http", "hxxp", match.group(0), flags=re.IGNORECASE)
-        return link.replace(".", "[.]")
-
-    return _LINKISH.sub(_one, clean(text))
+# Someone else's text as it is shown — clean() and defang() — is botkit.text's,
+# the same as in TofsDevOps; re-exported here for the monitors.
 
 
 @dataclass(frozen=True)

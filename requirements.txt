@@ -202,9 +202,6 @@ beautifulsoup4==4.15.0 \
     --hash=sha256:288e3ca7d54b06f2ac191970bc275c1939cb46d450b255bf6718b04aa37ab4f7 \
     --hash=sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9
     # via -r requirements.in
-botkit @ https://github.com/morgunovtech/botkit/releases/download/v0.1.0/botkit-0.1.0-py3-none-any.whl \
-    --hash=sha256:6020e37e8a1fc8ed5d3c00e064ebe1b62558b8dac4371a5cc42548a4c9a816d2
-    # via -r requirements.in
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
     --hash=sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e
@@ -989,6 +986,10 @@ matplotlib==3.11.2 \
     --hash=sha256:f25446b2981717dca9786bac841cb3fd7efb568e3e3c755dd980481c5cb9228d \
     --hash=sha256:f2ac30cf5eb5dff1b584627ae0b0e1186551a4f69ae3c75073911da497a29170 \
     --hash=sha256:fea03cf56568cc1cba08b470be6a0559e71c3a5b688d54b7179bb35ba23d0821
+    # via -r requirements.in
+morgunov-botkit==0.2.0 \
+    --hash=sha256:136c497d3975dd12bb230236b3363c72acc3688ad690e7592a0b82d071bb8c9d \
+    --hash=sha256:b7c15129c64d1eb11a32fef6ae93ed18ef77dc5b79bb2b111356363d08de33b6
     # via -r requirements.in
 multidict==7.2.1 \
     --hash=sha256:02009b402129a73e1f3da68f48eb999afbacd29f25aef0d5052b84ff5c2786a2 \

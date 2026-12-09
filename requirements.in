@@ -14,4 +14,4 @@ cryptography==50.0.2
 # What this bot shares with TofsDevOps (i18n, secret masking in logs, the
 # ceiling on lines of code): a wheel from the release, pinned by URL — its
 # hash is in the lock. A new version is a new URL here, then recompile.
-botkit @ https://github.com/morgunovtech/botkit/releases/download/v0.1.0/botkit-0.1.0-py3-none-any.whl
+morgunov-botkit==0.2.0
