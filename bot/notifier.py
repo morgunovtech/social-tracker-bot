@@ -81,9 +81,11 @@ import logging
 import re
 from collections.abc import Iterable
 from datetime import datetime, timedelta
-from enum import Enum
 from zoneinfo import ZoneInfo
 
+from botkit.notify import Priority, held, in_hours
+from botkit.notify import parse_duration as parse_duration  # re-exported for /mute and its tests
+from botkit.notify import parse_hour_range as parse_quiet_hours
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
 from telegram.constants import ParseMode
 
@@ -112,12 +114,6 @@ HEADLINE_MAX = 300
 DIGEST_BUTTONS = 8
 
 
-class Priority(Enum):
-    CRITICAL = "critical"
-    NORMAL = "normal"
-    DIGEST = "digest"
-
-
 def priority_for(lines: list[str] | str) -> Priority:
     """The delivery class of an alert by its icons: a 🔴 line rings."""
     text = "\n".join(lines) if isinstance(lines, list) else lines
@@ -128,20 +124,6 @@ def priority_for(lines: list[str] | str) -> Priority:
 
 
 # ── Quiet hours ───────────────────────────────────────────────────────────────
-
-def parse_quiet_hours(raw: str | None) -> tuple[int, int] | None:
-    """'23-8' → (23, 8); None for 'off', empty or malformed values."""
-    if not raw or raw == "off" or "-" not in raw:
-        return None
-    start, _, end = raw.partition("-")
-    try:
-        start_h, end_h = int(start), int(end)
-    except ValueError:
-        return None
-    if 0 <= start_h <= 23 and 0 <= end_h <= 23 and start_h != end_h:
-        return (start_h, end_h)
-    return None
-
 
 def quiet_hours_pretty(hours: tuple[int, int]) -> str:
     return f"{hours[0]:02d}:00–{hours[1]:02d}:00"
@@ -164,44 +146,16 @@ async def owner_tz(db: Database, config: Config) -> ZoneInfo:
     return await get_report_tz(db, config)
 
 
-def _within(hours: tuple[int, int], hour: int) -> bool:
-    start, end = hours
-    if start < end:
-        return start <= hour < end
-    return hour >= start or hour < end
-
-
 async def in_quiet_hours(db: Database, config: Config, now: datetime | None = None) -> bool:
     """True inside the configured quiet hours, told in the owner's zone."""
     hours = await quiet_hours(db)
     if hours is None:
         return False
     local = (now or utcnow()).astimezone(await owner_tz(db, config))
-    return _within(hours, local.hour)
+    return in_hours(hours, local.hour)
 
 
 # ── Mute ──────────────────────────────────────────────────────────────────────
-
-def parse_duration(arg: str | None) -> timedelta | None:
-    """'1h', '8h', '30m', '1d', '45' (minutes) → timedelta; None if unparseable."""
-    arg = (arg or "").strip().lower()
-    if not arg:
-        return None
-    units = {"m": 60, "h": 3600, "d": 86400}
-    if arg[-1] in units:
-        try:
-            num = int(arg[:-1])
-        except ValueError:
-            return None
-        seconds = num * units[arg[-1]]
-    else:
-        try:
-            seconds = int(arg) * 60
-        except ValueError:
-            return None
-    # «99999999999d» must not crash timedelta: a year is the most anything here could mean.
-    return timedelta(seconds=seconds) if 0 < seconds <= 366 * 86400 else None
-
 
 async def mute_until(db: Database) -> datetime | None:
     """Aware UTC deadline while muted, else None."""
@@ -260,9 +214,7 @@ async def deferred(db: Database, config: Config, priority: Priority) -> bool:
     """Would a message of this priority wait right now?"""
     if priority is Priority.CRITICAL:
         return False
-    if await mute_until(db) is not None:
-        return True
-    return priority is Priority.NORMAL and await in_quiet_hours(db, config)
+    return held(priority, await mute_until(db) is not None, await in_quiet_hours(db, config))
 
 
 def _actions(priority: Priority, actions: Iterable[str], monitor: str | None, html: bool = False) -> dict:

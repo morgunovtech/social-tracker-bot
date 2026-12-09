@@ -2,6 +2,15 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.32.1 — 2026-12-09
+
+**What TofsDevOps and SocialTracker each wrote for themselves now lives once, in botkit 0.2.0.** Nothing changes on the screens, in the alerts or in the settings.
+
+- **A pull request title can no longer stall the weekly check.** The Dependabot title pattern tried every split of a long run of digits — a second per 20 000 of them, on text anyone can put into a pull request on a public repository. botkit's pattern (the one TofsDevOps already had) runs in linear time.
+- **A new build of the same base image is named by its digests** in «Ждут твоего решения»: «python 9aaa474→22eafb3» instead of the cut title.
+- **Internal:** escaping someone else's text (`clean`, `defang`, `esc`), the notification priorities and the rule of what waits for quiet hours and a mute, the quiet-hours and mute-duration parsers — botkit's now; `bot/monitors`, `bot/ui`, `bot/summary` and `bot/notifier` hand them out under the old names.
+- **botkit comes from PyPI** (`morgunov-botkit==0.2.0`; the import is still `botkit`) instead of a release wheel's URL: `pip-audit` checks it with no exclusion, and Dependabot brings its new versions.
+
 ## 1.32.0 — 2026-12-09
 
 **The reputation details are one tap from the line you see.** The home screen and «🧾 Итоги недели» showed one reputation line, and the details — the top queries, the AI assistants, the most visited site — came only as a message of their own from «📨 Отчёт сейчас», three screens deep in 🔌 Подключения. Now they live on the 🔎 Репутация screen, and both places lead there.

@@ -50,8 +50,9 @@ that is off or not connected is not mentioned.
 
 from __future__ import annotations
 
-import html
 from datetime import date, datetime, timedelta
+
+from botkit.text import esc
 
 from bot import (
     attention,
@@ -102,11 +103,6 @@ EVENT_LEN = 60
 MARK_EXPLAINED_KEY = "summary_mark_explained"
 MARK = "🎯"
 SUB = "↳"
-
-
-def esc(value: object) -> str:
-    """Text into Telegram HTML: no invisible direction marks, tags escaped."""
-    return html.escape(monitors.clean(value), quote=False)
 
 
 def _short(text: str, limit: int = EVENT_LEN) -> str:

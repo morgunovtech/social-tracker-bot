@@ -12,12 +12,12 @@ the chat, so the handlers send an id they no longer know to the home screen.
 from __future__ import annotations
 
 import functools
-import html
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, available_timezones
 
+from botkit.text import esc
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
 from bot import (
@@ -247,10 +247,6 @@ class Screen:
     def noted(self, note: str) -> Screen:
         """The same screen under a line about what was just done."""
         return Screen(f"{esc(note)}\n\n{self.text}", self.keyboard)
-
-
-def esc(value: object) -> str:
-    return html.escape(monitors.clean(value), quote=False)
 
 
 def _button(text: str, data: str) -> InlineKeyboardButton:

@@ -45,8 +45,8 @@ def test_parse_quiet_hours(raw, expected):
 
 
 def test_quiet_hours_wrap_midnight():
-    assert notifier._within((23, 8), 23) and notifier._within((23, 8), 3) and not notifier._within((23, 8), 8)
-    assert notifier._within((0, 9), 0) and not notifier._within((0, 9), 9) and not notifier._within((0, 9), 23)
+    assert notifier.in_hours((23, 8), 23) and notifier.in_hours((23, 8), 3) and not notifier.in_hours((23, 8), 8)
+    assert notifier.in_hours((0, 9), 0) and not notifier.in_hours((0, 9), 9) and not notifier.in_hours((0, 9), 23)
 
 
 def test_priority_follows_the_icon():
