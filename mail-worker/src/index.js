@@ -31,6 +31,11 @@ export default {
     };
     // Keys sort by arrival time, so a listing returns the oldest mail first.
     const id = `${PREFIX}${String(Date.now()).padStart(13, "0")}:${crypto.randomUUID()}`;
+    // No try/catch here, on purpose. When the write fails (KV is down, or the
+    // account's daily write quota on the free plan is spent) the error must
+    // leave the handler: Cloudflare then answers the sending server with a
+    // temporary 4xx and it delivers the mail again later. Caught here, the
+    // mail would be accepted and gone, and the bot would never see it.
     await env.EVENTS.put(id, JSON.stringify(event), { expirationTtl: KEEP_SECONDS });
   },
 
