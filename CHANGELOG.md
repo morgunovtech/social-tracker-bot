@@ -2,6 +2,13 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.32.2 — 2026-12-14
+
+Maintenance; nothing changes on the screens, in the alerts or in the settings.
+
+- **The Claude library is 2.17.0** (was 2.14.0): the comment check and the reply drafts talk to Claude through it.
+- **Security mail worker: a mail is never lost when Cloudflare KV refuses to store it.** The worker already worked this way — a failed write (KV down, or the day's free-plan writes spent) makes Cloudflare answer the sender with a temporary error, and the sender delivers the mail again later. Now a comment in the code says why and a test fails if someone «fixes» it into accepting the mail; its README explains the limits. No change in behaviour: the deployed worker needs no update.
+
 ## 1.32.1 — 2026-12-09
 
 **What TofsDevOps and SocialTracker each wrote for themselves now lives once, in botkit 0.2.0.** Nothing changes on the screens, in the alerts or in the settings.
