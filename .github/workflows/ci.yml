@@ -118,6 +118,7 @@ jobs:
         run: mv lcov.info mail-worker/lcov.info
       - if: env.SONAR_TOKEN != ''
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        continue-on-error: true   # its outage (a 502, Tofs main 2026-12-14) is not ours: the verdict stays SonarCloud's own check
 
   # The image on ghcr.io — for running the bot on any machine with Docker
   # without cloning or building: every green main publishes :latest and
