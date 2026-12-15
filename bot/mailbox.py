@@ -64,6 +64,7 @@ ERROR_KEY = "mailbox_error"
 AUTH_STREAK, NET_STREAK = "mailbox_auth_fail_streak", "mailbox_net_fail_streak"
 NET_SINCE, NET_LAST = "mailbox_net_fail_since", "mailbox_net_fail_last"
 AUTH_ALERTED = "mailbox_auth_fail_alerted"
+NET_ALERTED = "mailbox_net_fail_alerted"
 
 AUTH, NETWORK = "auth", "network"
 
@@ -384,47 +385,43 @@ async def _track(bot: Bot, config: Config, db: Database, error: MailboxError | N
     auth_fails = int(await db.get_setting(AUTH_STREAK) or "0")
     net_fails = int(await db.get_setting(NET_STREAK) or "0")
 
-    if error is None or error.kind != AUTH:
-        if auth_fails:
-            await db.set_setting(AUTH_STREAK, "0")
-        if error is None and await db.get_setting(AUTH_ALERTED) == "1":
-            await db.set_setting(AUTH_ALERTED, "")
-            await notifier.send(bot, config, db, humanize.recovery(
+    if auth_fails and (error is None or error.kind != AUTH):
+        await db.set_setting(AUTH_STREAK, "0")
+    if net_fails and (error is None or error.kind != NETWORK):
+        await db.set_setting(NET_STREAK, "0")
+    # A different failure does not establish recovery. Wait for a good poll.
+    if error is None:
+        if await db.get_setting(AUTH_ALERTED):
+            await mail.send_transition(bot, config, db, AUTH_ALERTED, humanize.recovery(
                 t("✅ Ящик {address} снова принимает пароль приложения").format(address=addr), ""),
-                Priority.NORMAL, monitor="mail")
-    if error is None or error.kind != NETWORK:
-        if net_fails:
-            await db.set_setting(NET_STREAK, "0")
-        if error is None and net_fails >= UNREACHABLE_AFTER:
+                Priority.NORMAL, recovery=True)
+        if await db.get_setting(NET_ALERTED):
             how_long = humanize.lasted(_when(await db.get_setting(NET_SINCE)), _when(await db.get_setting(NET_LAST)),
                                        now, await notifier.owner_tz(db, config), mail.POLL_INTERVAL)
-            await notifier.send(bot, config, db, humanize.recovery(
+            await mail.send_transition(bot, config, db, NET_ALERTED, humanize.recovery(
                 t("✅ Ящик {address} снова отвечает, письма прочитаны").format(address=addr), how_long, "Не отвечал"),
-                Priority.NORMAL, monitor="mail")
-    if error is None:
+                Priority.NORMAL, recovery=True)
         return
-
     if error.kind == AUTH:
         auth_fails += 1
         await db.set_setting(AUTH_STREAK, str(auth_fails))
-        if auth_fails == AUTH_AFTER and await db.get_setting(AUTH_ALERTED) != "1":
-            await db.set_setting(AUTH_ALERTED, "1")
-            await notifier.send(bot, config, db, humanize.alert(
+        if auth_fails >= AUTH_AFTER:
+            await mail.send_transition(bot, config, db, AUTH_ALERTED, humanize.alert(
                 t("🟠 Ящик {address} не принимает пароль приложения — письма безопасности не читаются").format(
                     address=addr),
                 "mailbox_auth", error.detail or AUTH),
-                Priority.NORMAL, actions=(MAIL,), monitor="mail")
+                Priority.NORMAL, actions=(MAIL,))
         return
     if net_fails == 0:
         await db.set_setting(NET_SINCE, now.isoformat())
     await db.set_setting(NET_LAST, now.isoformat())
     net_fails += 1
     await db.set_setting(NET_STREAK, str(net_fails))
-    if net_fails == UNREACHABLE_AFTER:
-        await notifier.send(bot, config, db, humanize.alert(
+    if net_fails >= UNREACHABLE_AFTER:
+        await mail.send_transition(bot, config, db, NET_ALERTED, humanize.alert(
             t("⚠️ Не смог проверить ящик {address} ~30 мин: сервер не отвечает").format(address=addr),
             "mailbox_silent", error.detail, t("{n} опросов подряд, раз в 5 мин").format(n=net_fails)),
-            Priority.NORMAL, actions=(MAIL,), monitor="mail")
+            Priority.NORMAL, actions=(MAIL,))
 
 
 async def check(bot: Bot, config: Config, db: Database) -> int:
@@ -479,5 +476,5 @@ async def check(bot: Bot, config: Config, db: Database) -> int:
 async def disconnect(config: Config, db: Database) -> None:
     """Forget the mailbox set in the chat, where its reading stopped and its state."""
     await connections.remove(config, db, "mailbox_address", "mailbox_password")
-    for key in (UID_KEY, CHECKED_KEY, ERROR_KEY, AUTH_STREAK, NET_STREAK, AUTH_ALERTED):
+    for key in (UID_KEY, CHECKED_KEY, ERROR_KEY, AUTH_STREAK, NET_STREAK, AUTH_ALERTED, NET_ALERTED):
         await db.set_setting(key, "")

@@ -383,6 +383,7 @@ STRINGS: dict[str, str] = {
     "{icon} {network}: {hijack} — {title}": "{icon} {network}: {hijack} — {title}",
     "{icon} {network}: {title}": "{icon} {network}: {title}",
     "Восстановление доступа: {url}": "Recover access: {url}",
+    "⚠️ Предупреждение о сбое почты не дошло вовремя.": "⚠️ The mail outage warning could not be delivered in time.",
     "✅ Почтовый воркер снова отвечает": "✅ The mail worker is responding again",
     "дата смены пароля": "the password change date",
     "✍️ Отмечено в чек-листе 🛡 Безопасность ({label}): {marks}.": "✍️ Marked in the 🛡 Security checklist ({label}): {marks}.",

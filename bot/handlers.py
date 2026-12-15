@@ -1945,7 +1945,8 @@ async def _store_mail(update: Update, context: ContextTypes.DEFAULT_TYPE, kind: 
         step.pop("mailbox_address", None)
         await connections.save(config, db, mailbox_address=address, mailbox_password=password)
         await mailbox.start_at(db, validity, top)
-        for key in (mailbox.ERROR_KEY, mailbox.AUTH_STREAK, mailbox.NET_STREAK, mailbox.AUTH_ALERTED):
+        for key in (mailbox.ERROR_KEY, mailbox.AUTH_STREAK, mailbox.NET_STREAK, mailbox.AUTH_ALERTED,
+                    mailbox.NET_ALERTED):
             await db.set_setting(key, "")
         await done(t("✅ Ящик {address} подключён: читаю новые письма раз в 5 минут; то, что уже лежит в ящике, "
                      "не трогаю.").format(address=address) + note)
