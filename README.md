@@ -94,7 +94,7 @@ Everything below is off the path of a first install.
 | Document | What is in it |
 |---|---|
 | [docs/SETUP.en.md](docs/SETUP.en.md) | Setup in clicks, costs, what to do when something goes wrong |
-| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, GitHub, watchdog, security emails, email breaches, link check, comments, reputation |
+| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, GitHub, watchdog, security emails, email breaches, link check, comments, unanswered comments, reputation |
 | [docs/WHY.en.md](docs/WHY.en.md) | What it is for, what it doesn't do |
 | [docs/FEATURES.en.md](docs/FEATURES.en.md) | Every feature, the menu, the commands, the report, the schedule, when it writes, the icons, privacy, updates, development |
 | [mail-worker/README.md](mail-worker/README.md) | The Cloudflare mail worker — the advanced way to security emails |
