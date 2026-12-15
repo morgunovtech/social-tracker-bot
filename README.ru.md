@@ -94,7 +94,7 @@
 | Документ | Что в нём |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | Установка по кликам, цены, что делать, если что-то пошло не так |
-| [docs/connect/](docs/connect/) | По странице на подключение: Telegram, YouTube, Instagram, LinkedIn, GitHub, сторож, письма безопасности, утечки почты, проверка ссылок, комментарии, репутация |
+| [docs/connect/](docs/connect/) | По странице на подключение: Telegram, YouTube, Instagram, LinkedIn, GitHub, сторож, письма безопасности, утечки почты, проверка ссылок, комментарии, комментарии без ответа, репутация |
 | [docs/WHY.md](docs/WHY.md) | Зачем это и чего бот не делает |
 | [docs/FEATURES.md](docs/FEATURES.md) | Все возможности, меню, команды, отчёт, расписание, когда бот пишет, значки, приватность, обновления, разработка |
 | [mail-worker/README.ru.md](mail-worker/README.ru.md) | Почтовый воркер на Cloudflare — путь для продвинутых |
