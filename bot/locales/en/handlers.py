@@ -68,8 +68,8 @@ STRINGS: dict[str, str] = {
     "✅ YouTube подключён: сейчас {count}.": "✅ YouTube is connected: {count} now.",
     "❌ Нужен @username Instagram или ссылка на профиль. Пришли ещё раз или нажми «✖️ Отмена».":
         "❌ I need an Instagram @username or a profile link. Send it again or press «✖️ Cancel».",
-    "✅ Instagram @{username} записан. Остался токен: кнопка «📸 Instagram» ниже.":
-        "✅ Instagram @{username} is saved. The token is left: the «📸 Instagram» button below.",
+    "✅ Instagram @{username} записан. Остался токен: кнопка «🟠 Instagram» ниже.":
+        "✅ Instagram @{username} is saved. The token is left: the «🟠 Instagram» button below.",
     "❌ Нужна ссылка на профиль вида linkedin.com/in/…. Пришли ещё раз или нажми «✖️ Отмена».":
         "❌ I need a profile link like linkedin.com/in/…. Send it again or press «✖️ Cancel».",
     "✅ Профиль LinkedIn записан. Дальше — cookie или число вручную: кнопка «💼 LinkedIn» ниже.":

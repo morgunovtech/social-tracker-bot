@@ -1782,7 +1782,7 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
         if username is None:
             return await again(t("❌ Нужен @username Instagram или ссылка на профиль. Пришли ещё раз или нажми «✖️ Отмена»."))
         await connections.save(config, db, instagram_username=username)
-        await done(t("✅ Instagram @{username} записан. Остался токен: кнопка «📸 Instagram» ниже.").format(username=username)
+        await done(t("✅ Instagram @{username} записан. Остался токен: кнопка «🟠 Instagram» ниже.").format(username=username)
                    + _tip("instagram"))
     elif kind == "conn_linkedin":
         url = connections.linkedin_url(value)

@@ -208,6 +208,10 @@ STRINGS: dict[str, str] = {
     "похоже на взлом": "looks like a hijack",
     "🔴 {label}: {hijack} — новый админ {name}": "🔴 {label}: {hijack} — new admin {name}",
     "🟠 {label}: админ удалён — {name}": "🟠 {label}: admin removed — {name}",
+    "🔴 {label}: {hijack} — новый админ": "🔴 {label}: {hijack} — new admin",
+    "🟠 {label}: админ удалён": "🟠 {label}: admin removed",
+    "🔴 {label}: {hijack} — сменился владелец": "🔴 {label}: {hijack} — owner changed",
+    "🔴 {platform}: {field} — резкое падение": "🔴 {platform}: {field} — a sharp drop",
     "🔴 {label}: {hijack} — сменился владелец: {before} → {after}": "🔴 {label}: {hijack} — owner changed: {before} → {after}",
     "{icon} {platform}: {hijack} — {field}: «{before}» → «{after}»": '{icon} {platform}: {hijack} — {field}: "{before}" → "{after}"',
     "{icon} {platform}: {field} — «{before}» → «{after}»": '{icon} {platform}: {field} — "{before}" → "{after}"',
@@ -765,8 +769,8 @@ STRINGS: dict[str, str] = {
         "🔐 Turn on 2FA and keep the backup codes: https://github.com/settings/security",
     "🔐 Включи 2FA и сохрани резервные коды: https://accountscenter.instagram.com/password_and_security/two_factor/":
         "🔐 Turn on 2FA and keep the backup codes: https://accountscenter.instagram.com/password_and_security/two_factor/",
-    "🔐 Включи 2FA и сохрани резервные коды: https://www.linkedin.com/mypreferences/d/two-step-verification":
-        "🔐 Turn on 2FA and keep the backup codes: https://www.linkedin.com/mypreferences/d/two-step-verification",
+    "🔐 Включи 2FA — приложение-аутентификатор или SMS: https://www.linkedin.com/mypreferences/d/two-step-verification":
+        "🔐 Turn on 2FA — an authenticator app or SMS: https://www.linkedin.com/mypreferences/d/two-step-verification",
     "🔐 Включи 2FA и сохрани резервные коды: https://myaccount.google.com/signinoptions/two-step-verification":
         "🔐 Turn on 2FA and keep the backup codes: https://myaccount.google.com/signinoptions/two-step-verification",
     "🔐 Включи облачный пароль и укажи почту для восстановления: Настройки → Конфиденциальность → Облачный пароль":

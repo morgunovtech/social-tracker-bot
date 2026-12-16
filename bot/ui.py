@@ -566,7 +566,7 @@ async def checks_screen(db: Database, config: Config) -> Screen:
     for title, rows in found.items():
         if rows:
             lines += ["", f"<b>{esc(t(title))}</b>", *(esc(row.line) for row in rows)]
-    lines += ["", t("Включить или выключить проверку — кнопкой ниже; подключить сеть или ключ — 🔌 Подключения.")]
+    lines += ["", t("Включить или выключить проверку — кнопкой ниже; подключить сеть — ⚙️ → 🔌 Подключения, письма, утечки и ссылки — 🛡 Безопасность.")]
     switches = []
     for m in monitors.MONITORS:
         if m.requires(config) and await monitors.is_connected(db, m.id):
@@ -1031,7 +1031,7 @@ async def dynamics(db: Database, config: Config) -> Screen:
     """«📈 За 30 дней», under the weekly report (1.35.0): the chart and the
     table by day. The week by network it showed until then is the report's."""
     rows = [
-        [_button(t("🖼 График за 30 дней"), CHART), _button(t("📋 По дням"), TABLE)],
+        [_button(t("🖼 График за 30 дней"), CHART), _button(t("📋 По дням"), f"{TABLE}:all:30")],
         _home(),
     ]
     return Screen(t("<b>📈 За 30 дней</b>\n\nГрафик и таблица по дням — кнопками ниже."), InlineKeyboardMarkup(rows))
@@ -1184,7 +1184,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                        "запрещённый контент."))
     elif not configured:
         lines.append(t("Ключ Claude есть; осталось подключить Telegram-канал с группой обсуждения: "
-                       "⚙️ → 🔌 Подключения → «➕ Telegram»."))
+                       "⚙️ → 🔌 Подключения → «➖ Telegram»."))
     if configured:
         on = await monitors.is_switched_on(db, comments.MONITOR_ID)
         lines.append(
@@ -2025,7 +2025,7 @@ def how_screen() -> Screen:
           "видео, публикаций и репозиториев. Раз в неделю проверяю, что ссылки в описаниях открываются."),
         t("• ✉️ Письма безопасности: новые входы, смена пароля, почты, телефона или 2FA, новый ключ или "
           "приложение, новый владелец сайта в Search Console, коды входа."),
-        t("• Чек-лист 2FA и паролей — отмечаю сам по письмам; паролей не спрашиваю."),
+        t("• При подключении сети — один совет про 2FA и резервные коды; паролей не спрашиваю."),
         t("• 🔓 Утечки почты — по Have I Been Pwned. 🔗 Пришли ссылку — скажу, можно ли по ней переходить; "
           "саму не открываю."),
         t("• Для разработчика: упавший деплой, PR от Dependabot, уязвимости в пакетах."),

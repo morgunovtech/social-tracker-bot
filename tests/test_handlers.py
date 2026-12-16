@@ -154,8 +154,9 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
             "mute", cb.REPLIES, cb.COMMENTS, "rp:scan", "rp:clear"} <= seen
     # «📈 За 30 дней» hangs under the weekly report, a message of its own (1.35.0).
     query = await press(make_update, make_context, ui.DYNAMICS)
-    assert query.edits[0].startswith("<b>📈 За 30 дней</b>") and {ui.CHART, ui.TABLE, "home"} <= set(buttons(query.markups[0]))
-    query = await press(make_update, make_context, ui.TABLE)
+    assert query.edits[0].startswith("<b>📈 За 30 дней</b>") and {ui.CHART, f"{ui.TABLE}:all:30", "home"} <= set(buttons(query.markups[0]))
+    query = await press(make_update, make_context, f"{ui.TABLE}:all:30")       # the table opens at 30 days
+    assert "30" in query.edits[0]
     assert len(query.answers) == 1 and any(label == "← За 30 дней" for label in buttons(query.markups[0]).values())
     assert any(data.startswith("rp:clear:yes:") for data in seen)
     for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons

@@ -2,7 +2,7 @@
 
 🇷🇺 [По-русски](reputation.md) · [All connections](../SETUP.en.md#the-other-connections)
 
-Once a week, in «🧾 Weekly summary»: how often people searched Google and Yandex for you and your products, and how often ChatGPT, Claude, Perplexity and other assistants opened your pages. **It is only for a site of your own** — verified in Google Search Console or Yandex Webmaster, or served through Cloudflare. Without a site you can skip this. The details — the top queries, the assistants, the most visited site — are on the 🔎 Reputation screen: the button under «🧾 Weekly summary» opens it, and when a source did not answer, a button on the home screen.
+Once a week, in «🧾 Weekly summary»: how often people searched Google and Yandex for you and your products, and how often ChatGPT, Claude, Perplexity and other assistants opened your pages. **It is only for a site of your own** — verified in Google Search Console or Yandex Webmaster, or served through Cloudflare. Without a site you can skip this. The details — the top queries, the assistants, the most visited site — are on the 🔎 Reputation screen: the button under «🧾 Weekly summary» opens it, and when a source did not answer, a button on the home screen; at any time, ⚙️ → 🔌 Connections → 🔎 Reputation.
 
 ## How long it takes and what you need
 

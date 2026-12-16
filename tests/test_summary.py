@@ -345,3 +345,20 @@ async def test_short_report_does_not_hide_unconfirmed_site_counts(bot, config, d
     await outgoing.record(None, cfg, db, outgoing.SITE, None,
                           receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
     assert await summary.is_quiet(db, cfg)
+
+
+def test_two_new_admins_of_a_week_are_one_line_with_a_count():
+    """The names stay on 🛡 Безопасность's alert; the list counts kinds."""
+    from bot import humanize
+    from bot.monitors import profile
+    lines = profile._admin_changes("Telegram", "[]", '[{"id": 1, "name": "Ann", "status": "administrator"}, {"id": 2, "name": "Bob", "status": "administrator"}]')
+    events = [{"detail": humanize.dump(line), "platform": "Telegram"} for line in lines]
+    found = summary.event_lines(events)
+    assert len(found) == 1 and "новый админ — 2 раза" in found[0] and "Ann" not in found[0]
+
+
+def test_event_lines_stop_at_the_limit_and_count_the_rest():
+    """The report is one Telegram message: a busy week must not make it too long."""
+    events = [{"detail": "", "platform": f"Сеть {i}"} for i in range(12)]
+    found = summary.event_lines(events, limit=8)
+    assert len(found) == 9 and found[-1] == "…и ещё 4"

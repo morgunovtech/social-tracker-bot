@@ -410,8 +410,8 @@ STRINGS: dict[str, str] = {
         "<i>At Anthropic's prices of {date}; the exact bill is on console.anthropic.com.</i>",
     "Не подключено: нужен ключ Claude API и Telegram-канал с группой обсуждения. Тогда я буду смотреть каждый комментарий в группе обсуждения и присылать карточку с кнопками на запрещённый контент.":
         "Not connected: it needs a Claude API key and a Telegram channel with a discussion group. Then I look at every comment in the discussion group and send a card with buttons for prohibited content.",
-    "Ключ Claude есть; осталось подключить Telegram-канал с группой обсуждения: ⚙️ → 🔌 Подключения → «➕ Telegram».":
-        "The Claude key is there; what is left is a Telegram channel with a discussion group: ⚙️ → 🔌 Connections → «➕ Telegram».",
+    "Ключ Claude есть; осталось подключить Telegram-канал с группой обсуждения: ⚙️ → 🔌 Подключения → «➖ Telegram».":
+        "The Claude key is there; what is left is a Telegram channel with a discussion group: ⚙️ → 🔌 Connections → «➖ Telegram».",
     "задан в чате":
         "set in the chat",
     "из настроек хостинга":
@@ -670,8 +670,8 @@ STRINGS: dict[str, str] = {
         "• Every 30 minutes I compare the profiles: the name, the description, the links, the avatar, the admins and the owner, the number of videos, posts and repositories. Once a week I check that the links in the descriptions open.",
     "• ✉️ Письма безопасности: новые входы, смена пароля, почты, телефона или 2FA, новый ключ или приложение, новый владелец сайта в Search Console, коды входа.":
         "• ✉️ Security emails: new sign-ins, a changed password, email, phone or 2FA, a new key or app, a new site owner in Search Console, sign-in codes.",
-    "• Чек-лист 2FA и паролей — отмечаю сам по письмам; паролей не спрашиваю.":
-        "• A 2FA and password checklist — I mark it myself from the emails; I never ask for passwords.",
+    "• При подключении сети — один совет про 2FA и резервные коды; паролей не спрашиваю.":
+        "• On connecting a network, one tip on 2FA and backup codes; I never ask for passwords.",
     "• 🔓 Утечки почты — по Have I Been Pwned. 🔗 Пришли ссылку — скажу, можно ли по ней переходить; саму не открываю.":
         "• 🔓 Email breaches — from Have I Been Pwned. 🔗 Send me a link — I'll tell you whether it is safe to open; I don't open it myself.",
     "• Для разработчика: упавший деплой, PR от Dependabot, уязвимости в пакетах.":
@@ -728,8 +728,8 @@ STRINGS: dict[str, str] = {
         "Where to start:\n1. ⚙️ → 🔌 Connections → your network's button.\n2. ⚙️ Settings → 🔔 When to write → 🌍 Time zone — so the report comes in your morning.\n3. ⏱ Watchdog — I will offer it myself after the first network: it tells you if I stop.",
     "<b>🩺 Проверки</b> · {time}":
         "<b>🩺 Checks</b> · {time}",
-    "Включить или выключить проверку — кнопкой ниже; подключить сеть или ключ — 🔌 Подключения.":
-        "To switch a check on or off — the buttons below; to connect a network or a key — 🔌 Connections.",
+    "Включить или выключить проверку — кнопкой ниже; подключить сеть — ⚙️ → 🔌 Подключения, письма, утечки и ссылки — 🛡 Безопасность.":
+        "A check is switched on or off with the buttons below; a network is connected in ⚙️ → 🔌 Connections, emails, breaches and links in 🛡 Security.",
     "<b>🛡 Проверка на опасные</b>":
         "<b>🛡 Check for dangerous ones</b>",
     "🛡 Проверка на опасные":

@@ -42,6 +42,14 @@ def line(detail: str | None) -> str:
 # The profile monitor's text changes, with the text before and after.
 _CHANGE = "{icon} {platform}: {field} — «{before}» → «{after}»"
 _HIJACK_CHANGE = "{icon} {platform}: {hijack} — {field}: «{before}» → «{after}»"
+# The other profile lines carry a name or numbers; brief() drops them, so two
+# new admins of one week are one line with a count, not two lines.
+_BRIEF = {
+    "🔴 {label}: {hijack} — новый админ {name}": "🔴 {label}: {hijack} — новый админ",
+    "🟠 {label}: админ удалён — {name}": "🟠 {label}: админ удалён",
+    "🔴 {label}: {hijack} — сменился владелец: {before} → {after}": "🔴 {label}: {hijack} — сменился владелец",
+    COUNT_DROP: "🔴 {platform}: {field} — резкое падение",
+}
 # The fields whose «изменилась» is feminine; an @name is masculine.
 _FEMININE = frozenset({"аватарка канала", "ссылка в профиле"})
 
@@ -68,6 +76,9 @@ def brief(detail: str | None) -> str:
             return t("{icon} {platform}: {hijack} — {changed} {field}").format(
                 hijack=humanize.render(params.get("hijack", "")), **values)
         return t("{icon} {platform}: {changed} {field}").format(**values)
+    if stored["key"] in _BRIEF:
+        names = {k: humanize.render(v) for k, v in params.items() if k in ("label", "platform", "hijack", "field")}
+        return t(_BRIEF[stored["key"]]).format_map({"label": "", "platform": "", "hijack": "", "field": "", **names})
     return humanize.headline(humanize.render(stored))
 
 
