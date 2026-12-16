@@ -227,6 +227,9 @@ async def test_upgrade_closes_only_an_existing_same_host_alert_without_inventing
     await db.set_setting(outgoing._key(SITE), json.dumps(prior))
     assert not await outgoing.state(db, SITE, dataclasses.replace(cfg, site_ingest_url="https://different.test"))
     await outgoing.bind_site(db, cfg)
+    # 1.33.0 reads only "alerted": preserve it even before the next delivery.
+    raw = json.loads(await db.get_setting(outgoing._key(SITE)))
+    assert raw["alerted"] and raw["legacy_alert"] and "receipt" not in raw
     await record(bot, cfg, db, SITE, "timeout", "example.test")
     assert "receipt" not in await outgoing.state(db, SITE, cfg)
     await _age(db, SITE, ALERT_AFTER)

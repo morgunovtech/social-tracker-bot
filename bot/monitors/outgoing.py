@@ -119,7 +119,9 @@ async def state(db: Database, target: str, config: Config | None = None) -> dict
         # An old receipt or time is never evidence for the current endpoint.
         if (not data.get("receiver") and data.get("alerted") and data.get("where")
                 and data["where"] == host(config.site_ingest_url)):
-            return {"legacy_alert": True}
+            # Keep the original flag readable by 1.33.0 on a shared-volume rollback.
+            # The additional flag only qualifies the message for newer readers.
+            return {"alerted": True, "legacy_alert": True}
         return {}
     return data
 
@@ -172,12 +174,12 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
         delivered = {"ok_at": now.isoformat(), "where": where, **scope}
         if receipt:
             delivered["receipt"] = receipt
-        if (current.get("alerted") or current.get("legacy_alert")) and on and bot is not None:
+        if current.get("alerted") and on and bot is not None:
             try:
                 note = site_note(delivered, now) if target == SITE else ""
                 if note:
                     message = f"{monitors.UNCHECKED} {where} · {note}"
-                elif current.get("legacy_alert") and not current.get("alerted"):
+                elif current.get("legacy_alert"):
                     message = t("{where} подтвердил новую доставку. Статус прежнего адреса неизвестен.").format(where=where)
                 else:
                     since = _when(current.get("fail_since"))
@@ -194,8 +196,7 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
         return
     since = _when(current.get("fail_since")) or now
     current.update({**scope, "fail_since": since.isoformat(), "fail_last": now.isoformat(), "error": error, "where": where})
-    warned = current.get("alerted") or current.get("legacy_alert")
-    if not warned and on and bot is not None and now - since >= ALERT_AFTER:
+    if not current.get("alerted") and on and bot is not None and now - since >= ALERT_AFTER:
         last_ok = _when(current.get("ok_at"))
         tz = await notifier.owner_tz(db, config)
         head = t(spec.down).format(
