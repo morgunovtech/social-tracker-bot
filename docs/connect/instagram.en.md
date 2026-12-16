@@ -28,4 +28,4 @@ Once a week the bot also opens the links in the profile's description — one re
 
 ## How to switch it off and remove it
 
-⚙️ → 🔌 Connections → «✅ Instagram» → «✏️ Change account» → send «-». Delete the app on developers.facebook.com: the app → «App settings» → «Advanced» → «Delete app».
+⚙️ → 🔌 Connections → the Instagram button (✅ or 🟠, either) → «✏️ Change account» → send «-». Delete the app on developers.facebook.com: the app → «App settings» → «Advanced» → «Delete app».

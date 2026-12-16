@@ -28,4 +28,4 @@
 
 ## Как отключить и удалить
 
-⚙️ → 🔌 Подключения → «✅ Instagram» → «✏️ Сменить аккаунт» → пришлите «-». Приложение удалите на developers.facebook.com: приложение → «App settings» → «Advanced» → «Delete app».
+⚙️ → 🔌 Подключения → кнопка Instagram (✅ или 🟠 — неважно) → «✏️ Сменить аккаунт» → пришлите «-». Приложение удалите на developers.facebook.com: приложение → «App settings» → «Advanced» → «Delete app».

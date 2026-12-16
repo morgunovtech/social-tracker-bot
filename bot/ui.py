@@ -1079,7 +1079,8 @@ async def table(db: Database, config: Config, platform_id: str = "all", days: in
 # Security
 # ---------------------------------------------------------------------------
 
-SECURITY_DAYS = 7      # 🛡 Безопасность: the events of this many days
+SECURITY_DAYS = 7          # 🛡 Безопасность: the events of this many days
+SECURITY_LINES_MAX = 40    # a kind and network a line: forty fit one Telegram message
 
 
 async def _security_sources(db: Database, config: Config) -> tuple[list[str], list[InlineKeyboardButton]]:
@@ -1122,7 +1123,7 @@ async def security(db: Database, config: Config) -> Screen:
         n = len(events)
         lines.append(t("За {days} дней: {n} {events}").format(
             days=SECURITY_DAYS, n=n, events=plural(n, "событие", "события", "событий")))
-        lines += [esc(line) for line in summary.event_lines(events)]
+        lines += [esc(line) for line in summary.event_lines(events, limit=SECURITY_LINES_MAX)]
     else:
         lines.append(t("За {days} дней событий не было").format(days=SECURITY_DAYS))
     sources, buttons = await _security_sources(db, config)
