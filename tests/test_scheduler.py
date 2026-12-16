@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from conftest import COOKIE
+from conftest import COOKIE, whole
 
 from bot import monitors, notifier, reputation, scheduler, summary, watchdog
 from bot.db import utcnow
@@ -182,7 +182,8 @@ async def test_send_alerts(bot, config, db):
     outcome = CollectOutcome(drops={"telegram": (1000, 950)}, spikes={"youtube": (126, 226)}, milestones=[("linkedin", 1000)],
     )
     await send_alerts(bot, config, db, outcome)
-    drop, spike, milestone = bot.messages                             # one message per problem
+    drop, _, milestone = bot.messages                                 # one message per problem
+    spike = await whole(db, bot, 1)                                   # a 🟠 is short: its whole behind «ℹ️ Подробнее»
     assert drop.startswith("🟠 Telegram: −50 подписчиков за день") and "Что делать:" in drop
     assert "наплыв ботов" in spike and "Тех.: порог — в 5 раз больше" in spike
     assert milestone == "🎯 LinkedIn перешагнул 1 000!"                     # a fact: one line

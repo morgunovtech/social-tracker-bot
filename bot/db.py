@@ -157,6 +157,17 @@ CREATE TABLE IF NOT EXISTS api_usage (
 );
 """
 
+# The whole text of a short 🟠 alert, behind its «ℹ️ Подробнее» (bot/notifier.py):
+# the newest DETAILS_MAX rows.
+_CREATE_DETAILS = """
+CREATE TABLE IF NOT EXISTS alert_details (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+"""
+DETAILS_MAX = 500
+
 # Comments waiting for the owner's answer (bot/monitors/replies.py): one row
 # per comment in every network. After closure only the identity, status and
 # closure time remain, so a rescan cannot bring the comment back.
@@ -386,6 +397,7 @@ class Database:
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
             await db.execute(_CREATE_AWAITING)
+            await db.execute(_CREATE_DETAILS)
             await db.execute(_LEGACY_RESUME)
             await _honor_reply_pause(db)
             await _scrub_closed(db)
@@ -407,6 +419,7 @@ class Database:
             await db.execute(f"DELETE FROM settings WHERE key IN ({placeholders})", _SECRET_SETTINGS)
             # Held-back alerts and the full texts behind a digest's «ℹ️ N» are live state, not history.
             await db.execute("DELETE FROM pending_notifications")
+            await db.execute("DELETE FROM alert_details")      # the whole of short alerts, the same
             # The receiver digest and delivery history belong to this installation.
             await db.execute("DELETE FROM settings WHERE key = 'outgoing_site'")
             await _honor_reply_pause(db)
@@ -688,6 +701,22 @@ class Database:
                 (PENDING_MAX,),
             )
             await db.commit()
+
+    async def save_alert_details(self, text: str) -> int:
+        """Keep the whole text of a short alert; the newest DETAILS_MAX stay."""
+        async with aiosqlite.connect(self._db_path) as db:
+            cursor = await db.execute("INSERT INTO alert_details (text) VALUES (?)", (text,))
+            row_id = cursor.lastrowid
+            await db.execute(
+                "DELETE FROM alert_details WHERE id NOT IN (SELECT id FROM alert_details ORDER BY id DESC LIMIT ?)",
+                (DETAILS_MAX,),
+            )
+            await db.commit()
+        return int(row_id)
+
+    async def alert_details(self, row_id: int) -> str | None:
+        row = await self._row("SELECT text FROM alert_details WHERE id = ?", (row_id,))
+        return row["text"] if row else None
 
     async def peek_notifications(self) -> list[dict]:
         """The rows still waiting for a digest, oldest first."""

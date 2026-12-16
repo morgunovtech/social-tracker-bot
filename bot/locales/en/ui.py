@@ -289,6 +289,7 @@ STRINGS: dict[str, str] = {
     "💬 Комментарии": "💬 Comments",
     "🔌 Подключения": "🔌 Connections",
     "⚙️ Не присылать такие": "⚙️ Stop sending these",
+    "ℹ️ Подробнее": "ℹ️ Details",
     # The three buttons under the input field (BOT_PRINCIPLES §2) and the greeting
     "📖 Что я умею": "📖 What I do",
     "❓ Значки": "❓ Icons",

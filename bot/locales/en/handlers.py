@@ -158,6 +158,8 @@ STRINGS: dict[str, str] = {
     # The three buttons (BOT_PRINCIPLES §2): what is not understood, a stale button, the note after the update
     "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»":
         "This button is outdated — here is the home screen. It is always under the input field: «🏠 Home»",
+    "Подробностей уже нет: я храню их для последних {n} тревог.":
+        "The details are gone: I keep them for the last {n} alerts.",
     "Полного текста уже нет: я храню его {days} дн. после сводки.":
         "The full text is gone: I keep it for {days} days after the digest.",
     "Не вошли — больше {n} слов не беру: {rest}": "Left out — I take no more than {n} words: {rest}",

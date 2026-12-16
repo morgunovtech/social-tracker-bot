@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import anthropic
 import pytest
-from conftest import ADMIN_ID, buttons
+from conftest import ADMIN_ID, buttons, whole
 from telegram.error import BadRequest, Forbidden
 from telegram.ext import ApplicationHandlerStop
 
@@ -281,7 +281,8 @@ async def test_the_daily_limit_stops_the_checks_and_is_said_once(group_bot, conf
         await comments.review(group_bot, limited, db, watch, message("x", message_id=i))
     assert len(verdicts.samples) == 2                                   # the third and fourth were not asked
     assert len(group_bot.messages) == 1 and group_bot.messages[0].startswith("🟠 Комментарии: дневной лимит проверок (2)")
-    assert "кнопкой на экране 💬 Комментарии" in group_bot.messages[0] and "limit=2" in group_bot.messages[0]
+    full = await whole(db, group_bot, 0)
+    assert "кнопкой на экране 💬 Комментарии" in full and "limit=2" in full
     unlimited = dataclasses.replace(config, comments_daily_limit=0)
     verdicts.queue.append(Verdict("ok", 90, ""))
     await comments.review(group_bot, unlimited, db, watch, message("x", message_id=9))
@@ -384,8 +385,8 @@ async def test_api_failures_are_reported_once_and_the_recovery_once(group_bot, c
         await comments.review(group_bot, config, db, watch, message("x", message_id=i))
     assert len(group_bot.messages) == 2
     alert, back = group_bot.messages
-    assert alert.startswith("🟠 Комментарии: проверка не работает 3 раза подряд\n\n")
-    assert "Что делать:" in alert and alert.endswith("Тех.: APIConnectionError · claude-opus-5-5")
+    assert alert.startswith("🟠 Комментарии: проверка не работает 3 раза подряд\n\nЧто делать:")
+    assert (await whole(db, group_bot, 0)).endswith("Тех.: APIConnectionError · claude-opus-5-5")
     # The recovery says how long the check was down, from its first failure.
     assert re.fullmatch(r"✅ Комментарии: проверка снова работает\. Не работала 1 мин \(\d\d:\d\d–\d\d:\d\d\)\. "
                         r"Ничего делать не нужно\.", back), back
