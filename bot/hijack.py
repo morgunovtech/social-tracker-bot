@@ -65,6 +65,12 @@ class Verdict:
     partners: list[dict] = field(default_factory=list)   # the earlier signs a hijack adds up
     mine: dict | None = None                              # the «✅ Это я» that quiets this sign
 
+    @property
+    def signs(self) -> int:
+        """How many signs add up, this one counted: one fact told by a mail and
+        by the API (two rows of one kind) is one sign."""
+        return len({r["kind"] for r in self.partners}) + 1
+
 
 def _at(row: dict, column: str = "occurred_at") -> datetime | None:
     try:
@@ -83,10 +89,15 @@ async def decide(db: Database, signal: Signal, uid: str, now: datetime | None = 
     mine = next((r for r in reversed(marked) if r["kind"] == signal.kind), None)
     if mine is not None:
         return Verdict(WARNING, mine=mine)
-    rows = [r for r in await db.signals_since(signal.account, now - WINDOW) if r["uid"] != uid]
+    # A retried send keeps its first time (db.add_signal): the window is counted from it.
+    kept = await db.signal_by_uid(uid)
+    at = (_at(kept) or now) if kept is not None else now
+    rows = [r for r in await db.signals_since(signal.account, at - WINDOW)
+            if r["uid"] != uid and (_at(r) or at) <= at + WINDOW]
     partners = [
         r for r in rows
         if r["kind"] != signal.kind and r["label"] != MINE and (signal.strong or r["strong"])
+        and not (r["strong"] and r["level"] == WARNING)      # a strong sign quieted by the owner's «✅ Это я»
     ]
     if partners:
         return Verdict(HIJACK, partners)
@@ -155,8 +166,8 @@ def hijack_headline(signal: Signal, verdict: Verdict, now: datetime | None = Non
     gap = duration(((now or utcnow()) - at).total_seconds() / 60) if at else phrase("{m} мин", m=1)
     head = phrase("🔴 {network}: {hijack} — {before}, через {gap} {title}", network=signal.label, hijack=hijack,
                   before=_title(last), gap=gap, title=signal.title)
-    if len(verdict.partners) > 1:
-        head = phrase("{head} (и ещё {n})", head=head, n=len(verdict.partners) - 1)
+    if verdict.signs > 2:
+        head = phrase("{head} (и ещё {n})", head=head, n=verdict.signs - 2)
     return head
 
 
@@ -164,7 +175,7 @@ def hijack_explanation(signal: Signal, verdict: Verdict) -> Explanation:
     """What a hijack alert means and what to do now, in the chat language."""
     if verdict.partners:
         meaning = t("У аккаунта {n} признака угона за {hours} ч.").format(
-            n=len(verdict.partners) + 1, hours=int(WINDOW.total_seconds() // 3600))
+            n=verdict.signs, hours=int(WINDOW.total_seconds() // 3600))
         cause = t("угон: поодиночке так бывает у тебя самого, вместе — так уводят аккаунт")
     else:
         meaning = t("У канала сменился владелец.")

@@ -295,6 +295,10 @@ _RANK = {hijack.HIJACK: 2, hijack.ASK: 1, hijack.WARNING: 0}
 QUIETED = "{line}"
 
 
+def _quiet(line: str, quiet: bool) -> str:
+    return WARNING + line[len(CRITICAL):] if quiet and line.startswith(CRITICAL) else line
+
+
 def generation_key(platform_id: str) -> str:
     return f"profile_signal_gen_{platform_id}"
 
@@ -352,23 +356,28 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         # «Unreadable» rings, and so does «readable again» after it (BOT_PRINCIPLES §1).
         priority = Priority.CRITICAL if parts else Priority.NORMAL
         found = changes(platform, baseline, current) if current is not None and baseline is not None else []
-        lines = [humanize.render(c.line) + c.more for c in found]
-        mine, logged, quieted = None, None, False
+        mine, logged, quiet_facts = None, None, set()
         generation = int(await db.get_setting(generation_key(platform.id)) or "0")
-        if lines:
+        if found:
             decided = await _verdicts(db, platform, found, now, generation)
-            signal, verdict, row = max(decided, key=lambda d: _RANK[d[1].level])
+            # Each fact by its own verdict: a weak sign, or a strong one the owner
+            # marked «✅ Это я» a moment ago, is 🟠 even beside a 🔴 one.
+            quiet_facts = {signal.kind for signal, verdict, _ in decided if verdict.level == hijack.WARNING}
+            lines = [_quiet(humanize.render(c.line), c.fact in quiet_facts) + c.more for c in found]
+            # The last of the worst: a later sign of the check sees the earlier ones as partners.
+            signal, verdict, row = max(reversed(decided), key=lambda d: _RANK[d[1].level])
             if verdict.level == hijack.HIJACK:
+                # «✅ Это я» marks every sign the alert shows, not only the pair it was decided on.
+                shown = [r["uid"] for _, _, r in decided if r["id"] != row["id"]]
+                if extra := [uid for uid in shown if uid not in hijack.partner_uids(row)]:
+                    await db.set_signal_partners(row["id"], hijack.partner_uids(row) + extra)
                 parts.append(change_alert(lines, head=humanize.render(hijack.hijack_headline(signal, verdict, now)),
                                           hijacked=hijack.hijack_explanation(signal, verdict)))
                 logged = (f"hijack:{row['uid']}", humanize.dump(hijack.hijack_headline(signal, verdict, now)))
             elif verdict.level == hijack.ASK:
                 parts.append(change_alert(lines, account=platform.id, ask=True))
             else:
-                # Weak signs, or a strong one the owner marked «✅ Это я» a moment ago: silent.
-                quiet = [WARNING + line[len(CRITICAL):] if line.startswith(CRITICAL) else line for line in lines]
-                quieted = True
-                parts.append(change_alert(quiet, note=hijack.mine_note(verdict.mine) if verdict.mine else ""))
+                parts.append(change_alert(lines, note=hijack.mine_note(verdict.mine) if verdict.mine else ""))
             if verdict.level != hijack.WARNING:
                 priority = Priority.CRITICAL
                 mine = row["id"]
@@ -401,7 +410,7 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
             await db.add_event(logged[0], platform.label, "hijack", logged[1])
         for i, change in enumerate(found):
             line = change.line
-            if quieted and humanize.render(line).startswith(CRITICAL):
+            if change.fact in quiet_facts and humanize.render(line).startswith(CRITICAL):
                 line = humanize.phrase(QUIETED, line=line)
             await db.add_event(f"profile:{platform.id}:{stamp}:{i}", platform.label, "profile", humanize.dump(line))
     return sent

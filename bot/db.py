@@ -536,6 +536,20 @@ class Database:
                         FROM backup.signals
                         """
                     )
+                    # A profile sign's uid carries its generation (monitors/profile.signals): move
+                    # each platform's counter past the imported ones, so a new change gets a new uid.
+                    async with db.execute("SELECT uid FROM signals WHERE uid LIKE 'profile:%'") as cur:
+                        generations: dict[str, int] = {}
+                        for (uid,) in await cur.fetchall():
+                            parts = uid.split(":")
+                            if len(parts) > 2 and parts[2].isdigit():
+                                generations[parts[1]] = max(generations.get(parts[1], 0), int(parts[2]) + 1)
+                    for platform_id, generation in generations.items():
+                        await db.execute(
+                            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET "
+                            "value = CAST(MAX(CAST(settings.value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)",
+                            (f"profile_signal_gen_{platform_id}", str(generation)),
+                        )
                 # The channel's events and posts: history too, merged the same way.
                 if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'channel_events'"):
                     await db.execute(
@@ -761,6 +775,12 @@ class Database:
 
     async def signal(self, signal_id: int) -> dict | None:
         return await self._row("SELECT * FROM signals WHERE id = ?", (signal_id,))
+
+    async def signal_by_uid(self, uid: str) -> dict | None:
+        return await self._row("SELECT * FROM signals WHERE uid = ?", (uid,))
+
+    async def set_signal_partners(self, signal_id: int, partners: list[str]) -> None:
+        await self._run("UPDATE signals SET partners = ? WHERE id = ?", (json.dumps(partners), signal_id))
 
     async def signals_since(self, account: str, since: datetime) -> list[dict]:
         """The account's signs from since on, the oldest first."""

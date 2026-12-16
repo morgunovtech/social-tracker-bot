@@ -114,6 +114,32 @@ async def test_a_retry_takes_its_attempts_verdict_and_keeps_its_time(db):
     assert hijack.partner_uids(retried) == ["a"]               # the button labels what the alert says
 
 
+async def test_a_retry_counts_the_window_from_its_first_time(db):
+    first, _ = await _add(db, "b", _sign("password_changed", True), 8 * 60)      # the send failed
+    await _add(db, "a", _sign("new_login", False, title="новый вход в аккаунт"), 60)  # 7 h after it
+    signal = _sign("password_changed", True)
+    assert first.level == (await hijack.decide(db, signal, "b", NOW)).level == hijack.ASK
+
+
+async def test_one_fact_from_a_mail_and_the_api_is_one_sign(db):
+    await _add(db, "mail-key", _sign("new_key", True, title="добавлен SSH-ключ"), 20)
+    await _add(db, "api-key", _sign("new_key", True, title="добавлен SSH-ключ"), 19)
+    verdict, _ = await _add(db, "mail-email", _sign("email_changed", True, title="изменена почта аккаунта"), 0)
+    assert verdict.level == hijack.HIJACK and verdict.signs == 2
+    head = humanize.render(hijack.hijack_headline(_sign("email_changed", True), verdict, NOW))
+    assert "(и ещё" not in head
+
+
+async def test_a_restore_moves_the_profile_generation_past_the_imported_signs(db, tmp_path):
+    from bot.db import Database
+    await db.add_signal("profile:github:4:2fa_changed:abc", "github", "2fa_changed", True, "", hijack.ASK, [], NOW)
+    other = Database(str(tmp_path / "other.db"))
+    await other.init()
+    await other.set_setting(profile.generation_key("github"), "2")
+    await other.restore_from(db._db_path)
+    assert await other.get_setting(profile.generation_key("github")) == "5"
+
+
 async def test_a_backup_merged_into_another_database_keeps_the_pairs(db, tmp_path):
     from bot.db import Database
     _, login = await _add(db, "a", _sign("new_login", False, title="новый вход в аккаунт"), 30)
@@ -280,6 +306,54 @@ async def test_a_key_and_a_new_address_in_one_check_are_a_hijack(bot, config, db
     assert "✅ Это я" in [b.text for r in bot.markups[0].inline_keyboard for b in r]
     assert "hijack" in {e["kind"] for e in await db.recent_events()}
     assert await hijack.false_alarms(db) == (1, 0)              # two signs, one alert
+
+
+async def _github_checks(monkeypatch, config, states):
+    platform = github.GitHub()
+    snapshots = iter(states)
+
+    async def fetch(self, ctx):
+        return next(snapshots)
+
+    monkeypatch.setattr(github.GitHub, "fetch_profile", fetch)
+    monkeypatch.setattr(profile.platforms, "enabled", lambda config: [platform])
+    return _cfg(config), FakeBot()
+
+
+async def test_three_signs_in_one_check_are_all_marked_by_the_button(config, db, monkeypatch):
+    cfg, bot = await _github_checks(monkeypatch, config, [
+        {"name": "S", "two_factor": "on", "ssh_keys": json.dumps({"1": "laptop"}),
+         "emails": json.dumps({"me@example.com": True})},
+        {"name": "S", "two_factor": "off", "ssh_keys": json.dumps({"1": "laptop", "2": "evil"}),
+         "emails": json.dumps({"me@example.com": True, "x@evil.example": False})},
+    ])
+    await profile.check(bot, cfg, db, None)
+    assert await profile.check(bot, cfg, db, None) == 1
+    data = next(b.callback_data for r in bot.markups[0].inline_keyboard for b in r if b.text == "✅ Это я")
+    await hijack.label_mine(db, int(data.split(":")[1]))
+    rows = await db.signals_since("github", NOW - timedelta(hours=1))
+    assert len(rows) == 3 and {r["label"] for r in rows} == {hijack.MINE}
+
+
+async def test_a_quieted_fact_is_orange_beside_a_red_one(config, db, monkeypatch):
+    from bot import security_log
+    cfg, bot = await _github_checks(monkeypatch, config, [
+        {"name": "S", "two_factor": "on", "ssh_keys": json.dumps({"1": "laptop"})},
+        {"name": "S", "two_factor": "off", "ssh_keys": json.dumps({"1": "laptop"})},
+        {"name": "S", "two_factor": "on", "ssh_keys": json.dumps({"1": "laptop"})},
+        {"name": "S", "two_factor": "off", "ssh_keys": json.dumps({"1": "laptop", "2": "evil"})},
+    ])
+    await profile.check(bot, cfg, db, None)
+    await profile.check(bot, cfg, db, None)                       # 2FA off: «это ты?»
+    (first,) = await db.signals_since("github", NOW - timedelta(hours=1))
+    await hijack.label_mine(db, first["id"])                      # mine
+    await profile.check(bot, cfg, db, None)                       # on again
+    assert await profile.check(bot, cfg, db, None) == 1           # off again (mine) and a new key
+    text = bot.messages[-1]
+    assert "🟠 GitHub: двухфакторная защита выключена" in text and "🔴 GitHub: новый SSH-ключ «evil»" in text
+    assert not bot.silent[-1] and "похоже на взлом" not in text   # the key rings alone: the quieted 2FA is mine
+    logged = {security_log.brief(e["detail"]) for e in await db.recent_events() if e["kind"] == "profile"}
+    assert "🟠 GitHub: двухфакторная защита выключена" in logged
 
 
 async def test_the_same_change_made_again_is_a_new_sign_and_a_quieted_one_is_logged_orange(bot, config, db,
