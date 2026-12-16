@@ -16,6 +16,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from botkit.redact import redact, without_query
+from botkit.text import esc
 from telegram import Bot
 
 from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
@@ -24,12 +25,12 @@ from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, known_secrets, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import collection, followers, hygiene, leaks, links, mail, outgoing, profile, replies
+from bot.monitors import collection, followers, leaks, links, mail, outgoing, profile, replies
 from bot.monitors import github as github_news
 from bot.notifier import Priority
 from bot.platforms import LABELS, PLATFORM_IDS
 from bot.platforms.base import Context
-from bot.reporter import _crossed_milestone, build_month_report, fresh, measured_at, stale_days
+from bot.reporter import _crossed_milestone, fresh, measured_at, month_section, previous_month, stale_days
 from bot.updates import run_dependency_watch, run_deploy_watch
 
 UTC = ZoneInfo("UTC")
@@ -135,7 +136,7 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
         # Push finalized counts to the website (reuses the open session).
         await _push_subscribers(session, config, db, bot)
 
-    # Every collection, the daily one and «🔄 Обновить данные» alike: the home
+    # Every collection, the daily one and «🔄 Обновить» alike: the home
     # screen (bot/attention.py) and TofsDevOps read its problems from here.
     await tofs_status.remember_errors(db, outcome.errors)
     return outcome
@@ -255,8 +256,27 @@ async def _alert_parts(db: Database, config: Config, outcome: CollectOutcome) ->
     return collection_lines, follower_lines
 
 
-# The weekly report when «Коротко без изменений» is on and the week was quiet.
+# The weekly report when «Тихая неделя — одной строкой» is on and the week was quiet.
 NO_CHANGE = "😴 Без изменений за неделю — всё стабильно ✅"
+# The last month whose «🗓 И за …» went out with a weekly report, as YYYY-MM.
+MONTH_SENT_KEY = "month_reported"
+
+
+async def _month_due(db: Database, config: Config) -> tuple[str, tuple[str, list[str]]] | None:
+    """(the month as YYYY-MM, its section) when the month before today has not
+    been in a scheduled report yet. With nothing stored the month before is
+    taken as said: until 1.35.0 it came on the 1st as a message of its own,
+    and a fresh install has no start of a month to compare with."""
+    today = utcnow().astimezone(await get_report_tz(db, config)).date()
+    month = f"{previous_month(today):%Y-%m}"
+    sent = await db.get_setting(MONTH_SENT_KEY)
+    if sent is None:
+        await db.set_setting(MONTH_SENT_KEY, month)
+        return None
+    if sent >= month:
+        return None
+    section = await month_section(db, today)
+    return (month, section) if section else None
 
 
 async def send_report(bot: Bot, config: Config, db: Database, asked: bool = False) -> None:
@@ -266,16 +286,27 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
     on schedule; asked for, the report is whole. A report held by a mute goes
     out with the digest, and the chart, which a digest can't hold, stays out;
     asked for, nothing waits."""
+    # The month that ended rides along with the first scheduled report after it (1.35.0).
+    month = None if asked else await _month_due(db, config)
     if not asked and await is_quiet_mode(db, config) and await summary.is_quiet(db, config):
-        await notifier.send(bot, config, db, t(NO_CHANGE), Priority.DIGEST, actions=(STATUS, DYNAMICS))
+        text = t(NO_CHANGE)
+        if month:
+            text = "\n\n".join([text, "\n".join([month[1][0], *month[1][1]])])
+        if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(STATUS, DYNAMICS)) and month:
+            await db.set_setting(MONTH_SENT_KEY, month[0])
         logger.info("Quiet mode: sent no-change one-liner")
         return
     held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
     explain = not await db.get_setting(summary.MARK_EXPLAINED_KEY)
     text = await summary.build(db, config, explain=explain)
-    if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=await _report_actions(db, config),
-                           no_preview=True, asked=asked, html=True) and explain and summary.MARK in text:
-        await db.set_setting(summary.MARK_EXPLAINED_KEY, "1")    # 🎯 is said once, then ❓ Значки has it
+    if month:
+        text += "\n\n" + "\n".join([f"<b>{esc(month[1][0])}</b>", *(esc(line) for line in month[1][1])])
+    sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=await _report_actions(db, config),
+                               no_preview=True, asked=asked, html=True)
+    if sent and month:
+        await db.set_setting(MONTH_SENT_KEY, month[0])
+    if sent and explain and summary.MARK in text:
+        await db.set_setting(summary.MARK_EXPLAINED_KEY, "1")    # 🎯 is said once, then 📖 Как я работаю has it
     chart = None if held else await _build_chart_png(db)
     if chart:
         await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))
@@ -293,7 +324,7 @@ async def _report_actions(db: Database, config: Config) -> tuple[str, ...]:
 
 
 async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOutcome) -> None:
-    """Send proactive alerts for a collection pass, scheduled or manual («🔄 Обновить данные»).
+    """Send proactive alerts for a collection pass, scheduled or manual («🔄 Обновить»).
 
     Must run after every collect: the next pass compares against the stored
     value, so a drop or spike that isn't alerted now is never alerted.
@@ -380,11 +411,11 @@ async def _send_backup(bot: Bot, config: Config, db: Database, today: date | Non
             t(
                 "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
                 "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-                "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
+                "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
             ) if weekly else t(
                 "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
                 "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-                "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
+                "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
             ),
         )
         logger.info("DB backup sent (%d bytes)", len(data))
@@ -566,28 +597,8 @@ async def _scheduled_job(
             logger.info("Scheduled report sent to admin")
         except Exception:
             logger.exception("Scheduled report send failed")
-        # Security hygiene reminder rides along with the report: at most
-        # monthly, and only when there is something to do.
-        if await monitors.is_on(db, config, "hygiene"):
-            try:
-                nudge = await hygiene.nudge(db, config)
-                if nudge:
-                    await notifier.send(bot, config, db, nudge, Priority.DIGEST, actions=(SECURITY,))
-                    logger.info("Hygiene reminder sent")
-            except Exception:
-                logger.exception("Hygiene reminder failed")
     else:
         logger.info("Today is not a report day (dow=%s) — collected, no push", dow)
-
-    # Monthly digest on the 1st
-    if today.day == 1:
-        try:
-            digest = await build_month_report(db, today)
-            if digest:
-                await notifier.send(bot, config, db, digest, Priority.DIGEST, actions=(DYNAMICS,))
-                logger.info("Monthly digest sent")
-        except Exception:
-            logger.exception("Monthly digest failed")
 
     # Weekly on Sundays: DB backup, then vulnerabilities / PRs waiting for a human
     if today.weekday() == 6:
@@ -760,7 +771,7 @@ async def reschedule(scheduler: AsyncIOScheduler, db: Database, config: Config) 
 async def setup_scheduler(
     bot: Bot, config: Config, db: Database, lock: asyncio.Lock | None = None
 ) -> AsyncIOScheduler:
-    """lock: handlers.collect_lock, so the daily run and «🔄 Обновить данные» never collect at once."""
+    """lock: handlers.collect_lock, so the daily run and «🔄 Обновить» never collect at once."""
     dow, hour, minute = await get_report_schedule(db, config)
     tz = await get_report_tz(db, config)
     scheduler = AsyncIOScheduler(timezone=UTC)

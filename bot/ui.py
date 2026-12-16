@@ -29,8 +29,8 @@ from bot import (
     notifier,
     platforms,
     reputation,
-    security_log,
     status,
+    summary,
     tofs_status,
     watchdog,
 )
@@ -85,17 +85,15 @@ from bot.callbacks import (
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import language, plural, t
-from bot.monitors import channel, comments, hygiene, leaks, outgoing, replies
+from bot.monitors import channel, comments, leaks, outgoing, replies
 from bot.monitors import mail as mail_monitor
 from bot.platforms import BY_ID, PLATFORMS
 from bot.platforms import instagram as ig
-from bot.platforms.base import Platform
 from bot.platforms.linkedin import COOKIE_AGING_DAYS, get_active_cookie, get_cookie_age_days
 from bot.reporter import (
     _fmt,
     build_history_all,
     build_history_table,
-    build_week_report,
     day_month,
     home_lines,
     mark_legend,
@@ -224,7 +222,7 @@ def welcome(claimed: bool = False, fresh: bool = False) -> str:
     if fresh:
         text += "\n\n" + t(
             "С чего начать:\n"
-            "1. 🔌 Подключения → кнопка своей сети.\n"
+            "1. ⚙️ → 🔌 Подключения → кнопка своей сети.\n"
             "2. ⚙️ Настройки → 🔔 Когда писать → 🌍 Часовой пояс — чтобы отчёт приходил в твоё утро.\n"
             "3. ⏱ Сторож — после первой сети я предложу его сам: он скажет, если я остановлюсь."
         )
@@ -469,7 +467,7 @@ async def setup_todo(db: Database, config: Config) -> list[tuple[str, str, str]]
 
 # A problem on the home screen gets a button to the screen that fixes it,
 # unless one of the home screen's own buttons already opens that screen.
-_HOME_OWN_SCREENS = frozenset({DYNAMICS, SECURITY, CHANNEL, REPLIES, CONNECTIONS, SETTINGS})
+_HOME_OWN_SCREENS = frozenset({SECURITY, CHANNEL, REPLIES, STATUS, SETTINGS})
 _NETWORK_LABELS = {INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn"}
 _NETWORK_SCREENS = {"instagram": INSTAGRAM, "linkedin": LINKEDIN}
 
@@ -504,13 +502,12 @@ async def home(db: Database, config: Config) -> Screen:
         if problems:
             lines.append("")
         lines.append(t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled
-                     else t("Данных пока нет — нажми «🔄 Обновить данные»."))
-    rep_line = await reputation.lines(db, config)
-    status = [line for line in (await channel.report_line(db, config), *rep_line) if line]
-    if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
-        status.append(hygiene.score_line(summary))
-    if status:
-        lines += ["", *(esc(line) for line in status)]
+                     else t("Данных пока нет — нажми «🔄 Обновить»."))
+    # The reputation lines left the home screen in 1.35.0 (🧾 Итоги недели has
+    # them; a source that needs the owner is in the attention block), and so
+    # did the security checklist's score.
+    if channel_line := await channel.report_line(db, config):
+        lines += ["", esc(channel_line)]
     dow, hour, minute, tz = await _schedule(db, config)
     lines.append("")
     collected = await last_collected(db, config, tz)
@@ -525,26 +522,24 @@ async def home(db: Database, config: Config) -> Screen:
         lines += ["", t("🧭 Осталось настроить:")] + [f"• {esc(line)}" for _, line, _ in todo]
     # Without a network a refresh has nothing to collect: the first row is
     # then the way to connect one, from the list below.
-    rows = [[_button(t("🔄 Обновить данные"), NOW)]] if enabled else []
-    # The weekly report now, and every status with the green ones: what the
-    # screens below show one by one.
+    rows = [[_button(t("🔄 Обновить"), NOW)]] if enabled else []
+    # The weekly report now — 📈 За 30 дней and 🔎 Репутация hang under it
+    # since 1.35.0 — and 🛡 Безопасность.
     if collected_any:
-        rows.append([_button(t("🧾 Итоги недели"), SUMMARY), _button(t("🩺 Проверки"), STATUS)])
+        rows.append([_button(t("🧾 Итоги недели"), SUMMARY), _button(t("🛡 Безопасность"), SECURITY)])
+    else:
+        rows.append([_button(t("🛡 Безопасность"), SECURITY)])
     # The most urgent problem's screen, when no button below opens it.
-    # 🔎 Репутация has a button of its own while its line is on the screen (1.32.0): the details are there.
-    own = _HOME_OWN_SCREENS | ({REPUTATION} if rep_line else set())
-    if shown and shown[0].screen not in own:
+    if shown and shown[0].screen not in _HOME_OWN_SCREENS:
         rows.insert(0, [_button(f"{attention.ICONS[shown[0].level]} {_screen_label(shown[0].screen)}",
                                 shown[0].screen)])
-    rows.append([_button(t("📈 Динамика"), DYNAMICS), _button(t("🛡 Безопасность"), SECURITY)]
-                + ([_button(t("🔎 Репутация"), REPUTATION)] if rep_line else []))
+    # 🔌 Подключения is in ⚙️ Настройки since 1.35.0; while no network is
+    # connected «🔌 Подключить сеть» below is the way.
     middle = [_button(t("📣 Канал"), CHANNEL)] if BY_ID["telegram"].enabled(config) else []
     if monitors.BY_ID[replies.MONITOR_ID].requires(config) or monitors.BY_ID[comments.MONITOR_ID].requires(config):
         middle.append(_button(t("💬 Комментарии"), REPLIES))
-    if not any(callback == CONNECTIONS for callback, _, _ in todo):   # else «🔌 Подключить сеть» below is the way
-        middle.append(_button(t("🔌 Подключения"), CONNECTIONS))
-    if middle:
-        rows.append(middle)
+    middle.append(_button(t("🩺 Проверки"), STATUS))
+    rows.append(middle)
     rows += [[_button(label, callback)] for callback, _, label in todo]
     # A refresh is the first row; silence and the settings the last — one tap
     # from the dashboard, as the bottom buttons of 1.4.0 were.
@@ -584,7 +579,7 @@ async def checks_screen(db: Database, config: Config) -> Screen:
 _SCREEN_LABELS = {
     SECURITY: "🛡 Безопасность", MAIL: "✉️ Письма безопасности", REPUTATION: "🔎 Репутация",
     COMMENTS: "🛡 Проверка на опасные", REPLIES: "💬 Комментарии", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
-    DYNAMICS: "📈 Динамика", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
+    DYNAMICS: "📈 За 30 дней", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
     LEAKS: "🔓 Утечки почты", LINKCHECK: "🔗 Проверка ссылок",
 }
 
@@ -651,19 +646,6 @@ async def connections(db: Database, config: Config) -> Screen:
         lines.append(t("{icon} 💬 Комментарии — ключ Claude задан").format(icon=ON))
     else:
         lines.append(t("{icon} 💬 Комментарии — нужен ключ Claude (платный)").format(icon=UNAVAILABLE))
-    mail = monitors.BY_ID["mail"].requires(config)
-    if mail:
-        lines.append(t("{icon} ✉️ Письма безопасности — подключены").format(icon=ON))
-    else:
-        lines.append(t("{icon} ✉️ Письма безопасности — не подключены").format(icon=UNAVAILABLE))
-    leak_key = bool(await db.get_setting(leaks.KEY))
-    if leak_key:
-        lines.append(t("{icon} 🔓 Утечки почты — ключ HIBP задан").format(icon=ON))
-    else:
-        lines.append(t("{icon} 🔓 Утечки почты — ключа HIBP нет (платный)").format(icon=UNAVAILABLE))
-    bases = len(await linkcheck.keys(db))
-    lines.append(t("{icon} 🔗 Проверка ссылок — баз подключено: {n} из {total}").format(
-        icon=ON if bases else UNAVAILABLE, n=bases, total=len(linkcheck.KEYS)))
     rep = any([await monitors.is_connected(db, source.monitor) for source in reputation.SOURCES])
 
     def state(on: bool) -> str:
@@ -673,12 +655,10 @@ async def connections(db: Database, config: Config) -> Screen:
         _button(f"{watch.split(' ', 1)[0]} {t('⏱ Сторож')}", WATCHDOG),
         _button(f"{state(rep)} {t('🔎 Репутация')}", REPUTATION),
         _button(f"{state(bool(config.anthropic_api_key))} {t('💬 Комментарии')}", COMMENTS),
-        _button(f"{state(mail)} {t('✉️ Письма')}", MAIL),
-        _button(f"{state(leak_key)} {t('🔓 Утечки')}", LEAKS),
-        _button(f"{state(bool(bases))} {t('🔗 Ссылки')}", LINKCHECK),
     ]
-    lines += ["", t("Кнопка сети с ➖ подключает её, с другим значком — меняет или убирает.")]
-    rows = _rows([*grid, _home()[0]])
+    lines += ["", t("Кнопка сети с ➖ подключает её, с другим значком — меняет или убирает."),
+              t("Письма безопасности, утечки и проверка ссылок — в 🛡 Безопасность.")]
+    rows = _rows(grid) + [_back(SETTINGS, t("Настройки")), _home()]
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -755,7 +735,7 @@ async def watchdog_screen(db: Database, config: Config) -> Screen:
         ]
     rows = [[_button(t("🔗 Прислать ссылку"), WD_URL)]]
     if where:
-        rows.append([_button(t("🔄 Проверить снова"), f"{WATCHDOG}:test")])
+        rows.append([_button(t("📡 Проверить связь"), f"{WATCHDOG}:test")])
     if where == "chat":
         rows.append([_button(t("⏏ Отключить"), f"{WATCHDOG}:off")])
     rows.append(_back(CONNECTIONS, t("Подключения")))
@@ -773,7 +753,7 @@ _REP_FROM = {
 async def reputation_screen(db: Database, config: Config) -> Screen:
     """🔎 Репутация: the last report in detail (reputation.details()), then
     its sources, the brand words and the keys. The home screen and «🧾 Итоги
-    недели» open it while they show the reputation line; «🔄 Обновить цифры»
+    недели» open it while they show the reputation line; «🔄 Обновить»
     asks the sources again and redraws it (handlers._cb_reputation)."""
     shown = {s.monitor for s in reputation.SOURCES if await monitors.is_on(db, config, s.monitor)}
     data = await reputation.last(db) or {}
@@ -792,7 +772,7 @@ async def reputation_screen(db: Database, config: Config) -> Screen:
         # «Nothing found» only of a source the last report asked: one switched on since has no numbers yet.
         asked = shown & {m for part in ("windows", "totals", "failed") for m in data.get(part) or {}}
         lines += [t("За неделю подключённые источники ничего не нашли.") if asked
-                  else t("Цифр ещё нет — нажми «🔄 Обновить цифры»."), ""]
+                  else t("Цифр ещё нет — нажми «🔄 Обновить»."), ""]
     words = await reputation.words(db)
     lines.append(
         t("🏷 Брендовые слова: {words}").format(words=esc(", ".join(words))) if words
@@ -820,7 +800,7 @@ async def reputation_screen(db: Database, config: Config) -> Screen:
         t("Я только читаю; ключи не показываю и в бэкап не кладу."),
     ]
     if shown:
-        rows.append([_button(t("🔄 Обновить цифры"), f"{REPUTATION}:now")])
+        rows.append([_button(t("🔄 Обновить"), f"{REPUTATION}:now")])
     rows.append(_back(CONNECTIONS, t("Подключения")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
@@ -911,8 +891,8 @@ async def leaks_screen(db: Database, config: Config) -> Screen:
     ]
     rows = [[_button(t("🔑 Ключ HIBP"), LEAK_KEY), _button(t("📧 Почты"), LEAK_EMAILS)]]
     if key and addresses:
-        rows.append([_button(t("🔄 Проверить сейчас"), f"{LEAKS}:now")])
-    rows.append(_back(CONNECTIONS, t("Подключения")))
+        rows.append([_button(t("🔄 Обновить"), f"{LEAKS}:now")])
+    rows.append(_back(SECURITY, t("Безопасность")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -954,7 +934,7 @@ async def linkcheck_screen(db: Database, config: Config) -> Screen:
            if s in have]
     if off:
         rows.append(off)
-    rows.append(_back(CONNECTIONS, t("Подключения")))
+    rows.append(_back(SECURITY, t("Безопасность")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -1000,7 +980,7 @@ async def mail_screen(db: Database, config: Config) -> Screen:
         off.append(_button(t("⏏ Отключить воркер"), f"{MAIL}:off:wk"))
     if off:
         rows.append(off)
-    rows.append(_back(CONNECTIONS, t("Подключения")))
+    rows.append(_back(SECURITY, t("Безопасность")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
@@ -1048,11 +1028,13 @@ def loading() -> Screen:
 
 
 async def dynamics(db: Database, config: Config) -> Screen:
+    """«📈 За 30 дней», under the weekly report (1.35.0): the chart and the
+    table by day. The week by network it showed until then is the report's."""
     rows = [
         [_button(t("🖼 График за 30 дней"), CHART), _button(t("📋 По дням"), TABLE)],
         _home(),
     ]
-    return Screen(_titled(await build_week_report(db, config.enabled_platforms, config.linkedin_stale_days)), InlineKeyboardMarkup(rows))
+    return Screen(t("<b>📈 За 30 дней</b>\n\nГрафик и таблица по дням — кнопками ниже."), InlineKeyboardMarkup(rows))
 
 
 async def channel_screen(db: Database, config: Config) -> Screen:
@@ -1090,63 +1072,62 @@ async def table(db: Database, config: Config, platform_id: str = "all", days: in
     period = [
         _button(_picked(d == days, f"{d} {_days(d)}"), f"{TABLE}:{platform_id}:{d}") for d in TABLE_PERIODS
     ]
-    return Screen(text, InlineKeyboardMarkup(_rows(which) + [period, _back(DYNAMICS, t("Динамика"))]))
+    return Screen(text, InlineKeyboardMarkup(_rows(which) + [period, _back(DYNAMICS, t("За 30 дней"))]))
 
 
 # ---------------------------------------------------------------------------
 # Security
 # ---------------------------------------------------------------------------
 
-def _platform_state(summary: hygiene.Summary) -> tuple[str, str]:
-    """✅ everything known and fine, 🟠 a known problem, ❓ something not checked yet."""
-    if summary.known == 0:
-        return monitors.UNMARKED, t("не проверено")
-    state = t("проверено {known} из {total}").format(known=summary.known, total=summary.total)
-    if summary.problems:
-        n = len(summary.problems)
-        return monitors.WARNING, f"{state}, {n} {plural(n, 'проблема', 'проблемы', 'проблем')}"
-    return (monitors.OK if summary.known == summary.total else monitors.UNMARKED), state
+SECURITY_DAYS = 7      # 🛡 Безопасность: the events of this many days
 
 
-async def security(db: Database, config: Config, top: int = 5) -> Screen:
-    """What is known, each account's state, what to fix first, recent security
-    events. Opening it takes those events off the home screen (bot/attention.py)."""
+async def _security_sources(db: Database, config: Config) -> tuple[list[str], list[InlineKeyboardButton]]:
+    """Where 🛡 Безопасность learns from — the security mails, the breach check,
+    the link check — a line and a button each (on 🔌 Подключения until 1.35.0)."""
+    mail = monitors.BY_ID["mail"].requires(config)
+    leak_key = bool(await db.get_setting(leaks.KEY))
+    bases = len(await linkcheck.keys(db))
+
+    def state(on: bool) -> str:
+        return ON if on else UNAVAILABLE
+
+    lines = [
+        t("{icon} ✉️ Письма безопасности — подключены").format(icon=ON) if mail
+        else t("{icon} ✉️ Письма безопасности — не подключены").format(icon=UNAVAILABLE),
+        t("{icon} 🔓 Утечки почты — ключ HIBP задан").format(icon=ON) if leak_key
+        else t("{icon} 🔓 Утечки почты — ключа HIBP нет (платный)").format(icon=UNAVAILABLE),
+        t("{icon} 🔗 Проверка ссылок — баз подключено: {n} из {total}").format(
+            icon=state(bool(bases)), n=bases, total=len(linkcheck.KEYS)),
+    ]
+    buttons = [
+        _button(f"{state(mail)} {t('✉️ Письма')}", MAIL),
+        _button(f"{state(leak_key)} {t('🔓 Утечки')}", LEAKS),
+        _button(f"{state(bool(bases))} {t('🔗 Ссылки')}", LINKCHECK),
+    ]
+    return lines, buttons
+
+
+async def security(db: Database, config: Config) -> Screen:
+    """The week's security events — the security mails and profile changes, a
+    line per kind and network with a count, 🔴 first, as in the report — and
+    where they come from, with a button each. Opening it takes the events off
+    the home screen (bot/attention.py). Until 1.35.0 the security checklist
+    was here: an account's 2FA and passwords as the owner and the mails
+    marked them; now a network gets one piece of advice when it is connected."""
     await attention.mark_security_seen(db)
-    summary = await hygiene.overall(db, config)
-    if summary is None:
-        return Screen(
-            t("<b>🛡 Безопасность</b>\n\nНет подключённых платформ — подключи хотя бы одну: 🔌 Подключения."),
-            InlineKeyboardMarkup([_home()]),
-        )
-    today = utcnow().date()
-    lines = [f"<b>{esc(hygiene.headline(summary))}</b>", ""]
-    rows: list[list[InlineKeyboardButton]] = []
-    for platform in platforms.enabled(config):
-        icon, state = _platform_state(hygiene.account(platform, await hygiene.marks(db, platform), today))
-        lines.append(f"{icon} {platform.label} ({esc(t(platform.account))}) — {state}")
-        rows.append([_button(f"{icon} {platform.label} · {state}", f"{SECURITY}:edit:{platform.id}")])
-    if summary.problems:
-        lines += ["", t("<b>Что сделать в первую очередь</b>")]
-        lines += [f"• {esc(p.todo)}" for p in summary.problems[:top]]
-        if len(summary.problems) > top:
-            lines.append(t("…и ещё {n} — в чек-листах аккаунтов").format(n=len(summary.problems) - top))
-    unknown = summary.total - summary.known
-    if unknown:
-        if await monitors.is_on(db, config, "mail"):
-            hint = t("{icon} Не проверено: {n}. Отмечу сам, когда придёт письмо безопасности, — или отметь, "
-                     "нажав на аккаунт.")
-        else:
-            hint = t("{icon} Не проверено: {n}. Подключи письма безопасности (🔌 Подключения → ✉️ Письма "
-                     "безопасности) — по ним я отмечу сам; или отметь, нажав на аккаунт.")
-        lines += ["", hint.format(icon=monitors.UNMARKED, n=unknown)]
-    events = await db.recent_events(5)
+    events = await db.events_since(utcnow() - timedelta(days=SECURITY_DAYS))
+    lines = [t("<b>🛡 Безопасность</b>"), ""]
     if events:
-        lines += ["", t("<b>Последние события</b>")]
-        for e in events:
-            lines.append(f"• {_day(e['occurred_at'])} {esc(security_log.line(e['detail']))}")
-    lines += ["", t("Сами пароли чек-листу не нужны.")]
-    rows.append(_home())
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+        n = len(events)
+        lines.append(t("За {days} дней: {n} {events}").format(
+            days=SECURITY_DAYS, n=n, events=plural(n, "событие", "события", "событий")))
+        lines += [esc(line) for line in summary.event_lines(events)]
+    else:
+        lines.append(t("За {days} дней событий не было").format(days=SECURITY_DAYS))
+    sources, buttons = await _security_sources(db, config)
+    lines += ["", t("<b>Откуда узнаю</b>"), *sources]
+    return Screen("\n".join(lines), InlineKeyboardMarkup(_rows([*buttons, _home()[0]])))
 
 
 COMMENTS_STATS_DAYS = 30
@@ -1203,7 +1184,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                        "запрещённый контент."))
     elif not configured:
         lines.append(t("Ключ Claude есть; осталось подключить Telegram-канал с группой обсуждения: "
-                       "🔌 Подключения → «➕ Telegram»."))
+                       "⚙️ → 🔌 Подключения → «➕ Telegram»."))
     if configured:
         on = await monitors.is_switched_on(db, comments.MONITOR_ID)
         lines.append(
@@ -1367,7 +1348,7 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
         if config.anthropic_api_key:
             rows.append([_button(t("✍️ Черновики ответов"), f"{REPLIES}:draft")])
         else:
-            tail.append(t("<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>"))
+            tail.append(t("<i>Черновики ответов в твоём стиле — с ключом Claude: ⚙️ → 🔌 Подключения → 💬 Комментарии.</i>"))
     elif configured:
         lines.append(t("✅ Все комментарии отвечены."))
     tail += ["", esc(await _danger_line(db, config))]
@@ -1466,96 +1447,6 @@ def drafts_screens(written: list[tuple[dict, str]]) -> list[Screen]:
     return [Screen("\n".join(page), keyboard if n == len(pages) else None) for n, page in enumerate(pages, 1)]
 
 
-def question_keys(platform: Platform) -> list[str]:
-    """The checklist's steps in order: its items, then the password change."""
-    return [item.key for item in hygiene.items(platform)] + [hygiene.PASSWORD_KEY]
-
-
-async def next_unanswered(db: Database, platform: Platform, after: str) -> str | None:
-    ans = await hygiene.marks(db, platform)
-    keys = question_keys(platform)
-    return next((key for key in keys[keys.index(after) + 1 :] if key not in ans), None)
-
-
-def _with_source(answer: str, mark: hygiene.Mark | None) -> str:
-    """«приложение/ключ — из письма от 30.11»; an unchecked item is its answer alone."""
-    where = hygiene.source(mark)
-    return f"{answer} — {where}" if where else answer
-
-
-async def checklist(db: Database, platform: Platform) -> Screen:
-    """One account: what is known and where from, a button per item, the advice nothing can check."""
-    ans = await hygiene.marks(db, platform)
-    today = utcnow().date()
-    summary = hygiene.account(platform, ans, today)
-    lines = [
-        t("<b>🛡 {label}: проверено {known} из {total}</b>").format(
-            label=esc(platform.label), known=summary.known, total=summary.total
-        ),
-        esc(t(platform.account)),
-        "",
-    ]
-    rows: list[list[InlineKeyboardButton]] = []
-    for item in hygiene.items(platform):
-        icon, answer = hygiene.item_status(item, ans)
-        lines.append(f"{icon} {esc(t(item.label))}: {esc(_with_source(answer, ans.get(item.key)))}")
-        rows.append([_button(f"{icon} {t(item.label)}: {answer}", f"{SECURITY}:ask:{platform.id}:{item.key}")])
-    icon, when = hygiene.password_status(ans, today)
-    lines.append(f"{icon} {esc(t(hygiene.PASSWORD_LABEL))}: {esc(_with_source(when, ans.get(hygiene.PASSWORD_KEY)))}")
-    rows.append([
-        _button(f"{icon} {t(hygiene.PASSWORD_LABEL)}: {when}", f"{SECURITY}:ask:{platform.id}:{hygiene.PASSWORD_KEY}")
-    ])
-    lines.append("")
-    if platform.checklist == "telegram":
-        lines.append(t("Telegram не присылает писем о защите аккаунта, а боту её не видно — здесь только твои "
-                       "отметки. Нажми на пункт, чтобы отметить. Пароль вводить не нужно."))
-    else:
-        lines.append(t("Отметки ставлю сам по письмам безопасности: 2FA, почта и телефон, смена пароля. Чего "
-                       "письма не показали — отметь кнопкой. Пароль вводить не нужно."))
-    tips = hygiene.advice(platform)
-    if tips:
-        lines += ["", t("💡 Этого не проверить ни мне, ни письмам — просто совет:")]
-        lines += [f"• {esc(t(item.advice))}" for item in tips]
-    rows.append(_back(SECURITY, t("Безопасность")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
-
-
-async def question(db: Database, platform: Platform, key: str) -> Screen:
-    """One checklist item: the question, why it matters, the answers as buttons."""
-    ans = await hygiene.marks(db, platform)
-    keys = question_keys(platform)
-    if key == hygiene.PASSWORD_KEY:
-        asked, advice = t(hygiene.PASSWORD_QUESTION), t(hygiene.PASSWORD_ADVICE)
-        _, current = hygiene.password_status(ans, utcnow().date())
-        choices = _rows([
-            _button(_cap(t(label)), f"{SECURITY}:pwd:{platform.id}:{value}")
-            for value, label in hygiene.PASSWORD_CHOICES
-        ])
-    else:
-        item = next(i for i in hygiene.items(platform) if i.key == key)
-        asked, advice = t(item.question), t(item.advice)
-        chosen = hygiene.chosen(item, ans)
-        current = t(chosen.button) if chosen else t(hygiene.UNKNOWN)
-        choices = [[
-            _button(_picked(c is chosen, _cap(t(c.button))), f"{SECURITY}:set:{platform.id}:{key}:{c.value}")
-            for c in item.taps
-        ]]
-    text = t(
-        "<b>🛡 {label} · вопрос {n} из {total}</b>\n\n"
-        "<b>{question}</b>\n\n"
-        "Совет: {advice}.\n\n"
-        "Сейчас: {current}"
-    ).format(
-        label=esc(platform.label),
-        n=keys.index(key) + 1,
-        total=len(keys),
-        question=esc(asked),
-        advice=esc(advice),
-        current=esc(_with_source(current, ans.get(key))),
-    )
-    return Screen(text, InlineKeyboardMarkup(choices + [_back(f"{SECURITY}:edit:{platform.id}", platform.label)]))
-
-
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
@@ -1591,7 +1482,8 @@ async def settings(db: Database, config: Config) -> Screen:
     """⚙️ Настройки: when I write and the language in a line each, what I send
     out by myself, the version. The report's days, time and zone, the quiet
     week and the quiet hours are one screen since 1.35.0, «🔔 Когда писать»;
-    the checks' switches are on «🩺 Проверки»."""
+    the checks' switches are on «🩺 Проверки»; 🔌 Подключения moved here
+    from the home screen in 1.35.0."""
     build = t(" · сборка {commit}").format(commit=esc(config.app_commit[:7])) if config.app_commit else ""
     text = "\n".join([
         t("<b>⚙️ Настройки</b>"),
@@ -1604,8 +1496,8 @@ async def settings(db: Database, config: Config) -> Screen:
     ])
     rows = [
         [_button(t("🔔 Когда писать"), f"{SETTINGS}:when"), _button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")],
-        [_button(t("🩺 Проверки"), STATUS), _button(t("📦 Бэкап сейчас"), BACKUP)],
-        _home(),
+        [_button(t("🔌 Подключения"), CONNECTIONS), _button(t("🩺 Проверки"), STATUS)],
+        [_button(t("📦 Бэкап сейчас"), BACKUP), _home()[0]],
     ]
     return Screen(text, InlineKeyboardMarkup(rows))
 
@@ -2123,10 +2015,10 @@ def how_screen() -> Screen:
           "уведомления."),
         "",
         t("<b>Подписчики</b>"),
-        t("• Каждый день собираю подписчиков подключённых сетей; 📈 Динамика — график."),
+        t("• Каждый день собираю подписчиков подключённых сетей; «📈 За 30 дней» под итогами недели — график и таблица."),
         t("• GitHub: новые звёзды, форки и достижения — одним сообщением в день сбора."),
         t("• 📣 Канал — кто пришёл, ушёл и откуда, посты и реакции."),
-        t("• «🧾 Итоги недели» — по расписанию и кнопкой на главной; 1-го числа — итоги месяца."),
+        t("• «🧾 Итоги недели» — по расписанию и кнопкой на главной; первые после конца месяца — и за месяц."),
         "",
         t("<b>Безопасность</b>"),
         t("• Каждые 30 минут сверяю профили: название, описание, ссылки, аватарку, админов и владельца, число "

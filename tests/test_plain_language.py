@@ -1,7 +1,7 @@
 """The screens a newcomer sees speak plain language: no variable names, no
 .env, no developer words. Every screen of a fresh install is drawn in
 Russian and in English, twice — with nothing connected, and with every
-network connected from the chat (🔌 Подключения → «➕ …») the way a bot
+network connected from the chat (⚙️ → 🔌 Подключения → «➕ …») the way a bot
 deployed by the Railway button gets them. Labels of someone else's interface
 in quotes («Add Check», «Grace Time») are fine: a guide cannot do without them.
 

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from bot import reporter
 from bot.db import utcnow
@@ -8,12 +8,12 @@ from bot.reporter import (
     audience_week,
     build_history_all,
     build_history_table,
-    build_month_report,
-    build_week_report,
     change,
     changed,
     day_month,
+    month_section,
     period,
+    previous_month,
 )
 
 NBSP = reporter.NBSP
@@ -100,29 +100,25 @@ async def test_changed_is_what_short_mode_asks(db, insert):
     assert await changed(db, ["telegram", "youtube"]) and not await changed(db, ["telegram"])
 
 
-async def test_dynamics_is_the_week_of_the_weekly_report(db, insert):
+async def test_the_week_is_the_weekly_reports(db, insert):
     """One week on every screen (until 1.27.0 📈 Динамика counted from Monday,
     the home screen the last 7 days, the report 7 whole days): the report's."""
     both = ["telegram", "linkedin"]
     insert("telegram", 1000, 7)
     insert("telegram", 1010, 0)
     insert("linkedin", 4520, 0)                              # added this week: no baseline
-    text = await build_week_report(db, both)
-    start, end = reporter.week_of(utcnow().date())
-    assert text.splitlines()[0] == f"📅 Неделя · {period(start, end)}"
-    assert _line(text, "Telegram").endswith("· +10 (+1,0%)") and _line(text, "LinkedIn") == (
-        f"LinkedIn — 4{NBSP}520 · данные за {utcnow().date()} · нет сравнения")
-    assert _line(text, "Всего") == f"Всего — 5{NBSP}530 · нет сравнения"       # no total change without every baseline
+    audience = await audience_week(db, both)
+    delta = {n.id: n.delta for n in audience.networks}
+    assert delta == {"telegram": 10, "linkedin": None} and audience.delta is None   # no total without every baseline
 
     insert("linkedin", 4500, 7)
-    assert "· +30 (+0,5%)" in _line(await build_week_report(db, both), "Всего")
-    audience = await audience_week(db, both)                  # the same numbers as «🧾 Итоги недели»
-    assert (audience.delta, audience.networks[0].delta) == (30, 20)
+    audience = await audience_week(db, both)
+    assert (audience.delta, audience.networks[0].delta) == (30, 20)                 # the most grown first
 
 
-async def test_month_report_total_needs_every_baseline(db, insert):
+async def test_month_section_total_needs_every_baseline(db, insert):
     today = utcnow().date()
-    prev_month_first = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+    prev_month_first = previous_month(today).replace(day=1)
     back = (today - prev_month_first).days
     insert("telegram", 900, back)
     insert("telegram", 1000, 0)
@@ -130,19 +126,28 @@ async def test_month_report_total_needs_every_baseline(db, insert):
     insert("youtube", 550, 0)
     insert("linkedin", 4520, 0)                              # no start-of-month baseline
 
-    text = await build_month_report(db)
+    title, lines = await month_section(db)
+    text = "\n".join(lines)
+    assert title.startswith("🗓 И за ") and title != "🗓 И за "
     assert "нет данных на начало месяца" in _line(text, "LinkedIn")
-    assert "за месяц" not in text
+    assert "Всего" not in text
     assert "🏆" not in text and "🐌" not in text               # the order and the percent say it (as in 1.22.0's report)
     assert _line(text, "Telegram").endswith("· +100 (+11,1%)")
 
     insert("linkedin", 4400, back)
-    text = await build_month_report(db)
-    assert _line(text, "Всего").endswith("· +270")
+    _, lines = await month_section(db)
+    assert _line("\n".join(lines), "Всего").endswith("· +270")
 
 
-async def test_month_report_without_data(db):
-    assert await build_month_report(db) is None
+async def test_month_section_names_the_month_that_ended(db, insert):
+    insert("telegram", 1000, 0)
+    title, _ = await month_section(db, date(2026, 12, 6))
+    assert title == "🗓 И за ноябрь"
+    assert previous_month(date(2026, 1, 3)) == date(2025, 12, 31)
+
+
+async def test_month_section_without_data(db):
+    assert await month_section(db) is None
 
 
 async def test_history_tables(db, insert):
@@ -174,13 +179,12 @@ async def test_longest_history_fits_one_telegram_message(db, insert):
 
 async def test_a_single_old_point_cannot_stand_for_a_quiet_week(db, insert):
     insert("linkedin", 150, 7)
-    report = await build_week_report(db, ["linkedin"])
-    assert "±0" not in report and "нет сравнения" in report
-    assert str(utcnow().date() - timedelta(days=7)) in report
+    (network,) = (await audience_week(db, ["linkedin"])).networks
+    assert network.delta is None                             # an old point alone is no week
     assert await changed(db, ["linkedin"])
     assert "без изменений" not in (await reporter.home_lines(db, ["linkedin"]))[0]
     insert("linkedin", 150, 0)
-    assert "±0" in await build_week_report(db, ["linkedin"])
+    assert (await audience_week(db, ["linkedin"])).networks[0].delta == 0
     assert not await changed(db, ["linkedin"])
 
 

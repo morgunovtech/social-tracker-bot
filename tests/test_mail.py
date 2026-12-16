@@ -72,7 +72,7 @@ def test_classification(sender, subject, text, network, kind):
 )
 def test_infrastructure_accounts(sender, subject, network, kind):
     m = _mail(sender, subject)
-    assert sender_of(m) == (network, "github" if network == "GitHub" else None)   # GitHub's mail fills its checklist
+    assert sender_of(m) == (network, "github" if network == "GitHub" else None)   # GitHub's mail names its connector
     assert kind_of(m).id == kind
 
 
@@ -267,8 +267,7 @@ async def test_alert_ack_and_no_duplicate_on_redelivery(bot, mail_config, db, wo
                              "subject": "Your password was changed", "text": ""})
     assert await _check(bot, mail_config, db) == 1
     assert worker["auth"][0] == "Bearer s3cret" and worker["acked"] == ["evt:1"]
-    assert bot.messages[0].startswith("🔴 LinkedIn: похоже на взлом — пароль изменён") and "🛡 Безопасность" in bot.messages[0]
-    assert await db.get_setting("hygiene_linkedin_pwd") == utcnow().date().isoformat()
+    assert bot.messages[0].startswith("🔴 LinkedIn: похоже на взлом — пароль изменён")
     (event,) = await db.recent_events()
     assert event["kind"] == "password_changed"
 
@@ -385,62 +384,7 @@ LINKEDIN_EMAIL = (  # 2025
 )
 
 
-@pytest.mark.parametrize(
-    ("sample", "kind", "marks"),
-    [
-        (GOOGLE_2FA_ON, "2fa_changed", {"2fa": "on"}),        # no method named; backup codes are only advice there
-        (LINKEDIN_2FA_ON, "2fa_changed", {"2fa": "app"}),
-        (GOOGLE_AUTHENTICATOR, "2fa_changed", {"2fa": "app"}),  # a generic subject: the body names the change
-        (GOOGLE_PHONE, "phone_changed", {"recovery": "yes"}),
-        (LINKEDIN_EMAIL, "email_changed", {"recovery": "yes"}),
-        # Another account that names this address as its recovery one (2020, 2021): not this account's change.
-        (("no-reply@accounts.google.com", "Оповещение о безопасности связанного аккаунта Google",
-          "Адрес user@gmail.com указан в качестве резервного для восстановления доступа к аккаунту "
-          "other@gmail.com.\nИзменен резервный адрес электронной почты для связанного аккаунта Google"),
-         "security_alert", {}),
-        (("no-reply@accounts.google.com", "Кто-то добавил Ваш адрес электронной почты в качестве резервного",
-          "Кто-то указал user@gmail.com в качестве резервного адреса\nэлектронной почты"), None, {}),
-        # A passkey next to a password is no second factor (2024, 2025): no mark.
-        (("no-reply@accounts.google.com", "Оповещение системы безопасности",
-          "В ваш аккаунт добавлен ключ доступа\n\nuser@gmail.com\nЕсли вы не добавляли ключ доступа…"),
-         "security_alert", {}),
-        # Says 2FA changed, not which way: the old mark goes, nothing takes its place.
-        (("no-reply@accounts.google.com", "2-Step Verification turned off", ""), "2fa_changed", {"2fa": None}),
-        (("noreply@github.com", "[GitHub] A passkey was removed from your account", ""), "2fa_changed",
-         {"2fa": None}),
-    ],
-)
-def test_checklist_marks_say_only_what_the_mail_says(sample, kind, marks):
-    m = _mail(*sample)
-    assert (kind_of(m).id if kind_of(m) else None) == kind
-    assert mail.checklist_marks(m, kind_of(m)) == marks
 
 
-def test_a_mark_needs_a_connected_accounts_checklist():
-    github = _mail("noreply@github.com", "[GitHub] A passkey was removed from your account")
-    assert mail._marks(github, kind_of(github), None) == {}                        # no connector
-    telegram = _mail("noreply@telegram.org", "Your email address has been changed")
-    assert mail._marks(telegram, kind_of(telegram), "telegram") == {}             # no «recovery» on that list
-    linkedin = _mail(*LINKEDIN_2FA_ON)
-    assert mail._marks(linkedin, kind_of(linkedin), "linkedin") == {"2fa": "app"}
 
 
-async def test_a_mail_fills_the_checklist_and_says_so(bot, mail_config, db, worker):
-    worker["events"] += [
-        {"id": "evt:1", "from": LINKEDIN_2FA_ON[0], "subject": LINKEDIN_2FA_ON[1], "text": LINKEDIN_2FA_ON[2]},
-        {"id": "evt:2", "from": GOOGLE_PHONE[0], "subject": GOOGLE_PHONE[1], "text": GOOGLE_PHONE[2]},
-    ]
-    assert await _check(bot, mail_config, db) == 2
-    assert bot.messages[0].endswith("✍️ Отмечено в чек-листе 🛡 Безопасность (LinkedIn): 2FA — приложение/ключ.")
-    assert bot.messages[1].endswith("✍️ Отмечено в чек-листе 🛡 Безопасность (YouTube): Почта и телефон актуальны — да.")
-    today = utcnow().date().isoformat()
-    assert await db.get_setting("hygiene_linkedin_2fa") == "app"
-    assert await db.get_setting("hygiene_linkedin_2fa_by") == f"mail:{today}"
-    assert await db.get_setting("hygiene_youtube_recovery") == "yes"
-    assert await db.get_setting("hygiene_reviewed_at") is None                    # a mail is no review
-
-    worker["events"].append({"id": "evt:3", "from": "security-noreply@linkedin.com",
-                             "subject": "Two-step verification", "text": ""})
-    await _check(bot, mail_config, db)
-    assert "Отметку «2FA» в чек-листе 🛡 Безопасность снял" in bot.messages[-1]
-    assert await db.get_setting("hygiene_linkedin_2fa") == ""

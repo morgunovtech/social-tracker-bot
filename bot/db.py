@@ -228,6 +228,16 @@ async def _scrub_closed(db: aiosqlite.Connection) -> None:
     )
 
 
+# The security checklist's marks and its switch (bot/monitors/hygiene.py, until
+# 1.35.0): nothing reads them, so they leave the DB at start and a restore
+# skips them.
+_RETIRED_SETTINGS = "key LIKE 'hygiene\\_%' ESCAPE '\\' OR key = 'monitor_hygiene'"
+
+
+async def _scrub_retired(db: aiosqlite.Connection) -> None:
+    await db.execute(f"DELETE FROM settings WHERE {_RETIRED_SETTINGS}")
+
+
 # Settings that must never leave the server (wiped from off-site backups):
 # the cookie, the token and the watchdog address — whoever has it can ping
 # in the bot's name.
@@ -379,6 +389,7 @@ class Database:
             await db.execute(_LEGACY_RESUME)
             await _honor_reply_pause(db)
             await _scrub_closed(db)
+            await _scrub_retired(db)
             await db.commit()
             placeholders = ",".join("?" * len(_SECRET_SETTINGS))
             for key, value in await (await db.execute(
@@ -402,6 +413,7 @@ class Database:
             await db.execute("DELETE FROM settings WHERE key IN (?, ?) AND value != ?",
                              (REPLY_VOICE, REPLY_PAUSE, VOICE_OFF))
             await _scrub_closed(db)
+            await _scrub_retired(db)
             await db.commit()
             # Rebuild the file so deleted values don't linger in free pages.
             await db.execute("VACUUM")
@@ -457,6 +469,7 @@ class Database:
                     [*skip, REPLY_VOICE, REPLY_PAUSE],
                 )
                 await _honor_reply_pause(db, restoring=True)
+                await _scrub_retired(db)
                 # Backups made before the security log existed have no such table.
                 if await _scalar(
                     db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'security_events'"

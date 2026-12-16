@@ -39,7 +39,7 @@ async def test_action_rows_follow_the_priority(bot, config, db):
     await send(bot, config, db, "🔴 x", Priority.CRITICAL, actions=(cb.SECURITY,), monitor="profile")
     assert buttons(bot.markups[1]) == {"open:sec": "🛡 Безопасность", "mute:8h": "🔕 Помолчать 8 ч"}   # no switch-off for a 🔴
     await send(bot, config, db, "📊 report", Priority.DIGEST, actions=(cb.DYNAMICS, cb.CHANNEL))
-    assert buttons(bot.markups[2]) == {"open:dyn": "📈 Динамика", "open:ch": "📣 Канал"}            # nothing to mute
+    assert buttons(bot.markups[2]) == {"open:dyn": "📈 За 30 дней", "open:ch": "📣 Канал"}            # nothing to mute
     await send(bot, config, db, "plain")
     assert buttons(bot.markups[3]) == {"mute:8h": "🔕 Помолчать 8 ч"}
 
@@ -55,7 +55,7 @@ async def test_the_digest_gets_one_row_for_all_its_items(bot, config, db):
     assert "1. " in digest and "3. " in digest                              # still one message
     shared = bot.markups[0].inline_keyboard[-1]
     assert {b.callback_data: b.text for b in shared} == {
-        "open:sec": "🛡 Безопасность", "open:dyn": "📈 Динамика", "mute:8h": "🔕 Помолчать 8 ч",
+        "open:sec": "🛡 Безопасность", "open:dyn": "📈 За 30 дней", "mute:8h": "🔕 Помолчать 8 ч",
     }
     # The switch-offs stay with their items: «ℹ️ N» brings each one back with its own row.
     assert [b.text for b in bot.markups[0].inline_keyboard[0]] == ["ℹ️ 1", "ℹ️ 2"]
@@ -72,7 +72,7 @@ async def test_info_n_under_a_digest_sends_the_item_below_it(make_update, make_c
     assert query.edits == []                                                # the digest stays as it is
     assert bot.messages[-1].startswith("🕒 ") and bot.messages[-1].endswith(full)
     assert buttons(bot.markups[-1]) == {
-        "open:dyn": "📈 Динамика", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
+        "open:dyn": "📈 За 30 дней", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
     }
     sent = len(bot.messages)
     query = await press(make_update, make_context, "dg:999")
@@ -89,14 +89,14 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, scheduler.AsyncIOScheduler(timezone=scheduler.UTC))
     # The report names the problems; «🩺 Проверки» shows the green ones too.
-    assert buttons(bot.markups[0]) == {"open:st": "🩺 Проверки", "open:dyn": "📈 Динамика", "open:sec": "🛡 Безопасность"}
+    assert buttons(bot.markups[0]) == {"open:st": "🩺 Проверки", "open:dyn": "📈 За 30 дней", "open:sec": "🛡 Безопасность"}
 
     bot.messages.clear()
     bot.markups.clear()
     drop = CollectOutcome(drops={"telegram": (1000, 900)})
     await send_alerts(bot, config, db, drop)
     assert buttons(bot.markups[0]) == {
-        "open:dyn": "📈 Динамика", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
+        "open:dyn": "📈 За 30 дней", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
     }
     mixed = CollectOutcome(drops={"youtube": (100, 50)}, errors={"linkedin_cookie_expired": True})
     await send_alerts(bot, config, db, mixed)
@@ -194,7 +194,8 @@ async def test_home_shows_the_last_collection_and_what_is_left_to_set_up(make_up
     await handlers._reply_screen(update, make_context(), "home")
     text, markup = update.message.replies[0], update.message.markups[0]
     assert "🧭 Осталось настроить:" in text and "часовой пояс — пока UTC" in text and "LinkedIn — cookie" in text
-    assert "🕒" not in text and {"set:tz", "conn"} <= set(buttons(markup))
+    assert "🕒" not in text and {"set:tz", "set"} <= set(buttons(markup))
+    assert "conn" not in buttons(markup)                       # 🔌 Подключения is in ⚙️ Настройки since 1.35.0
 
     insert("telegram", 1000, 0)
     await db.set_setting("report_tz", "UTC")
@@ -215,11 +216,13 @@ async def test_connections_screen_states(config, db):
     # One grid of pairs, the state on each button (until 1.35.0 «➕ …», «✏️ …»); LinkedIn changes on its own screen.
     assert [[b.text for b in row] for row in screen.keyboard.inline_keyboard] == [
         ["⏳ Telegram", "⏳ YouTube"], ["➖ Instagram", "🔢 LinkedIn"], ["➖ GitHub", "➖ ⏱ Сторож"],
-        ["➖ 🔎 Репутация", "➖ 💬 Комментарии"], ["➖ ✉️ Письма", "➖ 🔓 Утечки"], ["➖ 🔗 Ссылки", "🏠 Главная"]]
+        ["➖ 🔎 Репутация", "➖ 💬 Комментарии"], ["← Настройки"], ["🏠 Главная"]]
     assert buttons(screen.keyboard) == {
         "conn:tg": "⏳ Telegram", "conn:yt": "⏳ YouTube", "conn:ig": "➖ Instagram", "li": "🔢 LinkedIn",
         "conn:gh": "➖ GitHub", "wd": "➖ ⏱ Сторож", "rep": "➖ 🔎 Репутация", "cm": "➖ 💬 Комментарии",
-        "mail": "➖ ✉️ Письма", "leak": "➖ 🔓 Утечки", "lc": "➖ 🔗 Ссылки", "home": "🏠 Главная"}
+        "set": "← Настройки", "home": "🏠 Главная"}
+    # The security mails, breaches and the link check are 🛡 Безопасность's since 1.35.0.
+    assert "Письма безопасности, утечки и проверка ссылок — в 🛡 Безопасность." in screen.text
     await db.set_setting("linkedin_li_at", COOKIE)
     assert "🟠 подтверди первое число" in (await ui.connections(db, config)).text
     await db.upsert("linkedin", 4500, source="cookie")

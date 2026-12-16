@@ -47,50 +47,18 @@ STRINGS: dict[str, str] = {
     "не запланирован": "not scheduled",
     # Home and followers
     "⏭ Следующий отчёт: {next}": "⏭ Next report: {next}",
-    "🔄 Обновить данные": "🔄 Refresh data",
+    "🔄 Обновить": "🔄 Refresh",
     "🧾 Итоги недели": "🧾 Weekly summary",
-    "📈 Динамика": "📈 Trends",
+    "📈 За 30 дней": "📈 30 days",
     "🛡 Безопасность": "🛡 Security",
     "⚙️ Настройки": "⚙️ Settings",
     "⏳ Собираю свежие данные — это займёт несколько секунд…": "⏳ Collecting fresh data — this takes a few seconds…",
     "🖼 График за 30 дней": "🖼 30-day chart",
     "📋 По дням": "📋 By day",
     "Все": "All",
-    "Динамика": "Trends",
+    "За 30 дней": "30 days",
     # Security
-    "проверено {known} из {total}": "{known} of {total} checked",
-    "<b>🛡 Безопасность</b>\n\nНет подключённых платформ — подключи хотя бы одну: 🔌 Подключения.":
-        "<b>🛡 Security</b>\n\nNo platforms are connected — connect at least one: 🔌 Connections.",
-    "<b>Что сделать в первую очередь</b>": "<b>What to do first</b>",
-    "…и ещё {n} — в чек-листах аккаунтов": "…and {n} more — in the account checklists",
-    "<b>Последние события</b>": "<b>Recent events</b>",
-    "{icon} Не проверено: {n}. Отмечу сам, когда придёт письмо безопасности, — или отметь, нажав на аккаунт.":
-        "{icon} Not checked: {n}. I'll mark them when a security email comes — or mark them yourself by tapping "
-        "an account.",
-    "{icon} Не проверено: {n}. Подключи письма безопасности (🔌 Подключения → ✉️ Письма безопасности) — по ним "
-    "я отмечу сам; или отметь, нажав на аккаунт.":
-        "{icon} Not checked: {n}. Connect security emails (🔌 Connections → ✉️ Security emails) and I'll mark them "
-        "myself — or mark them yourself by tapping an account.",
-    "Сами пароли чек-листу не нужны.": "The checklist doesn't need the passwords themselves.",
-    "<b>🛡 {label}: проверено {known} из {total}</b>": "<b>🛡 {label}: {known} of {total} checked</b>",
-    "Telegram не присылает писем о защите аккаунта, а боту её не видно — здесь только твои отметки. Нажми на "
-    "пункт, чтобы отметить. Пароль вводить не нужно.":
-        "Telegram sends no emails about account protection, and a bot can't see it — these are only your own "
-        "marks. Tap an item to mark it. No password needed.",
-    "Отметки ставлю сам по письмам безопасности: 2FA, почта и телефон, смена пароля. Чего письма не показали — "
-    "отметь кнопкой. Пароль вводить не нужно.":
-        "I set the marks myself from security emails: 2FA, recovery email and phone, the password change. What "
-        "the emails haven't shown, mark with a button. No password needed.",
-    "💡 Этого не проверить ни мне, ни письмам — просто совет:": "💡 Neither I nor an email can check these — just advice:",
     "Безопасность": "Security",
-    "<b>🛡 {label} · вопрос {n} из {total}</b>\n\n"
-    "<b>{question}</b>\n\n"
-    "Совет: {advice}.\n\n"
-    "Сейчас: {current}":
-        "<b>🛡 {label} · question {n} of {total}</b>\n\n"
-        "<b>{question}</b>\n\n"
-        "Tip: {advice}.\n\n"
-        "Now: {current}",
     # Settings
     "<b>⚙️ Настройки</b>": "<b>⚙️ Settings</b>",
     "включён": "on",
@@ -195,9 +163,6 @@ STRINGS: dict[str, str] = {
     "попробую ещё раз сам, тревогу не поднимаю": "I will try again myself, no alarm raised",
     "жду первой проверки": "waiting for the first check",
     "факт, который не проблема": "a fact, not a problem",
-    "пункт чек-листа, о котором ещё нет ни письма, ни твоей отметки": (
-        "a checklist item with neither an email nor your own mark yet"
-    ),
     # 🔔 Когда писать: quiet hours and «🔕 Помолчать…» (bot/ui.py when_to_write, bot/notifier.py)
     "🔔 Когда писать: {when}": "🔔 When to write: {when}",
     "🔔 Когда писать": "🔔 When to write",
@@ -270,8 +235,7 @@ STRINGS: dict[str, str] = {
     "Вебмастер — брендовые запросы": "Yandex.Webmaster — brand queries",
     "Обновлено: {when}": "Updated: {when}",
     "За неделю подключённые источники ничего не нашли.": "The connected sources found nothing this week.",
-    "Цифр ещё нет — нажми «🔄 Обновить цифры».": "No numbers yet — tap «🔄 Update the numbers».",
-    "🔄 Обновить цифры": "🔄 Update the numbers",
+    "Цифр ещё нет — нажми «🔄 Обновить».": "No numbers yet — tap «🔄 Refresh».",
     (
         "🏷 Пришли через запятую, как тебя и твои продукты ищут: имя и фамилию (обоими алфавитами, если так ищут), "
         "названия продуктов и сайтов — например: Семён Моргунов, Semyon Morgunov, FoundYou, Fingerprint. "
@@ -363,7 +327,7 @@ STRINGS: dict[str, str] = {
         "I will check it and delete the message right away.",
     "<b>Как подключить</b> (бесплатно, 2 минуты):": "<b>How to connect it</b> (free, 2 minutes):",
     "🔗 Прислать ссылку": "🔗 Send the link",
-    "🔄 Проверить снова": "🔄 Check again",
+    "📡 Проверить связь": "📡 Check the link",
     "⏏ Отключить": "⏏ Disconnect",
     "✅ Да, отключить": "✅ Yes, disconnect",
     "check не найден — удалён или ссылка скопирована не целиком": "check not found — deleted, or the link was copied in part",
@@ -446,8 +410,8 @@ STRINGS: dict[str, str] = {
         "<i>At Anthropic's prices of {date}; the exact bill is on console.anthropic.com.</i>",
     "Не подключено: нужен ключ Claude API и Telegram-канал с группой обсуждения. Тогда я буду смотреть каждый комментарий в группе обсуждения и присылать карточку с кнопками на запрещённый контент.":
         "Not connected: it needs a Claude API key and a Telegram channel with a discussion group. Then I look at every comment in the discussion group and send a card with buttons for prohibited content.",
-    "Ключ Claude есть; осталось подключить Telegram-канал с группой обсуждения: 🔌 Подключения → «➕ Telegram».":
-        "The Claude key is there; what is left is a Telegram channel with a discussion group: 🔌 Connections → «➕ Telegram».",
+    "Ключ Claude есть; осталось подключить Telegram-канал с группой обсуждения: ⚙️ → 🔌 Подключения → «➕ Telegram».":
+        "The Claude key is there; what is left is a Telegram channel with a discussion group: ⚙️ → 🔌 Connections → «➕ Telegram».",
     "задан в чате":
         "set in the chat",
     "из настроек хостинга":
@@ -558,7 +522,6 @@ STRINGS: dict[str, str] = {
     "сверен {when}": "checked {when}",
     "{labels}: не сверялся с {when}": "{labels}: not checked since {when}",
     "ссылок нет": "no links",
-    "{known} из {total}": "{known} of {total}",
     "ящик не принимает пароль": "the mailbox refuses the password",
     "ящик {when}": "mailbox {when}",
     "воркер молчит {n} опросов": "the worker silent for {n} polls",
@@ -581,7 +544,6 @@ STRINGS: dict[str, str] = {
     "cookie {age} дн.": "cookie {age} days old",
     "все {n} открываются": "all {n} open",
     "{broken} из {n} не открываются": "{broken} of {n} do not open",
-    "нет подключённых аккаунтов": "no accounts connected",
     "Claude не отвечает с {when}": "Claude has not answered since {when}",
     "{label} — не подключено": "{label} — not connected",
     "включено — пишет только о проблеме": "on — writes only about a problem",
@@ -625,8 +587,8 @@ STRINGS: dict[str, str] = {
     ),
     "✍️ Черновики ответов": "✍️ Reply drafts",
     "<b>✍️ Черновики ответов</b>": "<b>✍️ Reply drafts</b>",
-    "<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>": (
-        "<i>Reply drafts in your style — with a Claude key: 🔌 Connections → 💬 Comments.</i>"
+    "<i>Черновики ответов в твоём стиле — с ключом Claude: ⚙️ → 🔌 Подключения → 💬 Комментарии.</i>": (
+        "<i>Reply drafts in your style — with a Claude key: ⚙️ → 🔌 Connections → 💬 Comments.</i>"
     ),
     "✅ Все комментарии отвечены.": "✅ Every comment is answered.",
     "<b>Откуда читаю</b>": "<b>Where I read from</b>",
@@ -696,14 +658,14 @@ STRINGS: dict[str, str] = {
         "🟠 silent, and at night it waits for the digest: a new sign-in, a changed name, description without a link or avatar, an admin removed, a drop in followers, an expired cookie or token, collection failures, comments unanswered for over 8 h.",
     "Тихие часы — ⚙️ Настройки → 🔔 Когда писать; «⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
         "Quiet hours — ⚙️ Settings → 🔔 When to write; «⚙️ Stop sending these» under an alert switches such notifications off.",
-    "• Каждый день собираю подписчиков подключённых сетей; 📈 Динамика — график.":
-        "• Every day I collect the followers of the connected networks; 📈 Trends is the chart.",
+    "• Каждый день собираю подписчиков подключённых сетей; «📈 За 30 дней» под итогами недели — график и таблица.":
+        "• Every day I collect the followers of the connected networks; «📈 30 days» under the weekly summary has the chart and the table.",
     "• GitHub: новые звёзды, форки и достижения — одним сообщением в день сбора.":
         "• GitHub: new stars, forks and achievements — one message on the day of the collection.",
     "• 📣 Канал — кто пришёл, ушёл и откуда, посты и реакции.":
         "• 📣 Channel — who joined, who left and from where, posts and reactions.",
-    "• «🧾 Итоги недели» — по расписанию и кнопкой на главной; 1-го числа — итоги месяца.":
-        "• «🧾 Weekly summary» — on schedule and by a button on the home screen; on the 1st — the month's results.",
+    "• «🧾 Итоги недели» — по расписанию и кнопкой на главной; первые после конца месяца — и за месяц.":
+        "• «🧾 Weekly summary» — on schedule and by a button on the home screen; the first one after a month ends has the month too.",
     "• Каждые 30 минут сверяю профили: название, описание, ссылки, аватарку, админов и владельца, число видео, публикаций и репозиториев. Раз в неделю проверяю, что ссылки в описаниях открываются.":
         "• Every 30 minutes I compare the profiles: the name, the description, the links, the avatar, the admins and the owner, the number of videos, posts and repositories. Once a week I check that the links in the descriptions open.",
     "• ✉️ Письма безопасности: новые входы, смена пароля, почты, телефона или 2FA, новый ключ или приложение, новый владелец сайта в Search Console, коды входа.":
@@ -762,8 +724,8 @@ STRINGS: dict[str, str] = {
         "🩺 Checks",
     "Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: 🔔 Когда писать → 🌍 Часовой пояс.":
         "The hours below are UTC. To pick by your own clock, set the zone: 🔔 When to write → 🌍 Time zone.",
-    "С чего начать:\n1. 🔌 Подключения → кнопка своей сети.\n2. ⚙️ Настройки → 🔔 Когда писать → 🌍 Часовой пояс — чтобы отчёт приходил в твоё утро.\n3. ⏱ Сторож — после первой сети я предложу его сам: он скажет, если я остановлюсь.":
-        "Where to start:\n1. 🔌 Connections → your network's button.\n2. ⚙️ Settings → 🔔 When to write → 🌍 Time zone — so the report comes in your morning.\n3. ⏱ Watchdog — I will offer it myself after the first network: it tells you if I stop.",
+    "С чего начать:\n1. ⚙️ → 🔌 Подключения → кнопка своей сети.\n2. ⚙️ Настройки → 🔔 Когда писать → 🌍 Часовой пояс — чтобы отчёт приходил в твоё утро.\n3. ⏱ Сторож — после первой сети я предложу его сам: он скажет, если я остановлюсь.":
+        "Where to start:\n1. ⚙️ → 🔌 Connections → your network's button.\n2. ⚙️ Settings → 🔔 When to write → 🌍 Time zone — so the report comes in your morning.\n3. ⏱ Watchdog — I will offer it myself after the first network: it tells you if I stop.",
     "<b>🩺 Проверки</b> · {time}":
         "<b>🩺 Checks</b> · {time}",
     "Включить или выключить проверку — кнопкой ниже; подключить сеть или ключ — 🔌 Подключения.":
@@ -794,18 +756,29 @@ STRINGS: dict[str, str] = {
         "{label} — off",
     "{label} — нужно: {needs}":
         "{label} — needs: {needs}",
-    "{label} — нужен ключ: 🔌 Подключения → {screen}":
-        "{label} — needs a key: 🔌 Connections → {screen}",
     "Всё работает: {n}":
         "Working: {n}",
     "выключено: {n}":
         "off: {n}",
-    "{label} — не подключено: 🔌 Подключения → {screen}":
-        "{label} — not connected: 🔌 Connections → {screen}",
+    "{label} — не подключено: ⚙️ → 🔌 Подключения → {screen}":
+        "{label} — not connected: ⚙️ → 🔌 Connections → {screen}",
+    "Письма безопасности, утечки и проверка ссылок — в 🛡 Безопасность.":
+        "Security mails, breaches and the link check are in 🛡 Security.",
+    "<b>📈 За 30 дней</b>\n\nГрафик и таблица по дням — кнопками ниже.":
+        "<b>📈 30 days</b>\n\nThe chart and the table by day are the buttons below.",
+    "<b>🛡 Безопасность</b>":
+        "<b>🛡 Security</b>",
+    "<b>Откуда узнаю</b>":
+        "<b>Where I learn from</b>",
+    "За {days} дней: {n} {events}":
+        "In {days} days: {n} {events}",
+    "За {days} дней событий не было":
+        "No events in {days} days",
 }
 
 # Russian singular → (English singular, English plural).
 PLURALS: dict[str, tuple[str, str]] = {
+    "событие": ("event", "events"),
     "проверка": ("check", "checks"),
     "ждёт": ("is waiting", "are waiting"),
     "запрос": ("request", "requests"),

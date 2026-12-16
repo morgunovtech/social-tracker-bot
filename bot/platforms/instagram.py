@@ -276,7 +276,8 @@ class Instagram(Platform):
     id = "instagram"
     label = "Instagram"
     short = "IG"
-    account = "аккаунт Instagram"
+    security_tip = ("🔐 Включи 2FA и сохрани резервные коды: "
+                    "https://accountscenter.instagram.com/password_and_security/two_factor/")
     profile_fields = {
         "username": ("@username", TEXT),
         "name": ("имя профиля", TEXT),

@@ -1,4 +1,4 @@
-"""Networks connected from the chat (🔌 Подключения → «➕ …»).
+"""Networks connected from the chat (⚙️ → 🔌 Подключения → «➕ …»).
 
 What names a network — the Telegram channel, the YouTube channel and its API
 key, the Instagram @username, the LinkedIn profile, the GitHub login — used

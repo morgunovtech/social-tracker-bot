@@ -5,7 +5,6 @@ import pytest
 from conftest import buttons
 
 from bot import ui
-from bot.monitors import hygiene
 
 
 @pytest.mark.parametrize(
@@ -100,7 +99,7 @@ def test_esc_strips_direction_and_invisible_characters():
 
 def test_the_legend_is_the_one_icon_dictionary():
     legend = "\n".join(ui.icon_legend())
-    for icon in ("🔴", "🟠", "✅", "⚠️", "⏳", "ℹ️", "⬜", "➖", "❓"):
+    for icon in ("🔴", "🟠", "✅", "⚠️", "⏳", "ℹ️", "⬜", "➖"):
         assert f"\n{icon} " in f"\n{legend}"
     assert "🚨" not in legend
     # What 🔴 is here sits next to it on «📖 Как я работаю».
@@ -108,27 +107,29 @@ def test_the_legend_is_the_one_icon_dictionary():
     assert "🚨" not in how and "похоже на взлом" in how and "проверка писем" in how
 
 
-async def test_security_screen_shows_accounts_advice_and_events(config, db):
-    await hygiene.set_answer(db, "telegram", "2fa", "off")
-    await db.add_event("e1", "Google", "new_login", "🔴 Google: новый вход <в> аккаунт\n«Security alert»")
+async def test_security_screen_lists_the_weeks_events_and_where_they_come_from(config, db):
     screen = await ui.security(db, config)
-    assert screen.text.startswith("<b>🛡 Безопасность: проверено 1 из 11, 🟠 Telegram: облачный пароль не включён</b>")
-    assert "🟠 Telegram (аккаунт владельца канала) — проверено 1 из 4, 1 проблема" in screen.text
-    assert "❓ YouTube (Google-аккаунт канала) — не проверено" in screen.text
-    assert "Что сделать в первую очередь" in screen.text and "включи облачный пароль" in screen.text
-    assert "❓ Не проверено: 10. Подключи письма безопасности" in screen.text      # no mails connected
-    assert "🔴 Google: новый вход &lt;в&gt; аккаунт" in screen.text            # quoted mail is escaped
+    assert "За 7 дней событий не было" in screen.text
+    assert "➖ ✉️ Письма безопасности — не подключены" in screen.text
+    assert "➖ 🔗 Проверка ссылок — баз подключено: 0 из 4" in screen.text
+    assert list(buttons(screen.keyboard).values()) == ["➖ ✉️ Письма", "➖ 🔓 Утечки", "➖ 🔗 Ссылки", "🏠 Главная"]
+
+    for i in range(2):
+        await db.add_event(f"e{i}", "Google", "new_login", "🔴 Google: новый вход <в> аккаунт\n«Security alert»")
+    await db.add_event("e3", "LinkedIn", "new_key", "🟠 LinkedIn: новый ключ")
+    mail_on = config.__class__(**{**config.__dict__, "security_mail_url": "https://m.example",
+                                   "security_mail_token": "x"})
+    screen = await ui.security(db, mail_on)
+    lines = screen.text.splitlines()
+    assert "За 7 дней: 3 события" in lines
+    red = next(i for i, line in enumerate(lines) if line.startswith("🔴"))
+    orange = next(i for i, line in enumerate(lines) if line.startswith("🟠"))
+    assert red < orange and "&lt;в&gt;" in lines[red] and lines[red].endswith("— 2 раза")
     assert "«Security alert»" not in screen.text
-    assert set(buttons(screen.keyboard)) == {"sec:edit:telegram", "sec:edit:youtube", "sec:edit:linkedin", "home"}
+    assert "✅ ✉️ Письма безопасности — подключены" in screen.text
+    assert buttons(screen.keyboard)["mail"] == "✅ ✉️ Письма"
 
 
-async def test_password_question_lists_the_ages(db):
-    screen = await ui.question(db, ui.BY_ID["telegram"], hygiene.PASSWORD_KEY)
-    assert "вопрос 4 из 4" in screen.text and hygiene.PASSWORD_QUESTION in screen.text
-    labels = buttons(screen.keyboard)
-    assert [labels[f"sec:pwd:telegram:{v}"] for v in ("today", "month", "half", "year")] == [
-        "Сегодня", "Около месяца назад", "Около полугода назад", "Больше года / не помню"]
-    assert buttons(screen.keyboard)["sec:edit:telegram"] == "← Telegram"
 
 
 async def test_screens_escape_what_they_quote(config, db):

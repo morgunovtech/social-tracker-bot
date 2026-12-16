@@ -5,7 +5,7 @@ on the report days, the connected sources are asked (refresh) and their
 numbers become the «🔎 Репутация» of «🧾 Итоги недели» (bot/summary.py) —
 one weekly report, not a message of its own beside it. The details stay on
 the 🔎 Репутация screen (bot/ui.py, details()), which the home screen and
-the weekly report open; «🔄 Обновить цифры» there asks the sources again:
+the weekly report open; «🔄 Обновить» there asks the sources again:
 
     🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30
     🔍 Яндекс: 15 показов, 2 клика · «foundyou» 10
@@ -17,7 +17,7 @@ Each source has its week: Cloudflare's is the weekly report's (the seven
 whole days that ended yesterday), the search engines' ends three days
 earlier, since they fill a day in two or three. Each source is a monitor of
 its own (bot/monitors/__init__.py: rep_google, rep_yandex, rep_ai), on once
-the owner sent its key in the chat (🔌 Подключения → 🔎 Репутация) and
+the owner sent its key in the chat (⚙️ → 🔌 Подключения → 🔎 Репутация) and
 switched off in /modules. The keys never reach a screen, a log line or the
 Sunday backup.
 
@@ -269,7 +269,7 @@ def week_of(data: dict, shown: set[str]) -> str:
 async def update(db: Database, config: Config, session: aiohttp.ClientSession | None = None,
                  today: date | None = None, at: datetime | None = None) -> None:
     """Ask the sources, keep the numbers (LAST_KEY) and when (SENT_KEY):
-    «🔄 Обновить цифры» on 🔎 Репутация, and refresh() on the report days."""
+    «🔄 Обновить» on 🔎 Репутация, and refresh() on the report days."""
     own = session is None
     session = session or aiohttp.ClientSession()
     try:

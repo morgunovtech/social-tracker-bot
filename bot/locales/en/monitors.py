@@ -30,7 +30,7 @@ STRINGS: dict[str, str] = {
     "Звёзды GitHub": "GitHub stars",
     "новые звёзды и форки твоих репозиториев, новые достижения — одним сообщением в день сбора":
         "new stars and forks of your repositories, new achievements — one message on the day of the collection",
-    "GitHub — 🔌 Подключения → ➕ GitHub": "GitHub — 🔌 Connections → ➕ GitHub",
+    "GitHub — ⚙️ → 🔌 Подключения → ➕ GitHub": "GitHub — ⚙️ → 🔌 Connections → ➕ GitHub",
     # bot/monitors/github.py
     "⭐ GitHub: +{n} {stars}": "⭐ GitHub: +{n} {stars}",
     "🍴 GitHub: +{n} {forks}": "🍴 GitHub: +{n} {forks}",
@@ -38,11 +38,6 @@ STRINGS: dict[str, str] = {
     "⭐ {n} {stars} в репозиториях": "⭐ {n} {stars} on the repositories",
     "🏅 новые достижения: {badges}": "🏅 new achievements: {badges}",
     "⭐ {n}, сверены {when}": "⭐ {n}, compared {when}",
-    "Чек-лист безопасности": "Security checklist",
-    "2FA и пароли по письмам безопасности и твоим отметкам: в отчёте что проверено, о проблемах — не чаще раза в месяц": (
-        "2FA and passwords — from security emails and your own marks: what is checked in the report, problems at most "
-        "once a month"
-    ),
     "Отправки наружу": "Outgoing deliveries",
     "цифры на сайт, строки в TofsDevOps, отметки сторожу: сутки не доходят — скажу, где и почему":
         "the counts to your site, the lines to TofsDevOps, the watchdog's marks: a day without one landing — I say where and why",
@@ -125,7 +120,7 @@ STRINGS: dict[str, str] = {
         "The network lines on TofsDevOps's main screen are frozen: it shows a past state.",
     "TofsDevOps обновился и не принимает формат, адрес heartbeat удалён или сменился, TofsDevOps не работает":
         "TofsDevOps was updated and rejects the format, the heartbeat address was deleted or changed, TofsDevOps is down",
-    "Открыть ⏱ Сторож и нажать «🔄 Проверить снова».": "Open ⏱ Watchdog and tap «🔄 Check again».",
+    "Открыть ⏱ Сторож и нажать «📡 Проверить связь».": "Open ⏱ Watchdog and tap «📡 Check the link».",
     "Если heartbeat в TofsDevOps удалён — создать новый и прислать ссылку здесь.":
         "If the heartbeat was deleted in TofsDevOps, create a new one and send its link here.",
     (
@@ -205,88 +200,9 @@ STRINGS: dict[str, str] = {
     "да": "yes",
     "нет": "no",
     "2FA": "2FA",
-    "Как включена двухфакторная защита?": "How is two-factor authentication set up?",
-    "приложение/ключ": "app/key",
-    "SMS": "SMS",
-    "включена, способ не назван": "on, the method not named",
-    "включи 2FA через приложение-аутентификатор или ключ доступа — SMS перехватывают перевыпуском SIM": (
-        "turn on 2FA with an authenticator app or a passkey — SMS codes are intercepted by SIM swapping"
-    ),
-    "Резервные коды": "Backup codes",
-    "Резервные коды 2FA сохранены?": "Are the 2FA backup codes saved?",
-    "сохрани резервные коды 2FA в менеджере паролей — без них потеря телефона = потеря аккаунта": (
-        "save the 2FA backup codes in your password manager — without them a lost phone means a lost account"
-    ),
-    "Почта и телефон актуальны": "Recovery email and phone up to date",
-    "Почта и телефон для восстановления актуальны?": "Are the recovery email and phone number up to date?",
-    "проверь почту и телефон для восстановления — через них аккаунт возвращают после взлома": (
-        "check the recovery email and phone number — they are how you get the account back after a hijack"
-    ),
-    "Уникальный пароль": "Unique password",
-    "Пароль уникальный и хранится в менеджере паролей?": "Is the password unique and stored in a password manager?",
-    "поставь уникальный пароль из менеджера паролей — повторённый пароль утекает вместе с чужим сайтом": (
-        "set a unique password from your password manager — a reused password leaks with someone else's site"
-    ),
     "Облачный пароль": "Cloud password",
-    "Облачный пароль включён? Настройки → Конфиденциальность → Облачный пароль": (
-        "Is the cloud password on? Settings → Privacy and Security → Two-Step Verification"
-    ),
     "включён": "on",
-    "включи облачный пароль (Настройки → Конфиденциальность) — без него для входа хватает одного кода": (
-        "turn on the cloud password (Settings → Privacy and Security) — without it a single code is enough to sign in"
-    ),
-    "Почта восстановления": "Recovery email",
-    "К облачному паролю привязана почта для восстановления?": "Is a recovery email attached to the cloud password?",
-    "укажи почту для восстановления облачного пароля — без неё забытый пароль не вернуть": (
-        "set a recovery email for the cloud password — without it a forgotten password cannot be recovered"
-    ),
-    "Только свои сеансы": "Only your own sessions",
-    "Все сеансы в Настройки → Устройства — твои?": "Are all sessions in Settings → Devices yours?",
-    "открой Настройки → Устройства и заверши незнакомые сеансы — через них читают чаты и управляют каналом": (
-        "open Settings → Devices and terminate unfamiliar sessions — they read your chats and control your channel"
-    ),
-    "Облачный пароль уникальный, больше нигде не используется?": "Is the cloud password unique, used nowhere else?",
-    "сделай облачный пароль уникальным, из менеджера паролей": "make the cloud password unique, from your password manager",
-    "Смена пароля": "Password change",
-    "Когда пароль менялся последний раз?": "When was the password last changed?",
-    "уникальный пароль не нужно менять по расписанию, но если он старше года или мог утечь — смени": (
-        "a unique password needs no scheduled changes, but change it if it is over a year old or may have leaked"
-    ),
     "сегодня": "today",
-    "около месяца назад": "about a month ago",
-    "около полугода назад": "about six months ago",
-    "больше года / не помню": "over a year ago / don't remember",
-    "не проверено": "not checked",
-    "{age} дн. назад": "{age} days ago",
-    "больше года назад": "over a year ago",
-    "{low}–{high} мес. назад": "{low}–{high} months ago",
-    "из письма от {day}": "from the email of {day}",
-    "из письма": "from an email",
-    "отмечено тобой {day}": "marked by you on {day}",
-    "отмечено тобой": "marked by you",
-    "{label}: пароль не менялся {age} дн. — смени, если он не уникальный или где-то светился": (
-        "{label}: the password has not changed in {age} days — change it if it is not unique or may have been exposed"
-    ),
-    "{label}: пароль не менялся больше года — смени, если он не уникальный или где-то светился": (
-        "{label}: the password has not changed in over a year — change it if it is not unique or may have been exposed"
-    ),
-    "{label}: пароль, похоже, не менялся больше года — смени, если он не уникальный или где-то светился": (
-        "{label}: the password has probably not changed in over a year — change it if it is not unique or may have "
-        "been exposed"
-    ),
-    "🛡 Безопасность: пока ничего не проверено": "🛡 Security: nothing checked yet",
-    "🛡 Безопасность: проверено {known} из {total}": "🛡 Security: {known} of {total} checked",
-    ", проблем нет": ", no problems",
-    "Этого не покажет ни сеть, ни письмо — совет один раз:": (
-        "Neither a network nor an email will ever show these — advice, said once:"
-    ),
-    "Остальное я отмечу сам по письмам безопасности — подключи их: 🔌 Подключения → ✉️ Письма безопасности.": (
-        "I'll mark the rest myself from security emails — connect them: 🔌 Connections → ✉️ Security emails."
-    ),
-    "Твои отметки не пересматривались {age} дн. — проверь, всё ли ещё так.": (
-        "Your marks have not been reviewed in {age} days — check whether they still hold."
-    ),
-    "Открыть чек-лист: 🛡 Безопасность": "Open the checklist: 🛡 Security",
     # bot/monitors/profile.py — profile integrity alerts
     "(пусто)": "(empty)",
     "похоже на взлом": "looks like a hijack",
@@ -395,11 +311,6 @@ STRINGS: dict[str, str] = {
     "Восстановление доступа: {url}": "Recover access: {url}",
     "⚠️ Предупреждение о сбое почты не дошло вовремя.": "⚠️ The mail outage warning could not be delivered in time.",
     "✅ Почтовый воркер снова отвечает": "✅ The mail worker is responding again",
-    "дата смены пароля": "the password change date",
-    "✍️ Отмечено в чек-листе 🛡 Безопасность ({label}): {marks}.": "✍️ Marked in the 🛡 Security checklist ({label}): {marks}.",
-    "✍️ Отметку «{label}» в чек-листе 🛡 Безопасность снял: письмо не говорит, включили защиту или выключили.": (
-        '✍️ Took the "{label}" mark off the 🛡 Security checklist: the email doesn\'t say whether it was turned on or off.'
-    ),
     # bot/monitors/followers.py — follower anomalies
     "🟠 {label}: −{drop} подписчиков за день ({prev} → {new})": "🟠 {label}: −{drop} followers in a day ({prev} → {new})",
     "🟠 {label}: +{gain} за день ({prev} → {new}) — аномально резкий рост, возможен наплыв ботов": (
@@ -407,20 +318,20 @@ STRINGS: dict[str, str] = {
     ),
     "🎯 {label} перешагнул {milestone}!": "🎯 {label} passed {milestone}!",
     # bot/monitors/collection.py — collection health
-    "🟠 LinkedIn cookie истёк или отклонён — пришли новый: 🔌 Подключения → 💼 LinkedIn": (
-        "🟠 The LinkedIn cookie has expired or was rejected — send a new one: 🔌 Connections → 💼 LinkedIn"
+    "🟠 LinkedIn cookie истёк или отклонён — пришли новый: ⚙️ → 🔌 Подключения → 💼 LinkedIn": (
+        "🟠 The LinkedIn cookie has expired or was rejected — send a new one: ⚙️ → 🔌 Connections → 💼 LinkedIn"
     ),
     # Also the report's line (bot/reporter.py): one text, one entry.
-    "🟠 Токен Instagram истекает через {left} {d} — пришли новый: 🔌 Подключения → 📸 Instagram":
-        "🟠 The Instagram token expires in {left} {d} — send a new one: 🔌 Connections → 📸 Instagram",
+    "🟠 Токен Instagram истекает через {left} {d} — пришли новый: ⚙️ → 🔌 Подключения → 📸 Instagram":
+        "🟠 The Instagram token expires in {left} {d} — send a new one: ⚙️ → 🔌 Connections → 📸 Instagram",
     "debug_token: действует до {date}": "debug_token: works until {date}",
-    "🟠 Instagram отклонил токен: истёк или отозван — пришли новый: 🔌 Подключения → 📸 Instagram": (
-        "🟠 Instagram rejected the token: expired or revoked — send a new one: 🔌 Connections → 📸 Instagram"
+    "🟠 Instagram отклонил токен: истёк или отозван — пришли новый: ⚙️ → 🔌 Подключения → 📸 Instagram": (
+        "🟠 Instagram rejected the token: expired or revoked — send a new one: ⚙️ → 🔌 Connections → 📸 Instagram"
     ),
     "🟠 {label}: не удаётся собрать данные {streak} дн. подряд": "🟠 {label}: data collection has failed {streak} days in a row",
-    "🟠 LinkedIn: по cookie получено {count} — первое число введи сам: 🔌 Подключения → "
+    "🟠 LinkedIn: по cookie получено {count} — первое число введи сам: ⚙️ → 🔌 Подключения → "
     "💼 LinkedIn → «🔢 Ввести число вручную», дальше буду собирать сам": (
-        "🟠 LinkedIn: the cookie read {count} — enter the first number yourself: 🔌 Connections → "
+        "🟠 LinkedIn: the cookie read {count} — enter the first number yourself: ⚙️ → 🔌 Connections → "
         "💼 LinkedIn → «🔢 Enter count by hand», I collect it myself from then on"
     ),
     # bot/monitors/channel.py — life of the channel
@@ -473,7 +384,7 @@ STRINGS: dict[str, str] = {
         "Noticeably fewer followers within a day — more than the usual unfollows.",
     "отписки после поста или рекламы, чистка удалённых аккаунтов самой сетью, реже — уход ботов после накрутки":
         "unfollows after a post or an ad, the network clearing out deleted accounts, less often bots leaving after fake growth",
-    "Посмотреть 📈 Динамику: разовое это падение или тренд.": "Look at 📈 Trends: a one-off drop or a trend.",
+    "Посмотреть «📈 За 30 дней» под итогами недели: разовое это падение или тренд.": "Look at «📈 30 days» under the weekly summary: a one-off drop or a trend.",
     "Сравнить с последними постами — после чего ушли.": "Compare with the latest posts — what they left after.",
     "Подписчиков пришло во много раз больше обычного.": "Many times more followers came than usual.",
     "репост в большом канале или удачный пост; реже — нагнанные боты: накрутку, которой ты не заказывал, "
@@ -496,17 +407,17 @@ STRINGS: dict[str, str] = {
         "profiles' counters too.",
     "так всегда бывает с первым числом по cookie": "how it always goes with the first number read by cookie",
     "Открыть свой профиль LinkedIn и сверить число подписчиков.": "Open your LinkedIn profile and compare the follower count.",
-    "Ввести верное число: 🔌 Подключения → 💼 LinkedIn → «🔢 Ввести число вручную».":
-        "Enter the right number: 🔌 Connections → 💼 LinkedIn → «🔢 Enter count by hand».",
+    "Ввести верное число: ⚙️ → 🔌 Подключения → 💼 LinkedIn → «🔢 Ввести число вручную».":
+        "Enter the right number: ⚙️ → 🔌 Connections → 💼 LinkedIn → «🔢 Enter count by hand».",
     "Число LinkedIn больше не собирается само — в отчёте останется последнее.":
         "The LinkedIn number is no longer collected by itself — the report keeps the last one.",
     "cookie живёт около года, а выход из LinkedIn в браузере или смена пароля обрывает его раньше":
         "a cookie lives about a year, and signing out of LinkedIn in the browser or changing the password ends it sooner",
     "Войти на linkedin.com и скопировать cookie li_at (DevTools → Application → Cookies).":
         "Sign in to linkedin.com and copy the li_at cookie (DevTools → Application → Cookies).",
-    "Прислать его: 🔌 Подключения → 💼 LinkedIn → «🔑 Прислать cookie». "
+    "Прислать его: ⚙️ → 🔌 Подключения → 💼 LinkedIn → «🔑 Прислать cookie». "
     "Или вводить число вручную.":
-        "Send it: 🔌 Connections → 💼 LinkedIn → «🔑 Send the cookie». Or enter the number by hand.",
+        "Send it: ⚙️ → 🔌 Connections → 💼 LinkedIn → «🔑 Send the cookie». Or enter the number by hand.",
     "Число Instagram и проверка профиля остановились.": "The Instagram number and the profile check have stopped.",
     "истёк срок токена, заданный в настройках приложения Meta, или Meta его отозвала: удалили приложение "
     "или тестировщика; реже — сбой у Meta":
@@ -520,8 +431,8 @@ STRINGS: dict[str, str] = {
         "without the app secret",
     "developers.facebook.com → приложение → API setup with Unified login → Generate token.":
         "developers.facebook.com → the app → API setup with Unified login → Generate token.",
-    "Прислать его: 🔌 Подключения → 📸 Instagram → «🔑 Прислать токен».":
-        "Send it: 🔌 Connections → 📸 Instagram → «🔑 Send the token».",
+    "Прислать его: ⚙️ → 🔌 Подключения → 📸 Instagram → «🔑 Прислать токен».":
+        "Send it: ⚙️ → 🔌 Connections → 📸 Instagram → «🔑 Send the token».",
     "Instagram подключён в .env, но число не собирается: токена нет.":
         "Instagram is connected in .env, but the number is not collected: there is no token.",
     "токен ещё не присылали или он не пережил восстановление из бэкапа — бэкап делается без секретов":
@@ -606,8 +517,8 @@ STRINGS: dict[str, str] = {
         "a failed deploy, Dependabot PRs and vulnerabilities in the packages: only whoever owns the code can fix these",
     "слежение за обновлениями — его выключили в настройках хостинга":
         "the update watch — it was switched off in the hosting settings",
-    "ключ Claude (🔌 Подключения → 💬 Комментарии) и Telegram-канал с группой обсуждения":
-        "a Claude key (🔌 Connections → 💬 Comments) and a Telegram channel with a discussion group",
+    "ключ Claude (⚙️ → 🔌 Подключения → 💬 Комментарии) и Telegram-канал с группой обсуждения":
+        "a Claude key (⚙️ → 🔌 Connections → 💬 Comments) and a Telegram channel with a discussion group",
     "Поднять лимит — кнопкой на экране 💬 Комментарии (там же — «без лимита»).":
         "Raise the limit with the buttons on 💬 Comments (there is «no limit» too).",
     "✅ Ящик {address} снова принимает пароль приложения":
@@ -624,8 +535,8 @@ STRINGS: dict[str, str] = {
         "While the mailbox refuses me, mail about a new sign-in or a changed password lies there unread — I don't know about it.",
     "отозванный или удалённый пароль приложения; Gmail отзывает их сам при смене пароля аккаунта; у Яндекса — выключенный доступ почтовых программ":
         "a revoked or deleted app password; Gmail revokes them itself when the account's password changes; on Yandex — email clients not allowed",
-    "Создать новый пароль приложения для этого ящика и прислать его: 🔌 Подключения → ✉️ Письма безопасности → «📮 Отдельный ящик».":
-        "Create a new app password for this mailbox and send it: 🔌 Connections → ✉️ Security emails → «📮 A separate mailbox».",
+    "Создать новый пароль приложения для этого ящика и прислать его: 🛡 Безопасность → ✉️ Письма безопасности → «📮 Отдельный ящик».":
+        "Create a new app password for this mailbox and send it: 🛡 Security → ✉️ Security emails → «📮 A separate mailbox».",
     "Яндекс: проверить, что в настройках почты разрешены почтовые программы (IMAP).":
         "Yandex: check that the mail settings allow email clients (IMAP).",
     "Письма не теряются — они ждут в ящике, и я прочитаю их, когда сервер ответит.":
@@ -638,12 +549,12 @@ STRINGS: dict[str, str] = {
         "If it lasts all day — check that the mailbox opens in a browser.",
     "сменился токен воркера, воркер удалён или не задеплоен, сбой Cloudflare":
         "the worker's token changed, the worker was deleted or not deployed, a Cloudflare outage",
-    "Проверить адрес и токен воркера — у бота (🔌 Подключения → ✉️ Письма безопасности) и у воркера они одни.":
-        "Check the worker's address and token — the bot's (🔌 Connections → ✉️ Security emails) and the worker's are the same.",
+    "Проверить адрес и токен воркера — у бота (🛡 Безопасность → ✉️ Письма безопасности) и у воркера они одни.":
+        "Check the worker's address and token — the bot's (🛡 Security → ✉️ Security emails) and the worker's are the same.",
     "Обновить воркер: sh mail-worker/update.sh, потом с --deploy (mail-worker/README.md).":
         "Update the worker: sh mail-worker/update.sh, then with --deploy (mail-worker/README.md).",
-    "почта — 🔌 Подключения → ✉️ Письма безопасности":
-        "email — 🔌 Connections → ✉️ Security emails",
+    "почта — 🛡 Безопасность → ✉️ Письма безопасности":
+        "email — 🛡 Security → ✉️ Security emails",
     # 🔓 Утечки почты — Have I Been Pwned (bot/monitors/leaks.py and its screen, alerts, steps)
     "Утечки почты": "Email breaches",
     "🔓 Утечки почты": "🔓 Email breaches",
@@ -681,8 +592,8 @@ STRINGS: dict[str, str] = {
         "the key was revoked or the HIBP subscription ended",
     "Проверить подписку на haveibeenpwned.com/Dashboard.":
         "Check the subscription at haveibeenpwned.com/Dashboard.",
-    "Прислать действующий ключ: 🔌 Подключения → 🔓 Утечки почты → «🔑 Ключ HIBP».":
-        "Send a working key: 🔌 Connections → 🔓 Email breaches → «🔑 HIBP key».",
+    "Прислать действующий ключ: 🛡 Безопасность → 🔓 Утечки почты → «🔑 Ключ HIBP».":
+        "Send a working key: 🛡 Security → 🔓 Email breaches → «🔑 HIBP key».",
     "почта в утечке данных": "email in a data breach",
     "Have I Been Pwned нашёл твою почту в базе, слитой со взломанного сайта.":
         "Have I Been Pwned found your address in a database leaked from a hacked site.",
@@ -713,7 +624,6 @@ STRINGS: dict[str, str] = {
         "<i>Only the addresses leave — to haveibeenpwned.com.</i> Step by step: {guide}",
     "🔑 Ключ HIBP": "🔑 HIBP key",
     "📧 Почты": "📧 Addresses",
-    "🔄 Проверить сейчас": "🔄 Check now",
     "🔑 Ключ API Have I Been Pwned: haveibeenpwned.com/API/Key, хватает тарифа Core 1 (от $4,39 в месяц). Пошагово: {guide}\nПришли ключ одним сообщением — я проверю его и сразу удалю сообщение.":
         "🔑 A Have I Been Pwned API key: haveibeenpwned.com/API/Key, the Core 1 plan is enough (from $4.39 a month). Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
     "📧 Пришли через запятую почты, которые проверять, — до 10. Наружу они уйдут только на haveibeenpwned.com.":
@@ -778,8 +688,8 @@ STRINGS: dict[str, str] = {
     "Это не гарантия: новые фишинговые страницы попадают в базы через часы. Если ссылка просит войти, ввести код или оплатить — открой сайт сам, набрав адрес.":
         "This is not a guarantee: new phishing pages reach the databases hours later. If the link asks you to sign in, enter a code or pay — open the site yourself by typing its address.",
     "Попроси у того, кто прислал, полную ссылку — и пришли её мне.": "Ask whoever sent it for the full link — and send it to me.",
-    "Баз не подключено — проверил только сам адрес. Подключить: 🔌 Подключения → 🔗 Проверка ссылок.":
-        "No databases connected — I checked only the address itself. To connect: 🔌 Connections → 🔗 Link check.",
+    "Баз не подключено — проверил только сам адрес. Подключить: 🛡 Безопасность → 🔗 Проверка ссылок.":
+        "No databases connected — I checked only the address itself. To connect: 🛡 Security → 🔗 Link check.",
     "Данные Google Safe Browsing: Google не гарантирует их полноту и точность.":
         "Google Safe Browsing data: Google does not guarantee its completeness or accuracy.",
     "• Это не адрес сайта, а код ({scheme}:) — он выполнится, если нажать.":
@@ -847,19 +757,22 @@ STRINGS: dict[str, str] = {
         "Reply or react — the comment leaves the list by itself. Reply drafts in your style are on the «💬 Comments» screen."
     ),
     # 1.35.0: a checklist problem as a sentence
-    "2FA только по SMS": "2FA by SMS only",
-    "2FA выключена": "2FA is off",
-    "резервные коды 2FA не сохранены": "2FA backup codes are not saved",
-    "почта и телефон для восстановления устарели": "the recovery email and phone are out of date",
-    "пароль не уникальный": "the password is not unique",
-    "облачный пароль не включён": "the cloud password is off",
-    "у облачного пароля нет почты для восстановления": "the cloud password has no recovery email",
-    "в Устройствах есть чужие сеансы": "Devices lists sessions that are not yours",
-    "облачный пароль используется где-то ещё": "the cloud password is used elsewhere too",
-    "{label}: пароль не менялся {age} дн.": "{label}: password unchanged for {age} days",
-    "{label}: пароль не менялся больше года": "{label}: password unchanged for over a year",
-    "{label}: пароль, похоже, не менялся больше года": "{label}: password probably unchanged for over a year",
-    " — и ещё {n} {items} чек-листа": " — and {n} more checklist {items}",
+    "{label} — нужен ключ: 🛡 Безопасность → {screen}":
+        "{label} — needs a key: 🛡 Security → {screen}",
+    " и ещё {n}":
+        " and {n} more",
+    "🔐 Включи 2FA и сохрани резервные коды: https://github.com/settings/security":
+        "🔐 Turn on 2FA and keep the backup codes: https://github.com/settings/security",
+    "🔐 Включи 2FA и сохрани резервные коды: https://accountscenter.instagram.com/password_and_security/two_factor/":
+        "🔐 Turn on 2FA and keep the backup codes: https://accountscenter.instagram.com/password_and_security/two_factor/",
+    "🔐 Включи 2FA и сохрани резервные коды: https://www.linkedin.com/mypreferences/d/two-step-verification":
+        "🔐 Turn on 2FA and keep the backup codes: https://www.linkedin.com/mypreferences/d/two-step-verification",
+    "🔐 Включи 2FA и сохрани резервные коды: https://myaccount.google.com/signinoptions/two-step-verification":
+        "🔐 Turn on 2FA and keep the backup codes: https://myaccount.google.com/signinoptions/two-step-verification",
+    "🔐 Включи облачный пароль и укажи почту для восстановления: Настройки → Конфиденциальность → Облачный пароль":
+        "🔐 Turn on the cloud password and add a recovery email: Settings → Privacy and Security → Two-Step Verification",
+    "• Чек-листа безопасности больше нет: при подключении сети даю один совет про 2FA и резервные коды. 🛡 Безопасность — события и откуда я о них узнаю.":
+        "• The security checklist is gone: when a network is connected I give one tip about 2FA and backup codes. 🛡 Security has the events and where I learn about them.",
 }
 
 PLURALS: dict[str, tuple[str, str]] = {

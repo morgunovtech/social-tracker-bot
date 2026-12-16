@@ -16,7 +16,6 @@ from telegram.ext import ApplicationHandlerStop, ConversationHandler
 from bot import callbacks as cb
 from bot import handlers, i18n, notifier, ui
 from bot.db import Database, utcnow
-from bot.reporter import day_month
 from bot.scheduler import CollectOutcome
 
 NBSP = " "
@@ -151,8 +150,13 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
                     f"{data}: no way back"
                 )
             queue.extend(targets)
-    assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", cb.STATUS, "mod:profile",
+    assert {ui.SECURITY, cb.MAIL, cb.LEAKS, cb.LINKCHECK, cb.CONNECTIONS, "set:hour:9", cb.STATUS, "mod:profile",
             "mute", cb.REPLIES, cb.COMMENTS, "rp:scan", "rp:clear"} <= seen
+    # «📈 За 30 дней» hangs under the weekly report, a message of its own (1.35.0).
+    query = await press(make_update, make_context, ui.DYNAMICS)
+    assert query.edits[0].startswith("<b>📈 За 30 дней</b>") and {ui.CHART, ui.TABLE, "home"} <= set(buttons(query.markups[0]))
+    query = await press(make_update, make_context, ui.TABLE)
+    assert len(query.answers) == 1 and any(label == "← За 30 дней" for label in buttons(query.markups[0]).values())
     assert any(data.startswith("rp:clear:yes:") for data in seen)
     for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons
         query = await press(make_update, make_context, data)
@@ -166,7 +170,9 @@ async def test_home_is_the_state_with_the_next_run(make_update, make_context, in
     text = update.message.replies[0]
     assert text.startswith(f"<b>📊 Соцсети · 1{NBSP}000 подписчиков</b>") and f"Telegram — 1{NBSP}000" in text
     assert "⏭ Следующий отчёт:" in text and "UTC" in text
-    assert {"now", "dyn", "sec", "set", "mute"} <= set(buttons(update.message.markups[0]))
+    assert [[b.text for b in row] for row in update.message.markups[0].inline_keyboard] == [
+        ["🔄 Обновить"], ["🧾 Итоги недели", "🛡 Безопасность"], ["📣 Канал", "💬 Комментарии", "🩺 Проверки"],
+        ["💼 Первое число LinkedIn"], ["🔕 Помолчать…", "⚙️ Настройки"]]          # a setup step left: LinkedIn
 
 
 async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
@@ -214,19 +220,9 @@ async def test_an_event_without_a_detail_does_not_break_the_security_screen(make
     await db.add_event("mail:empty", "Google", "new_login", "")
     update = make_update()
     await handlers._reply_screen(update, make_context(), "sec")
-    assert "Последние события" in update.message.replies[0]
+    assert "За 7 дней: 1 событие\nGoogle\n" in update.message.replies[0]
 
 
-async def test_stats_show_the_security_score_while_hygiene_is_on(make_update, make_context, db, insert):
-    insert("telegram", 1000, 0)
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "home")
-    assert "🛡 Безопасность: пока ничего не проверено" in update.message.replies[0]
-
-    await db.set_setting("monitor_hygiene", "off")
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "home")
-    assert "🛡 Безопасность:" not in update.message.replies[0]
 
 
 # --- collecting --------------------------------------------------------------
@@ -300,66 +296,15 @@ async def test_failed_collect_keeps_the_menu(make_update, make_context, monkeypa
 
 # --- security ----------------------------------------------------------------
 
-async def test_checklist_is_asked_one_question_at_a_time(make_update, make_context, db):
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "sec")
-    assert update.message.replies[0].startswith("<b>🛡 Безопасность: пока ничего не проверено</b>")
-    assert buttons(update.message.markups[0])["sec:edit:youtube"] == "❓ YouTube · не проверено"
-
-    query = await press(make_update, make_context, "sec:edit:youtube")
-    assert "Пароль вводить не нужно" in query.edits[0] and "по письмам безопасности" in query.edits[0]
-    assert "💡" in query.edits[0] and "уникальный пароль" in query.edits[0]       # advice, not a question
-    assert buttons(query.markups[0])["sec:ask:youtube:2fa"] == "❓ 2FA: не проверено"
-    assert "sec:ask:youtube:unique" not in buttons(query.markups[0])
-
-    query = await press(make_update, make_context, "sec:ask:youtube:2fa")
-    assert "вопрос 1 из 4" in query.edits[0] and "Как включена двухфакторная защита?" in query.edits[0]
-    assert "sec:set:youtube:2fa:on" not in buttons(query.markups[0])           # only a mail says «on»
-
-    query = await press(make_update, make_context, "sec:set:youtube:2fa:app")
-    assert query.answers[0]["text"] == "Сохранено"
-    assert "вопрос 2 из 4" in query.edits[0]                         # straight on to the next one
-
-    for data in ("sec:set:youtube:backup:yes", "sec:set:youtube:recovery:no"):
-        query = await press(make_update, make_context, data)
-    assert "вопрос 4 из 4" in query.edits[0]
-    query = await press(make_update, make_context, "sec:pwd:youtube:month")
-    today = day_month(utcnow().date())
-    assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")      # all marked: back to the list
-    assert f"✅ 2FA: приложение/ключ — отмечено тобой {today}" in query.edits[0]
-    labels = buttons(query.markups[0])
-    assert labels["sec:ask:youtube:2fa"] == "✅ 2FA: приложение/ключ"
-    assert labels["sec:ask:youtube:recovery"] == "🟠 Почта и телефон актуальны: нет"
-    assert labels["sec:ask:youtube:pwd"] == "✅ Смена пароля: около месяца назад"   # the range, not «30 дн.»
-    assert f"✅ Смена пароля: около месяца назад — отмечено тобой {today}" in query.edits[0]
-    assert await db.get_setting("hygiene_youtube_pwd") == "month"
-    assert await db.get_setting("hygiene_reviewed_at") == utcnow().date().isoformat()
-
-    query = await press(make_update, make_context, "sec:pwd:youtube:180")   # a 1.22.1 button in an old message
-    assert await db.get_setting("hygiene_youtube_pwd") == "half"
-    assert buttons(query.markups[0])["sec:ask:youtube:pwd"] == "✅ Смена пароля: около полугода назад"
-    query = await press(make_update, make_context, "sec:pwd:youtube:today")
-    assert await db.get_setting("hygiene_youtube_pwd") == utcnow().date().isoformat()   # a day: known exactly
-
-    query = await press(make_update, make_context, "sec:set:youtube:2fa:sms")   # editing one: back to the list
-    assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")
-
-    query = await press(make_update, make_context, "sec")
-    assert "🟠 YouTube (Google-аккаунт канала) — проверено 4 из 4, 2 проблемы" in query.edits[0]
-
-
 @pytest.mark.parametrize(
     "data",
-    [
-        "sec:set:youtube:2fa:maybe", "sec:set:youtube:nope:yes", "sec:pwd:youtube:7",
-        "sec:set:youtube:2fa:on", "sec:set:linkedin:backup:yes", "sec:set:youtube:unique:yes",
-        "sec:edit:myspace", "sec:ask:youtube:nope", "sec:x",
-    ],
+    ["sec", "sec:set:youtube:2fa:on", "sec:pwd:youtube:7", "sec:edit:youtube", "sec:ask:youtube:2fa", "sec:x"],
 )
-async def test_forged_security_callbacks_change_nothing(make_update, make_context, db, data):
+async def test_old_checklist_buttons_open_the_security_screen(make_update, make_context, db, data):
+    """The checklist left in 1.35.0; its buttons in old messages open 🛡 and store nothing."""
     query = await press(make_update, make_context, data)
-    assert query.edits == [] and len(query.answers) == 1
-    assert await db.get_setting("hygiene_reviewed_at") is None
+    assert len(query.answers) == 1 and query.edits[-1].startswith("<b>🛡 Безопасность</b>")
+    assert await db.get_setting("hygiene_youtube_2fa") is None
 
 
 # --- monitors ----------------------------------------------------------------
@@ -370,8 +315,8 @@ async def test_monitors_screen_and_toggle(make_update, make_context, db):
     await handlers._reply_screen(update, make_context(), "mod")
     text = update.message.replies[0]
     assert text.startswith("<b>🩺 Проверки</b>") and "Для разработчика" not in text
-    assert "➖ Утечки почты — нужен ключ: 🔌 Подключения → 🔓 Утечки почты" in text   # until 1.27.0 «→ 🔎 Репутация»
-    assert "➖ Письма безопасности — нужно: почта — 🔌 Подключения → ✉️ Письма безопасности" in text
+    assert "➖ Утечки почты — нужен ключ: 🛡 Безопасность → 🔓 Утечки почты" in text   # until 1.27.0 «→ 🔎 Репутация»
+    assert "➖ Письма безопасности — нужно: почта — 🛡 Безопасность → ✉️ Письма безопасности" in text
     assert "mod:mail" not in buttons(update.message.markups[0])          # unavailable: no switch
     assert buttons(update.message.markups[0])["mod:profile"] == "✅ Профиль"
 
@@ -557,8 +502,9 @@ async def test_when_to_write_screen(make_update, make_context, db, bot):
     assert await db.get_setting("quiet_hours") == "off"
     settings = await press(make_update, make_context, "set")
     assert ", тихих часов нет" in settings.edits[0]
-    assert buttons(settings.markups[0]) == {"set:when": "🔔 Когда писать", "set:lang": "🗣 Язык / Language",
-                                            "st": "🩺 Проверки", "backup": "📦 Бэкап сейчас", "home": "🏠 Главная"}
+    assert [[b.text for b in row] for row in settings.markups[0].inline_keyboard] == [
+        ["🔔 Когда писать", "🗣 Язык / Language"], ["🔌 Подключения", "🩺 Проверки"],
+        ["📦 Бэкап сейчас", "🏠 Главная"]]
 
 
 # --- cookie ------------------------------------------------------------------

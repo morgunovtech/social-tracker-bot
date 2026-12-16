@@ -41,8 +41,8 @@ STRINGS: dict[str, str] = {
         "🟠 Could not delete the message with the token — delete it from the chat yourself.",
     "❌ Это не похоже на токен: значение слишком короткое.":
         "❌ This does not look like a token: the value is too short.",
-    "❌ Сначала подключи Instagram: 🔌 Подключения → «➕ Instagram».":
-        "❌ Connect Instagram first: 🔌 Connections → «➕ Instagram».",
+    "❌ Сначала подключи Instagram: ⚙️ → 🔌 Подключения → «➕ Instagram».":
+        "❌ Connect Instagram first: ⚙️ → 🔌 Connections → «➕ Instagram».",
     "❌ Нужен @username канала или ссылка t.me/…, а у закрытого канала — любой его пост, пересланный сюда. Пришли ещё раз или нажми «✖️ Отмена».":
         "❌ I need the channel's @username or a t.me/… link, and for a private channel any of its posts forwarded here. "
         "Send it again or press «✖️ Cancel».",
@@ -140,16 +140,16 @@ STRINGS: dict[str, str] = {
     "📉 Подписчики за 30 дней": "📉 Followers over 30 days",
     "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-    "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
+    "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
         "📦 Database backup on request. To bring the history back from it, reply /restore to this message. "
         "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
-        "send them again: 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
+        "send them again: ⚙️ → 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
     "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-    "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
+    "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
         "📦 Weekly database backup. To bring the history back from it, reply /restore to this message. "
         "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
-        "send them again: 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
+        "send them again: ⚙️ → 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
     "😴 Без изменений за неделю — всё стабильно ✅": "😴 No changes this week — all steady ✅",
     # bot/db.py: why a file is not a backup (shown by /restore)
     "файл повреждён": "the file is corrupted",

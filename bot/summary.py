@@ -76,7 +76,6 @@ from bot.monitors import (
     WARNING,
     channel,
     comments,
-    hygiene,
     links,
     outgoing,
 )
@@ -191,34 +190,26 @@ async def _reputation(db: Database, config: Config, week: tuple[date, date]) -> 
     return _section(t("🔎 Репутация"), lines)
 
 
-async def _security(db: Database, config: Config, since: datetime, until: datetime, shown: str = "") -> list[str]:
-    """The checklist in words and its main problem; the week's security mails
-    and profile changes, a line per kind and network with how many times (🔴
-    first, whole: security_log.brief); the links in the profiles. Until
-    1.35.0: «Чек-лист: 4 из 14, 1 проблема», «События: 7» and three events
-    cut at 60 characters."""
+def event_lines(events: list) -> list[str]:
+    """The security mails and profile changes, a line per kind and network with
+    how many times, 🔴 first, whole (security_log.brief): the report's
+    🛡 section and the 🛡 Безопасность screen. Plain text, not escaped."""
+    counted: dict[str, int] = {}
+    for event in events:                                  # the newest first: dicts keep that order
+        text = security_log.brief(event["detail"]) or event["platform"]      # a mail with no words still counts
+        counted[text] = counted.get(text, 0) + 1
+    return [text if n == 1 else t("{what} — {n} {times}").format(what=text, n=n, times=plural(n, "раз", "раза", "раз"))
+            for text, n in sorted(counted.items(), key=lambda kv: not kv[0].startswith(CRITICAL))]
+
+
+async def _security(db: Database, config: Config, since: datetime, until: datetime) -> list[str]:
+    """The week's security mails and profile changes (event_lines); the links
+    in the profiles. Until 1.35.0 the security checklist came first: «Чек-лист:
+    4 из 14, 1 проблема», «События: 7» and three events cut at 60 characters."""
     lines = []
-    if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
-        if summary.known:
-            line = t("Чек-лист: проверено {known} {items} из {total}").format(
-                known=summary.known, items=plural(summary.known, "пункт", "пункта", "пунктов"), total=summary.total)
-            line += t(", не в порядке {n}").format(n=len(summary.problems)) if summary.problems else t(", всё в порядке")
-        else:
-            line = t("Чек-лист: пока ничего не проверено")
-        lines.append(esc(line))
-        # The main problem is said here only when the report's first block
-        # does not already say it (it does while the checklist is on top there).
-        if summary.problems and summary.problems[0].short not in shown:
-            lines.append(esc(f"{SUB} " + t("главное — {problem}").format(problem=summary.problems[0].short)))
     events = await db.events_since(since, until)
     if events:
-        counted: dict[str, int] = {}
-        for event in events:                                  # the newest first: dicts keep that order
-            text = security_log.brief(event["detail"])
-            counted[text] = counted.get(text, 0) + 1
-        for text, n in sorted(counted.items(), key=lambda kv: not kv[0].startswith(CRITICAL)):
-            lines.append(esc(text if n == 1 else t("{what} — {n} {times}").format(
-                what=text, n=n, times=plural(n, "раз", "раза", "раз"))))
+        lines += [esc(line) for line in event_lines(events)]
     elif await monitors.is_on(db, config, "mail") or await monitors.is_on(db, config, "profile"):
         lines.append(esc(t("Событий не было")))
     if await monitors.is_on(db, config, links.MONITOR_ID):
@@ -341,7 +332,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
         # collection), but no «всё в порядке» — nothing was checked.
         problems = await attention.items(db, config, events=False)
         empty = t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled \
-            else t("Данных пока нет — нажми «🔄 Обновить данные».")
+            else t("Данных пока нет — нажми «🔄 Обновить».")
         return "\n\n".join([title, *(["\n".join(esc(item.line) for item in problems)] if problems else []), esc(empty)])
     audience = await audience_week(db, config.enabled_platforms, config.linkedin_stale_days)
     # Whatever carries a date is of the title's days, local midnight to midnight.
@@ -353,7 +344,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
         await _audience(db, config, audience, explain),
         await _channel(db, config, tz, since, until),
         await _reputation(db, config, week),
-        await _security(db, config, since, until, "\n".join(problems)),
+        await _security(db, config, since, until),
         await _bot(db, config),
     ]
     # «Всё в порядке» is about now; under it the week may say what was missed (until 1.27.0 the two read as a contradiction).

@@ -5,7 +5,7 @@ drifted from its English entry falls back to Russian and shows up here."""
 import dataclasses
 import re
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -27,7 +27,7 @@ from bot import (
 from bot.config import Config
 from bot.db import utcnow
 from bot.i18n import plural, t
-from bot.monitors import channel, collection, comments, followers, hygiene, mail, profile
+from bot.monitors import channel, collection, comments, followers, mail, profile
 from bot.platforms import BY_ID, PLATFORMS
 from bot.platforms import instagram as ig
 from bot.scheduler import CollectOutcome, _send_backup
@@ -153,7 +153,6 @@ async def test_every_screen(config, db, insert, monkeypatch):
     await db.set_setting("linkedin_li_at", COOKIE)
     await db.set_setting("linkedin_li_at_set_at", (utcnow() - timedelta(days=340)).isoformat())
     await db.set_setting("profile_fail_youtube", "3")
-    await hygiene.set_answer(db, "telegram", "2fa", "off")
     await _log_while_russian(db, config, monkeypatch)
 
     screens = [
@@ -200,19 +199,8 @@ async def test_every_screen(config, db, insert, monkeypatch):
     await monitors.toggle(db, channel.MONITOR_ID)
     screens.append(await ui.channel_screen(db, config))
     await monitors.toggle(db, channel.MONITOR_ID)
-    # Marks from a mail and the owner's own, each with its source on the checklist and the question.
-    await hygiene.mark_from_mail(db, "youtube", "2fa", "on", utcnow().date())
-    await hygiene.mark_from_mail(db, "linkedin", hygiene.PASSWORD_KEY, "2024-01-01", utcnow().date())
-    await hygiene.set_answer(db, "youtube", "recovery", "no")
-    await db.set_setting("hygiene_linkedin_2fa", "sms")                        # a mark from before 1.19.0
-    await hygiene.set_answer(db, "telegram", hygiene.PASSWORD_KEY, "year")    # a range past the year
-    await db.set_setting("hygiene_youtube_pwd", "half")                        # an aged range: months, «probably»
-    await db.set_setting("hygiene_youtube_pwd_by", f"you:{(utcnow() - timedelta(days=140)).date().isoformat()}")
-    english_only(await hygiene.report_line(db, config))
-    for platform in PLATFORMS:
-        screens.append(await ui.checklist(db, platform))
-        for key in ui.question_keys(platform):
-            screens.append(await ui.question(db, platform, key))
+    for platform in PLATFORMS:                                   # the one tip given on connecting a network
+        english_only(t(platform.security_tip))
     for screen in screens:
         screen_english(screen)
         screen_english(screen.noted(t("Сохранено")))  # the caller translates a note before noted()
@@ -274,13 +262,12 @@ async def test_reports_and_tables(config, db, insert):
         english_only(await summary.build(db, config))                       # the weekly report, problems first
     english_only((await reporter.audience_week(db, config.enabled_platforms)).forecast)
     english_only(reporter.mark_legend())
-    english_only(await reporter.build_week_report(db, config.enabled_platforms))
-    english_only(await reporter.build_month_report(db))
+    english_only("\n".join((await reporter.month_section(db))[1]))
+    english_only((await reporter.month_section(db, date(2026, 12, 6)))[0])
     english_only(await reporter.build_history_all(db, 7))
     english_only(await reporter.build_history_all(db, 0))
     english_only(await reporter.build_history_table(db, "telegram", 7))
     english_only(await reporter.build_history_table(db, "linkedin", 1))
-    english_only(await hygiene.report_line(db, config))
     for errs in ({}, errors, {"instagram_token_expired": True}, {"linkedin_cookie_aging": 340},
                  {"instagram_token_expiring": 3}):
         payload = await tofs_status.build(db, config, errs)
@@ -379,15 +366,6 @@ async def test_alerts(config, db):
     for text in bot.messages:
         english_only(text)
 
-    for platform in PLATFORMS:
-        for item in hygiene.items(platform):
-            english_only(t(item.label))
-            english_only(t(item.question))
-            english_only(t(item.advice))
-            for choice in item.choices:
-                english_only(t(choice.button))
-    english_only(await hygiene.nudge(db, config))
-
     mails = [
         ("security@mail.instagram.com", "123456 is your Instagram code", ""),
         ("no-reply@accounts.google.com", "Security alert", "New sign-in on Windows"),
@@ -404,9 +382,6 @@ async def test_alerts(config, db):
     for kind in mail.KINDS:
         english_only(t(kind.title))
         english_only(t(kind.advice))
-    english_only(mail._marks_note("linkedin", {"2fa": "app", hygiene.PASSWORD_KEY: "2026-11-30"}))
-    english_only(mail._marks_note("youtube", {"recovery": "yes", "2fa": "on"}))
-    english_only(mail._marks_note("telegram", {"2fa": None}))
 
 
 async def test_digest(config, db, make_update, make_context, bot):
@@ -476,7 +451,8 @@ async def test_behaviour_notice(config, db, monkeypatch):
     items["quiet_hours"]["value"] = "23-8"
     items["short_week"]["value"] = True
     items["monitor:followers"]["value"] = False
-    del items["monitor:hygiene"]
+    del items["monitor:links"]
+    items["monitor:hygiene"] = {"value": True, "inputs": None}                  # the checklist, gone in 1.35.0
     del items["mail:login_code"]
     items["mail:new_login"]["value"] = "critical"
     for th in behavior.THRESHOLDS:
@@ -597,7 +573,6 @@ async def test_weekly_summary(config, db, insert):
     english_only(await summary.build(db, config))                               # a quiet week
     with_all = dataclasses.replace(config, anthropic_api_key="k", site_ingest_url="https://s.example/api",
                                    site_ingest_token="t")
-    await hygiene.set_answer(db, "telegram", "2fa", "off")
     now = utcnow()
     day = now - timedelta(days=1)                                               # in the week and in its count
     await db.add_channel_event(-100, "join", 1, "Ivan", "From IG", day)
@@ -639,7 +614,7 @@ async def test_weekly_summary(config, db, insert):
 
     screen = await ui.checks_screen(db, with_all)
     screen_english(screen)
-    assert ", 1 problem" in screen.text and "problems 1" not in screen.text
+    assert "problems 1" not in screen.text
     assert re.search(r"Total — \d,\d{3} · \+", text) and " %)" not in text      # 1,206; (+12%) as everywhere
     late = (utcnow() - timedelta(days=3)).isoformat()
     for key in (profile.checked_key("telegram"), mail.POLLED_KEY, links.CHECKED_KEY, reputation.SENT_KEY):

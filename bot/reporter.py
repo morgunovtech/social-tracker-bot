@@ -336,51 +336,34 @@ async def changed(db: Database, platforms: list[str], manual_days: int = 7) -> b
     return False
 
 
-async def build_week_report(db: Database, platforms: list[str], manual_days: int = 7) -> str:
-    """📈 Динамика: the week of «🧾 Итоги недели» — the same days, the same
-    numbers, the networks alone."""
-    audience = await audience_week(db, platforms, manual_days)
-    if audience is None:
-        return t("📅 Неделя\n\nДанных пока нет — недельное сравнение появится после первых сборов.")
-    lines = [t("📅 Неделя · {period}").format(period=period(*week_of(utcnow().date()))), ""]
-    for n in audience.networks:
-        lines.append(" · ".join(part for part in (f"{n.label} — {_fmt(n.count)}", change(n.delta, n.pct) or comparison_note(n.until)) if part))
-    if len(audience.networks) > 1:
-        lines.append(" · ".join(part for part in (t("Всего — {total}").format(total=_fmt(audience.total)),
-                                                  change(audience.delta, audience.pct) or comparison_note(None)) if part))
-    return "\n".join(lines)
-
-
 _MONTH_NAMES = [
     "январь", "февраль", "март", "апрель", "май", "июнь",
     "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
 ]
 
 
-async def build_month_report(db: Database, today: date | None = None) -> str | None:
-    """Digest for the month that just ended (intended for the 1st of the month).
+def previous_month(today: date) -> date:
+    """The last day of the month before today's: what «🗓 И за …» is about."""
+    return today.replace(day=1) - timedelta(days=1)
 
-    Compares the latest counts against the first available data point of the
-    previous month. Returns None when there is nothing to report. today is
-    the owner's local date: at 00:30 on the 1st in Tashkent it is still the
-    previous month in UTC.
-    """
+
+async def month_section(db: Database, today: date | None = None) -> tuple[str, list[str]] | None:
+    """«🗓 И за ноябрь» and its lines: the month that ended before today, the
+    latest counts against the first data point of that month. The first
+    weekly report after a month ends carries it (scheduler.send_report; until
+    1.35.0 it was a message of its own on the 1st). None when nothing was
+    collected. today is the owner's local date: at 00:30 on the 1st in
+    Tashkent it is still the previous month in UTC. Plain text."""
     today = today or utcnow().date()
-    prev_month_last = today.replace(day=1) - timedelta(days=1)
+    prev_month_last = previous_month(today)
     prev_month_first = prev_month_last.replace(day=1)
-
-    lines = [
-        t("🗓 Итоги месяца — {month} {year}").format(
-            month=t(_MONTH_NAMES[prev_month_last.month - 1]), year=prev_month_last.year
-        ),
-        "",
-    ]
+    title = t("🗓 И за {month}").format(month=t(_MONTH_NAMES[prev_month_last.month - 1]))
+    lines: list[str] = []
 
     total_now = 0
     total_base = 0
     # The total delta is only meaningful when every counted platform has a baseline.
     base_complete = True
-    has_data = False
 
     for platform in PLATFORM_IDS:
         label = LABELS[platform]
@@ -395,7 +378,6 @@ async def build_month_report(db: Database, today: date | None = None) -> str | N
             if base_row:
                 break
 
-        has_data = True
         count_now = latest["count"]
         total_now += count_now
 
@@ -409,14 +391,11 @@ async def build_month_report(db: Database, today: date | None = None) -> str | N
         diff = count_now - base
         lines.append(f"{label} — {_fmt(count_now)} · {change(diff, diff / base * 100 if base > 0 else None)}")
 
-    if not has_data:
+    if not lines:
         return None
-
     if base_complete:
-        lines.append("")
         lines.append(t("Всего — {total}").format(total=_fmt(total_now)) + f" · {change(total_now - total_base, None)}")
-
-    return "\n".join(lines)
+    return title, lines
 
 
 async def build_history_all(db: Database, days: int) -> str:

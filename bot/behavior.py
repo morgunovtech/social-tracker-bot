@@ -52,6 +52,12 @@ ZONE_BY_LANGUAGE = "1.5.0"
 # (1.13.0 put the deploy watch and the weekly OSV/PR list under one), so a
 # bot that keeps them on is not told about a «new check».
 NOT_NEW = frozenset({monitors.DEV_NOTICES})
+# Checks a version took away, by monitor id: what the owner is told, once,
+# when a bot that had one on updates.
+RETIRED = {
+    "hygiene": "• Чек-листа безопасности больше нет: при подключении сети даю один совет про 2FA и резервные "
+               "коды. 🛡 Безопасность — события и откуда я о них узнаю.",
+}
 
 
 @dataclass(frozen=True)
@@ -164,6 +170,10 @@ def _monitor_label(monitor_id: str) -> str:
 def _changes(previous: dict[str, dict], now: dict[str, dict], pending: Pending) -> None:
     """The items the update moved: the value changed while the owner's inputs did not."""
     on = {key.split(":", 1)[1]: item["value"] for key, item in now.items() if key.startswith("monitor:")}
+    for key, item in previous.items():
+        kind, _, name = key.partition(":")
+        if key not in now and kind == "monitor" and item.get("value") and name in RETIRED:
+            pending.add(t(RETIRED[name]), callbacks.SECURITY)
     for key, item in now.items():
         kind, _, name = key.partition(":")
         before = previous.get(key)

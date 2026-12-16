@@ -1,6 +1,6 @@
 """Reputation (bot/reputation/): the sources against local servers that play
 Google, Yandex, Cloudflare and Bing, the numbers «🧾 Итоги недели» carries and
-the details on the 🔎 Репутация screen and «🔄 Обновить цифры», each
+the details on the 🔎 Репутация screen and «🔄 Обновить», each
 source's week, the keys from the chat."""
 
 from __future__ import annotations
@@ -254,7 +254,7 @@ async def test_nothing_found_is_said_on_the_screen_not_in_a_message(bot, config,
     await _connect(db, "rep_google")
     await db.set_setting(reputation.WORDS_KEY, "foundyou")
     screen = await ui.reputation_screen(db, config)
-    assert "Цифр ещё нет — нажми «🔄 Обновить цифры»." in screen.text
+    assert "Цифр ещё нет — нажми «🔄 Обновить»." in screen.text
     await reputation.update(db, config)
     assert bot.messages == [] and await db.get_setting(reputation.SENT_KEY)  # asked, and the numbers kept
     screen = await ui.reputation_screen(db, config)
@@ -262,7 +262,7 @@ async def test_nothing_found_is_said_on_the_screen_not_in_a_message(bot, config,
     # A source switched on after that report was not asked: no numbers yet, not «nothing found».
     await monitors.set_switch(db, "rep_google", False)
     await _connect(db, "rep_ai")
-    assert "Цифр ещё нет — нажми «🔄 Обновить цифры»." in (await ui.reputation_screen(db, config)).text
+    assert "Цифр ещё нет — нажми «🔄 Обновить»." in (await ui.reputation_screen(db, config)).text
 
 
 async def test_a_failing_source_and_missing_words_are_said(bot, config, db, sources):
@@ -366,7 +366,7 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     assert await db.get_setting("rep_cloudflare_token") == "good-key"
     assert any("✅ Cloudflare подключён: seen" in text for text in update.effective_chat.sent)
     screen = await ui.reputation_screen(db, config)
-    assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "🔄 Обновить цифры" in str(screen.keyboard)
+    assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "🔄 Обновить" in str(screen.keyboard)
 
 
 async def test_update_says_it_is_on_the_way_and_redraws_the_screen(make_update, make_context, bot, config,

@@ -23,7 +23,7 @@ from bot.callbacks import CONNECTIONS, INSTAGRAM, LINKEDIN, MAIL, REPLIES, REPUT
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
-from bot.monitors import CRITICAL, UNCHECKED, WARNING, hygiene, outgoing, replies
+from bot.monitors import CRITICAL, UNCHECKED, WARNING, outgoing, replies
 from bot.reporter import day_month
 
 CRITICAL_LEVEL, WARNING_LEVEL, UNCHECKED_LEVEL = "critical", "warning", "unchecked"
@@ -98,15 +98,6 @@ async def _security_events(db: Database) -> list[Item]:
             what = t("{what} ×{n}").format(what=what, n=count)
         found.append(Item(level, t("{what} — {day}").format(what=what, day=day_month(at.date())), SECURITY))
     return found
-
-
-async def _hygiene(db: Database, config: Config) -> list[Item]:
-    """The worst known problem of the security checklist."""
-    if not await monitors.is_on(db, config, "hygiene"):
-        return []
-    summary = await hygiene.overall(db, config)
-    worst = hygiene.worst(summary) if summary else None
-    return [Item(WARNING_LEVEL, worst, SECURITY)] if worst else []
 
 
 async def _outgoing(db: Database, config: Config) -> list[Item]:
@@ -194,14 +185,13 @@ async def _replies(db: Database, config: Config) -> list[Item]:
 
 async def items(db: Database, config: Config, events: bool = True) -> list[Item]:
     """Every open problem, 🔴 first, then 🟠, then ⚠️; within a level in the
-    order above: the networks, the security mails, the checklist, the
+    order above: the networks, the security mails, the
     deliveries, the mailbox, the reputation report. events=False leaves the
     security mails and profile changes out: «🧾 Итоги недели» lists the
     week's in a section of their own."""
     found = [
         *await _networks(db, config),
         *(await _security_events(db) if events else []),
-        *await _hygiene(db, config),
         *await _outgoing(db, config),
         *await _mailbox(db, config),
         *await _reputation(db, config),

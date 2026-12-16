@@ -74,7 +74,8 @@ class YouTube(Platform):
     id = "youtube"
     label = "YouTube"
     short = "YT"
-    account = "Google-аккаунт канала"
+    security_tip = ("🔐 Включи 2FA и сохрани резервные коды: "
+                    "https://myaccount.google.com/signinoptions/two-step-verification")
     profile_fields = {
         "title": ("название канала", TEXT),
         "handle": ("@handle канала", TEXT),

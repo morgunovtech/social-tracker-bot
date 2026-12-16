@@ -43,7 +43,7 @@ from bot import (
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
 from bot.db import HELD_KEEP_DAYS, Database, utcnow
 from bot.i18n import LANGUAGES, set_language, t
-from bot.monitors import NO_PREVIEW, channel, comments, hygiene, leaks, replies
+from bot.monitors import NO_PREVIEW, channel, comments, leaks, replies
 from bot.monitors import github as github_news
 from bot.platforms import BY_ID, PLATFORM_IDS, github
 from bot.platforms import instagram as ig
@@ -700,7 +700,7 @@ async def _store_token(update: Update, context: ContextTypes.DEFAULT_TYPE, token
         return
 
     if not config.instagram_username:
-        await chat.send_message(t("❌ Сначала подключи Instagram: 🔌 Подключения → «➕ Instagram».") + note)
+        await chat.send_message(t("❌ Сначала подключи Instagram: ⚙️ → 🔌 Подключения → «➕ Instagram».") + note)
         return
 
     await chat.send_message(t("⏳ Проверяю токен…"))
@@ -1046,48 +1046,10 @@ async def _cb_table(press: _Press, context, args: list[str]) -> None:
 
 
 async def _cb_security(press: _Press, context, args: list[str]) -> None:
-    """sec | sec:edit:<platform> | sec:ask:<platform>:<item>
-    | sec:set:<platform>:<item>:<value> | sec:pwd:<platform>:<today | a range: month, half, year>
-    (1.22.1's buttons carried days ago — 0, 30, 180, 366 — and still work).
-
-    Values are checked against the checklist: callback data comes from the client.
-    """
+    """sec — the screen. The security checklist's buttons (sec:edit, sec:ask,
+    sec:set, sec:pwd, until 1.35.0) in old messages open it too."""
     config, db = _deps(context)
-    if not args:
-        await _show(press.query, await ui.security(db, config))
-        return
-    if len(args) < 2 or args[1] not in BY_ID:
-        return
-    action, platform, rest = args[0], BY_ID[args[1]], args[2:]
-    if action == "edit" and not rest:
-        screen = await ui.checklist(db, platform)
-    elif action == "ask" and len(rest) == 1 and rest[0] in ui.question_keys(platform):
-        screen = await ui.question(db, platform, rest[0])
-    elif action == "set" and len(rest) == 2:
-        item = next((i for i in hygiene.items(platform) if i.key == rest[0]), None)
-        if item is None or rest[1] not in {c.value for c in item.taps}:   # «on» is a mail's, not a button
-            return
-        await hygiene.set_answer(db, platform.id, item.key, rest[1])
-        screen = await _after_answer(db, platform, item.key)
-    elif action == "pwd" and len(rest) == 1:
-        value = hygiene.password_answer(rest[0], utcnow().date())
-        if value is None:
-            return
-        await hygiene.set_answer(db, platform.id, hygiene.PASSWORD_KEY, value)
-        screen = await _after_answer(db, platform, hygiene.PASSWORD_KEY)
-    else:
-        return
-    if action in ("set", "pwd"):
-        await press.answer(t("Сохранено"))
-    await _show(press.query, screen)
-
-
-async def _after_answer(db: Database, platform, key: str) -> ui.Screen:
-    """The next unanswered question, so a first pass is a run of taps; the list once all are marked."""
-    following = await ui.next_unanswered(db, platform, key)
-    if following is not None:
-        return await ui.question(db, platform, following)
-    return await ui.checklist(db, platform)
+    await _show(press.query, await ui.security(db, config))
 
 
 async def _cb_settings(press: _Press, context, args: list[str]) -> None:
@@ -1257,7 +1219,7 @@ def _report_lock(context: ContextTypes.DEFAULT_TYPE) -> asyncio.Lock:
 
 
 async def _cb_reputation(press: _Press, context, args: list[str]) -> None:
-    """rep — the screen; rep:now — «🔄 Обновить цифры»: the sources asked
+    """rep — the screen; rep:now — «🔄 Обновить»: the sources asked
     again and the screen redrawn with what they said (until 1.32.0 a report
     of its own came as a message). Cloudflare answers one query a second
     (bot/reputation/cloudflare.py, PAUSE), about two minutes a zone: the press
@@ -1734,7 +1696,13 @@ async def _connect_channel(context: ContextTypes.DEFAULT_TYPE, channel: str) -> 
         channel=f"«{title}»" if title else channel, count=_fmt(count))
     if not admin:
         note += " " + t("Чтобы видеть вступления, посты и реакции, добавь меня в администраторы канала.")
-    return note
+    return note + _tip("telegram")
+
+
+def _tip(platform_id: str) -> str:
+    """The once-only advice under «✅ … подключён» (1.35.0, instead of the
+    security checklist): where the network's 2FA is turned on. Not tracked."""
+    return "\n\n" + t(BY_ID[platform_id].security_tip)
 
 
 async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, kind: str, value: str) -> str | None:
@@ -1807,20 +1775,22 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
         context.user_data.pop("conn_youtube_channel", None)
         await connections.save(config, db, youtube_channel_id=channel, youtube_api_key=key)
         await _keep_first_count(db, "youtube", count)
-        await done(t("✅ YouTube подключён: сейчас {count}.").format(count=_fmt(count)) + note)
+        await done(t("✅ YouTube подключён: сейчас {count}.").format(count=_fmt(count)) + note + _tip("youtube"))
         await _offer_watchdog_now(context)
     elif kind == "conn_instagram":
         username = connections.instagram_username(value)
         if username is None:
             return await again(t("❌ Нужен @username Instagram или ссылка на профиль. Пришли ещё раз или нажми «✖️ Отмена»."))
         await connections.save(config, db, instagram_username=username)
-        await done(t("✅ Instagram @{username} записан. Остался токен: кнопка «📸 Instagram» ниже.").format(username=username))
+        await done(t("✅ Instagram @{username} записан. Остался токен: кнопка «📸 Instagram» ниже.").format(username=username)
+                   + _tip("instagram"))
     elif kind == "conn_linkedin":
         url = connections.linkedin_url(value)
         if url is None:
             return await again(t("❌ Нужна ссылка на профиль вида linkedin.com/in/…. Пришли ещё раз или нажми «✖️ Отмена»."))
         await connections.save(config, db, linkedin_profile_url=url)
-        await done(t("✅ Профиль LinkedIn записан. Дальше — cookie или число вручную: кнопка «💼 LinkedIn» ниже."))
+        await done(t("✅ Профиль LinkedIn записан. Дальше — cookie или число вручную: кнопка «💼 LinkedIn» ниже.")
+                   + _tip("linkedin"))
     elif kind == "conn_github":
         login = connections.github_username(value)
         if login is None:
@@ -1835,7 +1805,7 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
             await github_news.collect(session, config, db)      # today's stars and badges: the baseline
         await _keep_first_count(db, "github", found["followers"])
         await done(t("✅ GitHub {login} подключён: сейчас {count}. Звёзды и достижения начну сравнивать со "
-                     "следующего сбора.").format(login=login, count=_fmt(found["followers"])))
+                     "следующего сбора.").format(login=login, count=_fmt(found["followers"])) + _tip("github"))
         await _offer_watchdog_now(context)
     return None
 

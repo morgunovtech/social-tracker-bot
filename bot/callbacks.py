@@ -33,7 +33,7 @@ CHANNEL_PICK = f"{CONNECTIONS}:pick"
 COMMENTS = "cm"
 CHANNEL = "ch"
 WATCHDOG = "wd"          # ⏱ Сторож: wd | wd:test | wd:off[:yes]
-REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now («🔄 Обновить цифры»)
+REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now («🔄 Обновить»)
 LEAKS = "leak"           # 🔓 Утечки почты (bot/monitors/leaks.py): leak | leak:now
 LINKCHECK = "lc"        # 🔗 Проверка ссылок (bot/linkcheck/): lc | lc:off:<source>
 SUMMARY = "sum"          # 🧾 Итоги недели: the weekly report now, below the home screen
@@ -88,7 +88,7 @@ CONVERSATION_ENTRIES = frozenset({LI_ENTER, LI_COOKIE, IG_TOKEN, TZ_OTHER, WD_UR
 SCREEN_LABELS = {
     HOME: "🏠 Главная",
     STATUS: "🩺 Проверки",
-    DYNAMICS: "📈 Динамика",
+    DYNAMICS: "📈 За 30 дней",
     SECURITY: "🛡 Безопасность",
     CHANNEL: "📣 Канал",
     COMMENTS: "🛡 Проверка на опасные",

@@ -1,4 +1,4 @@
-"""Networks connected from the chat (bot/connections.py, 🔌 Подключения → «➕ …»):
+"""Networks connected from the chat (bot/connections.py, ⚙️ → 🔌 Подключения → «➕ …»):
 the value is checked, kept in the database, laid over the config at once and
 at startup, and «-» brings .env back."""
 
@@ -164,6 +164,7 @@ async def test_a_github_login_is_checked_and_needs_no_key(make_update, ctx, bare
     _, update, state = await _send(make_update, ctx, "conn:gh", "https://github.com/octo")
     assert state == ConversationHandler.END and bare.github_username == "Octo" and "github" in bare.enabled_platforms
     assert update.message.replies[0].startswith("✅ GitHub Octo подключён: сейчас 1\xa0200")
+    assert "\n\n🔐 Включи 2FA и сохрани резервные коды: https://github.com/settings/security\n" in update.message.replies[0]
     assert (await db.get_latest("github"))["count"] == 1200 and seen == ["Octo"]   # stars and badges: the baseline
 
 
@@ -171,6 +172,7 @@ async def test_instagram_and_linkedin_point_at_their_next_step(make_update, ctx,
     _, update, state = await _send(make_update, ctx, "conn:ig", "https://instagram.com/Some.Name/")
     assert state == ConversationHandler.END and bare.instagram_username == "some.name"
     assert "Остался токен" in update.message.replies[0] and "ig" in buttons(update.message.markups[0])
+    assert "https://accountscenter.instagram.com/password_and_security/two_factor/" in update.message.replies[0]
     _, update, state = await _send(make_update, ctx, "conn:li", "not a link", "linkedin.com/in/some-name")
     assert state == ConversationHandler.END and bare.linkedin_profile_url == "https://www.linkedin.com/in/some-name/"
     assert "li" in buttons(update.message.markups[0])
@@ -341,6 +343,9 @@ async def test_a_connected_channel_has_its_first_value_and_the_watchdog_is_offer
     await handlers.on_callback(press, ctx)
     assert (await db.get_latest("telegram"))["count"] == 2
     assert "Telegram — «Мой канал» · ✅ собирается" in press.callback_query.edits[0]
+    # The one security tip, on connecting (the checklist until 1.35.0).
+    assert ("🔐 Включи облачный пароль и укажи почту для восстановления: Настройки → Конфиденциальность → "
+            "Облачный пароль") in press.callback_query.edits[0]
     assert [m for m in bot.messages if m.startswith("⏱ Ещё один шаг — сторож")] != []
     sent = len(bot.messages)
     await handlers.on_callback(make_update(callback="conn:pick:-1006025849509"), ctx)

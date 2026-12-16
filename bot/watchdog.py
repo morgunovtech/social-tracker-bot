@@ -1,7 +1,7 @@
 """The bot's own watchdog (BOT_PRINCIPLES §6): a dead man's switch that hears
 from the bot after every daily run and writes to the owner when it does not.
 
-The address is set from the chat (🔌 Подключения → ⏱ Сторож) with a live test
+The address is set from the chat (⚙️ → 🔌 Подключения → ⏱ Сторож) with a live test
 ping and kept in the DB; HEALTHCHECK_URL in .env is the fallback. Either a
 healthchecks.io check (a plain GET) or a TofsDevOps heartbeat address (a POST
 with a line per network, bot/tofs_status.py). The address is a secret —

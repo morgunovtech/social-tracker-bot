@@ -37,7 +37,6 @@ PENDING = "⏳"        # waiting for the first check
 INFO = "ℹ️"           # a fact that is not a problem
 OFF = "⬜"            # switched off
 NOT_CONNECTED = "➖"  # not connected: a network or an integration without its key
-UNMARKED = "❓"       # a checklist item nothing has checked yet: no mail, no mark
 # The words a hijack sign carries in its headline (translated where shown).
 HIJACK = "похоже на взлом"
 
@@ -52,7 +51,6 @@ ICON_LEGEND: tuple[tuple[str, str, str], ...] = (
     (INFO, "факт, который не проблема", ""),
     (OFF, "выключено", ""),
     (NOT_CONNECTED, "не подключено", ""),
-    (UNMARKED, "не проверено", "пункт чек-листа, о котором ещё нет ни письма, ни твоей отметки"),
 )
 
 
@@ -76,7 +74,7 @@ class Monitor:
     description: str
     requires: Callable[[Config], bool] = lambda config: True
     needs: str = ""  # what to configure while requires() is false
-    # A key the owner sends in the chat (🔌 Подключения → 🔎 Репутация), kept
+    # A key the owner sends in the chat (⚙️ → 🔌 Подключения → 🔎 Репутация), kept
     # in this setting: the monitor is off until it is there.
     secret: str = ""
     # Whether it is on while the owner never touched its switch.
@@ -123,7 +121,7 @@ MONITORS: tuple[Monitor, ...] = (
         "Звёзды GitHub",
         "новые звёзды и форки твоих репозиториев, новые достижения — одним сообщением в день сбора",
         requires=lambda config: bool(config.github_username),
-        needs="GitHub — 🔌 Подключения → ➕ GitHub",
+        needs="GitHub — ⚙️ → 🔌 Подключения → ➕ GitHub",
     ),
     Monitor("collection", "Сбор данных", "сбои несколько дней подряд, истёкший cookie LinkedIn или токен Instagram"),
     Monitor(
@@ -141,12 +139,6 @@ MONITORS: tuple[Monitor, ...] = (
         needs="Telegram-канал, YouTube, Instagram или GitHub",
     ),
     Monitor(
-        "hygiene",
-        "Чек-лист безопасности",
-        "2FA и пароли по письмам безопасности и твоим отметкам: в отчёте что проверено, о проблемах — не чаще раза "
-        "в месяц",
-    ),
-    Monitor(
         "outgoing",
         "Отправки наружу",
         "цифры на сайт, строки в TofsDevOps, отметки сторожу: сутки не доходят — скажу, где и почему",
@@ -157,7 +149,7 @@ MONITORS: tuple[Monitor, ...] = (
         "новые входы, смена пароля, телефона и 2FA, новые ключи и токены, новый владелец сайта в поиске, коды входа — "
         "из пересланных писем соцсетей, GitHub, Microsoft, Яндекса",
         requires=_has_mail,
-        needs="почта — 🔌 Подключения → ✉️ Письма безопасности",
+        needs="почта — 🛡 Безопасность → ✉️ Письма безопасности",
     ),
     Monitor(
         "rep_google",
@@ -196,7 +188,7 @@ MONITORS: tuple[Monitor, ...] = (
         "Комментарии",
         "запрещённый контент в обсуждении канала: наркотики, порно, экстремизм, мошенничество — карточка с кнопками",
         requires=_has_comments,
-        needs="ключ Claude (🔌 Подключения → 💬 Комментарии) и Telegram-канал с группой обсуждения",
+        needs="ключ Claude (⚙️ → 🔌 Подключения → 💬 Комментарии) и Telegram-канал с группой обсуждения",
     ),
     Monitor(
         "replies",
