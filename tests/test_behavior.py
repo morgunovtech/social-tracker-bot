@@ -138,7 +138,7 @@ def test_every_threshold_names_a_monitor():
     assert all(kind.level in ("critical", "warning") for kind in mail.KINDS)
 
 
-async def test_the_hijack_rule_of_1_36_0_is_told_once(bot, config, db):
+async def test_the_hijack_rule_of_1_37_0_is_told_once(bot, config, db):
     mail_on = dataclasses.replace(config, security_mail_url="https://mail.example", security_mail_token="x")
     await _start(bot, mail_on, db, ran_before=False)
     snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
