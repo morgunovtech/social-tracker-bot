@@ -856,7 +856,7 @@ async def test_a_fresh_bot_says_where_to_start_and_opens_connections(make_update
     assert greeting.startswith("✅ Теперь этот бот твой") and "С чего начать:" in greeting
     assert "⏱ Сторож — после первой сети я предложу его сам" in greeting   # BOT_PRINCIPLES §6
     assert connections_screen.startswith("Начнём: выбери сеть, которую подключить первой.")
-    assert "🔌 Подключения" in connections_screen and buttons(update.message.markups[1])["conn:tg"] == "➕ Telegram"
+    assert "🔌 Подключения" in connections_screen and buttons(update.message.markups[1])["conn:tg"] == "➖ Telegram"
 
 
 async def test_a_bot_with_a_network_greets_with_the_home_screen(make_update, make_context):

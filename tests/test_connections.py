@@ -92,7 +92,7 @@ def test_linkedin_url_forms(raw, expected):
 async def test_a_fresh_install_offers_every_network(bare, db):
     screen = await ui.connections(db, bare)
     assert set(buttons(screen.keyboard)) >= {"conn:tg", "conn:yt", "conn:ig", "conn:li"}
-    assert buttons(screen.keyboard)["conn:tg"] == "➕ Telegram"
+    assert buttons(screen.keyboard)["conn:tg"] == "➖ Telegram"
     assert ".env и перезапуском" not in screen.text
 
 

@@ -212,9 +212,14 @@ async def test_connections_screen_states(config, db):
     assert "Telegram — @test_channel · ⏳ первый сбор ещё не был" in screen.text
     assert "➖ Instagram — не подключено\n" in screen.text
     assert "LinkedIn — linkedin.com/in/test · 🔢 число вручную" in screen.text
+    # One grid of pairs, the state on each button (until 1.35.0 «➕ …», «✏️ …»); LinkedIn changes on its own screen.
+    assert [[b.text for b in row] for row in screen.keyboard.inline_keyboard] == [
+        ["⏳ Telegram", "⏳ YouTube"], ["➖ Instagram", "🔢 LinkedIn"], ["➖ GitHub", "➖ ⏱ Сторож"],
+        ["➖ 🔎 Репутация", "➖ 💬 Комментарии"], ["➖ ✉️ Письма", "➖ 🔓 Утечки"], ["➖ 🔗 Ссылки", "🏠 Главная"]]
     assert buttons(screen.keyboard) == {
-        "conn:ig": "➕ Instagram", "conn:gh": "➕ GitHub", "li": "💼 LinkedIn", "wd": "⏱ Сторож", "rep": "🔎 Репутация", "cm": "💬 Комментарии", "mail": "✉️ Письма безопасности", "leak": "🔓 Утечки почты", "lc": "🔗 Проверка ссылок",
-        "conn:tg": "✏️ Telegram", "conn:yt": "✏️ YouTube", "home": "🏠 Главная"}   # LinkedIn changes on its own screen
+        "conn:tg": "⏳ Telegram", "conn:yt": "⏳ YouTube", "conn:ig": "➖ Instagram", "li": "🔢 LinkedIn",
+        "conn:gh": "➖ GitHub", "wd": "➖ ⏱ Сторож", "rep": "➖ 🔎 Репутация", "cm": "➖ 💬 Комментарии",
+        "mail": "➖ ✉️ Письма", "leak": "➖ 🔓 Утечки", "lc": "➖ 🔗 Ссылки", "home": "🏠 Главная"}
     await db.set_setting("linkedin_li_at", COOKIE)
     assert "🟠 подтверди первое число" in (await ui.connections(db, config)).text
     await db.upsert("linkedin", 4500, source="cookie")

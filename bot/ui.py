@@ -597,20 +597,21 @@ def mute_picker() -> Screen:
 
 
 async def connections(db: Database, config: Config) -> Screen:
-    """Every network: whether it is in .env, whether its number comes in by
-    itself, and the button that fixes what does not. The one screen a fresh
-    install needs; the per-network screens hang under it."""
-    lines = [t("<b>🔌 Подключения</b>"), ""]
-    rows: list[list[InlineKeyboardButton]] = []
-    add: list[InlineKeyboardButton] = []        # «➕ …» for a network that is not connected
-    change: list[InlineKeyboardButton] = []     # «✏️ …» to replace or remove one that is
+    """Every network and key: whether it is connected and whether its number
+    comes in by itself. The buttons are one grid of pairs with each one's
+    state on it (until 1.35.0 «➕ …», «✏️ …» and plain service buttons): a
+    network not connected is added from its button, a connected one changed
+    or removed — Instagram and LinkedIn on their own screens. The one screen
+    a fresh install needs; the per-network screens hang under it."""
+    lines = [t("<b>🔌 Подключения</b>"),
+             t("Сети и ключи, к которым я подключён. Включить или выключить проверку — ⚙️ Настройки → 🩺 Проверки."),
+             ""]
+    grid: list[InlineKeyboardButton] = []
     for platform in PLATFORMS:
         if not platform.enabled(config):
             lines.append(t("{icon} {label} — не подключено").format(icon=UNAVAILABLE, label=platform.label))
-            add.append(_button(f"➕ {platform.label}", CONN_ADD[platform.id]))
+            grid.append(_button(f"{UNAVAILABLE} {platform.label}", CONN_ADD[platform.id]))
             continue
-        if platform.id not in _NETWORK_SCREENS:  # Instagram and LinkedIn change on their own screens
-            change.append(_button(f"✏️ {platform.label}", CONN_ADD[platform.id]))
         target = esc(platform.target(config))
         if platform.id == "linkedin":            # the address without its scheme: the line fits a phone
             target = target.removeprefix("https://").removeprefix("www.").rstrip("/")
@@ -636,34 +637,42 @@ async def connections(db: Database, config: Config) -> Screen:
         if not state:
             state = t("✅ собирается") if latest is not None else t("⏳ первый сбор ещё не был")
         lines.append(f"{platform.label} — {target} · {state}")
-        if platform.id in _NETWORK_SCREENS:
-            rows.append([_button(_NETWORK_LABELS[_NETWORK_SCREENS[platform.id]], _NETWORK_SCREENS[platform.id])])
-    lines += ["", await watchdog_line(db, config)]
+        icon = state.split(" ", 1)[0]
+        grid.append(_button(f"{icon} {platform.label}", _NETWORK_SCREENS.get(platform.id) or CONN_ADD[platform.id]))
+    watch = await watchdog_line(db, config)
+    lines += ["", watch]
     if config.anthropic_api_key:
         lines.append(t("{icon} 💬 Комментарии — ключ Claude задан").format(icon=ON))
     else:
         lines.append(t("{icon} 💬 Комментарии — нужен ключ Claude (платный)").format(icon=UNAVAILABLE))
-    if monitors.BY_ID["mail"].requires(config):
+    mail = monitors.BY_ID["mail"].requires(config)
+    if mail:
         lines.append(t("{icon} ✉️ Письма безопасности — подключены").format(icon=ON))
     else:
         lines.append(t("{icon} ✉️ Письма безопасности — не подключены").format(icon=UNAVAILABLE))
-    if await db.get_setting(leaks.KEY):
+    leak_key = bool(await db.get_setting(leaks.KEY))
+    if leak_key:
         lines.append(t("{icon} 🔓 Утечки почты — ключ HIBP задан").format(icon=ON))
     else:
         lines.append(t("{icon} 🔓 Утечки почты — ключа HIBP нет (платный)").format(icon=UNAVAILABLE))
     bases = len(await linkcheck.keys(db))
     lines.append(t("{icon} 🔗 Проверка ссылок — баз подключено: {n} из {total}").format(
         icon=ON if bases else UNAVAILABLE, n=bases, total=len(linkcheck.KEYS)))
-    rows.append([_button(t("⏱ Сторож"), WATCHDOG), _button(t("🔎 Репутация"), REPUTATION)])
-    rows.append([_button(t("💬 Комментарии"), COMMENTS), _button(t("✉️ Письма безопасности"), MAIL)])
-    rows.append([_button(t("🔓 Утечки почты"), LEAKS), _button(t("🔗 Проверка ссылок"), LINKCHECK)])
-    # Only the buttons on the screen: with every network connected there is no «➕» (until 1.23.0 the hint named it).
-    hints = ([t("«➕» подключает сеть прямо здесь.")] if add else []) + (
-        [t("«✏️» меняет сеть или убирает её.")] if change else [])
-    if hints:
-        lines += ["", " ".join(hints)]
-    rows = [add[i:i + 2] for i in range(0, len(add), 2)] + rows + [change[i:i + 2] for i in range(0, len(change), 2)]
-    rows.append(_home())
+    rep = any([await monitors.is_connected(db, source.monitor) for source in reputation.SOURCES])
+
+    def state(on: bool) -> str:
+        return ON if on else UNAVAILABLE
+
+    grid += [
+        _button(f"{watch.split(' ', 1)[0]} {t('⏱ Сторож')}", WATCHDOG),
+        _button(f"{state(rep)} {t('🔎 Репутация')}", REPUTATION),
+        _button(f"{state(bool(config.anthropic_api_key))} {t('💬 Комментарии')}", COMMENTS),
+        _button(f"{state(mail)} {t('✉️ Письма')}", MAIL),
+        _button(f"{state(leak_key)} {t('🔓 Утечки')}", LEAKS),
+        _button(f"{state(bool(bases))} {t('🔗 Ссылки')}", LINKCHECK),
+    ]
+    lines += ["", t("Кнопка сети с ➖ подключает её, с другим значком — меняет или убирает.")]
+    rows = _rows([*grid, _home()[0]])
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 

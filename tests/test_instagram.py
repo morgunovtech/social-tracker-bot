@@ -9,7 +9,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from conftest import FakeBot
+from conftest import FakeBot, buttons
 
 from bot import handlers, summary, tofs_status, ui
 from bot.config import Config
@@ -316,7 +316,7 @@ async def test_expiring_token_alerts_once_per_token(db):
 
 async def test_connections_and_instagram_screen(config, db):
     screen = await ui.connections(db, config)
-    assert "📸 Instagram" in [b.text for row in screen.keyboard.inline_keyboard for b in row]
+    assert buttons(screen.keyboard)["ig"] == "🟠 Instagram"                      # its own screen, its state on the button
     assert "Instagram — @semyon · 🟠 нужен токен" in screen.text
     screen = await ui.instagram(db, config)
     assert "Аккаунт: @semyon" in screen.text and "Токена нет" in screen.text

@@ -405,7 +405,6 @@ STRINGS: dict[str, str] = {
         "📸 Instagram token",
     "💼 Первое число LinkedIn":
         "💼 First LinkedIn count",
-    "«✏️» меняет сеть или убирает её.": "«✏️» changes a network or removes it.",
     "Ссылка задана в настройках хостинга (HEALTHCHECK_URL). Пришли другую — она её заменит.":
         "The link is set in the hosting settings (HEALTHCHECK_URL). Send another one and it replaces it.",
     "1. Зарегистрируйся на healthchecks.io и нажми «Add Check».":
@@ -622,7 +621,6 @@ STRINGS: dict[str, str] = {
     "<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}": "<b>🔢 LinkedIn by hand</b>\n\nSend the follower count in one message, e.g. 4520.{current}",
     "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения {prev}. Возможно, это опечатка.": "<b>🔢 Check the number</b>\n\n{count} differs a lot from the previous value {prev}. It may be a typo.",
     "{icon} {label} — не подключено: 🔌 Подключения → {screen}": "{icon} {label} — not connected: 🔌 Connections → {screen}",
-    "«➕» подключает сеть прямо здесь.": "«➕» connects a network right here.",
     "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:": "Without keys I check the address itself: whether it poses as a known service, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
     "Нажми на проверку, чтобы включить или выключить её.": "Tap a check to turn it on or off.",
     "Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой, а редкие запросы Google не показывает — поиски по личному имени часто дают 0.": "Searches are for the week that ended three days ago: the search engines give their data late, and Google does not show rare queries — searches for a personal name often come out as 0.",
@@ -778,6 +776,16 @@ STRINGS: dict[str, str] = {
         "<b>Icons</b>",
     "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nПод полем ввода — две кнопки: «{home}» — главный экран, «{about}» — что звонит, что я делаю и что значат значки.":
         "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nTwo buttons under the input field: «{home}» — the home screen, «{about}» — what rings, what I do and what the icons mean.",
+    "Сети и ключи, к которым я подключён. Включить или выключить проверку — ⚙️ Настройки → 🩺 Проверки.":
+        "The networks and keys I am connected to. To switch a check on or off — ⚙️ Settings → 🩺 Checks.",
+    "✉️ Письма":
+        "✉️ Emails",
+    "🔓 Утечки":
+        "🔓 Breaches",
+    "🔗 Ссылки":
+        "🔗 Links",
+    "Кнопка сети с ➖ подключает её, с другим значком — меняет или убирает.":
+        "A network button with ➖ connects it; with any other icon it changes or removes it.",
 }
 
 # Russian singular → (English singular, English plural).
