@@ -48,8 +48,9 @@ class Platform:
     id: str
     label: str
     short: str             # column header in the combined «📋 По дням» table
-    account: str           # whose security the hygiene checklist is about
-    checklist: str = "generic"
+    # The advice given once when the network is connected (bot/handlers.py,
+    # 1.35.0 — it replaced the security checklist): where its 2FA is turned on.
+    security_tip: str
     # Watched public profile fields: name -> (label, kind). Empty = not supported.
     profile_fields: dict[str, tuple[str, str]] = {}
 

@@ -41,8 +41,8 @@ STRINGS: dict[str, str] = {
         "🟠 Could not delete the message with the token — delete it from the chat yourself.",
     "❌ Это не похоже на токен: значение слишком короткое.":
         "❌ This does not look like a token: the value is too short.",
-    "❌ Сначала подключи Instagram: 🔌 Подключения → «➕ Instagram».":
-        "❌ Connect Instagram first: 🔌 Connections → «➕ Instagram».",
+    "❌ Сначала подключи Instagram: ⚙️ → 🔌 Подключения → «➕ Instagram».":
+        "❌ Connect Instagram first: ⚙️ → 🔌 Connections → «➕ Instagram».",
     "❌ Нужен @username канала или ссылка t.me/…, а у закрытого канала — любой его пост, пересланный сюда. Пришли ещё раз или нажми «✖️ Отмена».":
         "❌ I need the channel's @username or a t.me/… link, and for a private channel any of its posts forwarded here. "
         "Send it again or press «✖️ Cancel».",
@@ -68,8 +68,8 @@ STRINGS: dict[str, str] = {
     "✅ YouTube подключён: сейчас {count}.": "✅ YouTube is connected: {count} now.",
     "❌ Нужен @username Instagram или ссылка на профиль. Пришли ещё раз или нажми «✖️ Отмена».":
         "❌ I need an Instagram @username or a profile link. Send it again or press «✖️ Cancel».",
-    "✅ Instagram @{username} записан. Остался токен: кнопка «📸 Instagram» ниже.":
-        "✅ Instagram @{username} is saved. The token is left: the «📸 Instagram» button below.",
+    "✅ Instagram @{username} записан. Остался токен: кнопка «🟠 Instagram» ниже.":
+        "✅ Instagram @{username} is saved. The token is left: the «🟠 Instagram» button below.",
     "❌ Нужна ссылка на профиль вида linkedin.com/in/…. Пришли ещё раз или нажми «✖️ Отмена».":
         "❌ I need a profile link like linkedin.com/in/…. Send it again or press «✖️ Cancel».",
     "✅ Профиль LinkedIn записан. Дальше — cookie или число вручную: кнопка «💼 LinkedIn» ниже.":
@@ -113,8 +113,8 @@ STRINGS: dict[str, str] = {
     "График — ниже": "The chart is below",
     "Язык: {lang}. Кнопки под полем ввода обновил.": "Language: {lang}. The buttons under the input field are updated.",
     "Сохранено": "Saved",
-    "{label}: выключено. Включить снова — ⚙️ Настройки → 🧩 Мониторинги":
-        "{label}: off. To switch it back on — ⚙️ Settings → 🧩 Monitors",
+    "{label}: выключено. Включить снова — ⚙️ Настройки → 🩺 Проверки":
+        "{label}: off. To switch it back on — ⚙️ Settings → 🩺 Checks",
     "📦 Отправляю бэкап…": "📦 Sending the backup…",
     "Чтобы вернуть историю, пришли файл бэкапа («📦 Еженедельный бэкап базы») и подтверди кнопкой, "
     "или ответь на него командой /restore.\n\n"
@@ -128,8 +128,6 @@ STRINGS: dict[str, str] = {
         "I don't know what to do with this file. A database backup (.db) I can restore — send it and confirm with the button.",
     "Файл не нашёл — пришли его заново или ответь на него командой /restore":
         "I can't find the file — send it again or reply to it with /restore",
-    "Коротко без изменений: включено": "Short when unchanged: on",
-    "Коротко без изменений: выключено": "Short when unchanged: off",
     "Нужен хотя бы один день": "At least one day is needed",
     "Отчёт будет приходить в {time}": "The report will come at {time}",
     "включено": "on",
@@ -142,33 +140,27 @@ STRINGS: dict[str, str] = {
     "📉 Подписчики за 30 дней": "📉 Followers over 30 days",
     "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-    "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
+    "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
         "📦 Database backup on request. To bring the history back from it, reply /restore to this message. "
         "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
-        "send them again: 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
+        "send them again: ⚙️ → 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
     "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-    "восстановления пришли их заново: 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
+    "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
         "📦 Weekly database backup. To bring the history back from it, reply /restore to this message. "
         "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
-        "send them again: 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
+        "send them again: ⚙️ → 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
     "😴 Без изменений за неделю — всё стабильно ✅": "😴 No changes this week — all steady ✅",
     # bot/db.py: why a file is not a backup (shown by /restore)
     "файл повреждён": "the file is corrupted",
     "это не файл базы SQLite": "it is not an SQLite database file",
     "в файле нет таблиц бота": "the file has none of the bot's tables",
     # The three buttons (BOT_PRINCIPLES §2): what is not understood, a stale button, the note after the update
-    "Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки.":
-        "Didn't get that. Everything is on the buttons under the input field: 🏠 Home, 📖 What I do, ❓ Icons.",
     "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»":
         "This button is outdated — here is the home screen. It is always under the input field: «🏠 Home»",
     "Полного текста уже нет: я храню его {days} дн. после сводки.":
         "The full text is gone: I keep it for {days} days after the digest.",
     "Не вошли — больше {n} слов не беру: {rest}": "Left out — I take no more than {n} words: {rest}",
-    "Главные кнопки теперь под полем ввода: 🏠 Главная, 📖 Что я умею и ❓ Значки. Меню ☰ убрал — "
-    "команды работают как раньше, а «🔄 Обновить данные» и «🔕 Помолчать…» — на главной.":
-        "The main buttons are now under the input field: 🏠 Home, 📖 What I do and ❓ Icons. The ☰ menu is gone — "
-        "commands work as before, and «🔄 Refresh data» and «🔕 Mute…» are on the home screen.",
     # ⏱ Сторож from the chat
     "🟠 Удалить сообщение со ссылкой не получилось — удали его из чата вручную.":
         "🟠 Could not delete the message with the link — delete it from the chat yourself.",
@@ -278,5 +270,13 @@ STRINGS: dict[str, str] = {
     "Сначала включи «Комментарии без ответа» в 🧩 Мониторингах": "First switch on «Unanswered comments» in 🧩 Monitors",
     "🔎 Собираю — до пары минут": "🔎 Collecting — up to a couple of minutes",
     "Отметил отвеченными: {n}.": "Marked as answered: {n}.",
+    "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю.":
+        "I didn't understand. Everything is on the buttons under the input field: 🏠 Home and 📖 How I work.",
+    "Под полем ввода теперь две кнопки: 🏠 Главная и 📖 Как я работаю — в нём и что звонит, и значки.":
+        "There are two buttons under the input field now: 🏠 Home and 📖 How I work — what rings and the icons are there too.",
+    "Тихая неделя — одной строкой: включено":
+        "A quiet week in one line: on",
+    "Тихая неделя — одной строкой: выключено":
+        "A quiet week in one line: off",
 }
 PLURALS: dict[str, tuple[str, str]] = {}

@@ -198,7 +198,7 @@ async def test_screen_and_report_line(config, db, monkeypatch):
     assert '• 👍 3 · ❤ 1 — <a href="https://t.me/test_channel/10">23\xa0ноя</a>' in screen.text
     assert "− Пётр" in screen.text and "+ Анна — по ссылке «Из инсты»" in screen.text
     assert "Статистика" in screen.text
-    assert await channel.report_line(db, config) == "📣 Канал за 7 дн.: +2 подписки · −1 отписка · 1 пост · 4 реакции"
+    assert await channel.report_line(db, config) == "📣 Канал за 7 дн.: 1 пост · 4 реакции"
 
     await monitors.toggle(db, channel.MONITOR_ID)
     assert "⬜ Выключено —" in (await ui.channel_screen(db, config)).text

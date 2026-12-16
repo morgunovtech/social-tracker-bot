@@ -465,7 +465,7 @@ async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
     assert "Точность по твоим отметкам: 50% (1 из 2)" in screen.text
     assert buttons(screen.keyboard) == {
         "cm:key": "✏️ Ключ Claude", "cm:lim:100": "100", "cm:lim:300": "✅ 300",
-        "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "conn": "← Подключения"}
+        "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "rp": "← Комментарии"}
 
     unconfigured = await ui.comments_screen(db, dataclasses.replace(config, anthropic_api_key=None))
     assert "Не подключено: нужен ключ Claude API" in unconfigured.text
@@ -518,13 +518,13 @@ async def test_card_buttons_edit_the_card_in_place(group_bot, config, db, verdic
 
     screen = make_update(callback="cm")
     await handlers.on_callback(screen, make_context())
-    assert screen.callback_query.edits[0].startswith("<b>💬 Комментарии канала</b>")
+    assert screen.callback_query.edits[0].startswith("<b>🛡 Проверка на опасные</b>")
 
 
 async def test_comments_open_from_connections_alone(make_update, make_context):
     update = make_update(text="/comments")
     await handlers._reply_screen(update, make_context(), "cm")
-    assert update.message.replies[0].startswith("<b>💬 Комментарии канала</b>")
+    assert update.message.replies[0].startswith("<b>🛡 Проверка на опасные</b>")
     for screen, there in (("sec", False), ("conn", True)):
         update = make_update(callback=screen)
         await handlers.on_callback(update, make_context())

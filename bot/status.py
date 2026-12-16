@@ -1,4 +1,4 @@
-"""«🩺 Все статусы»: every network, check and delivery, the green ones too.
+"""«🩺 Проверки»: every network, check and delivery, the green ones too.
 
 The home screen and the weekly report say what is wrong and keep quiet about
 what is fine: the right default, and the wrong one on the day the owner wants
@@ -32,10 +32,8 @@ from bot.monitors import (
     OK,
     PENDING,
     UNCHECKED,
-    UNMARKED,
     WARNING,
     comments,
-    hygiene,
     leaks,
     links,
     mail,
@@ -181,17 +179,6 @@ async def _links(db: Database, config: Config, now: datetime) -> Row:
     if _late(checked, links.EVERY + timedelta(days=1), now):
         return Row(UNCHECKED, t("проверка {when}").format(when=await _local(db, config, checked)))
     return Row(WARNING if broken else OK, found)
-
-
-async def _hygiene(db: Database, config: Config, now: datetime) -> Row:
-    s = await hygiene.overall(db, config)
-    if s is None:
-        return Row(PENDING, t("нет подключённых аккаунтов"))
-    line = t("{known} из {total}").format(known=s.known, total=s.total)
-    if s.problems:
-        n = len(s.problems)
-        return Row(WARNING, f"{line}, {n} {plural(n, 'проблема', 'проблемы', 'проблем')}")
-    return Row(OK if s.known == s.total else UNMARKED, line)
 
 
 async def _mail(db: Database, config: Config, now: datetime) -> list[Row]:
@@ -356,11 +343,11 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
 
 # Where a line that is not green is looked into. The site's address and token
 # are the hosting's settings: ⚙️ Настройки shows the deliveries.
-_FIX = {"followers": cb.DYNAMICS, "github": cb.DYNAMICS, "collection": cb.CONNECTIONS, "hygiene": cb.SECURITY, "mail": cb.MAIL,
+_FIX = {"followers": cb.DYNAMICS, "github": cb.DYNAMICS, "collection": cb.CONNECTIONS, "mail": cb.MAIL,
         "channel": cb.CHANNEL, "comments": cb.COMMENTS, "leaks": cb.LEAKS, "replies": cb.REPLIES}
 _DELIVERY_FIX = {outgoing.SITE: cb.SETTINGS, outgoing.TOFS: cb.WATCHDOG, outgoing.WATCHDOG: cb.WATCHDOG}
 # The lines that ask for a look: the problems, and what could not be checked or is not checked yet.
-NEEDS_A_LOOK = frozenset({CRITICAL, WARNING, UNCHECKED, UNMARKED})
+NEEDS_A_LOOK = frozenset({CRITICAL, WARNING, UNCHECKED})
 
 
 def fixes(found: dict[str, list[Row]]) -> list[str]:
@@ -379,7 +366,6 @@ _BUILDERS = {
     "profile": _profile,
     "github": _github,
     "links": _links,
-    "hygiene": _hygiene,
     "channel": _channel,
     "comments": _comments,
     "leaks": _leaks,
@@ -409,20 +395,25 @@ async def sections(db: Database, config: Config, now: datetime | None = None) ->
     now = now or utcnow()
     errors = await tofs_status.last_errors(db)
     checks: list[Row] = []
-    names: dict[str, list[str]] = {"off": [], "absent": []}
     for monitor in monitors.MONITORS:
         state = await _state(db, config, monitor)
+        label = t(monitor.label)
         if state == "on":
             checks += await _check(db, config, monitor, now)
+        elif state == "off":
+            checks.append(Row(OFF, t("{label} — выключено").format(label=label)))
         # Unavailable «Для разработчика» is not the owner's to connect; unavailable «Звёзды GitHub» waits
         # for the network, and a network that is not connected is not listed here.
-        elif monitor.id not in (monitors.DEV_NOTICES, "github") or state == "off":
-            names[state].append(t(monitor.label))
-    # Off and not connected are choices, a line for all of them rather than a line each.
-    if names["off"]:
-        checks.append(Row(OFF, t("Выключено: {names}").format(names=", ".join(names["off"]))))
-    if names["absent"]:
-        checks.append(Row(NOT_CONNECTED, t("Не подключено: {names}").format(names=", ".join(names["absent"]))))
+        elif monitor.id in (monitors.DEV_NOTICES, "github"):
+            continue
+        elif not monitor.requires(config):
+            checks.append(Row(NOT_CONNECTED, t("{label} — нужно: {needs}").format(label=label, needs=t(monitor.needs))))
+        elif monitor.id == leaks.MONITOR_ID:   # configured, its key not sent yet: where it is sent
+            checks.append(Row(NOT_CONNECTED, t("{label} — нужен ключ: 🛡 Безопасность → {screen}").format(
+                label=label, screen=t(cb.SCREEN_LABELS[cb.LEAKS]))))
+        else:                                   # a reputation source: connected on its screen
+            checks.append(Row(NOT_CONNECTED, t("{label} — не подключено: ⚙️ → 🔌 Подключения → {screen}").format(
+                label=label, screen=t(cb.SCREEN_LABELS[cb.REPUTATION]))))
     return {
         "Сети": [await _network(db, config, p, errors) for p in platforms.enabled(config)],
         "Проверки": checks,
@@ -431,13 +422,16 @@ async def sections(db: Database, config: Config, now: datetime | None = None) ->
 
 
 def tally(found: dict[str, list[Row]]) -> str:
-    """«✅ 17 в порядке · посмотреть: 2 · ждут: 2»: the answer before the list,
-    in words — the lines below carry the icons. Off and not connected are
-    choices, not states, and are not counted."""
+    """«Всё работает: 12 · посмотреть: 1 · ждут: 2 · выключено: 2»: the
+    answer before the list, in words — the lines below carry the icons. Not
+    connected is not counted: nothing there to run. Until 1.35.0 «✅ 12 в
+    порядке», off not counted."""
     icons = [row.icon for section in found.values() for row in section]
-    parts = [t("{icon} {n} в порядке").format(icon=OK, n=icons.count(OK))]
+    parts = [t("Всё работает: {n}").format(n=icons.count(OK))]
     if look := sum(icon in NEEDS_A_LOOK for icon in icons):
         parts.append(t("посмотреть: {n}").format(n=look))
     if pending := icons.count(PENDING):
         parts.append(t("ждут: {n}").format(n=pending))
+    if off := icons.count(OFF):
+        parts.append(t("выключено: {n}").format(n=off))
     return " · ".join(parts)

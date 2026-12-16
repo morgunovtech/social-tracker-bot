@@ -38,7 +38,7 @@ which priority:
               «🔄 Бот обновился» and «ℹ️ После обновления я работаю иначе».
     DIGEST    the weekly report and its chart, the «без изменений» one-liner,
               ℹ️ profile links that go through a redirect or a technical host,
-              the hygiene reminder, the monthly digest, the weekly backup,
+              the weekly backup,
               the weekly OSV / Dependabot notice.
 
 Replies to the owner's own actions (a tap, a command, the error notice after

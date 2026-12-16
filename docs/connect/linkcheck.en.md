@@ -19,7 +19,7 @@ For the bot to also check links against databases of dangerous sites, it needs k
 
 ## How to check a link
 
-Send the link to the bot's chat or forward a message with it, up to three links at a time. Or use «🔗 Check a link» on 🔌 Connections → 🔗 Link check. The answer is one of:
+Send the link to the bot's chat or forward a message with it, up to three links at a time. Or use «🔗 Check a link» on 🛡 Security → 🔗 Link check. The answer is one of:
 
 - 🔴 **dangerous**: a database lists it, or it is code instead of an address;
 - 🟠 **suspicious**: the address poses as a known service, the domain is less than a month old, the link's text shows one site while it leads to another, or a database doubts the site — URLhaus sees malware handed out from it right now, or VirusTotal's engines doubt the domain — one calls it malicious, or two call it suspicious. On a site anyone uploads to — GitHub, Dropbox, file hosts, shorteners — only the exact link counts: other people's files there say nothing about yours;
@@ -30,7 +30,7 @@ Telegram itself opens a link to build its preview when you send it. To stop that
 
 ## Steps
 
-Keys go in on 🔌 Connections → 🔗 Link check, with the 🔑 button of the database you want. The bot deletes the message with the key right away and tries the key with a test request.
+Keys go in on 🛡 Security → 🔗 Link check, with the 🔑 button of the database you want. The bot deletes the message with the key right away and tries the key with a test request.
 
 ### Google Safe Browsing
 

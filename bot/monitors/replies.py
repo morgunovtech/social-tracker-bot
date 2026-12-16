@@ -759,7 +759,7 @@ async def remind(bot: Bot, config: Config, db: Database) -> bool:
     if older := len(late) - len(fresh):
         lines.append(t("И ещё {n} ждут с прошлых напоминаний.").format(n=older))
     lines += ["", t("Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — "
-                    "на экране «💭 Без ответа».")]
+                    "на экране «💬 Комментарии».")]
     sent = await notifier.send(bot, config, db, "\n".join(lines), Priority.NORMAL, actions=(callbacks.REPLIES,),
                                monitor=MONITOR_ID, no_preview=True, html=True)
     if sent:   # before the first /start nothing goes out: these wait for the next reminder

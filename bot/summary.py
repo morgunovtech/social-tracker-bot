@@ -76,7 +76,6 @@ from bot.monitors import (
     WARNING,
     channel,
     comments,
-    hygiene,
     links,
     outgoing,
 )
@@ -88,7 +87,6 @@ from bot.reporter import (
     change,
     changed,
     comparison_note,
-    day_month,
     mark_legend,
     period,
     usd,
@@ -97,17 +95,10 @@ from bot.reporter import (
 
 DAYS = 7
 PROBLEMS_SHOWN = 5
-EVENTS_SHOWN = 3
-# A profile change quotes the text before and after: the report keeps the start.
-EVENT_LEN = 60
 # Set once the report has said what 🎯 means; it says so the first time a 🎯 is in it.
 MARK_EXPLAINED_KEY = "summary_mark_explained"
 MARK = "🎯"
 SUB = "↳"
-
-
-def _short(text: str, limit: int = EVENT_LEN) -> str:
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def _section(title: str, lines: list[str]) -> list[str]:
@@ -181,53 +172,59 @@ async def _channel(db: Database, config: Config, tz, since: datetime, until: dat
     return _section(t("📣 Канал"), lines)
 
 
-async def _reputation_figures(db: Database, config: Config) -> list[reputation.Figure]:
-    """The last reputation numbers that are not zero — a zero every week says nothing."""
-    return [figure for figure in await reputation.figures(db, config) if figure.total]
-
-
 async def has_reputation(db: Database, config: Config) -> bool:
     """The report has a «🔎 Репутация» section: its row of buttons then opens
     the screen with the details (scheduler._report_actions)."""
-    return bool(await _reputation_figures(db, config))
+    return bool(await reputation.figures(db, config))
 
 
 async def _reputation(db: Database, config: Config, week: tuple[date, date]) -> list[str]:
-    """The reputation numbers; a source whose week is not the report's says which it is."""
+    """The reputation numbers as the home screen says them (Figure.sentence);
+    a source whose week is not the report's says which it is."""
     lines = []
-    for figure in await _reputation_figures(db, config):
-        lines.append(esc(f"{figure.name[:1].upper()}{figure.name[1:]} — {_fmt(figure.total)}{figure.change}"))
+    for figure in await reputation.figures(db, config):
+        lines.append(esc(figure.sentence))
         if (figure.start, figure.end) != week:
             note = t("за {period}: поисковики отдают данные с задержкой") if figure.search else t("за {period}")
             lines.append(esc(f"{SUB} " + note.format(period=period(figure.start, figure.end))))
     return _section(t("🔎 Репутация"), lines)
 
 
-async def _security(db: Database, config: Config, tz, since: datetime, until: datetime) -> list[str]:
-    """Three lines: the checklist, the week's security mails and profile
-    changes (🔴 first, the newest), the links in the profiles."""
+EVENT_LINES_MAX = 8      # the report is one Telegram message: 4096 characters
+EVENT_CHARS_MAX = 2000   # and a mail's line can carry a sender's domain of 250 characters
+
+
+def event_lines(events: list, limit: int = EVENT_LINES_MAX, chars: int = EVENT_CHARS_MAX) -> list[str]:
+    """The security mails and profile changes, a line per kind and network with
+    how many times, 🔴 first, whole (security_log.brief): the report's
+    🛡 section and the 🛡 Безопасность screen. Past `limit` kinds or `chars`
+    characters, one line says how many events are left. Plain text, not escaped."""
+    counted: dict[str, int] = {}
+    for event in events:                                  # the newest first: dicts keep that order
+        text = security_log.brief(event["detail"]) or event["platform"]      # a mail with no words still counts
+        counted[text] = counted.get(text, 0) + 1
+    ranked = sorted(counted.items(), key=lambda kv: not kv[0].startswith(CRITICAL))
+    lines, used, rest = [], 0, 0
+    for text, n in ranked:
+        line = text if n == 1 else t("{what} — {n} {times}").format(what=text, n=n, times=plural(n, "раз", "раза", "раз"))
+        if rest or len(lines) >= limit or used + len(line) > chars:   # 🔴 first: what is cut is the tail
+            rest += n
+            continue
+        lines.append(line)
+        used += len(line) + 1
+    if rest:
+        lines.append(t("…и ещё {n}").format(n=rest))
+    return lines
+
+
+async def _security(db: Database, config: Config, since: datetime, until: datetime) -> list[str]:
+    """The week's security mails and profile changes (event_lines); the links
+    in the profiles. Until 1.35.0 the security checklist came first: «Чек-лист:
+    4 из 14, 1 проблема», «События: 7» and three events cut at 60 characters."""
     lines = []
-    if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
-        if summary.known:
-            line = t("Чек-лист: {known} из {total}").format(known=summary.known, total=summary.total)
-        else:
-            line = t("Чек-лист: пока ничего не проверено")
-        if n := len(summary.problems):
-            line += f", {n} {plural(n, 'проблема', 'проблемы', 'проблем')}"
-        lines.append(esc(line))
     events = await db.events_since(since, until)
     if events:
-        rows = [(security_log.line(event["detail"]), event) for event in events]
-        rows.sort(key=lambda row: not row[0].startswith(CRITICAL))    # stable: the newest first within a level
-        lines.append(esc(t("События: {n}").format(n=len(events))))
-        for text, event in rows[:EVENTS_SHOWN]:
-            try:
-                day = day_month(parse_utc(event["occurred_at"]).astimezone(tz).date())
-            except (ValueError, TypeError):
-                day = "?"
-            lines.append(esc(f"• {day} {_short(text)}"))
-        if len(rows) > EVENTS_SHOWN:
-            lines.append(esc(t("• …и ещё {n} — в 🛡 Безопасности").format(n=len(rows) - EVENTS_SHOWN)))
+        lines += [esc(line) for line in event_lines(events)]
     elif await monitors.is_on(db, config, "mail") or await monitors.is_on(db, config, "profile"):
         lines.append(esc(t("Событий не было")))
     if await monitors.is_on(db, config, links.MONITOR_ID):
@@ -350,18 +347,19 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
         # collection), but no «всё в порядке» — nothing was checked.
         problems = await attention.items(db, config, events=False)
         empty = t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled \
-            else t("Данных пока нет — нажми «🔄 Обновить данные».")
+            else t("Данных пока нет — нажми «🔄 Обновить».")
         return "\n\n".join([title, *(["\n".join(esc(item.line) for item in problems)] if problems else []), esc(empty)])
     audience = await audience_week(db, config.enabled_platforms, config.linkedin_stale_days)
     # Whatever carries a date is of the title's days, local midnight to midnight.
     since = datetime.combine(week[0], datetime.min.time(), tz)
     until = datetime.combine(week[1] + timedelta(days=1), datetime.min.time(), tz)
+    problems = await _problems(db, config)
     blocks = [
-        await _problems(db, config),
+        problems,
         await _audience(db, config, audience, explain),
         await _channel(db, config, tz, since, until),
         await _reputation(db, config, week),
-        await _security(db, config, tz, since, until),
+        await _security(db, config, since, until),
         await _bot(db, config),
     ]
     # «Всё в порядке» is about now; under it the week may say what was missed (until 1.27.0 the two read as a contradiction).

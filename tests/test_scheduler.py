@@ -131,7 +131,7 @@ async def test_failures_and_cookie_state(bot, config, db, collectors):
         "linkedin_cookie_expired": True,
         "linkedin_cookie_aging": 340,
     }
-    assert "🟠 LinkedIn: cookie истёк — пришли новый: 🔌 Подключения → 💼 LinkedIn" in await summary.build(db, config)
+    assert "🟠 LinkedIn: cookie истёк — пришли новый: ⚙️ → 🔌 Подключения → 💼 LinkedIn" in await summary.build(db, config)
 
 
 async def test_disabled_platform_is_not_collected(bot, config, db, collectors):
@@ -252,7 +252,6 @@ async def test_quiet_mode_sends_one_liner(bot, config, db, insert, fake_collect,
     insert("telegram", 1000, 0)
     await db.set_setting("report_dow", "*")
     await db.set_setting("quiet_if_no_change", "1")
-    await db.set_setting("hygiene_nudged_at", utcnow().date().isoformat())  # no reminder due
     await db.set_setting(reputation.OFFERED_KEY, "1")    # a week of data: the reputation offer was made
     await _scheduled_job(bot, config, db, job_scheduler)
     assert bot.messages == ["😴 Без изменений за неделю — всё стабильно ✅"] and bot.photos == []
@@ -268,14 +267,6 @@ async def test_the_daily_job_offers_the_reputation_report_once(bot, config, db, 
     assert not any(m.startswith("🔎 Есть ещё") for m in bot.messages)
 
 
-async def test_hygiene_reminder_rides_with_the_report(bot, config, db, insert, fake_collect, job_scheduler, mid_month):
-    insert("telegram", 1000, 0)
-    await db.set_setting("report_dow", "*")
-    await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[-1].startswith("🛡 Безопасность") and "Открыть чек-лист: 🛡 Безопасность" in bot.messages[-1]
-    bot.messages.clear()
-    await _scheduled_job(bot, config, db, job_scheduler)  # next day: not again for a month
-    assert not any(m.startswith("🛡") for m in bot.messages)
 
 
 async def test_not_a_report_day_stays_silent(bot, config, db, insert, fake_collect, job_scheduler, monkeypatch):
@@ -351,14 +342,44 @@ async def test_the_daily_run_prunes_old_rows(bot, config, db, fake_collect, job_
     assert await db.get_review_by_message(1, 1) is None
 
 
-async def test_monthly_digest_and_sunday_backup(bot, config, db, insert, fake_collect, job_scheduler, monkeypatch):
+async def test_sunday_backup_and_no_message_of_its_own_on_the_1st(bot, config, db, insert, fake_collect, job_scheduler,
+                                                                   monkeypatch):
     insert("telegram", 1000, 0)
     first_sunday = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
     monkeypatch.setattr(scheduler, "utcnow", lambda: first_sunday)
     monkeypatch.setattr(scheduler, "_today_matches_dow", lambda *_: False)
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert any(m.startswith("🗓 Итоги месяца") for m in bot.messages)
+    assert not any("🗓" in m for m in bot.messages)                   # the month rides with the report (1.35.0)
     assert bot.documents and bot.documents[0]["filename"] == "followers-2026-11-01.db"
+
+
+async def test_the_month_rides_with_the_first_report_after_it(bot, config, db, insert, monkeypatch):
+    insert("telegram", 1000, 40)
+    insert("telegram", 1100, 0)
+    monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 12, 6, 9, 0, tzinfo=UTC))
+    # The first report after the update takes November as said: 1.34.0 sent it on the 1st.
+    await scheduler.send_report(bot, config, db)
+    assert "🗓" not in bot.messages[-1] and await db.get_setting(scheduler.MONTH_SENT_KEY) == "2026-11"
+
+    await db.set_setting(scheduler.MONTH_SENT_KEY, "2026-10")
+    await scheduler.send_report(bot, config, db, asked=True)          # asked for: the week alone
+    assert "🗓" not in bot.messages[-1] and await db.get_setting(scheduler.MONTH_SENT_KEY) == "2026-10"
+    await scheduler.send_report(bot, config, db)
+    assert "<b>🗓 И за ноябрь</b>\nTelegram — " in bot.messages[-1]
+    assert await db.get_setting(scheduler.MONTH_SENT_KEY) == "2026-11"
+    await scheduler.send_report(bot, config, db)                       # once
+    assert "🗓" not in bot.messages[-1]
+
+
+async def test_a_quiet_week_one_liner_carries_the_month(bot, config, db, insert, monkeypatch):
+    insert("telegram", 1000, 40)
+    for day in range(8):
+        insert("telegram", 1100, day)
+    await db.set_setting("quiet_if_no_change", "1")
+    await db.set_setting(scheduler.MONTH_SENT_KEY, "2026-10")
+    monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 12, 6, 9, 0, tzinfo=UTC))
+    await scheduler.send_report(bot, config, db)
+    assert bot.messages[-1].startswith("😴 Без изменений за неделю — всё стабильно ✅\n\n🗓 И за ноябрь\nTelegram — ")
 
 
 async def test_the_backup_and_the_report_date_follow_the_owners_zone(bot, config, db, insert, fake_collect, job_scheduler, monkeypatch):
@@ -672,7 +693,6 @@ async def test_alerts_are_silent_and_the_report_is_a_digest(bot, config, db, ins
     insert("telegram", 1000, 1)
     insert("telegram", 950, 0)
     await db.set_setting("report_dow", "*")
-    await db.set_setting("hygiene_nudged_at", utcnow().date().isoformat())  # no reminder due
     outcome = CollectOutcome(drops={"telegram": (1000, 950)})
     await send_alerts(bot, config, db, outcome)
     await _scheduled_job(bot, config, db, job_scheduler)
@@ -684,7 +704,6 @@ async def test_mute_holds_the_report_and_skips_the_chart(bot, config, db, insert
     insert("telegram", 1000, 1)
     insert("telegram", 1010, 0)
     await db.set_setting("report_dow", "*")
-    await db.set_setting("hygiene_nudged_at", utcnow().date().isoformat())  # no reminder due
     await notifier.set_mute(db, timedelta(hours=1))
     await _scheduled_job(bot, config, db, job_scheduler)
     assert bot.messages == [] and bot.photos == []
@@ -701,7 +720,6 @@ async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_
     insert("telegram", 1000, 1)
     insert("telegram", 1010, 0)
     await db.set_setting("report_dow", "*")
-    await db.set_setting("hygiene_nudged_at", utcnow().date().isoformat())  # no reminder due
     # «0-23» is half-open (00:00–23:00): at 23:xx the real clock is outside it — the notifier reads a pinned noon.
     monkeypatch.setattr(notifier, "utcnow", lambda: datetime(2026, 11, 4, 12, 0, tzinfo=UTC))
     await notifier.set_quiet_hours(db, "0-23")                      # all day long, for the test

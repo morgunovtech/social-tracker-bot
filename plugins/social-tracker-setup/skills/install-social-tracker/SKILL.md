@@ -31,7 +31,7 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
 1. **A bot at @BotFather** — follow [references/botfather.md](references/botfather.md). Get the token. Ask: «Shall I paste the token into Railway for you? It will be visible to me in this session.» The default is that they paste it.
 2. **Railway** — follow [references/railway.md](references/railway.md): the template link with the author's referral code (say so: the price is the same for them; a link without the code is in that file), sign-in by them, Deploy SocialTracker → Configure → `BOT_TOKEN` → Save Config → Deploy → wait for Online → `Bot ready` in the logs.
 3. **/start** — follow the first part of [references/telegram-channel.md](references/telegram-channel.md): open the bot, press Start, see «✅ Теперь этот бот твой» / «✅ This bot is yours now».
-4. **Each network they chose**, through the bot's buttons (🔌 Подключения → «➕ …» / 🔌 Connections → «➕ …»), each by its reference:
+4. **Each network they chose**, through the bot's buttons (⚙️ → 🔌 Подключения → «➖ …» / ⚙️ → 🔌 Connections → «➖ …»; security emails, breaches and link check: 🛡 Безопасность / 🛡 Security), each by its reference:
    - Telegram channel — [references/telegram-channel.md](references/telegram-channel.md) (make the bot an admin in the channel's settings in Telegram Web; the bot then offers to connect that channel with one button)
    - YouTube — [references/youtube.md](references/youtube.md)
    - Instagram — [references/instagram.md](references/instagram.md) (warn: the longest path)
@@ -44,7 +44,7 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
    - Comment check — [references/comments.md](references/comments.md)
    - Unanswered comments — [references/replies.md](references/replies.md) (on by itself; drafts need the Claude key)
    - Reputation report — [references/reputation.md](references/reputation.md)
-5. **The first report**: on «🏠 Главная» / «🏠 Home» the network's line shows its number — that confirms it is connected; have them pick the time zone there («🌍 Выбрать часовой пояс» / «🌍 Choose the time zone»); the scheduled report comes at «⏭», Saturday 08:00 by default (⚙️ → «📅 Дни отчёта» / «📅 Report days» for more often). Day-to-day changes start on the second day.
+5. **The first report**: on «🏠 Главная» / «🏠 Home» the network's line shows its number — that confirms it is connected; have them pick the time zone there («🌍 Выбрать часовой пояс» / «🌍 Choose the time zone»); the scheduled report comes at «⏭», Saturday 08:00 by default (⚙️ → «🔔 Когда писать» → «📅 Дни отчёта» / «🔔 When to write» → «📅 Report days» for more often). Day-to-day changes start on the second day.
 6. **Wrap up**: what is connected, what is left (and its guide page), how updates work (on Railway: the service → Settings → Source → Upstream Repo → «Check for updates» → «Update» → «Yes»; the bot then says «🔄 Бот обновился» / «🔄 The bot has been updated»), how to remove everything (delete the Railway project; `/deletebot` at @BotFather; the keys where they were made).
 
 ## Limits — always

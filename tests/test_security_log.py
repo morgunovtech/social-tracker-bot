@@ -131,5 +131,6 @@ def test_new_rows_are_phrases_that_follow_the_language():
 async def test_the_security_screen_in_english_with_the_production_row(english, config, db):
     await db.add_event("profile:telegram:2026-11-23T09:00:00+00:00:0", "Telegram", "profile", PRODUCTION)
     screen = await ui.security(db, config)
-    assert '🟠 Telegram: bot\'s access to the admin list — "no" → "yes"' in screen.text
+    # Grouped as in the report since 1.35.0: the kind, not the values.
+    assert "🟠 Telegram: bot's access to the admin list changed" in screen.text
     assert CYRILLIC.search(screen.text) is None, screen.text

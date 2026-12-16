@@ -112,7 +112,7 @@ Railway is the hosting: a computer on the internet where the bot runs around the
 1. Open your bot — by the link `t.me/<username>` from BotFather's answer.
 2. Press «Start».
 
-**You should see:** the bot answers «✅ This bot is yours now: it answers only you.» and a greeting; if your Telegram isn't in Russian, a note that it speaks English, with a «🗣 Language» button; then a message that opens 🔌 Connections. Under the input field there are three buttons: «🏠 Home», «📖 What I do» and «❓ Icons».
+**You should see:** the bot answers «✅ This bot is yours now: it answers only you.» and a greeting; if your Telegram isn't in Russian, a note that it speaks English, with a «🗣 Language» button; then a message that opens 🔌 Connections. Under the input field there are two buttons: «🏠 Home» and «📖 How I work».
 
 Do this right after step 3: the first person to press `/start` becomes the owner, and the bot answers nobody else.
 
@@ -135,7 +135,7 @@ One network is enough for the first report. The easiest is a Telegram channel: t
 
 **You should see:** the bot answers «✅ The Telegram channel «Name» is connected: 1 234 now.» — with your subscriber count. The network is connected.
 
-**If you see something else:** no message with the button — in the bot, 🔌 Connections → «➕ Telegram», and send the channel's @username or a `t.me/…` link; a private channel has neither — forward the bot any post from the channel. In detail, and where these buttons are in Telegram Web: [connect/telegram.en.md](connect/telegram.en.md).
+**If you see something else:** no message with the button — in the bot, ⚙️ → 🔌 Connections → «➖ Telegram», and send the channel's @username or a `t.me/…` link; a private channel has neither — forward the bot any post from the channel. In detail, and where these buttons are in Telegram Web: [connect/telegram.en.md](connect/telegram.en.md).
 
 No channel of your own? Start with what you have: LinkedIn — a minute, the number by hand ([connect/linkedin.en.md](connect/linkedin.en.md)); YouTube — 5 minutes and a free Google key ([connect/youtube.en.md](connect/youtube.en.md)); GitHub — a minute, no key ([connect/github.en.md](connect/github.en.md)).
 
@@ -155,17 +155,17 @@ This is the home screen on the first day with one network — a test channel wit
 **What to expect:**
 
 - On the first day — just the number. The day's change appears from the second day, the 30-day chart from the second day too, the week against the last one after a week.
-- A report more often than once a week: ⚙️ Settings → «📅 Report days» → «Every day». The time is there too, «🕗 Report time».
-- To refresh right now — «🔄 Refresh data» on the home screen.
+- A report more often than once a week: ⚙️ Settings → 🔔 When to write → «📅 Report days» → «Every day». The time is there too, «🕗 Report time».
+- To refresh right now — «🔄 Refresh» on the home screen.
 - While all is well, the bot is silent. That is how it should be: it writes by itself when something breaks, and once more when it is fixed.
 
-**If you see something else:** the home screen says there is no data yet — press «🔄 Refresh data»; there is no line for your network — go back to step 5.
+**If you see something else:** the home screen says there is no data yet — press «🔄 Refresh»; there is no line for your network — go back to step 5.
 
 Done. Everything below is optional.
 
 ## The other connections
 
-Connect what you need, when you feel like it: each is a button in 🔌 Connections, each has a step-by-step page, and each page says what the bot reads and where it goes.
+Connect what you need, when you feel like it: each is a button in ⚙️ → 🔌 Connections, the security emails, breaches and link check in 🛡 Security; each has a step-by-step page, and each page says what the bot reads and where it goes.
 
 | What (step-by-step page) | How long |
 |---|---|
@@ -175,8 +175,8 @@ Connect what you need, when you feel like it: each is a button in 🔌 Connectio
 | [💼 LinkedIn](connect/linkedin.en.md) | a minute: the number by hand |
 | [🐙 GitHub](connect/github.en.md) | a minute, no key: followers, stars, achievements |
 | [✉️ Security emails](connect/mail.en.md) | about 15 minutes, a separate mailbox |
-| [💬 Channel comments](connect/comments.en.md) | 5 minutes, a paid Claude key |
-| [💭 Unanswered comments](connect/replies.en.md) | works at once for the connected networks; reply drafts with a Claude key |
+| [🛡 Check for dangerous ones](connect/comments.en.md) | 5 minutes, a paid Claude key |
+| [💬 Comments](connect/replies.en.md) | works at once for the connected networks; reply drafts with a Claude key |
 | [🔎 Reputation report](connect/reputation.en.md) | only for site owners |
 | [🔗 Link check](connect/linkcheck.en.md) | works at once; databases — 5–10 minutes per free key |
 | [🔓 Email breaches](connect/leaks.en.md) | 5 minutes, free, through security emails; weekly — with a paid HIBP key |

@@ -26,20 +26,20 @@ SETTINGS = "set"
 MONITORS = "mod"
 LINKEDIN = "li"
 INSTAGRAM = "ig"
-ABOUT = "about"          # «📖 Что я умею»
-ICONS = "icons"          # «❓ Значки»
+ABOUT = "about"          # «📖 Как я работаю»
+ICONS = "icons"          # «❓ Значки» until 1.35.0: opens «📖 Как я работаю»
 CONNECTIONS = "conn"     # 🔌 Подключения: conn | conn:pick:<channel id> under the offer of a channel
 CHANNEL_PICK = f"{CONNECTIONS}:pick"
 COMMENTS = "cm"
 CHANNEL = "ch"
 WATCHDOG = "wd"          # ⏱ Сторож: wd | wd:test | wd:off[:yes]
-REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now («🔄 Обновить цифры»)
+REPUTATION = "rep"       # 🔎 Репутация: rep | rep:now («🔄 Обновить»)
 LEAKS = "leak"           # 🔓 Утечки почты (bot/monitors/leaks.py): leak | leak:now
 LINKCHECK = "lc"        # 🔗 Проверка ссылок (bot/linkcheck/): lc | lc:off:<source>
 SUMMARY = "sum"          # 🧾 Итоги недели: the weekly report now, below the home screen
-STATUS = "st"            # 🩺 Все статусы: every network, check and delivery, the green ones too
+STATUS = "st"            # 🩺 Проверки: every network, check and delivery, the green ones too, and the switches
 MAIL = "mail"            # ✉️ Письма безопасности: mail | mail:off:<box|wk>[:yes]
-REPLIES = "rp"            # 💭 Без ответа: rp | rp:o:<n> | rp:draft | rp:scan | rp:clear[:yes:<id>] | rp:voice[:off|on]
+REPLIES = "rp"            # 💬 Комментарии (💭 Без ответа until 1.35.0): rp | rp:o:<n> | rp:draft | rp:scan | rp:clear[:yes:<id>] | rp:voice[:off|on]
 # Settings screens an alert may open (open:<id>); inside the menu they are set:time, set:tz, set:when.
 OPEN_TIME = "rtime"      # 🕗 Время отчёта
 OPEN_TZ = "rtz"          # 🌍 Часовой пояс
@@ -87,20 +87,20 @@ CONVERSATION_ENTRIES = frozenset({LI_ENTER, LI_COOKIE, IG_TOKEN, TZ_OTHER, WD_UR
 # The screens an alert or a report may open, with their labels (translated when built).
 SCREEN_LABELS = {
     HOME: "🏠 Главная",
-    STATUS: "🩺 Все статусы",
-    DYNAMICS: "📈 Динамика",
+    STATUS: "🩺 Проверки",
+    DYNAMICS: "📈 За 30 дней",
     SECURITY: "🛡 Безопасность",
     CHANNEL: "📣 Канал",
-    COMMENTS: "💬 Комментарии",
+    COMMENTS: "🛡 Проверка на опасные",
     CONNECTIONS: "🔌 Подключения",
     WATCHDOG: "⏱ Сторож",
     REPUTATION: "🔎 Репутация",
     MAIL: "✉️ Письма безопасности",
-    REPLIES: "💭 Без ответа",
+    REPLIES: "💬 Комментарии",
     LEAKS: "🔓 Утечки почты",
     LINKCHECK: "🔗 Проверка ссылок",
     SETTINGS: "⚙️ Настройки",
-    MONITORS: "🧩 Мониторинги",
+    MONITORS: "🩺 Проверки",
     OPEN_TIME: "🕗 Время отчёта",
     OPEN_TZ: "🌍 Часовой пояс",
     OPEN_WHEN: "🔔 Когда писать",

@@ -23,7 +23,7 @@ from bot.callbacks import CONNECTIONS, INSTAGRAM, LINKEDIN, MAIL, REPLIES, REPUT
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
-from bot.monitors import CRITICAL, UNCHECKED, WARNING, hygiene, outgoing, replies
+from bot.monitors import CRITICAL, UNCHECKED, WARNING, outgoing, replies
 from bot.reporter import day_month
 
 CRITICAL_LEVEL, WARNING_LEVEL, UNCHECKED_LEVEL = "critical", "warning", "unchecked"
@@ -100,15 +100,6 @@ async def _security_events(db: Database) -> list[Item]:
     return found
 
 
-async def _hygiene(db: Database, config: Config) -> list[Item]:
-    """The worst known problem of the security checklist."""
-    if not await monitors.is_on(db, config, "hygiene"):
-        return []
-    summary = await hygiene.overall(db, config)
-    worst = hygiene.worst(summary) if summary else None
-    return [Item(WARNING_LEVEL, worst, SECURITY)] if worst else []
-
-
 async def _outgoing(db: Database, config: Config) -> list[Item]:
     """A delivery that has not landed for a day (the outgoing monitor's own bar),
     only for the targets set up now — as ⚙️ Настройки lists them."""
@@ -158,6 +149,24 @@ async def _reputation(db: Database, config: Config) -> list[Item]:
     return found
 
 
+def waiting_line(late: list[dict]) -> str:
+    """«25 комментариев ждут твоего ответа больше 8 ч: YouTube 20, Telegram 5»
+    — whose and where, the most first; one network: «3 комментария в YouTube
+    ждут…». Until 1.35.0 «Без ответа дольше 8 ч: 25 комментариев»."""
+    by: dict[str, int] = {}
+    for row in late:
+        by[row["network"]] = by.get(row["network"], 0) + 1
+    n = len(late)
+    comments = plural(n, "комментарий", "комментария", "комментариев")
+    wait = plural(n, "ждёт", "ждут", "ждут")
+    if len(by) == 1:
+        return t("{n} {comments} в {network} {wait} твоего ответа больше 8 ч").format(
+            n=n, comments=comments, network=replies.LABELS[next(iter(by))], wait=wait)
+    split = ", ".join(f"{replies.LABELS[net]} {k}" for net, k in sorted(by.items(), key=lambda kv: -kv[1]))
+    return t("{n} {comments} {wait} твоего ответа больше 8 ч: {split}").format(
+        n=n, comments=comments, wait=wait, split=split)
+
+
 async def _replies(db: Database, config: Config) -> list[Item]:
     """Comments waiting longer than 8 hours for the owner's answer (🟠), and a
     network whose comments cannot be read for want of access (⚠️)."""
@@ -165,8 +174,7 @@ async def _replies(db: Database, config: Config) -> list[Item]:
         return []
     found = []
     if late := replies.overdue(await db.awaiting()):
-        found.append(Item(WARNING_LEVEL, t("Без ответа дольше 8 ч: {n} {comments}").format(
-            n=len(late), comments=plural(len(late), "комментарий", "комментария", "комментариев")), REPLIES))
+        found.append(Item(WARNING_LEVEL, waiting_line(late), REPLIES))
     state = await replies.state(db)
     for network in monitors.reply_networks(config):
         if (state.get(network) or {}).get("error") in (replies.NO_ACCESS, replies.NO_TOKEN):
@@ -177,14 +185,13 @@ async def _replies(db: Database, config: Config) -> list[Item]:
 
 async def items(db: Database, config: Config, events: bool = True) -> list[Item]:
     """Every open problem, 🔴 first, then 🟠, then ⚠️; within a level in the
-    order above: the networks, the security mails, the checklist, the
+    order above: the networks, the security mails, the
     deliveries, the mailbox, the reputation report. events=False leaves the
     security mails and profile changes out: «🧾 Итоги недели» lists the
     week's in a section of their own."""
     found = [
         *await _networks(db, config),
         *(await _security_events(db) if events else []),
-        *await _hygiene(db, config),
         *await _outgoing(db, config),
         *await _mailbox(db, config),
         *await _reputation(db, config),

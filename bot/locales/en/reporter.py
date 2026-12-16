@@ -8,16 +8,13 @@ STRINGS: dict[str, str] = {
     "данные за {date} · нет сравнения": "as of {date} · no comparison",
     # --- bot/reporter.py: the daily report
     "{delta} за неделю": "{delta} this week",
-    "{delta} за месяц": "{delta} this month",
-    "🟠 Instagram подключён, но токена нет — пришли его: 🔌 Подключения → 📸 Instagram":
-        "🟠 Instagram is connected but there is no token — send it: 🔌 Connections → 📸 Instagram",
+    "🟠 Instagram подключён, но токена нет — пришли его: ⚙️ → 🔌 Подключения → 📸 Instagram":
+        "🟠 Instagram is connected but there is no token — send it: ⚙️ → 🔌 Connections → 📸 Instagram",
     "🔮 {label}: {goal} через ~{weeks} нед.": "🔮 {label}: {goal} in ~{weeks} wk.",
-    "Данных пока нет — нажми «🔄 Обновить данные».":
-        'No data yet — tap "🔄 Refresh data".',
+    "Данных пока нет — нажми «🔄 Обновить».":
+        'No data yet — tap "🔄 Refresh".',
     "🎯 {label} перешагнул {milestone}!": "🎯 {label} passed {milestone}!",
     # --- the weekly report
-    "📅 Неделя\n\nДанных пока нет — недельное сравнение появится после первых сборов.":
-        "📅 Week\n\nNo data yet — the weekly comparison appears after the first collections.",
     # --- the month digest
     "январь": "January",
     "февраль": "February",
@@ -31,7 +28,6 @@ STRINGS: dict[str, str] = {
     "октябрь": "October",
     "ноябрь": "November",
     "декабрь": "December",
-    "🗓 Итоги месяца — {month} {year}": "🗓 Month in review — {month} {year}",
     "{label} — {count} (нет данных на начало месяца)": "{label} — {count} (no data for the start of the month)",
     # --- history tables
     "<b>📋 Все платформы · {days} дн.</b>": "<b>📋 All platforms · {days} days</b>",
@@ -45,10 +41,10 @@ STRINGS: dict[str, str] = {
     "Соцсети": "Social networks",
     "профиль не читается — удалён, скрыт или у бота отобрали права?":
         "profile unreadable — deleted, hidden, or did the bot lose its rights?",
-    "cookie истёк — пришли новый: 🔌 Подключения → 💼 LinkedIn": "cookie expired — send a new one: 🔌 Connections → 💼 LinkedIn",
-    "по cookie получено {count} — введи его сам: 🔌 Подключения → 💼 LinkedIn": "the cookie read {count} — enter it yourself: 🔌 Connections → 💼 LinkedIn",
-    "токен истёк — пришли новый: 🔌 Подключения → 📸 Instagram": "token expired — send a new one: 🔌 Connections → 📸 Instagram",
-    "нет токена — пришли его: 🔌 Подключения → 📸 Instagram": "no token — send it: 🔌 Connections → 📸 Instagram",
+    "cookie истёк — пришли новый: ⚙️ → 🔌 Подключения → 💼 LinkedIn": "cookie expired — send a new one: ⚙️ → 🔌 Connections → 💼 LinkedIn",
+    "по cookie получено {count} — введи его сам: ⚙️ → 🔌 Подключения → 💼 LinkedIn": "the cookie read {count} — enter it yourself: ⚙️ → 🔌 Connections → 💼 LinkedIn",
+    "токен истёк — пришли новый: ⚙️ → 🔌 Подключения → 📸 Instagram": "token expired — send a new one: ⚙️ → 🔌 Connections → 📸 Instagram",
+    "нет токена — пришли его: ⚙️ → 🔌 Подключения → 📸 Instagram": "no token — send it: ⚙️ → 🔌 Connections → 📸 Instagram",
     "собрать не удалось": "collection failed",
     "пока нет данных": "no data yet",
     "Почта безопасности": "Security mail",
@@ -73,7 +69,6 @@ STRINGS: dict[str, str] = {
     "{days}, {time} по поясу {zone}": "{days}, {time} in the {zone} zone",
     "• Отчёт: {now} — было {before}": "• Report: {now} — was {before}",
     "• Тихие часы: {now} — было {before}": "• Quiet hours: {now} — were {before}",
-    "• «Коротко без изменений»: {now} — было {before}": "• «Short when unchanged»: {now} — was {before}",
     "• Проверка «{label}»: {now} — была {before}": "• The «{label}» check: {now} — was {before}",
     "• Новая проверка включена: {label} — {what}": "• A new check is on: {label} — {what}",
     "• Письма «{title}» теперь распознаю: {level}": "• I now recognise «{title}» mails: {level}",
@@ -101,15 +96,11 @@ STRINGS: dict[str, str] = {
         "pick your zone, the report stays at the same moment, and set the time with «🕗 Report time»."
     ),
     # --- the home screen's network lines (reporter.home_lines)
-    "без изменений": "no change",
     "{label} — пока нет данных": "{label} — no data yet",
     "Всего: {change}": "Total: {change}",
     # --- bot/summary.py: «🧾 Итоги недели» (and reporter.audience_week)
     "💬 Комментарии: {checked}, отмечено {flagged}": "💬 Comments: {checked}, flagged {flagged}",
-    "Чек-лист: {known} из {total}": "Checklist: {known} of {total}",
     "{icon} Ссылки в профилях: {parts}": "{icon} Profile links: {parts}",
-    "Чек-лист: пока ничего не проверено": "Checklist: nothing checked yet",
-    "• …и ещё {n} — в 🛡 Безопасности": "• …and {n} more — in 🛡 Security",
     "{n} через переадресацию": "{n} through a redirect",
     "{n} на технический адрес": "{n} to a technical address",
     "строки в TofsDevOps": "lines to TofsDevOps",
@@ -120,6 +111,7 @@ STRINGS: dict[str, str] = {
         "🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} on brand queries{change}",
     "🔍 {source}: {shows} {shows_word} по брендовым запросам{change}": "🔍 {source}: {shows} {shows_word} on brand queries{change}",
     "🤖 ИИ-ассистенты открывали твои страницы {n} {times}{change}": "🤖 AI assistants opened your pages {n} {times}{change}",
+    "🤖 ИИ-ассистенты открывали твои страницы {n} {times}": "🤖 AI assistants opened your pages {n} {times}",
     "чаще всего — {host}": "most often — {host}",
     "подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, не «AI Answer retrievals» из его панели":
         "a count of requests by AI-assistant user agents in Cloudflare, not the «AI Answer retrievals» of its dashboard",
@@ -146,8 +138,6 @@ STRINGS: dict[str, str] = {
         "ChatGPT, Perplexity and other AI assistants opened your pages. It needs a site of your own in Google "
         "Search Console, Yandex Webmaster or Cloudflare: brand words and an access key to the source, 5–10 minutes per "
         "source — button below. No site — skip it, I won't remind you again.",
-    "🔎 Репутация {period}: {parts}": "🔎 Reputation {period}: {parts}",
-    "поиски по бренду": "brand searches",
     "🔍 {sources}: 0 показов по брендовым запросам": "🔍 {sources}: 0 impressions for brand queries",
     "Поиски — за {period}: поисковики отдают данные с задержкой в {n} дня":
         "Searches — for {period}: the search engines give their data {n} days late",
@@ -162,7 +152,6 @@ STRINGS: dict[str, str] = {
     "💬 Комментариев не было": "💬 No comments",
     "за {period}: поисковики отдают данные с задержкой": "for {period}: the search engines give their data late",
     "за {period}": "for {period}",
-    "События: {n}": "Events: {n}",
     "Событий не было": "No events",
     "Ссылки в профилях: все {n} открываются": "Profile links: all {n} open",
     "🤖 Как я работал": "🤖 How I worked",
@@ -204,7 +193,6 @@ STRINGS: dict[str, str] = {
     "🟠 Обновление не встало само — тесты не прошли: {bump} {url}":
         "🟠 An update did not land on its own — the tests failed: {bump} {url}",
     # --- bot/platforms/*: labels built at import time, translated where shown
-    "аккаунт владельца канала": "channel owner's account",
     "название канала": "channel name",
     "@username канала": "channel @username",
     "описание канала": "channel description",
@@ -214,25 +202,41 @@ STRINGS: dict[str, str] = {
     # Stored values of the admin_access field; shown in a profile-change alert.
     "есть": "yes",
     "нет": "no",
-    "Google-аккаунт канала": "the channel's Google account",
     "@handle канала": "channel @handle",
     "видео на канале": "videos on the channel",
-    "аккаунт Instagram": "Instagram account",
     "имя профиля": "profile name",
     "описание профиля": "profile bio",
     "ссылка в профиле": "profile link",
     "публикаций": "posts",
-    "аккаунт LinkedIn": "LinkedIn account",
-    "аккаунт GitHub": "GitHub account",
     "публичные репозитории": "public repositories",
     "Данных пока нет: сначала подключи сеть — кнопка ниже.":
         "No data yet: connect a network first — the button below.",
     "• Лимит проверок комментариев в сутки: {now} — было {before}":
         "• Comment checks a day: {now} — was {before}",
     # 1.27.0: each thing said one way
-    "📅 Неделя · {period}": "📅 Week · {period}",
     "🔄 Бот обновился:": "🔄 The bot has been updated:",
     "🔄 Бот обновился: {versions}": "🔄 The bot has been updated: {versions}",
+    # 1.35.0: the home screen and «🧾 Итоги недели» in sentences
+    "🔍 По имени и продуктам тебя искали {where} {n} {times}": "🔍 People searched for your name and products {where} {n} {times}",
+    " и ": " and ",
+    "в поиске": "in search",
+    "в Google": "on Google",
+    "в Яндексе": "on Yandex",
+    " — столько же, сколько неделей раньше": " — as many as the week before",
+    " — в {k} {times} чаще, чем неделей раньше ({before})": " — {k} {times} as often as the week before ({before})",
+    " — в {k} {times} реже, чем неделей раньше ({before})": " — {k} {times} less often than the week before ({before})",
+    " — неделей раньше было {before}": " — {before} the week before",
+    "{what} — {n} {times}": "{what} — {n} {times}",
+    "изменилась": "changed",
+    "изменился": "changed",
+    "изменилось": "changed",
+    "{icon} {platform}: {hijack} — {changed} {field}": "{icon} {platform}: {hijack} — {field} {changed}",
+    "{icon} {platform}: {changed} {field}": "{icon} {platform}: {field} {changed}",
+    "📣 Канал за {days} дн.: постов не было": "📣 Channel, last {days} days: no posts",
+    "• «Тихая неделя — одной строкой»: {now} — было {before}":
+        "• «A quiet week in one line»: {now} — was {before}",
+    "🗓 И за {month}":
+        "🗓 And for {month}",
 }
 
 # Russian singular → (English singular, English plural).

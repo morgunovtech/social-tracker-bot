@@ -36,9 +36,6 @@ async def _all_fresh(db, insert, config):
     fresh = {"error": "", "at": utc_stamp(now - timedelta(minutes=20))}
     heard = {**fresh, "source": replies.telegram_source(config)}
     await db.set_setting(replies.STATE_KEY, json.dumps({"youtube": fresh, "telegram": heard}))
-    for key in ("2fa", "recovery"):
-        for platform in ("telegram", "youtube", "linkedin"):
-            await db.set_setting(f"hygiene_{platform}_{key}", "on")
 
 
 async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
@@ -51,17 +48,18 @@ async def test_a_healthy_bot_is_green_line_by_line(db, config, insert):
     assert lines["Профиль"].startswith("✅ Профиль — сверен ")
     assert lines["Ссылки в профилях"] == "✅ Ссылки в профилях — все 1 открываются"
     assert lines["Жизнь канала"].startswith("✅ Жизнь канала — событие ")
-    # Off or not connected is a choice: one line for all of them, not counted.
+    # Off or not connected is a line each, the way to connect it named (1.35.0: «🩺 Проверки»).
     # Nothing is sent out, so there is no line about it; «Для разработчика», which the
     # hosting switched off, is not the owner's to connect and is not listed.
     assert "Отправки наружу" not in lines
-    assert found["Проверки"][-1].line == ("➖ Не подключено: Письма безопасности, Поиски в Google, Поиски в Яндексе, "
-                                          "ИИ-ассистенты, Утечки почты, Комментарии")
+    assert lines["Утечки почты"] == "➖ Утечки почты — нужен ключ: 🛡 Безопасность → 🔓 Утечки почты"
+    assert lines["Поиски в Google"] == "➖ Поиски в Google — не подключено: ⚙️ → 🔌 Подключения → 🔎 Репутация"
+    assert lines["Комментарии"].startswith("➖ Комментарии — нужно: ключ Claude")
     assert not [row for row in found["Сам бот"] if "Версия" in row.text or "Пишу сразу" in row.text]
-    # A line a phone shows whole, but for that list: no status runs past about 40 characters here.
-    shown = [row.line for rows in found.values() for row in rows][:-1]
-    assert max(len(line) for line in shown if not line.startswith("➖ Не подключено")) <= 40, max(shown, key=len)
-    assert status.tally(found) == "✅ 9 в порядке · посмотреть: 1"         # the ❓ of the checklist; in words, not icons
+    # A line a phone shows whole, but for what a check needs: no status runs past about 40 characters here.
+    shown = [row.line for rows in found.values() for row in rows if row.icon != "➖"]
+    assert max(len(line) for line in shown) <= 40, max(shown, key=len)
+    assert status.tally(found) == "Всё работает: 9"                         # in words, not icons
 
 
 async def test_a_late_check_is_not_green(db, config, insert):
@@ -79,9 +77,9 @@ async def test_before_the_first_run_it_waits_and_off_says_off(db, config, insert
     found = await status.sections(db, config)
     lines = _lines(found)
     assert lines["Профиль"] == "⏳ Профиль — сверю за 30 мин"
-    assert found["Проверки"][-2].line == "⬜ Выключено: Ссылки в профилях"
+    assert lines["Ссылки в профилях"] == "⬜ Ссылки в профилях — выключено"
     assert lines["LinkedIn"] == "⏳ LinkedIn — пока нет данных"
-    assert "ждут: " in status.tally(found)
+    assert "ждут: " in status.tally(found) and status.tally(found).endswith(" · выключено: 1")
 
 
 async def test_deliveries_and_the_mail_worker(db, config, insert):
@@ -106,23 +104,28 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
     assert any(line.startswith("🟠 Число подписчиков на сайте — сбой с ") for line in rows)
     assert "🔴 Письма безопасности — воркер молчит 6 опросов" in rows
     # Each line that is not green leads to where it is looked into, each screen once.
-    looks = buttons((await ui.status_screen(db, cfg)).keyboard)
-    assert {cb.SETTINGS, cb.MAIL, cb.SECURITY} <= set(looks) and looks[cb.MAIL] == "✉️ Письма безопасности"
+    looks = buttons((await ui.checks_screen(db, cfg)).keyboard)
+    assert {cb.SETTINGS, cb.MAIL} <= set(looks) and looks[cb.MAIL] == "✉️ Письма безопасности"
 
 
 async def test_the_screen_the_button_and_the_command(make_update, make_context, db, insert):
     insert("telegram", 1000, 0)
     home = make_update()
     await handlers._reply_screen(home, make_context(), "home")
-    assert buttons(home.message.markups[0])[cb.STATUS] == "🩺 Все статусы"
+    assert buttons(home.message.markups[0])[cb.STATUS] == "🩺 Проверки"
     update = make_update(callback=cb.STATUS)
     await handlers.on_callback(update, make_context())
     text = update.callback_query.edits[0]
-    assert text.startswith("<b>🩺 Все статусы</b> · ") and "\n✅ " in text and "<b>Проверки</b>" in text
-    # A line that is not green leads to where it is looked into: here the checklist nobody filled.
-    assert buttons(update.callback_query.markups[0]) == {"sec": "🛡 Безопасность", "home": "🏠 Главная"}
+    assert text.startswith("<b>🩺 Проверки</b> · ") and "\nВсё работает: " in text and "<b>Проверки</b>" in text
+    # All green: no look buttons (until 1.35.0 the checklist nobody filled led to 🛡 Безопасность).
+    # One switch per check that can run, two a row: 🧩 Мониторинги until 1.35.0.
+    keyboard = update.callback_query.markups[0]
+    shown = buttons(keyboard)
+    assert {data: label for data, label in shown.items() if not data.startswith("mod:")} == {"home": "🏠 Главная"}
+    assert shown["mod:profile"] == "✅ Профиль" and "mod:leaks" not in shown           # not connected: no switch
+    assert all(len(row) <= 2 for row in keyboard.inline_keyboard)
     command = make_update(text="/status")
     await handlers._reply_screen(command, make_context(), "st")
     assert command.message.replies[0] == text
     config, _ = handlers._deps(make_context())
-    assert (await ui.status_screen(db, config)).text.split("\n")[1].startswith("✅ ")   # the count first
+    assert (await ui.checks_screen(db, config)).text.split("\n")[1].startswith("Всё работает: ")   # the count first

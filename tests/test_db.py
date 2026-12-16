@@ -211,7 +211,17 @@ async def test_restore_skips_live_state(db, tmp_path):
     await live.restore_from(backup)
     for key in ("profile_telegram", "profile_fail_telegram", "fail_streak_youtube"):
         assert await live.get_setting(key) is None
-    assert await live.get_setting("hygiene_youtube_2fa") == "app"
+    assert await live.get_setting("hygiene_youtube_2fa") is None             # the checklist left in 1.35.0
+
+
+async def test_init_scrubs_the_retired_checklist(db):
+    await db.set_setting("hygiene_youtube_2fa", "app")
+    await db.set_setting("monitor_hygiene", "off")
+    await db.set_setting("hygienic", "kept")                                   # not one of its keys
+    await db.init()
+    assert await db.get_setting("hygiene_youtube_2fa") is None
+    assert await db.get_setting("monitor_hygiene") is None
+    assert await db.get_setting("hygienic") == "kept"
 
 
 async def test_prune_drops_what_no_screen_reads(db):

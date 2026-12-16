@@ -88,8 +88,8 @@ class Telegram(Platform):
     id = "telegram"
     label = "Telegram"
     short = "TG"
-    account = "аккаунт владельца канала"
-    checklist = "telegram"
+    security_tip = ("🔐 Включи облачный пароль и укажи почту для восстановления: Настройки → "
+                    "Конфиденциальность → Облачный пароль")
     profile_fields = {
         "title": ("название канала", TEXT),
         "username": ("@username канала", TEXT),

@@ -172,7 +172,7 @@ def change_alert(changes: list[str]) -> str:
 
 
 def checked_key(platform_id: str) -> str:
-    """When the profile was last read: «🩺 Все статусы» tells a quiet check from a dead one by it."""
+    """When the profile was last read: «🩺 Проверки» tells a quiet check from a dead one by it."""
     return f"profile_checked_{platform_id}"
 
 

@@ -204,7 +204,7 @@ async def test_a_refused_key_is_said_once_and_the_known_stays(bot, config, db, h
     hibp.fail = "key"
     assert await leaks.run(bot, config, db, force=True) == 1
     assert bot.messages[1].startswith("🟠 Утечки почты: HIBP не принимает ключ\n")
-    assert "Прислать действующий ключ: 🔌 Подключения → 🔓 Утечки почты → «🔑 Ключ HIBP»." in bot.messages[1]
+    assert "Прислать действующий ключ: 🛡 Безопасность → 🔓 Утечки почты → «🔑 Ключ HIBP»." in bot.messages[1]
     assert bot.markups[1] is not None
     assert await leaks.run(bot, config, db, force=True) == 0 and len(bot.messages) == 2
     found = await leaks.state(db)

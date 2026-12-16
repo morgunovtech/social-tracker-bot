@@ -1,4 +1,4 @@
-# 💬 Channel comments — paid
+# 🛡 Check for dangerous ones — paid
 
 Guide for people: https://github.com/morgunovtech/social-tracker-bot/blob/main/docs/connect/comments.en.md (Russian: comments.md).
 
@@ -6,6 +6,6 @@ Say first: every comment is a paid Claude API request on the user's own key — 
 
 1. https://console.anthropic.com — the user signs in. Recommend «Workspaces» → «Create Workspace» («SocialTracker») with a monthly spend limit (the user sets the amount).
 2. «API Keys» → «Create Key» in that workspace. The key starts with `sk-ant-` and is shown once.
-3. In the bot: «🔌 Подключения» → «💬 Комментарии» → «🔑 Прислать ключ Claude» (EN «🔌 Connections» → «💬 Comments» → «🔑 Send the Claude key»). Prefer that the user pastes it; the bot deletes the message and checks the key for free.
+3. In the bot: «⚙️ Настройки» → «🔌 Подключения» → «💬 Комментарии» → «🔑 Прислать ключ Claude» (EN «⚙️ Settings» → «🔌 Connections» → «💬 Comments» → «🔑 Send the Claude key»). Prefer that the user pastes it; the bot deletes the message and checks the key for free.
 4. Telegram: add the bot to the channel's discussion group as an admin with «Delete messages» and «Ban users».
 5. On the same screen pick the daily limit: 100 · 300 · 1000 · no limit.

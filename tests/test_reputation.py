@@ -1,6 +1,6 @@
 """Reputation (bot/reputation/): the sources against local servers that play
 Google, Yandex, Cloudflare and Bing, the numbers «🧾 Итоги недели» carries and
-the details on the 🔎 Репутация screen and «🔄 Обновить цифры», each
+the details on the 🔎 Репутация screen and «🔄 Обновить», each
 source's week, the keys from the chat."""
 
 from __future__ import annotations
@@ -196,8 +196,8 @@ async def test_the_report_says_what_the_sources_saw(config, db, sources):
                                "where": [["foundyou.morgunov.tech", 250]]}}}
     shown = {"rep_google", "rep_ai"}
     assert reputation.details(kept, shown) == [
-        "🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30",
-        "🤖 ИИ-ассистенты открывали твои страницы 343 раза (+351%) · ChatGPT-User 200, Perplexity-User 100 · "
+        "🔍 Google: 120 показов, 8 кликов по брендовым запросам — неделей раньше было 92 · «good pass» 40, «foundyou» 30",
+        "🤖 ИИ-ассистенты открывали твои страницы 343 раза — в 5 раз чаще, чем неделей раньше (76) · ChatGPT-User 200, Perplexity-User 100 · "
         "чаще всего — foundyou.morgunov.tech\n   подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, "
         "не «AI Answer retrievals» из его панели",
         "Поиски — за 15–21\xa0ноя: поисковики отдают данные с задержкой в 3 дня",
@@ -207,8 +207,9 @@ async def test_the_report_says_what_the_sources_saw(config, db, sources):
     assert reputation.details(kept, {"rep_ai"})[0].startswith("🤖") and len(reputation.details(kept, {"rep_ai"})) == 1
     # The home screen and «🧾 Итоги недели» read it with the change, asking no source again.
     await db.set_setting(reputation.LAST_KEY, json.dumps(data))
-    assert await reputation.line(db, config) == \
-        "🔎 Репутация 17–23\xa0ноя: ИИ-ассистенты — 343 (+351%) · поиски по бренду — 120 (+30%)"
+    assert await reputation.lines(db, config) == [
+        "🤖 ИИ-ассистенты открывали твои страницы 343 раза — в 5 раз чаще, чем неделей раньше (76)",
+        "🔍 По имени и продуктам тебя искали в Google 120 раз — неделей раньше было 92"]
     figures = await reputation.figures(db, config)
     assert [(f.search, f.start, f.end) for f in figures] == [
         (False, date(2026, 11, 17), date(2026, 11, 23)), (True, date(2026, 11, 15), date(2026, 11, 21))]
@@ -242,17 +243,18 @@ async def test_a_record_kept_before_the_windows_still_reads(db, config):
     record = {"start": "2026-11-15", "end": "2026-11-21", "totals": {"rep_ai": 7, "rep_google": 12},
               "before": {"rep_google": 10}, "failed": {}}
     await db.set_setting(reputation.LAST_KEY, json.dumps(record))
-    assert await reputation.line(db, config) == \
-        "🔎 Репутация 15–21\xa0ноя: ИИ-ассистенты — 7 · поиски по бренду — 12 (+20%)"
+    assert await reputation.lines(db, config) == [
+        "🤖 ИИ-ассистенты открывали твои страницы 7 раз",
+        "🔍 По имени и продуктам тебя искали в Google 12 раз — неделей раньше было 10"]
     assert reputation.details(record, {"rep_ai", "rep_google"})[0] == \
-        "🔍 Google: 12 показов по брендовым запросам (+20%)"
+        "🔍 Google: 12 показов по брендовым запросам — неделей раньше было 10"
 
 
 async def test_nothing_found_is_said_on_the_screen_not_in_a_message(bot, config, db, sources):
     await _connect(db, "rep_google")
     await db.set_setting(reputation.WORDS_KEY, "foundyou")
     screen = await ui.reputation_screen(db, config)
-    assert "Цифр ещё нет — нажми «🔄 Обновить цифры»." in screen.text
+    assert "Цифр ещё нет — нажми «🔄 Обновить»." in screen.text
     await reputation.update(db, config)
     assert bot.messages == [] and await db.get_setting(reputation.SENT_KEY)  # asked, and the numbers kept
     screen = await ui.reputation_screen(db, config)
@@ -260,7 +262,7 @@ async def test_nothing_found_is_said_on_the_screen_not_in_a_message(bot, config,
     # A source switched on after that report was not asked: no numbers yet, not «nothing found».
     await monitors.set_switch(db, "rep_google", False)
     await _connect(db, "rep_ai")
-    assert "Цифр ещё нет — нажми «🔄 Обновить цифры»." in (await ui.reputation_screen(db, config)).text
+    assert "Цифр ещё нет — нажми «🔄 Обновить»." in (await ui.reputation_screen(db, config)).text
 
 
 async def test_a_failing_source_and_missing_words_are_said(bot, config, db, sources):
@@ -364,7 +366,7 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     assert await db.get_setting("rep_cloudflare_token") == "good-key"
     assert any("✅ Cloudflare подключён: seen" in text for text in update.effective_chat.sent)
     screen = await ui.reputation_screen(db, config)
-    assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "🔄 Обновить цифры" in str(screen.keyboard)
+    assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "🔄 Обновить" in str(screen.keyboard)
 
 
 async def test_update_says_it_is_on_the_way_and_redraws_the_screen(make_update, make_context, bot, config,

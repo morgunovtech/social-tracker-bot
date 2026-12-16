@@ -204,7 +204,8 @@ class LinkedIn(Platform):
     id = "linkedin"
     label = "LinkedIn"
     short = "LI"
-    account = "аккаунт LinkedIn"
+    security_tip = ("🔐 Включи 2FA — приложение-аутентификатор или SMS: "
+                    "https://www.linkedin.com/mypreferences/d/two-step-verification")
 
     def enabled(self, config) -> bool:
         return bool(config.linkedin_profile_url)

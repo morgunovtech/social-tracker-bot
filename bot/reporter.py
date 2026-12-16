@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
@@ -163,32 +164,39 @@ async def _platform_snapshot(
         "latest": latest,
         "day": day_row["count"] if day_row else None,
         "week": week_row["count"] if week_row else None,
+        "week_at": measured_at(week_row),
         "month": month_row["count"] if month_row else None,
     }
 
 
-def _compact(current: int, week: int | None, month: int | None) -> str:
-    """The home screen's change: the week — the report's number —, else the
-    month, else «без изменений». '' while there is nothing to compare with:
-    that is not «no change»."""
-    if week is None and month is None:
+def _compact(current: int, week: int | None) -> str:
+    """The home screen's change: the week's, as in the weekly report — «±0 за
+    неделю» when nothing moved. '' while there is no week-ago count: that is
+    not «no change». (Until 1.35.0 a quiet week fell back to the month's
+    change — a remnant of the day-and-week line of 1.20.0 that put «за месяц»
+    next to «за неделю».)"""
+    if week is None:
         return ""
-    for delta, template in ((_delta_str(current, week), t("{delta} за неделю")),
-                            (_delta_str(current, month), t("{delta} за месяц"))):
-        if delta and delta != "0":
-            return template.format(delta=delta)
-    return t("без изменений")
+    delta = current - week
+    return t("{delta} за неделю").format(delta=_signed(delta) if delta else "±0")
 
 
-async def home_lines(db: Database, platforms: list[str], manual_days: int = 7) -> list[str]:
+# The Telegram line's joins and leaves (bot/monitors/channel.week_moves): the
+# window and change of the line in, a phrase out ('' for none). Passed in by
+# the home screen: the channel monitor imports this module.
+Moves = Callable[[datetime, datetime, int | None], Awaitable[str]]
+
+
+async def home_lines(db: Database, platforms: list[str], manual_days: int = 7,
+                     telegram_moves: Moves | None = None) -> list[str]:
     """The networks on the home screen, one line each: the number and what
-    changed over the week (_compact); then the total's change. The weekly
-    report is bot/summary.py."""
+    changed over the week (_compact) — on Telegram with who came and left in
+    the same window, as under the line in «🧾 Итоги недели»; then the
+    total's change. The weekly report is bot/summary.py."""
     now = utcnow()
     lines: list[str] = []
     total = 0
     week_sum: int | None = 0
-    month_sum: int | None = 0
     for platform in PLATFORM_IDS:
         if platform not in platforms:
             continue
@@ -201,11 +209,13 @@ async def home_lines(db: Database, platforms: list[str], manual_days: int = 7) -
         count = latest["count"]
         total += count
         head = f"{label} — {_fmt(count)}"
-        change = comparison_note(measured_at(latest)) if snap.get("stale") else _compact(count, snap["week"], snap["month"])
+        change = comparison_note(measured_at(latest)) if snap.get("stale") else _compact(count, snap["week"])
+        if change and platform == "telegram" and telegram_moves and not snap.get("stale") and snap["week_at"]:
+            if moves := await telegram_moves(snap["week_at"], measured_at(latest), count - snap["week"]):
+                change += f": {moves}"
         lines.append(f"{head} · {change}" if change else head)
-        week_sum = week_sum + snap["week"] if week_sum is not None and snap["week"] is not None else None
-        month_sum = month_sum + snap["month"] if month_sum is not None and snap["month"] is not None else None
-    change = _compact(total, week_sum, month_sum) if total else ""
+        week_sum = week_sum + snap["week"] if week_sum is not None and snap.get("week") is not None else None
+    change = _compact(total, week_sum) if total else ""
     if change and len([p for p in platforms if p in PLATFORM_IDS]) > 1:
         lines.append(t("Всего: {change}").format(change=change))
     return lines
@@ -326,51 +336,34 @@ async def changed(db: Database, platforms: list[str], manual_days: int = 7) -> b
     return False
 
 
-async def build_week_report(db: Database, platforms: list[str], manual_days: int = 7) -> str:
-    """📈 Динамика: the week of «🧾 Итоги недели» — the same days, the same
-    numbers, the networks alone."""
-    audience = await audience_week(db, platforms, manual_days)
-    if audience is None:
-        return t("📅 Неделя\n\nДанных пока нет — недельное сравнение появится после первых сборов.")
-    lines = [t("📅 Неделя · {period}").format(period=period(*week_of(utcnow().date()))), ""]
-    for n in audience.networks:
-        lines.append(" · ".join(part for part in (f"{n.label} — {_fmt(n.count)}", change(n.delta, n.pct) or comparison_note(n.until)) if part))
-    if len(audience.networks) > 1:
-        lines.append(" · ".join(part for part in (t("Всего — {total}").format(total=_fmt(audience.total)),
-                                                  change(audience.delta, audience.pct) or comparison_note(None)) if part))
-    return "\n".join(lines)
-
-
 _MONTH_NAMES = [
     "январь", "февраль", "март", "апрель", "май", "июнь",
     "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
 ]
 
 
-async def build_month_report(db: Database, today: date | None = None) -> str | None:
-    """Digest for the month that just ended (intended for the 1st of the month).
+def previous_month(today: date) -> date:
+    """The last day of the month before today's: what «🗓 И за …» is about."""
+    return today.replace(day=1) - timedelta(days=1)
 
-    Compares the latest counts against the first available data point of the
-    previous month. Returns None when there is nothing to report. today is
-    the owner's local date: at 00:30 on the 1st in Tashkent it is still the
-    previous month in UTC.
-    """
+
+async def month_section(db: Database, today: date | None = None) -> tuple[str, list[str]] | None:
+    """«🗓 И за ноябрь» and its lines: the month that ended before today, the
+    latest counts against the first data point of that month. The first
+    weekly report after a month ends carries it (scheduler.send_report; until
+    1.35.0 it was a message of its own on the 1st). None when nothing was
+    collected. today is the owner's local date: at 00:30 on the 1st in
+    Tashkent it is still the previous month in UTC. Plain text."""
     today = today or utcnow().date()
-    prev_month_last = today.replace(day=1) - timedelta(days=1)
+    prev_month_last = previous_month(today)
     prev_month_first = prev_month_last.replace(day=1)
-
-    lines = [
-        t("🗓 Итоги месяца — {month} {year}").format(
-            month=t(_MONTH_NAMES[prev_month_last.month - 1]), year=prev_month_last.year
-        ),
-        "",
-    ]
+    title = t("🗓 И за {month}").format(month=t(_MONTH_NAMES[prev_month_last.month - 1]))
+    lines: list[str] = []
 
     total_now = 0
     total_base = 0
     # The total delta is only meaningful when every counted platform has a baseline.
     base_complete = True
-    has_data = False
 
     for platform in PLATFORM_IDS:
         label = LABELS[platform]
@@ -385,7 +378,6 @@ async def build_month_report(db: Database, today: date | None = None) -> str | N
             if base_row:
                 break
 
-        has_data = True
         count_now = latest["count"]
         total_now += count_now
 
@@ -399,14 +391,11 @@ async def build_month_report(db: Database, today: date | None = None) -> str | N
         diff = count_now - base
         lines.append(f"{label} — {_fmt(count_now)} · {change(diff, diff / base * 100 if base > 0 else None)}")
 
-    if not has_data:
+    if not lines:
         return None
-
     if base_complete:
-        lines.append("")
         lines.append(t("Всего — {total}").format(total=_fmt(total_now)) + f" · {change(total_now - total_base, None)}")
-
-    return "\n".join(lines)
+    return title, lines
 
 
 async def build_history_all(db: Database, days: int) -> str:

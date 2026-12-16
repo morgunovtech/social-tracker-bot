@@ -108,7 +108,7 @@ class GitHub(Platform):
     id = "github"
     label = "GitHub"
     short = "GH"
-    account = "аккаунт GitHub"
+    security_tip = "🔐 Включи 2FA и сохрани резервные коды: https://github.com/settings/security"
     # A hijacked account gets a scam link in its bio or site, or loses its
     # repositories (a ransom note in their place); the avatar keeps its
     # address when it changes, so it is not watched.

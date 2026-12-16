@@ -13,7 +13,7 @@ from conftest import buttons, mail_event
 
 from bot import attention, humanize, reputation, ui
 from bot.db import utcnow
-from bot.monitors import hygiene, outgoing
+from bot.monitors import outgoing
 from bot.reporter import day_month
 
 NBSP = " "
@@ -23,7 +23,7 @@ async def test_nothing_is_called_fine_before_the_first_collection(db, config):
     screen = await ui.home(db, config)
     assert screen.text.startswith("<b>📊 Соцсети</b>")
     assert "в порядке" not in screen.text
-    assert "Данных пока нет — нажми «🔄 Обновить данные»" in screen.text
+    assert "Данных пока нет — нажми «🔄 Обновить»" in screen.text
 
 
 async def test_a_quiet_day_is_one_fine_line_and_a_line_per_network(db, config, insert):
@@ -37,7 +37,7 @@ async def test_a_quiet_day_is_one_fine_line_and_a_line_per_network(db, config, i
     assert "YouTube — 126\n" in text                                    # nothing to compare with yet
     # The highlights are the scheduled report's, not the dashboard's.
     assert "🏆" not in text and "🎯" not in text
-    assert "🛡 Безопасность: пока ничего не проверено" in text and "/security" not in text
+    assert "🛡" not in text.split("⏭")[0] and "/security" not in text   # no checklist score (until 1.35.0)
 
 
 async def test_a_security_mail_stays_on_top_until_security_is_opened(db, config, insert):
@@ -67,13 +67,6 @@ async def test_sign_ins_logged_as_a_hijack_read_as_one_orange_line(db, config, i
     assert "похоже на взлом" not in text and text.count("новый вход") == 1
 
 
-async def test_the_checklist_problem_is_on_top_and_the_score_below(db, config, insert):
-    insert("telegram", 1000, 0)
-    changed = utcnow().date() - timedelta(days=393)
-    await hygiene.mark_from_mail(db, "telegram", hygiene.PASSWORD_KEY, changed.isoformat(), changed)
-    text = (await ui.home(db, config)).text
-    assert "🟠 Telegram · пароль не менялся 393 дн." in text
-    assert "🛡 Безопасность: проверено 1 из" in text and "🛡 Безопасность: проверено 1 из 14, 🟠" not in text
 
 
 async def test_the_worst_comes_first_three_at_most(db, config, insert):
@@ -97,9 +90,10 @@ async def test_the_worst_comes_first_three_at_most(db, config, insert):
     assert lines[2].startswith("🔴 Telegram: профиль не читается")
     assert lines[3].startswith("🟠 Google:") and lines[4].startswith("🟠 Цифры на сайт: не доходят — отвечает ошибкой 401")
     assert lines[5] == "…и ещё 1" and lines[6] == "✅ Остальное в порядке"
-    assert "🔎 Репутация 21–27\xa0ноя: ИИ-ассистенты — 223" in screen.text
-    # 🔴 is fixed on 🔌 Подключения, which the home screen's own buttons open: no extra row.
-    assert screen.keyboard.inline_keyboard[0][0].callback_data == "now"
+    assert "🤖" not in screen.text                     # the reputation lines are the report's (1.35.0)
+    # 🔴 is fixed on 🔌 Подключения, inside ⚙️ Настройки since 1.35.0: a row of its own on top.
+    first = screen.keyboard.inline_keyboard[0][0]
+    assert (first.text, first.callback_data) == ("🔴 🔌 Подключения", "conn")
 
 
 async def test_a_problem_on_a_screen_home_has_no_button_for_gets_one(db, config, insert):
@@ -117,23 +111,23 @@ async def test_a_problem_on_a_screen_home_has_no_button_for_gets_one(db, config,
     assert "Cloudflare" not in screen.text and screen.keyboard.inline_keyboard[0][0].callback_data == "now"
 
 
-async def test_the_reputation_line_has_a_button_to_its_details(db, config, insert):
-    """The owner saw «🔎 Репутация …» on the home screen and could not find the
-    details: they were behind 🔌 Подключения → 🔎 Репутация → «📨 Отчёт сейчас»
-    (until 1.32.0). The line now comes with a button to the screen that shows
-    them — one button: a failed source no longer adds «⚠️ 🔎 Репутация» on top."""
+async def test_reputation_is_on_home_only_when_a_source_needs_the_owner(db, config, insert):
+    """Until 1.35.0 the 🤖/🔍 lines and a «🔎 Репутация» button were on the home
+    screen; now they are the weekly report's, and home shows the reputation
+    only as a problem with its button (the attention block)."""
     insert("telegram", 1000, 0)
-    screen = await ui.home(db, config)
-    assert "rep" not in buttons(screen.keyboard)                           # nothing connected: no button
     await db.set_setting("rep_cloudflare_token", "cf")
+    await db.set_setting(reputation.LAST_KEY, json.dumps({
+        "start": "2026-11-21", "end": "2026-11-27", "totals": {"rep_ai": 223}, "failed": {}}))
+    screen = await ui.home(db, config)
+    assert "🤖" not in screen.text and "rep" not in buttons(screen.keyboard)
     await db.set_setting("rep_yandex_token", "y0_token")
     await db.set_setting(reputation.LAST_KEY, json.dumps({
         "start": "2026-11-21", "end": "2026-11-27", "totals": {"rep_ai": 223}, "failed": {"rep_yandex": "yandex_rights"}}))
     screen = await ui.home(db, config)
-    assert "🔎 Репутация 21–27\xa0ноя: ИИ-ассистенты — 223" in screen.text
+    assert "🟠 Яндекс: отчёт о репутации без данных" in screen.text and "🤖" not in screen.text
     rows = [[b.callback_data for b in row] for row in screen.keyboard.inline_keyboard]
-    assert rows[0] == ["now"] and ["dyn", "sec", "rep"] in rows
-    assert sum(row.count("rep") for row in rows) == 1
+    assert rows[0] == ["rep"] and sum(row.count("rep") for row in rows) == 1
 
 
 async def test_the_mailbox_that_refuses_its_password_is_said(db, config, insert):

@@ -6,8 +6,7 @@ filter on the sender) to the mail-worker address; the worker keeps them
 until the bot fetches and acknowledges them. Classification lives here:
 the worker only stores sender, subject and the start of the text.
 
-The accounts are the social networks, GitHub (its mail fills its checklist
-when it is connected) and the infrastructure that holds the products and
+The accounts are the social networks, GitHub and the infrastructure that holds the products and
 the domain — Railway, Proton, Microsoft (Bing), Yandex.
 Cloudflare is not here on purpose: TofsDevOps reads its audit log through
 the API and tells new logins and new API tokens itself; a second alert from
@@ -31,9 +30,8 @@ from bot.callbacks import SECURITY
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import HIJACK, defang, hygiene, level_icon
+from bot.monitors import HIJACK, defang, level_icon
 from bot.notifier import Priority
-from bot.platforms import BY_ID
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +39,7 @@ logger = logging.getLogger(__name__)
 POLL_INTERVAL = timedelta(minutes=5)
 # Consecutive failed polls before the worker is reported unreachable (~30 min).
 UNREACHABLE_AFTER = 6
-# When the worker last answered a poll: «🩺 Все статусы» shows it.
+# When the worker last answered a poll: «🩺 Проверки» shows it.
 POLLED_KEY = "mail_polled_at"
 # restore_from excludes live %fail% settings, including the delivery state.
 WORKER_ALERTED = "mail_fail_alerted"
@@ -51,7 +49,7 @@ SUBJECT_LEN = 150
 BODY_HEAD = 600
 
 # Sender (a whole address, or a domain matched as a suffix) -> display name
-# and the connector whose checklist a password change updates (None: an
+# and the connector the account belongs to (None: an
 # account without a connector). A whole address comes before its domain:
 # Search Console and Bing Webmaster write from google.com and microsoft.com.
 # Seen in real mail (2026-11-24): noreply@github.com,
@@ -228,35 +226,6 @@ GENERIC = KINDS[-1]
 _SUBJECT_KINDS = tuple(k for k in KINDS if k is not BREACH)
 _BODY_KINDS = tuple(k for k in _SUBJECT_KINDS if k.id not in ("password_reset", "security_alert"))
 
-# The checklist marks (bot/monitors/hygiene.py) a mail sets in its account's
-# checklist — only what it says plainly. Each rule rests on a real mail:
-#   Google, 2019: «Двухэтапная аутентификация включена», «Вы включили двухэтапную
-#     аутентификацию» — 2FA on; it names no method, so «включена, способ не назван».
-#   LinkedIn, 2024: «<name>, you turned on two-step-verification», «You've successfully
-#     turned on two-step verification… You can use your authenticator app» — 2FA on, an app.
-#   Google, 2022 and 2024: «Оповещение системы безопасности» with «В качестве этапа
-#     аутентификации добавлено приложение Google Authenticator» — 2FA on, an app.
-#   Google, 2014: «Изменен номер телефона в аккаунте Google», «Дополнительный номер
-#     телефона этого аккаунта… был изменен» (phone_changed) — the recovery phone.
-#   LinkedIn, 2025: «<name>, a new email address was added to your account»
-#     (email_changed) — the account's email addresses.
-#   Every password_changed mail — the password's date, as before.
-# No sample, so no rule: 2FA turned off (Google, LinkedIn, Instagram), new backup
-# codes (Google), anything from Instagram. A 2FA mail that says neither on nor off
-# sets neither: it drops the 2FA mark, which no longer describes the account.
-TWO_FA_ON = (
-    "двухэтапная аутентификация включена", "включили двухэтапную аутентификацию",   # Google
-    "в качестве этапа аутентификации добавлено",                                    # Google
-    "turned on two-step verification", "turned on two-step-verification",           # LinkedIn
-)
-TWO_FA_BY_APP = ("authenticator app", "google authenticator")                        # LinkedIn, Google
-# Google also writes about another account that names this address as its
-# recovery one: «Оповещение о безопасности связанного аккаунта Google» (2020),
-# «Кто-то добавил Ваш адрес электронной почты в качестве резервного» (2021).
-# Its changes are not this account's: such a mail marks nothing.
-OTHER_ACCOUNT = ("связанного аккаунта", "в качестве резервного")
-RECOVERY_KINDS = ("email_changed", "phone_changed")
-
 _FORWARDED_FROM = re.compile(r"(?:^|\n)\s*(?:From|От|De|Von):[^\n]*?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)", re.IGNORECASE)
 _FWD_PREFIX = re.compile(r"^\s*(?:(?:fwd?|пересл\.?)\s*:\s*)+", re.IGNORECASE)
 _CODE = re.compile(r"\(#(\d+)\)")
@@ -329,61 +298,6 @@ def kind_of(mail: Mail) -> Kind | None:
     if kind is None or kind is GENERIC:
         kind = _match(mail.text[:BODY_HEAD], _BODY_KINDS) or kind
     return kind
-
-
-def checklist_marks(mail: Mail, kind: Kind | None) -> dict[str, str | None]:
-    """{item key: value} the mail sets in its account's checklist; None drops
-    the item's mark. The password's value is filled in by the caller (the day)."""
-    if kind is None:
-        return {}
-    text = _normalize(f"{_FWD_PREFIX.sub('', mail.subject)}\n{mail.text[:BODY_HEAD]}")
-    if any(w in text for w in OTHER_ACCOUNT):
-        return {}
-    if kind.id == "password_changed":
-        return {hygiene.PASSWORD_KEY: ""}
-    if kind.id == "2fa_changed":
-        if not any(w in text for w in TWO_FA_ON):
-            return {"2fa": None}
-        return {"2fa": "app" if any(w in text for w in TWO_FA_BY_APP) else "on"}
-    if kind.id in RECOVERY_KINDS:
-        return {"recovery": "yes"}
-    return {}
-
-
-def _marks(mail: Mail, kind: Kind | None, platform_id: str | None) -> dict[str, str | None]:
-    """The marks that fit the account's checklist, the password dated today."""
-    if not platform_id:
-        return {}
-    result: dict[str, str | None] = {}
-    for key, value in checklist_marks(mail, kind).items():
-        if key == hygiene.PASSWORD_KEY:
-            result[key] = utcnow().date().isoformat()
-        elif hygiene.accepts(platform_id, key, value):
-            result[key] = value
-    return result
-
-
-def _marks_note(platform_id: str, marks: dict[str, str | None]) -> str:
-    """The alert's last line: what the mail changed in the checklist."""
-    lines: list[str] = []
-    shown: list[str] = []
-    for key, value in marks.items():
-        if key == hygiene.PASSWORD_KEY:
-            shown.append(t("дата смены пароля"))
-            continue
-        item = hygiene.accepts(platform_id, key, value)
-        if value is None:
-            lines.append(
-                t("✍️ Отметку «{label}» в чек-листе 🛡 Безопасность снял: письмо не говорит, включили защиту или выключили.")
-                .format(label=t(item.label))
-            )
-        else:
-            choice = next(c for c in item.choices if c.value == value)
-            shown.append(f"{t(item.label)} — {t(choice.button)}")
-    if shown:
-        lines.insert(0, t("✍️ Отмечено в чек-листе 🛡 Безопасность ({label}): {marks}.").format(
-            label=BY_ID[platform_id].label, marks="; ".join(shown)))
-    return "\n".join(lines)
 
 
 def _subject(text: str) -> humanize.Phrase | str:
@@ -625,9 +539,6 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
             handled.add(mail.id)
             continue
         text, kind, network, platform_id = describe(mail)
-        marks = _marks(mail, kind, platform_id)
-        if marks:
-            text += "\n" + _marks_note(platform_id, marks)
         # A critical kind (a changed password, a new key) rings through quiet hours
         # and a mute; a new sign-in, a login code or an unrecognised mail waits for the digest.
         priority = Priority.CRITICAL if kind is not None and kind.level == "critical" else Priority.NORMAL
@@ -644,8 +555,6 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         # (unrecognized, Gmail's confirmation) stay out of the events of 🛡 Безопасность.
         # The log keeps the headline before translation (bot/security_log.py).
         await db.add_event(uid, network, kind.id if kind else "info", humanize.dump(headline(mail)))
-        for key, value in marks.items():
-            await hygiene.mark_from_mail(db, platform_id, key, value, utcnow().date())
     return sent, handled
 
 

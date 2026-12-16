@@ -5,7 +5,7 @@ on the report days, the connected sources are asked (refresh) and their
 numbers become the «🔎 Репутация» of «🧾 Итоги недели» (bot/summary.py) —
 one weekly report, not a message of its own beside it. The details stay on
 the 🔎 Репутация screen (bot/ui.py, details()), which the home screen and
-the weekly report open; «🔄 Обновить цифры» there asks the sources again:
+the weekly report open; «🔄 Обновить» there asks the sources again:
 
     🔍 Google: 120 показов, 8 кликов по брендовым запросам (+30%) · «good pass» 40, «foundyou» 30
     🔍 Яндекс: 15 показов, 2 клика · «foundyou» 10
@@ -17,7 +17,7 @@ Each source has its week: Cloudflare's is the weekly report's (the seven
 whole days that ended yesterday), the search engines' ends three days
 earlier, since they fill a day in two or three. Each source is a monitor of
 its own (bot/monitors/__init__.py: rep_google, rep_yandex, rep_ai), on once
-the owner sent its key in the chat (🔌 Подключения → 🔎 Репутация) and
+the owner sent its key in the chat (⚙️ → 🔌 Подключения → 🔎 Репутация) and
 switched off in /modules. The keys never reach a screen, a log line or the
 Sunday backup.
 
@@ -119,13 +119,6 @@ def window(today: date, lag: int = LAG_DAYS) -> tuple[date, date, date, date]:
     return start, end, start - timedelta(days=7), start - timedelta(days=1)
 
 
-def _pct(now: int, before: int | None) -> str:
-    if not before:
-        return ""
-    change = round((now - before) / before * 100)
-    return f" ({'+' if change >= 0 else '−'}{abs(change)}%)"
-
-
 def _quoted(pairs: list[tuple[str, int]]) -> str:
     return ", ".join(f"«{name}» {grouped(count)}" for name, count in pairs)
 
@@ -138,7 +131,7 @@ def search_line(label: str, now: Week, before: Week | None, clicks: bool = True)
     """clicks=False — a record kept before 1.32.0, which has no clicks to say."""
     shows = dict(source=t(label), shows=grouped(now.total),
                  shows_word=plural(now.total, "показ", "показа", "показов"),
-                 change=_pct(now.total, before.total if before else None))
+                 change=compared(now.total, before.total if before else None))
     if clicks:
         head = t("🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} по брендовым запросам{change}").format(
             clicks=grouped(now.clicks), clicks_word=plural(now.clicks, "клик", "клика", "кликов"), **shows)
@@ -153,7 +146,7 @@ def ai_line(now: Week, before: Week | None) -> str:
     does not give."""
     head = t("🤖 ИИ-ассистенты открывали твои страницы {n} {times}{change}").format(
         n=grouped(now.total), times=plural(now.total, "раз", "раза", "раз"),
-        change=_pct(now.total, before.total if before else None),
+        change=compared(now.total, before.total if before else None),
     )
     parts = [_plain(now.top())] if now.by else []
     if now.where:
@@ -276,7 +269,7 @@ def week_of(data: dict, shown: set[str]) -> str:
 async def update(db: Database, config: Config, session: aiohttp.ClientSession | None = None,
                  today: date | None = None, at: datetime | None = None) -> None:
     """Ask the sources, keep the numbers (LAST_KEY) and when (SENT_KEY):
-    «🔄 Обновить цифры» on 🔎 Репутация, and refresh() on the report days."""
+    «🔄 Обновить» on 🔎 Репутация, and refresh() on the report days."""
     own = session is None
     session = session or aiohttp.ClientSession()
     try:
@@ -358,12 +351,44 @@ async def last(db: Database) -> dict | None:
 class Figure:
     """One number of the last report: the AI assistants, or the brand searches."""
 
-    name: str      # in the chat language: «ИИ-ассистенты», «поиски по бренду»
-    search: bool   # a search engine's: its week ends LAG_DAYS ago
+    search: bool          # a search engine's: its week ends LAG_DAYS ago
     total: int
-    change: str    # « (+12%)» against the week before, or ''
+    before: int | None    # the week before's, when it was kept
     start: date
     end: date
+    engines: tuple[str, ...] = ()   # a search figure's: «в Google», «в Яндексе»
+
+    @property
+    def sentence(self) -> str:
+        """What the number means, in words: «🤖 ИИ-ассистенты открывали твои
+        страницы 52 раза — в 5 раз реже, чем неделей раньше (254)». Until
+        1.35.0 it was «ИИ-ассистенты — 52 (−79%)», a form label and a bare
+        percent the owner could not read."""
+        times = plural(self.total, "раз", "раза", "раз")
+        if self.search:
+            where = t(" и ").join(t(e) for e in self.engines) or t("в поиске")
+            text = t("🔍 По имени и продуктам тебя искали {where} {n} {times}").format(
+                where=where, n=grouped(self.total), times=times)
+        else:
+            text = t("🤖 ИИ-ассистенты открывали твои страницы {n} {times}").format(n=grouped(self.total), times=times)
+        return text + compared(self.total, self.before)
+
+
+def compared(now: int, before: int | None) -> str:
+    """« — в 5 раз реже, чем неделей раньше (254)» when the week before
+    differs at least twofold, else « — неделей раньше было 40»; '' without
+    the week before. A ratio, not a percent: «−79%» said nothing."""
+    if not before:
+        return ""
+    if now == before:
+        return t(" — столько же, сколько неделей раньше")
+    ratio = max(now, before) / max(min(now, before), 1)
+    if now and ratio >= 2:
+        k = round(ratio)
+        template = t(" — в {k} {times} чаще, чем неделей раньше ({before})") if now > before \
+            else t(" — в {k} {times} реже, чем неделей раньше ({before})")
+        return template.format(k=k, times=plural(k, "раз", "раза", "раз"), before=grouped(before))
+    return t(" — неделей раньше было {before}").format(before=grouped(before))
 
 
 def _window(data: dict, monitor: str) -> tuple[date, date] | None:
@@ -375,35 +400,34 @@ def _window(data: dict, monitor: str) -> tuple[date, date] | None:
         return None
 
 
+_ENGINES = {"rep_google": "в Google", "rep_yandex": "в Яндексе"}
+
+
 async def figures(db: Database, config: Config) -> list[Figure]:
-    """The last report's numbers while a source is on, each with its week and
-    its change against the week before when it was kept; [] before the first
-    report. Nothing is asked of the sources again."""
+    """The last report's numbers that are not zero while a source is on —
+    a zero every week says nothing; the home screen and «🧾 Итоги недели»
+    both leave it out. Each with its week and the week before's number when
+    it was kept; [] before the first report. Nothing is asked of the sources again."""
     if not any([await monitors.is_on(db, config, s.monitor) for s in SOURCES]):
         return []
     data = await last(db) or {}
     totals = data.get("totals") or {}
     before = data.get("before") or {}
     found = []
-    if "rep_ai" in totals and (week := _window(data, "rep_ai")):
-        found.append(Figure(t("ИИ-ассистенты"), False, totals["rep_ai"], _pct(totals["rep_ai"], before.get("rep_ai")),
-                            *week))
+    if totals.get("rep_ai") and (week := _window(data, "rep_ai")):
+        found.append(Figure(False, totals["rep_ai"], before.get("rep_ai"), *week))
     searches = [m for m in ("rep_google", "rep_yandex") if m in totals]
-    if searches and (week := _window(data, searches[0])):
-        now = sum(totals[m] for m in searches)
+    now = sum(totals[m] for m in searches)
+    if now and (week := _window(data, searches[0])):
         was = sum(before[m] for m in searches) if all(m in before for m in searches) else None
-        found.append(Figure(t("поиски по бренду"), True, now, _pct(now, was), *week))
+        found.append(Figure(True, now, was, *week, engines=tuple(_ENGINES[m] for m in searches)))
     return found
 
 
-async def line(db: Database, config: Config) -> str | None:
-    """«🔎 Репутация 24–30 ноя: ИИ-ассистенты — 223 (+12%) · поиски по бренду — 0»:
-    the home screen's line; None before the first report."""
-    found = await figures(db, config)
-    if not found:
-        return None
-    parts = " · ".join(f"{f.name} — {grouped(f.total)}{f.change}" for f in found)
-    return t("🔎 Репутация {period}: {parts}").format(period=period(found[0].start, found[0].end), parts=parts)
+async def lines(db: Database, config: Config) -> list[str]:
+    """The home screen's reputation, a sentence a number (Figure.sentence);
+    [] before the first report or when every number is zero."""
+    return [figure.sentence for figure in await figures(db, config)]
 
 
 async def forget_failure(db: Database, monitor_id: str) -> None:

@@ -1,7 +1,7 @@
 """Reply drafts in the owner's voice for the comments that wait for him.
 
 One call to Claude for a handful of comments, on the owner's press only
-(💭 Без ответа → «✍️ Черновики ответов»), on his key. What leaves the server:
+(💬 Комментарии → «✍️ Черновики ответов»), on his key. What leaves the server:
 each comment's text, the network and what it is under (a post's first
 words, a video's title, a repository) — and as the examples of his voice,
 his own earlier replies with the comments they answered. No author's name,

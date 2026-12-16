@@ -9,7 +9,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from conftest import FakeBot
+from conftest import FakeBot, buttons
 
 from bot import handlers, summary, tofs_status, ui
 from bot.config import Config
@@ -272,14 +272,14 @@ async def test_profile_monitor_watches_instagram(graph, config, db):
 async def test_report_and_status_lines(config, db, insert):
     # The weekly report says what the last collection found, first.
     await tofs_status.remember_errors(db, {"instagram_token_missing": True})
-    assert "🟠 Instagram: нет токена — пришли его: 🔌 Подключения → 📸 Instagram" in await summary.build(db, config)
+    assert "🟠 Instagram: нет токена — пришли его: ⚙️ → 🔌 Подключения → 📸 Instagram" in await summary.build(db, config)
     await tofs_status.remember_errors(db, {"instagram_token_expired": True})
-    assert "🟠 Instagram: токен истёк — пришли новый: 🔌 Подключения → 📸 Instagram" in await summary.build(db, config)
+    assert "🟠 Instagram: токен истёк — пришли новый: ⚙️ → 🔌 Подключения → 📸 Instagram" in await summary.build(db, config)
 
     items = {i["name"]: i for i in (await tofs_status.build(db, config, {"instagram_token_missing": True}))["items"]}
-    assert items["Instagram"]["level"] == "warning" and items["Instagram"]["text"] == "нет токена — пришли его: 🔌 Подключения → 📸 Instagram"
+    assert items["Instagram"]["level"] == "warning" and items["Instagram"]["text"] == "нет токена — пришли его: ⚙️ → 🔌 Подключения → 📸 Instagram"
     items = {i["name"]: i for i in (await tofs_status.build(db, config, {"instagram_token_expired": True}))["items"]}
-    assert items["Instagram"]["text"] == "токен истёк — пришли новый: 🔌 Подключения → 📸 Instagram"
+    assert items["Instagram"]["text"] == "токен истёк — пришли новый: ⚙️ → 🔌 Подключения → 📸 Instagram"
 
     insert("instagram", 1234, 0)
     await tofs_status.remember_errors(db, {"instagram_token_expiring": 3})
@@ -303,7 +303,7 @@ async def test_expiring_token_alerts_once_per_token(db):
     soon = CollectOutcome(errors={"instagram_token_expiring": 6},
                           collected={"instagram": (1234, "api")})
     lines = await collection.alert_lines(db, soon)
-    assert len(lines) == 1 and lines[0].startswith("🟠 Токен Instagram истекает через 6 дн. — пришли новый: 🔌 Подключения → 📸 Instagram")
+    assert len(lines) == 1 and lines[0].startswith("🟠 Токен Instagram истекает через 6 дн. — пришли новый: ⚙️ → 🔌 Подключения → 📸 Instagram")
     assert "Generate token" in lines[0] and "debug_token: действует до 03.12.2026" in lines[0]
     soon.errors["instagram_token_expiring"] = 5
     assert await collection.alert_lines(db, soon) == []      # once, not daily
@@ -316,7 +316,7 @@ async def test_expiring_token_alerts_once_per_token(db):
 
 async def test_connections_and_instagram_screen(config, db):
     screen = await ui.connections(db, config)
-    assert "📸 Instagram" in [b.text for row in screen.keyboard.inline_keyboard for b in row]
+    assert buttons(screen.keyboard)["ig"] == "🟠 Instagram"                      # its own screen, its state on the button
     assert "Instagram — @semyon · 🟠 нужен токен" in screen.text
     screen = await ui.instagram(db, config)
     assert "Аккаунт: @semyon" in screen.text and "Токена нет" in screen.text

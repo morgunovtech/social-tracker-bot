@@ -251,7 +251,7 @@ def _footer(report: Report) -> list[str]:
         lines.append(t("⚠️ Не ответили: {names}.").format(
             names=", ".join(f"{t(LABELS[a.source])} ({reason(a.error)})" for a in failed)))
     if not asked:
-        lines.append(t("Баз не подключено — проверил только сам адрес. Подключить: 🔌 Подключения → "
+        lines.append(t("Баз не подключено — проверил только сам адрес. Подключить: 🛡 Безопасность → "
                        "🔗 Проверка ссылок."))
     if any(a.source == "google" and a.state == "listed" for a in answered):
         lines.append(t("Данные Google Safe Browsing: Google не гарантирует их полноту и точность."))

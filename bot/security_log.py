@@ -21,6 +21,7 @@ from collections.abc import Callable
 
 from bot import humanize
 from bot.humanize import Phrase, phrase
+from bot.i18n import t
 from bot.monitors import CRITICAL, HIJACK, WARNING, level_icon
 from bot.monitors.mail import KINDS
 from bot.monitors.profile import COUNT_DROP
@@ -36,6 +37,49 @@ def line(detail: str | None) -> str:
     first = humanize.headline(detail or "")
     old = legacy(first)
     return humanize.render(old) if old is not None else first
+
+
+# The profile monitor's text changes, with the text before and after.
+_CHANGE = "{icon} {platform}: {field} — «{before}» → «{after}»"
+_HIJACK_CHANGE = "{icon} {platform}: {hijack} — {field}: «{before}» → «{after}»"
+# The other profile lines carry a name or numbers; brief() drops them, so two
+# new admins of one week are one line with a count, not two lines.
+_BRIEF = {
+    "🔴 {label}: {hijack} — новый админ {name}": "🔴 {label}: {hijack} — новый админ",
+    "🟠 {label}: админ удалён — {name}": "🟠 {label}: админ удалён",
+    "🔴 {label}: {hijack} — сменился владелец: {before} → {after}": "🔴 {label}: {hijack} — сменился владелец",
+    COUNT_DROP: "🔴 {platform}: {field} — резкое падение",
+}
+# The fields whose «изменилась» is feminine; an @name is masculine.
+_FEMININE = frozenset({"аватарка канала", "ссылка в профиле"})
+
+
+def brief(detail: str | None) -> str:
+    """An event as «🧾 Итоги недели» lists it: line() without the quoted text
+    before and after — «🟠 Telegram: изменилось описание канала» —, so two
+    changes of one field are one line with a count and none is cut in the
+    middle. The quotes stay on 🛡 Безопасность."""
+    stored = humanize.load(detail)
+    if stored is None:
+        stored = legacy(humanize.headline(detail or ""))
+        if stored is None:
+            return humanize.headline(detail or "")
+    stored = current(stored)
+    params = stored.get("params") if isinstance(stored.get("params"), dict) else {}
+    if stored["key"] in (_CHANGE, _HIJACK_CHANGE):
+        field = params.get("field")
+        name = field.get("key", "") if isinstance(field, dict) else str(field or "")
+        changed = "изменилась" if name in _FEMININE else "изменился" if name.startswith("@") else "изменилось"
+        values = dict(icon=params.get("icon", ""), platform=params.get("platform", ""), changed=t(changed),
+                      field=humanize.render(field))
+        if stored["key"] == _HIJACK_CHANGE:
+            return t("{icon} {platform}: {hijack} — {changed} {field}").format(
+                hijack=humanize.render(params.get("hijack", "")), **values)
+        return t("{icon} {platform}: {changed} {field}").format(**values)
+    if stored["key"] in _BRIEF:
+        names = {k: humanize.render(v) for k, v in params.items() if k in ("label", "platform", "hijack", "field")}
+        return t(_BRIEF[stored["key"]]).format_map({"label": "", "platform": "", "hijack": "", "field": "", **names})
+    return humanize.headline(humanize.render(stored))
 
 
 # ── Rows of finished Russian text (≤ 1.5.0) ─────────────────────────────────

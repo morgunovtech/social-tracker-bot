@@ -65,13 +65,15 @@ async def test_new_checks_and_new_levels(bot, config, db):
     mail_on = dataclasses.replace(config, security_mail_url="https://mail.example", security_mail_token="x")
     await _start(bot, mail_on, db, ran_before=False)
     snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
-    del snapshot["items"]["monitor:hygiene"]                 # «new in this version»
+    del snapshot["items"]["monitor:links"]                   # «new in this version»
+    snapshot["items"]["monitor:hygiene"] = {"value": True, "inputs": None}   # taken away in 1.35.0
     del snapshot["items"]["mail:login_code"]
     snapshot["items"]["mail:new_login"]["value"] = "critical"  # rang before 1.34.0
     snapshot["items"]["threshold:profile_unreachable"]["value"] = profile.UNREACHABLE_AFTER - 1
     await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
     (text,) = await _start(bot, mail_on, db)
-    assert "• Новая проверка включена: Чек-лист безопасности — 2FA и пароли" in text
+    assert "• Новая проверка включена: Ссылки в профилях — раз в неделю" in text
+    assert "• Чек-листа безопасности больше нет" in text
     assert "• Письма «пришёл код входа» теперь распознаю: 🟠 без звука" in text
     assert "• Письма «новый вход в аккаунт»: 🟠 без звука — было 🔴 звонит" in text
     assert f"профиль не читается — тревога после стольких проверок подряд: {profile.UNREACHABLE_AFTER} — было" in text
@@ -124,7 +126,7 @@ async def test_the_buttons_open_their_screens(make_update, make_context, bot, co
     from bot import handlers
 
     for screen, title in ((callbacks.OPEN_TZ, "🌍 Часовой пояс"), (callbacks.OPEN_TIME, "🕗 Время отчёта"),
-                          (callbacks.OPEN_WHEN, "🔔 Когда писать"), (callbacks.MONITORS, "🧩 Мониторинги"),
+                          (callbacks.OPEN_WHEN, "🔔 Когда писать"), (callbacks.MONITORS, "🩺 Проверки"),
                           (callbacks.SETTINGS, "⚙️ Настройки")):
         update = make_update(callback=f"{callbacks.OPEN}:{screen}")
         await handlers.on_callback(update, make_context())

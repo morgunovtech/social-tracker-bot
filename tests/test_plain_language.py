@@ -1,7 +1,7 @@
 """The screens a newcomer sees speak plain language: no variable names, no
 .env, no developer words. Every screen of a fresh install is drawn in
 Russian and in English, twice — with nothing connected, and with every
-network connected from the chat (🔌 Подключения → «➕ …») the way a bot
+network connected from the chat (⚙️ → 🔌 Подключения → «➕ …») the way a bot
 deployed by the Railway button gets them. Labels of someone else's interface
 in quotes («Add Check», «Grace Time») are fine: a guide cannot do without them.
 
@@ -51,14 +51,13 @@ async def _screens(db, config) -> dict[str, ui.Screen]:
         "watchdog": await ui.watchdog_screen(db, config),
         "reputation": await ui.reputation_screen(db, config),
         "settings": await ui.settings(db, config),
-        "monitors": await ui.monitors_screen(db, config),
+        "monitors": await ui.checks_screen(db, config),
         "linkedin": await ui.linkedin(db, config),
         "instagram": await ui.instagram(db, config),
         "security": await ui.security(db, config),
         "when to write": await ui.when_to_write(db, config),
         "comments": await ui.comments_screen(db, config),
-        "about": ui.about_screen(),
-        "icons": ui.icons_screen(),
+        "about": ui.how_screen(),
         "watchdog off": ui.watchdog_off_confirm(),
         "security emails": await ui.mail_screen(db, config),
         "mailbox off": ui.mail_off_confirm("box"),

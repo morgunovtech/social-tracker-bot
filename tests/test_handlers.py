@@ -16,7 +16,6 @@ from telegram.ext import ApplicationHandlerStop, ConversationHandler
 from bot import callbacks as cb
 from bot import handlers, i18n, notifier, ui
 from bot.db import Database, utcnow
-from bot.reporter import day_month
 from bot.scheduler import CollectOutcome
 
 NBSP = " "
@@ -112,7 +111,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
     insert("telegram", 1010, 0)
     insert("youtube", 128, 0)
     await db.add_awaiting("youtube", "c1", utcnow() - timedelta(hours=9), author="a", text="hi",
-                          link="https://www.youtube.com/watch?v=x&lc=c1")       # so 💭 Без ответа has its buttons
+                          link="https://www.youtube.com/watch?v=x&lc=c1")       # so 💬 Комментарии has its buttons
 
     async def collect(*args, **kwargs):
         return CollectOutcome()
@@ -151,12 +150,18 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
                     f"{data}: no way back"
                 )
             queue.extend(targets)
-    assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", ui.MONITORS, "mute",
-            cb.REPLIES, "rp:scan", "rp:clear"} <= seen
+    assert {ui.SECURITY, cb.MAIL, cb.LEAKS, cb.LINKCHECK, cb.CONNECTIONS, "set:hour:9", cb.STATUS, "mod:profile",
+            "mute", cb.REPLIES, cb.COMMENTS, "rp:scan", "rp:clear"} <= seen
+    # «📈 За 30 дней» hangs under the weekly report, a message of its own (1.35.0).
+    query = await press(make_update, make_context, ui.DYNAMICS)
+    assert query.edits[0].startswith("<b>📈 За 30 дней</b>") and {ui.CHART, f"{ui.TABLE}:all:30", "home"} <= set(buttons(query.markups[0]))
+    query = await press(make_update, make_context, f"{ui.TABLE}:all:30")       # the table opens at 30 days
+    assert "30" in query.edits[0]
+    assert len(query.answers) == 1 and any(label == "← За 30 дней" for label in buttons(query.markups[0]).values())
     assert any(data.startswith("rp:clear:yes:") for data in seen)
     for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons
         query = await press(make_update, make_context, data)
-        assert query.edits[0].startswith(("<b>📖", "<b>❓")) and buttons(query.markups[0]) == {"home": "🏠 Главная"}
+        assert query.edits[0].startswith("<b>📖 Как я работаю</b>") and buttons(query.markups[0]) == {"home": "🏠 Главная"}
 
 
 async def test_home_is_the_state_with_the_next_run(make_update, make_context, insert):
@@ -166,7 +171,9 @@ async def test_home_is_the_state_with_the_next_run(make_update, make_context, in
     text = update.message.replies[0]
     assert text.startswith(f"<b>📊 Соцсети · 1{NBSP}000 подписчиков</b>") and f"Telegram — 1{NBSP}000" in text
     assert "⏭ Следующий отчёт:" in text and "UTC" in text
-    assert {"now", "dyn", "sec", "set", "mute"} <= set(buttons(update.message.markups[0]))
+    assert [[b.text for b in row] for row in update.message.markups[0].inline_keyboard] == [
+        ["🔄 Обновить"], ["🧾 Итоги недели", "🛡 Безопасность"], ["📣 Канал", "💬 Комментарии", "🩺 Проверки"],
+        ["💼 Первое число LinkedIn"], ["🔕 Помолчать…", "⚙️ Настройки"]]          # a setup step left: LinkedIn
 
 
 async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
@@ -177,20 +184,20 @@ async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
     # The two marks of «🧾 Итоги недели» are taught before the first report has them.
     assert f"🎯 — сеть, которая за неделю перешагнула круглое число (1{NBSP}000, 5{NBSP}000, 10{NBSP}000…)" in greeting
     assert "↳ — подробности строки над ней" in greeting
-    assert [b.text for b in update.message.markups[0].keyboard[0]] == ["🏠 Главная", "📖 Что я умею", "❓ Значки"]
-    assert "📖 Что я умею" in greeting
+    assert [b.text for b in update.message.markups[0].keyboard[0]] == ["🏠 Главная", "📖 Как я работаю"]
+    assert "📖 Как я работаю" in greeting
     assert home.startswith("<b>📊 Соцсети")
 
 
 async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
     update = make_update(text="привет")
     await handlers.on_unknown_text(update, make_context())
-    assert update.message.replies[0] == "Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки."
+    assert update.message.replies[0] == "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."
     assert update.message.markups[0].keyboard
 
     update = make_update(text="/foo")
     await handlers.on_unknown_command(update, make_context())
-    assert update.message.replies == ["Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки."]
+    assert update.message.replies == ["Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."]
 
 
 # --- followers ---------------------------------------------------------------
@@ -214,19 +221,9 @@ async def test_an_event_without_a_detail_does_not_break_the_security_screen(make
     await db.add_event("mail:empty", "Google", "new_login", "")
     update = make_update()
     await handlers._reply_screen(update, make_context(), "sec")
-    assert "Последние события" in update.message.replies[0]
+    assert "За 7 дней: 1 событие\nGoogle\n" in update.message.replies[0]
 
 
-async def test_stats_show_the_security_score_while_hygiene_is_on(make_update, make_context, db, insert):
-    insert("telegram", 1000, 0)
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "home")
-    assert "🛡 Безопасность: пока ничего не проверено" in update.message.replies[0]
-
-    await db.set_setting("monitor_hygiene", "off")
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "home")
-    assert "🛡 Безопасность:" not in update.message.replies[0]
 
 
 # --- collecting --------------------------------------------------------------
@@ -300,83 +297,33 @@ async def test_failed_collect_keeps_the_menu(make_update, make_context, monkeypa
 
 # --- security ----------------------------------------------------------------
 
-async def test_checklist_is_asked_one_question_at_a_time(make_update, make_context, db):
-    update = make_update()
-    await handlers._reply_screen(update, make_context(), "sec")
-    assert update.message.replies[0].startswith("<b>🛡 Безопасность: пока ничего не проверено</b>")
-    assert buttons(update.message.markups[0])["sec:edit:youtube"] == "❓ YouTube · не проверено"
-
-    query = await press(make_update, make_context, "sec:edit:youtube")
-    assert "Пароль вводить не нужно" in query.edits[0] and "по письмам безопасности" in query.edits[0]
-    assert "💡" in query.edits[0] and "уникальный пароль" in query.edits[0]       # advice, not a question
-    assert buttons(query.markups[0])["sec:ask:youtube:2fa"] == "❓ 2FA: не проверено"
-    assert "sec:ask:youtube:unique" not in buttons(query.markups[0])
-
-    query = await press(make_update, make_context, "sec:ask:youtube:2fa")
-    assert "вопрос 1 из 4" in query.edits[0] and "Как включена двухфакторная защита?" in query.edits[0]
-    assert "sec:set:youtube:2fa:on" not in buttons(query.markups[0])           # only a mail says «on»
-
-    query = await press(make_update, make_context, "sec:set:youtube:2fa:app")
-    assert query.answers[0]["text"] == "Сохранено"
-    assert "вопрос 2 из 4" in query.edits[0]                         # straight on to the next one
-
-    for data in ("sec:set:youtube:backup:yes", "sec:set:youtube:recovery:no"):
-        query = await press(make_update, make_context, data)
-    assert "вопрос 4 из 4" in query.edits[0]
-    query = await press(make_update, make_context, "sec:pwd:youtube:month")
-    today = day_month(utcnow().date())
-    assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")      # all marked: back to the list
-    assert f"✅ 2FA: приложение/ключ — отмечено тобой {today}" in query.edits[0]
-    labels = buttons(query.markups[0])
-    assert labels["sec:ask:youtube:2fa"] == "✅ 2FA: приложение/ключ"
-    assert labels["sec:ask:youtube:recovery"] == "🟠 Почта и телефон актуальны: нет"
-    assert labels["sec:ask:youtube:pwd"] == "✅ Смена пароля: около месяца назад"   # the range, not «30 дн.»
-    assert f"✅ Смена пароля: около месяца назад — отмечено тобой {today}" in query.edits[0]
-    assert await db.get_setting("hygiene_youtube_pwd") == "month"
-    assert await db.get_setting("hygiene_reviewed_at") == utcnow().date().isoformat()
-
-    query = await press(make_update, make_context, "sec:pwd:youtube:180")   # a 1.22.1 button in an old message
-    assert await db.get_setting("hygiene_youtube_pwd") == "half"
-    assert buttons(query.markups[0])["sec:ask:youtube:pwd"] == "✅ Смена пароля: около полугода назад"
-    query = await press(make_update, make_context, "sec:pwd:youtube:today")
-    assert await db.get_setting("hygiene_youtube_pwd") == utcnow().date().isoformat()   # a day: known exactly
-
-    query = await press(make_update, make_context, "sec:set:youtube:2fa:sms")   # editing one: back to the list
-    assert query.edits[0].startswith("<b>🛡 YouTube: проверено 4 из 4</b>")
-
-    query = await press(make_update, make_context, "sec")
-    assert "🟠 YouTube (Google-аккаунт канала) — проверено 4 из 4, 2 проблемы" in query.edits[0]
-
-
 @pytest.mark.parametrize(
     "data",
-    [
-        "sec:set:youtube:2fa:maybe", "sec:set:youtube:nope:yes", "sec:pwd:youtube:7",
-        "sec:set:youtube:2fa:on", "sec:set:linkedin:backup:yes", "sec:set:youtube:unique:yes",
-        "sec:edit:myspace", "sec:ask:youtube:nope", "sec:x",
-    ],
+    ["sec", "sec:set:youtube:2fa:on", "sec:pwd:youtube:7", "sec:edit:youtube", "sec:ask:youtube:2fa", "sec:x"],
 )
-async def test_forged_security_callbacks_change_nothing(make_update, make_context, db, data):
+async def test_old_checklist_buttons_open_the_security_screen(make_update, make_context, db, data):
+    """The checklist left in 1.35.0; its buttons in old messages open 🛡 and store nothing."""
     query = await press(make_update, make_context, data)
-    assert query.edits == [] and len(query.answers) == 1
-    assert await db.get_setting("hygiene_reviewed_at") is None
+    assert len(query.answers) == 1 and query.edits[-1].startswith("<b>🛡 Безопасность</b>")
+    assert await db.get_setting("hygiene_youtube_2fa") is None
 
 
 # --- monitors ----------------------------------------------------------------
 
 async def test_monitors_screen_and_toggle(make_update, make_context, db):
+    """mod — «🧩 Мониторинги» until 1.35.0 — opens «🩺 Проверки»: a line per check, a switch per one that can run."""
     update = make_update()
     await handlers._reply_screen(update, make_context(), "mod")
     text = update.message.replies[0]
-    assert "@test_channel" not in text and "Для разработчика" not in text   # the networks are 🔌 Подключения's
-    assert "➖ Утечки почты — не подключено: 🔌 Подключения → 🔓 Утечки почты" in text   # until 1.27.0 «→ 🔎 Репутация»
-    assert "• Профиль — смена названия" in text                          # the state is on the button alone
-    assert "➖ Письма безопасности — нужно: почта — 🔌 Подключения → ✉️ Письма безопасности" in text
+    assert text.startswith("<b>🩺 Проверки</b>") and "Для разработчика" not in text
+    assert "➖ Утечки почты — нужен ключ: 🛡 Безопасность → 🔓 Утечки почты" in text   # until 1.27.0 «→ 🔎 Репутация»
+    assert "➖ Письма безопасности — нужно: почта — 🛡 Безопасность → ✉️ Письма безопасности" in text
     assert "mod:mail" not in buttons(update.message.markups[0])          # unavailable: no switch
+    assert buttons(update.message.markups[0])["mod:profile"] == "✅ Профиль"
 
     query = await press(make_update, make_context, "mod:profile")
     assert query.answers[0]["text"] == "Профиль: выключено"
-    assert buttons(query.markups[0])["mod:profile"] == "⬜ Профиль"
+    assert buttons(query.markups[0])["mod:profile"] == "⬜ Профиль" and "⬜ Профиль — выключено" in query.edits[0]
     assert await db.get_setting("monitor_profile") == "off"
 
 
@@ -434,8 +381,9 @@ async def test_cancel_returns_home(make_update, make_context):
 async def test_hour_picker(make_update, make_context, db, sched):
     query = await press(make_update, make_context, "set:time", scheduler=sched)
     assert buttons(query.markups[0])["set:hour:8"] == "✅ 08:00" and "Часы ниже — по UTC" in query.edits[0]
-    assert "по Москве" not in query.edits[0] and "⚙️ Настройки → 🌍 Часовой пояс" in query.edits[0]
-    assert "set:tz" not in buttons(query.markups[0])                     # one button for the zone: in ⚙️ Настройки
+    assert "по Москве" not in query.edits[0] and "🔔 Когда писать → 🌍 Часовой пояс" in query.edits[0]
+    assert "set:tz" not in buttons(query.markups[0])                     # one button for the zone: in 🔔 Когда писать
+    assert buttons(query.markups[0])["set:when"] == "← Когда писать"
     query = await press(make_update, make_context, "set:hour:19", scheduler=sched)
     assert await db.get_setting("report_time") == "19:00"
     assert str(sched.get_job("scheduled_report").trigger.fields[5]) == "19"
@@ -457,12 +405,14 @@ def _trigger(sched) -> tuple[str, str]:
 
 async def test_timezone_picker(make_update, make_context, db, sched, insert):
     query = await press(make_update, make_context, "set", scheduler=sched)
-    assert "🌍 Часовой пояс: UTC" in query.edits[0] and "set:tz" in buttons(query.markups[0])
+    assert "🔔 Когда писать: отчёт по субботам в 08:00 UTC, тихих часов нет" in query.edits[0]
+    query = await press(make_update, make_context, "set:when", scheduler=sched)
+    assert "Отчёт — по субботам в 08:00, UTC." in query.edits[0] and "set:tz" in buttons(query.markups[0])
 
     query = await press(make_update, make_context, "set:tz", scheduler=sched)
     picks = buttons(query.markups[0])
     assert picks["set:tz:UTC"] == "✅ UTC" and picks["set:tz:Europe/Moscow"] == "Москва +3"
-    assert picks["set"] == "← Настройки" and "✏️ Другой пояс…" in query.edits[0]
+    assert picks["set:when"] == "← Когда писать" and "✏️ Другой пояс…" in query.edits[0]
 
     # Nobody set the schedule: the default 08:00 is on the owner's clock, so it
     # moves to the new zone (1.20.2; it used to stay at 08:00 UTC = 11:00 Moscow).
@@ -470,7 +420,8 @@ async def test_timezone_picker(make_update, make_context, db, sched, insert):
     assert await db.get_setting("report_tz") == "Europe/Moscow"
     assert await db.get_setting("report_time") is None and await db.get_setting("report_dow") is None
     assert _trigger(sched) == ("Europe/Moscow", "8")
-    assert "✅ Часовой пояс: Москва (UTC+3)" in query.edits[0] and "по субботам, в 08:00\n" in query.edits[0]
+    assert query.edits[0].startswith("✅ Часовой пояс: Москва (UTC+3)\n\n<b>🔔 Когда писать</b>")
+    assert "Отчёт — по субботам в 08:00, Москва (UTC+3)." in query.edits[0]
     assert "в тот же момент" not in query.edits[0]
 
     query = await press(make_update, make_context, "set:time", scheduler=sched)    # the grid is in local hours
@@ -522,32 +473,39 @@ async def test_day_toggles_and_presets(make_update, make_context, db):
 
 
 async def test_short_when_unchanged_toggle(make_update, make_context, db):
+    """«Тихая неделя — одной строкой», «Коротко без изменений» until 1.35.0: its switch is on 🔔 Когда писать."""
     await db.set_setting("quiet_if_no_change", "1")
     query = await press(make_update, make_context, "set:quiet")
     assert await db.get_setting("quiet_if_no_change") == "0"
-    assert "Настройки" in query.edits[0] and query.answers[0]["text"] == "Коротко без изменений: выключено"
-    assert buttons(query.markups[0])["set:quiet"] == "⬜ Коротко без изменений"
+    assert query.edits[0].startswith("<b>🔔 Когда писать</b>")
+    assert query.answers[0]["text"] == "Тихая неделя — одной строкой: выключено"
+    assert buttons(query.markups[0])["set:quiet"] == "⬜ Тихая неделя — одной строкой"
 
 
 async def test_when_to_write_screen(make_update, make_context, db, bot):
     query = await press(make_update, make_context, "set:when")
-    assert "🔔 Когда писать" in query.edits[0] and "Тихие часы: выключены" in query.edits[0]
+    assert "🔔 Когда писать" in query.edits[0] and "Тихих часов нет: некритичное приходит сразу" in query.edits[0]
     targets = buttons(query.markups[0])
     assert targets["set:qh:23-8"] == "🌙 23:00–08:00" and targets["set:qh:off"] == "✅ 🌙 выкл"
+    assert {"set:days", "set:time", "set:tz", "set:quiet"} <= set(targets) and targets["set"] == "← Настройки"
     assert not [data for data in targets if data.startswith("set:mute")]   # «🔕 Помолчать…» is the home screen's
-    assert "«🔕 Помолчать…» на главной" in query.edits[0]
 
     query = await press(make_update, make_context, "set:qh:23-8")
     assert await db.get_setting("quiet_hours") == "23-8" and query.answers[0]["text"] == "Сохранено"
     assert buttons(query.markups[0])["set:qh:23-8"] == "✅ 🌙 23:00–08:00"
-    assert "Тихие часы: 23:00–08:00" in query.edits[0]
+    assert "Ночью с 23 до 8 некритичное ждёт до утра и приходит одной сводкой; 🔴 звонит всегда." in query.edits[0]
+    settings = await press(make_update, make_context, "set")
+    assert ", тихие часы 23–8" in settings.edits[0]
     query = await press(make_update, make_context, "set:qh:25-3")       # not offered: ignored
     assert query.edits == [] and await db.get_setting("quiet_hours") == "23-8"
 
     query = await press(make_update, make_context, "set:qh:off")
     assert await db.get_setting("quiet_hours") == "off"
     settings = await press(make_update, make_context, "set")
-    assert "🔔 Когда писать: всегда" in settings.edits[0]
+    assert ", тихих часов нет" in settings.edits[0]
+    assert [[b.text for b in row] for row in settings.markups[0].inline_keyboard] == [
+        ["🔔 Когда писать", "🗣 Язык / Language"], ["🔌 Подключения", "🩺 Проверки"],
+        ["📦 Бэкап сейчас", "🏠 Главная"]]
 
 
 # --- cookie ------------------------------------------------------------------
@@ -856,7 +814,7 @@ async def test_a_fresh_bot_says_where_to_start_and_opens_connections(make_update
     assert greeting.startswith("✅ Теперь этот бот твой") and "С чего начать:" in greeting
     assert "⏱ Сторож — после первой сети я предложу его сам" in greeting   # BOT_PRINCIPLES §6
     assert connections_screen.startswith("Начнём: выбери сеть, которую подключить первой.")
-    assert "🔌 Подключения" in connections_screen and buttons(update.message.markups[1])["conn:tg"] == "➕ Telegram"
+    assert "🔌 Подключения" in connections_screen and buttons(update.message.markups[1])["conn:tg"] == "➖ Telegram"
 
 
 async def test_a_bot_with_a_network_greets_with_the_home_screen(make_update, make_context):
