@@ -191,7 +191,9 @@ KINDS: tuple[Kind, ...] = (
         ("added to your account", "пароль для приложения", "привязали аккаунт"),
     ),
     Kind(
-        "new_login", "critical", "новый вход в аккаунт",
+        # Not a hijack sign: almost every such mail is the owner on a new phone or
+        # browser, and the mail cannot tell. 🟠, silent, like a login code.
+        "new_login", "warning", "новый вход в аккаунт",
         "В аккаунт вошли с нового устройства или из нового места.",
         "ты сам — новый телефон, браузер или VPN",
         "Если это не ты — смени пароль и заверши чужие сеансы.",
@@ -626,8 +628,8 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         marks = _marks(mail, kind, platform_id)
         if marks:
             text += "\n" + _marks_note(platform_id, marks)
-        # A critical kind (a new sign-in, a changed password) rings through quiet
-        # hours and a mute; a login code or an unrecognised mail waits for the digest.
+        # A critical kind (a changed password, a new key) rings through quiet hours
+        # and a mute; a new sign-in, a login code or an unrecognised mail waits for the digest.
         priority = Priority.CRITICAL if kind is not None and kind.level == "critical" else Priority.NORMAL
         try:
             if not await notifier.send(bot, config, db, text, priority, no_preview=True,

@@ -36,7 +36,10 @@ logger = logging.getLogger(__name__)
 CHECK_INTERVAL = timedelta(minutes=30)
 # Consecutive failed fetches before "profile unreachable" is alerted (~1.5 h).
 UNREACHABLE_AFTER = 3
-# A drop in posts/videos is alerted when it reaches both bounds.
+# A drop in posts/videos is alerted when it reaches both bounds. 🔴: a ransom
+# note in place of deleted repositories is a real hijack; but the owner hides
+# and deletes their own, so the line asks instead of saying «похоже на взлом».
+COUNT_DROP = "🔴 {platform}: {field} — было {was}, стало {now} (−{drop}), это ты?"
 COUNT_DROP_MIN_ABS = 3
 COUNT_DROP_MIN_PCT = 10.0
 SNIPPET_LEN = 120
@@ -123,8 +126,7 @@ def changes(platform: Platform, old: dict[str, str], new: dict[str, str]) -> lis
             drop = was - now
             if drop >= COUNT_DROP_MIN_ABS and drop >= math.ceil(was * COUNT_DROP_MIN_PCT / 100):
                 found.append((humanize.phrase(
-                    "🔴 {platform}: {hijack} — {field}: было {was}, стало {now} (−{drop})", platform=platform.label,
-                    hijack=humanize.phrase(HIJACK), field=field, was=was, now=now, drop=drop,
+                    COUNT_DROP, platform=platform.label, field=field, was=was, now=now, drop=drop,
                 ), ""))
     return found
 

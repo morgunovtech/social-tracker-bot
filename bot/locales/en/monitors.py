@@ -303,6 +303,8 @@ STRINGS: dict[str, str] = {
     "🟠 {platform}: новая {field}": "🟠 {platform}: new {field}",
     "🔴 {platform}: {hijack} — {field}: было {was}, стало {now} (−{drop})":
         "🔴 {platform}: {hijack} — {field}: was {was}, now {now} (−{drop})",
+    "🔴 {platform}: {field} — было {was}, стало {now} (−{drop}), это ты?":
+        "🔴 {platform}: {field} — was {was}, now {now} (−{drop}), was it you?",
     "✅ {label}: профиль снова доступен": "✅ {label}: the profile is reachable again",
     (
         "🔴 {label}: профиль не читается {n} {checks} подряд — "

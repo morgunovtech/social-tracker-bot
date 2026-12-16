@@ -163,12 +163,14 @@ def test_lookalike_domain_is_not_trusted():
 
 def test_alert_text_has_advice_and_recovery_link():
     text, kind, network, platform_id = describe(_mail("no-reply@accounts.google.com", "New sign-in on Windows"))
-    assert text.startswith("🔴 Google: похоже на взлом — новый вход в аккаунт\n«New sign-in on Windows»")
-    assert "https://g.co/recover" in text and platform_id == "youtube"
+    assert text.startswith("🟠 Google: новый вход в аккаунт\n«New sign-in on Windows»")
+    assert "Если это не ты — смени пароль" in text and platform_id == "youtube"
+    text, *_ = describe(_mail("no-reply@accounts.google.com", "Your password was changed"))
+    assert text.startswith("🔴 Google: похоже на взлом — пароль изменён") and "https://g.co/recover" in text
 
 
 def test_links_in_the_subject_are_defanged():
-    text, *_ = describe(_mail("no-reply@accounts.google.com", "New sign-in: verify at https://evil.example/login"))
+    text, *_ = describe(_mail("no-reply@accounts.google.com", "Password changed: verify at https://evil.example/login"))
     assert "hxxps://evil[.]example/login" in text and "https://evil" not in text
     assert "https://g.co/recover" in text                  # our own recovery link stays clickable
 
@@ -275,18 +277,20 @@ async def test_alert_ack_and_no_duplicate_on_redelivery(bot, mail_config, db, wo
     assert len(bot.messages) == 1 and worker["acked"] == ["evt:1"]
 
 
-async def test_a_sign_in_rings_a_login_code_waits(bot, mail_config, db, worker):
+async def test_a_password_change_rings_a_sign_in_and_a_login_code_wait(bot, mail_config, db, worker):
     await notifier.set_mute(db, timedelta(hours=1))
     worker["events"] += [
-        {"id": "evt:1", "from": "no-reply@accounts.google.com", "subject": "Security alert",
-         "text": "New sign-in on Windows"},
+        {"id": "evt:1", "from": "no-reply@accounts.google.com", "subject": "Your password was changed", "text": ""},
         {"id": "evt:2", "from": "security@mail.instagram.com", "subject": "123456 is your Instagram code", "text": ""},
+        # Every sign-in from a new browser sends one: the owner, nearly always (1.34.0).
+        {"id": "evt:3", "from": "no-reply@accounts.google.com", "subject": "Security alert",
+         "text": "New sign-in on Windows"},
     ]
-    assert await _check(bot, mail_config, db) == 2
-    assert bot.silent == [False] and bot.messages[0].startswith("🔴 Google: похоже на взлом — новый вход")
-    (held,) = await db.peek_notifications()
-    assert held["text"].startswith("🟠 Instagram: пришёл код входа")
-    assert sorted(worker["acked"]) == ["evt:1", "evt:2"]              # queued counts as handled
+    assert await _check(bot, mail_config, db) == 3
+    assert bot.silent == [False] and bot.messages[0].startswith("🔴 Google: похоже на взлом — пароль изменён")
+    held = [row["text"].split("\n", 1)[0] for row in await db.peek_notifications()]
+    assert held == ["🟠 Instagram: пришёл код входа", "🟠 Google: новый вход в аккаунт"]
+    assert sorted(worker["acked"]) == ["evt:1", "evt:2", "evt:3"]     # queued counts as handled
 
 
 async def test_unrecognized_mail_is_not_realerted_and_stays_out_of_events(bot, mail_config, db, worker):

@@ -479,7 +479,7 @@ async def test_behaviour_notice(config, db, monkeypatch):
     items["monitor:followers"]["value"] = False
     del items["monitor:hygiene"]
     del items["mail:login_code"]
-    items["mail:new_login"]["value"] = "warning"
+    items["mail:new_login"]["value"] = "critical"
     for th in behavior.THRESHOLDS:
         items[f"threshold:{th.key}"]["value"] = -1
     await db.set_setting(behavior.SNAPSHOT_KEY, json.dumps(snapshot))
