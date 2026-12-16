@@ -143,6 +143,40 @@ async def test_new_failure_before_recovery_delivery_keeps_the_first_outage(bot, 
     assert "30 мин" in bot.messages[-1]
 
 
+@pytest.mark.parametrize("worker", [True, False])
+async def test_a_later_outage_reports_its_own_length(bot, config, db, monkeypatch, worker):
+    now = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    source = mail if worker else mailbox
+    monkeypatch.setattr(source, "utcnow", lambda: now)
+    cfg = dataclasses.replace(config, mailbox_address="reader@example.test")
+    real_send = notifier.send
+
+    async def refused(*args, **kwargs):
+        return False
+
+    async def poll(fail=False):
+        if worker:
+            await mail._track_reachability(bot, cfg, db, "HTTP 500" if fail else None)
+        else:
+            await mailbox._track(bot, cfg, db, mailbox.MailboxError(mailbox.NETWORK) if fail else None)
+
+    # Outage A (30 min): neither its alert nor its recovery gets through.
+    monkeypatch.setattr(notifier, "send", refused)
+    for _ in range(mail.UNREACHABLE_AFTER):
+        await poll(True)
+        now += mail.POLL_INTERVAL
+    await poll()
+    # Outage B (60 min): its alert gets through.
+    monkeypatch.setattr(notifier, "send", real_send)
+    now += timedelta(hours=2)
+    for _ in range(2 * mail.UNREACHABLE_AFTER):
+        await poll(True)
+        now += mail.POLL_INTERVAL
+    await poll()
+    assert len(bot.messages) == 2 and bot.messages[-1].startswith("✅")
+    assert "1 ч" in bot.messages[-1] and "30 мин" not in bot.messages[-1]
+
+
 async def test_restore_excludes_mail_delivery_state(db, tmp_path):
     source = Database(str(tmp_path / "old.db"))
     await source.init()

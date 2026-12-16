@@ -550,10 +550,13 @@ async def send_transition(bot: Bot, config: Config, db: Database, key: str, text
             text = t("⚠️ Предупреждение о сбое почты не дошло вовремя.") + "\n" + text
     elif state == "1":
         return
-    elif not state:
-        # A new outage: a frozen interval left by a reset belongs to no notice.
+    else:
+        # An outage alert is due, so the series is failing: a frozen interval
+        # belongs to an earlier outage whose recovery never went out. The
+        # recovery after this alert describes this outage.
         await db.set_setting(_outage_key(key), "")
-        await db.set_setting(key, "pending")
+        if not state:
+            await db.set_setting(key, "pending")
     try:
         accepted = await notifier.send(bot, config, db, text, priority, actions=actions, monitor="mail")
     except Exception:
