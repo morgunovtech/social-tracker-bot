@@ -362,3 +362,10 @@ def test_event_lines_stop_at_the_limit_and_count_the_rest():
     events = [{"detail": "", "platform": f"Сеть {i}"} for i in range(12)]
     found = summary.event_lines(events, limit=8)
     assert len(found) == 9 and found[-1] == "…и ещё 4"
+
+
+def test_event_lines_stop_at_a_character_budget():
+    """A mail's line can carry a 250-character sender domain: the count of kinds alone does not bound the message."""
+    events = [{"detail": "", "platform": f"{i}" + "x" * 250} for i in range(16)]
+    found = summary.event_lines(events, limit=40, chars=2000)
+    assert sum(len(line) for line in found) < 2100 and found[-1].startswith("…и ещё ")

@@ -191,21 +191,27 @@ async def _reputation(db: Database, config: Config, week: tuple[date, date]) -> 
 
 
 EVENT_LINES_MAX = 8      # the report is one Telegram message: 4096 characters
+EVENT_CHARS_MAX = 2000   # and a mail's line can carry a sender's domain of 250 characters
 
 
-def event_lines(events: list, limit: int = EVENT_LINES_MAX) -> list[str]:
+def event_lines(events: list, limit: int = EVENT_LINES_MAX, chars: int = EVENT_CHARS_MAX) -> list[str]:
     """The security mails and profile changes, a line per kind and network with
     how many times, 🔴 first, whole (security_log.brief): the report's
-    🛡 section and the 🛡 Безопасность screen. Past `limit` kinds, one line
-    says how many events are left. Plain text, not escaped."""
+    🛡 section and the 🛡 Безопасность screen. Past `limit` kinds or `chars`
+    characters, one line says how many events are left. Plain text, not escaped."""
     counted: dict[str, int] = {}
     for event in events:                                  # the newest first: dicts keep that order
         text = security_log.brief(event["detail"]) or event["platform"]      # a mail with no words still counts
         counted[text] = counted.get(text, 0) + 1
     ranked = sorted(counted.items(), key=lambda kv: not kv[0].startswith(CRITICAL))
-    lines = [text if n == 1 else t("{what} — {n} {times}").format(what=text, n=n, times=plural(n, "раз", "раза", "раз"))
-             for text, n in ranked[:limit]]
-    rest = sum(n for _, n in ranked[limit:])
+    lines, used, rest = [], 0, 0
+    for text, n in ranked:
+        line = text if n == 1 else t("{what} — {n} {times}").format(what=text, n=n, times=plural(n, "раз", "раза", "раз"))
+        if rest or len(lines) >= limit or used + len(line) > chars:   # 🔴 first: what is cut is the tail
+            rest += n
+            continue
+        lines.append(line)
+        used += len(line) + 1
     if rest:
         lines.append(t("…и ещё {n}").format(n=rest))
     return lines
