@@ -577,7 +577,8 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
             handled.add(mail.id)
             continue
         # A sign is kept with its time before the alert goes out: the next mail
-        # of the account adds up with it (bot/hijack.py). A retried send finds its row by uid.
+        # of the account adds up with it (bot/hijack.py). A retried send finds its row by uid
+        # and gives it this attempt's verdict, so the button labels what this alert says.
         signal = signal_of(mail)
         verdict, mine = None, None
         if signal is not None:
@@ -597,6 +598,8 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
             continue
         sent += 1
         handled.add(mail.id)
+        if loud:
+            await db.mark_signal_shown(mine)
         # Every handled mail is logged, so none is alerted twice; "info" ones
         # (unrecognized, Gmail's confirmation) stay out of the events of 🛡 Безопасность.
         # The log keeps the headline before translation (bot/security_log.py).

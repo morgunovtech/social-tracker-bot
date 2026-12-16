@@ -27,14 +27,29 @@ from bot.humanize import Phrase, phrase
 from bot.i18n import t
 from bot.monitors import CRITICAL, HIJACK, WARNING, level_icon
 from bot.monitors.mail import KINDS, MAIL_ASK
-from bot.monitors.profile import COUNT_DROP, LINK_ADDED
+from bot.monitors.profile import COUNT_DROP, LINK_ADDED, QUIETED
 from bot.platforms import PLATFORMS
 from bot.platforms.base import STATE
+
+
+def _quieted(stored: Phrase | None) -> Phrase | None:
+    """The line inside a 🔴 change the owner's «✅ Это я» quieted (profile.QUIETED)."""
+    if stored is None or stored.get("key") != QUIETED:
+        return None
+    params = stored.get("params")
+    inner = params.get("line") if isinstance(params, dict) else None
+    return inner if isinstance(inner, dict) else None
+
+
+def _quiet(text: str) -> str:
+    return WARNING + text[len(CRITICAL):] if text.startswith(CRITICAL) else text
 
 
 def line(detail: str | None) -> str:
     """The first line of a logged event in the chat language."""
     stored = humanize.load(detail)
+    if (inner := _quieted(stored)) is not None:
+        return _quiet(line(humanize.dump(inner)))
     if stored is not None:
         return humanize.headline(humanize.render(current(stored)))
     first = humanize.headline(detail or "")
@@ -67,6 +82,8 @@ def brief(detail: str | None) -> str:
     changes of one field are one line with a count and none is cut in the
     middle. The quotes stay on 🛡 Безопасность."""
     stored = humanize.load(detail)
+    if (inner := _quieted(stored)) is not None:
+        return _quiet(brief(humanize.dump(inner)))
     if stored is None:
         stored = legacy(humanize.headline(detail or ""))
         if stored is None:

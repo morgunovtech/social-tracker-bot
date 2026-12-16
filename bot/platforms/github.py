@@ -35,6 +35,7 @@ WEB = "https://github.com"
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
 # Repositories read in pages of 100; an account with more than this many pages is not read.
 MAX_PAGES = 5
+PER_PAGE = 100     # GitHub's largest page
 
 # A badge on the profile page: <a href="/login?achievement=pull-shark&amp;tab=achievements" …>
 # <img … alt="Achievement: Pull Shark" …><span … achievement-tier-label …>x3</span></a>.
@@ -67,18 +68,34 @@ ACCOUNT_SCOPES = {"ssh_keys": "read:public_key", "emails": "user:email", "two_fa
 ACCOUNT_READ_KEY = "github_account_read"
 
 
-async def _private(session: aiohttp.ClientSession, config, path: str):
+async def _private(session: aiohttp.ClientSession, config, path: str, page: int = 1):
     """GitHub REST with the owner's token: the JSON, or None — not answered,
     or the token lacks the scope (403/404 then, every check: not worth a warning)."""
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "social-tracker-bot",
                "Authorization": f"Bearer {config.github_token}"}
+    params = {"per_page": str(PER_PAGE), "page": str(page)}
     try:
-        async with session.get(API + path, params={"per_page": "100"}, headers=headers, timeout=_TIMEOUT) as resp:
+        async with session.get(API + path, params=params, headers=headers, timeout=_TIMEOUT) as resp:
             if resp.status == 200:
                 return await resp.json()
             logger.info("GitHub %s with the token: HTTP %d", path, resp.status)
     except Exception as e:
         logger.warning("GitHub %s: %s", path, type(e).__name__)
+    return None
+
+
+async def _private_list(session: aiohttp.ClientSession, config, path: str) -> list | None:
+    """Every page of a list read with the owner's token; None when a page did
+    not come or the list is longer than MAX_PAGES — an unknown, never a
+    shorter list (a key past the first page is a key all the same)."""
+    found: list = []
+    for page in range(1, MAX_PAGES + 1):
+        data = await _private(session, config, path, page)
+        if not isinstance(data, list):
+            return None
+        found += data
+        if len(data) < PER_PAGE:
+            return found
     return None
 
 
@@ -94,12 +111,12 @@ async def account(session: aiohttp.ClientSession, config) -> dict[str, str]:
     fields: dict[str, str] = {}
     if isinstance(me.get("two_factor_authentication"), bool):
         fields["two_factor"] = "on" if me["two_factor_authentication"] else "off"
-    keys = await _private(session, config, "/user/keys")
+    keys = await _private_list(session, config, "/user/keys")
     if isinstance(keys, list):
         fields["ssh_keys"] = json.dumps(
             {str(k["id"]): str(k.get("title") or "") for k in keys if isinstance(k, dict) and "id" in k},
             ensure_ascii=False, sort_keys=True)
-    emails = await _private(session, config, "/user/emails")
+    emails = await _private_list(session, config, "/user/emails")
     if isinstance(emails, list):
         fields["emails"] = json.dumps(
             {str(e["email"]).lower(): bool(e.get("primary")) for e in emails if isinstance(e, dict) and e.get("email")},

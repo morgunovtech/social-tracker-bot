@@ -74,8 +74,11 @@ CREATE TABLE IF NOT EXISTS security_events (
 # key by mail and by the API is one «new_key»), so a fact told twice is not
 # two signs. level is what the alert said: hijack (two signs within the
 # window), ask (one strong sign: «это ты?») or warning (🟠). label is the
-# owner's word from «✅ Это я» ('mine'); partners are the ids of the signs a
-# hijack alert combined, labelled with it. uid dedups a retried send.
+# owner's word from «✅ Это я» ('mine'), labeled_at when it was given;
+# partners are the uids of the signs a hijack alert combined (a JSON list:
+# uids, not ids, so a backup merged into another database keeps them right),
+# labelled with it. shown — the alert carrying this row's «✅ Это я» went out:
+# the false-alarm rate counts those. uid dedups a retried send.
 _CREATE_SIGNALS = """
 CREATE TABLE IF NOT EXISTS signals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -85,8 +88,9 @@ CREATE TABLE IF NOT EXISTS signals (
     strong INTEGER NOT NULL DEFAULT 0,
     title TEXT NOT NULL DEFAULT '',
     level TEXT NOT NULL DEFAULT '',
-    partners TEXT NOT NULL DEFAULT '',
+    partners TEXT NOT NULL DEFAULT '[]',
     label TEXT NOT NULL DEFAULT '',
+    shown INTEGER NOT NULL DEFAULT 0,
     labeled_at TIMESTAMP,
     occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -525,8 +529,10 @@ class Database:
                     await db.execute(
                         """
                         INSERT OR IGNORE INTO signals
-                            (uid, account, kind, strong, title, level, partners, label, labeled_at, occurred_at)
-                        SELECT uid, account, kind, strong, title, level, partners, label, labeled_at, occurred_at
+                            (uid, account, kind, strong, title, level, partners, label, labeled_at, shown,
+                             occurred_at)
+                        SELECT uid, account, kind, strong, title, level, partners, label, labeled_at, shown,
+                               occurred_at
                         FROM backup.signals
                         """
                     )
@@ -721,16 +727,37 @@ class Database:
     # --- hijack signals (bot/hijack.py) -----------------------------------
 
     async def add_signal(self, uid: str, account: str, kind: str, strong: bool, title: str, level: str,
-                         partners: list[int], at: datetime | None = None) -> dict:
-        """Keep a sign — or, for a uid kept before (a send retried after a
-        failure), return the row it already has."""
+                         partners: list[str], at: datetime | None = None) -> dict:
+        """Keep a sign. A uid kept before (a send retried after a failure)
+        keeps its time and the owner's label and takes the verdict of this
+        attempt, so the «✅ Это я» it carries labels what the alert says."""
         stamp = (at or utcnow()).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         await self._run(
-            "INSERT OR IGNORE INTO signals (uid, account, kind, strong, title, level, partners, occurred_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (uid, account, kind, int(strong), title, level, ",".join(map(str, partners)), stamp),
+            "INSERT INTO signals (uid, account, kind, strong, title, level, partners, occurred_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(uid) DO UPDATE SET level = excluded.level, partners = excluded.partners "
+            "WHERE signals.label = ''",
+            (uid, account, kind, int(strong), title, level, json.dumps(partners), stamp),
         )
         return await self._row("SELECT * FROM signals WHERE uid = ?", (uid,))
+
+    async def signal_ids(self, uids: list[str]) -> list[int]:
+        if not uids:
+            return []
+        rows = await self._rows(f"SELECT id FROM signals WHERE uid IN ({','.join('?' * len(uids))})", tuple(uids))
+        return [r["id"] for r in rows]
+
+    async def mark_signal_shown(self, signal_id: int) -> None:
+        await self._run("UPDATE signals SET shown = 1 WHERE id = ?", (signal_id,))
+
+    async def mine_since(self, account: str, since: datetime) -> list[dict]:
+        """The account's signs the owner marked «✅ Это я» from since on, the latest mark last."""
+        stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        return await self._rows(
+            "SELECT * FROM signals WHERE account = ? AND label = 'mine' AND labeled_at >= ? "
+            "ORDER BY labeled_at ASC, id ASC",
+            (account, stamp),
+        )
 
     async def signal(self, signal_id: int) -> dict | None:
         return await self._row("SELECT * FROM signals WHERE id = ?", (signal_id,))
@@ -753,12 +780,12 @@ class Database:
         )
 
     async def alarm_counts(self, since: datetime) -> tuple[int, int]:
-        """(🔴 hijack and «это ты?» alerts from since on, how many of them the
-        owner marked «✅ Это я»)."""
+        """(🔴 hijack and «это ты?» alerts sent from since on — one row per
+        alert, the one its «✅ Это я» carries —, how many the owner marked)."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         row = await self._row(
             "SELECT COUNT(*) AS n, SUM(label = 'mine') AS mine FROM signals "
-            "WHERE level IN ('hijack', 'ask') AND occurred_at >= ?",
+            "WHERE shown = 1 AND level IN ('hijack', 'ask') AND occurred_at >= ?",
             (stamp,),
         )
         return (row["n"] or 0, row["mine"] or 0) if row else (0, 0)

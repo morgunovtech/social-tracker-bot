@@ -41,7 +41,7 @@ async def test_two_signs_within_the_window_add_up(db):
     await _add(db, "a", _sign("new_login", False, title="новый вход в аккаунт"), 30)
     verdict, row = await _add(db, "b", _sign("password_changed", True), 0)
     assert verdict.level == hijack.HIJACK and [p["uid"] for p in verdict.partners] == ["a"]
-    assert row["level"] == hijack.HIJACK and row["partners"] == str(verdict.partners[0]["id"])
+    assert row["level"] == hijack.HIJACK and hijack.partner_uids(row) == ["a"]
     head = humanize.render(hijack.hijack_headline(_sign("password_changed", True), verdict, NOW))
     assert head == "🔴 GitHub: похоже на взлом — новый вход в аккаунт, через 30 мин пароль изменён"
 
@@ -81,14 +81,51 @@ async def test_mine_quiets_the_same_sign_and_breaks_the_pair(db):
     _, login = await _add(db, "a", _sign("new_login", False), 120)
     verdict, row = await _add(db, "b", _sign("password_changed", True), 60)
     assert verdict.level == hijack.HIJACK
-    await hijack.label_mine(db, row["id"])                     # the alert and its partner are the owner's
+    await db.mark_signal_shown(row["id"])                      # the alert went out
+    await hijack.label_mine(db, row["id"], NOW - timedelta(minutes=30))   # the alert and its partner are the owner's
     again, _ = await _add(db, "c", _sign("password_changed", True), 0)
     assert again.level == hijack.WARNING and again.mine["uid"] == "b"
-    assert "такое же событие 1 ч назад" in hijack.mine_note(again.mine, NOW)
+    assert "такое же событие 30 мин назад" in hijack.mine_note(again.mine, NOW)   # from the tap
     assert (await db.signal(login["id"]))["label"] == hijack.MINE
     assert await hijack.false_alarms(db, NOW) == (1, 1)        # one 🔴, marked as the owner's
     assert hijack.stats_line(1, 1) == "Тревоги за 90 дн.: 1, из них «✅ Это я» — 1"
     assert hijack.stats_line(0, 0) == ""
+
+
+async def test_the_quiet_runs_a_day_from_the_tap_not_from_the_sign(db):
+    _, row = await _add(db, "a", _sign("password_changed", True), 23 * 60)
+    await hijack.label_mine(db, row["id"], NOW)                # tapped 23 h after the sign
+    later = NOW + timedelta(hours=2)
+    verdict = await hijack.decide(db, _sign("password_changed", True), "b", later)
+    assert verdict.level == hijack.WARNING and verdict.mine["uid"] == "a"
+    verdict = await hijack.decide(db, _sign("password_changed", True), "c", NOW + timedelta(hours=25))
+    assert verdict.level == hijack.ASK
+
+
+async def test_a_retry_takes_its_attempts_verdict_and_keeps_its_time(db):
+    first, row = await _add(db, "b", _sign("password_changed", True), 10)
+    assert first.level == hijack.ASK and hijack.partner_uids(row) == []
+    await _add(db, "a", _sign("new_login", False, title="новый вход в аккаунт"), 5)
+    signal = _sign("password_changed", True)
+    verdict = await hijack.decide(db, signal, "b", NOW)        # the first send failed: tried again
+    retried = await hijack.record(db, "b", signal, verdict, NOW)
+    assert retried["id"] == row["id"] and retried["occurred_at"] == row["occurred_at"]
+    assert verdict.level == hijack.HIJACK and retried["level"] == hijack.HIJACK
+    assert hijack.partner_uids(retried) == ["a"]               # the button labels what the alert says
+
+
+async def test_a_backup_merged_into_another_database_keeps_the_pairs(db, tmp_path):
+    from bot.db import Database
+    _, login = await _add(db, "a", _sign("new_login", False, title="новый вход в аккаунт"), 30)
+    _, pair = await _add(db, "b", _sign("password_changed", True), 0)
+    other = Database(str(tmp_path / "other.db"))
+    await other.init()
+    await other.add_signal("x", "linkedin", "new_login", False, "", hijack.WARNING, [], NOW)   # takes id 1 there
+    await other.restore_from(db._db_path)
+    merged = (await other.signal_ids(["b"]))[0]
+    await hijack.label_mine(other, merged)
+    labels = {uid: (await other.signal((await other.signal_ids([uid]))[0]))["label"] for uid in ("a", "b", "x")}
+    assert labels == {"a": hijack.MINE, "b": hijack.MINE, "x": ""}
 
 
 def test_every_red_carries_steps_and_a_page_only_where_one_opened():
@@ -135,19 +172,23 @@ async def test_a_quieted_sign_comes_without_the_button(bot, config, db):
 @pytest.fixture
 async def api():
     state = {"login": "morgunovtech", "two_factor_authentication": True, "keys": [{"id": 1, "title": "laptop"}],
-             "emails": [{"email": "me@example.com", "primary": True}], "deny": set(), "auth": []}
+             "emails": [{"email": "me@example.com", "primary": True}], "deny": set(), "auth": [], "paths": []}
 
     async def user(request):
         state["auth"].append(request.headers.get("Authorization"))
+        state["paths"].append(request.path)
         if "/user" in state["deny"]:
             return web.json_response({}, status=401)
-        return web.json_response({"login": state["login"], "two_factor_authentication": state["two_factor_authentication"]})
+        # Only the fields state has: a fine-grained token's /user has no two_factor_authentication.
+        return web.json_response({k: state[k] for k in ("login", "two_factor_authentication") if k in state})
 
     async def listing(request):
         name = request.path.rsplit("/", 1)[1]
+        state["paths"].append(f"{request.path}?page={request.query.get('page')}")
         if request.path in state["deny"]:
             return web.json_response({"message": "Not Found"}, status=404)
-        return web.json_response(state[name])
+        size, page = int(request.query.get("per_page", "30")), int(request.query.get("page", "1"))
+        return web.json_response(state[name][(page - 1) * size:page * size])
 
     app = web.Application()
     app.router.add_get("/user", user)
@@ -180,6 +221,16 @@ async def test_what_the_token_cannot_read_is_left_out(api, config):
     del api["two_factor_authentication"]                     # a fine-grained token: no field
     async with aiohttp.ClientSession() as session:
         assert await github.account(session, _cfg(config)) == {}
+    # The login matched: the lists were asked for and refused, nothing was read from /user either.
+    assert api["paths"] == ["/user", "/user/keys?page=1", "/user/emails?page=1"]
+
+
+async def test_a_list_longer_than_a_page_is_read_whole(api, config):
+    api["keys"] = [{"id": i, "title": f"k{i}"} for i in range(1, 151)]
+    async with aiohttp.ClientSession() as session:
+        fields = await github.account(session, _cfg(config))
+    assert len(json.loads(fields["ssh_keys"])) == 150
+    assert "/user/keys?page=2" in api["paths"] and "/user/keys?page=3" not in api["paths"]
 
 
 async def test_a_token_of_another_login_or_none_reads_nothing(api, config):
@@ -228,6 +279,36 @@ async def test_a_key_and_a_new_address_in_one_check_are_a_hijack(bot, config, db
     assert "Что делать сейчас:" in bot.messages[0] and "github.com/password_reset" in bot.messages[0]
     assert "✅ Это я" in [b.text for r in bot.markups[0].inline_keyboard for b in r]
     assert "hijack" in {e["kind"] for e in await db.recent_events()}
+    assert await hijack.false_alarms(db) == (1, 0)              # two signs, one alert
+
+
+async def test_the_same_change_made_again_is_a_new_sign_and_a_quieted_one_is_logged_orange(bot, config, db,
+                                                                                          monkeypatch):
+    from bot import security_log
+    platform = github.GitHub()
+    snapshots = iter([{"name": "S", "two_factor": state} for state in ("on", "off", "on", "off")])
+
+    async def fetch(self, ctx):
+        return next(snapshots)
+
+    monkeypatch.setattr(github.GitHub, "fetch_profile", fetch)
+    monkeypatch.setattr(profile.platforms, "enabled", lambda config: [platform])
+    cfg = _cfg(config)
+    bot = FakeBot()
+    await profile.check(bot, cfg, db, None)                       # baseline: 2FA on
+    assert await profile.check(bot, cfg, db, None) == 1           # off: «это ты?»
+    assert bot.messages[0].startswith("🔴 GitHub: двухфакторная защита выключена, это ты?")
+    (first,) = await db.signals_since("github", NOW - timedelta(hours=1))
+    await hijack.label_mine(db, first["id"])                      # «✅ Это я»: I am changing it
+    await profile.check(bot, cfg, db, None)                       # on again: nothing to say
+    assert await profile.check(bot, cfg, db, None) == 1           # off again: a new sign, quieted
+    rows = await db.signals_since("github", NOW - timedelta(hours=1))
+    assert len(rows) == 2 and rows[1]["uid"] != first["uid"] and rows[1]["level"] == hijack.WARNING
+    assert bot.messages[-1].startswith("🟠 GitHub: двухфакторная защита выключена") and bot.silent[-1]
+    logged = [e for e in await db.recent_events() if e["kind"] == "profile"]
+    assert security_log.line(logged[0]["detail"]).startswith("🟠 GitHub: двухфакторная защита выключена")
+    assert security_log.line(logged[1]["detail"]).startswith("🔴 GitHub: двухфакторная защита выключена")
+    assert security_log.brief(logged[0]["detail"]) == "🟠 GitHub: двухфакторная защита выключена"
 
 
 async def test_the_security_screen_shows_the_false_alarm_rate(db, config):
@@ -235,4 +316,6 @@ async def test_the_security_screen_shows_the_false_alarm_rate(db, config):
     assert "Тревоги за" not in (await ui.security(db, config)).text      # none yet: no line
     _, row = await _add(db, "a", _sign("password_changed", True), 0)
     await hijack.label_mine(db, row["id"])
+    assert "Тревоги за" not in (await ui.security(db, config)).text      # a send that failed is no alarm
+    await db.mark_signal_shown(row["id"])
     assert "Тревоги за 90 дн.: 1, из них «✅ Это я» — 1" in (await ui.security(db, config)).text

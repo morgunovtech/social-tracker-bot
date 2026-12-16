@@ -17,8 +17,8 @@ time per account (the signals table), and the alert it gets is decided here:
 The same fact reported twice (a new key by mail and by the GitHub API, two
 mails about one changed password) is one sign: signs of the same kind never
 add up. A sign the owner marked «✅ Это я» leaves the window, and the same
-kind of the same account for MINE_QUIET after it comes as 🟠 — the owner is
-in the middle of changing it. The labels make the false-alarm rate that
+kind of the same account for MINE_QUIET after the mark comes as 🟠 — the
+owner is in the middle of changing it. The labels make the false-alarm rate that
 🛡 Безопасность shows.
 
 Every 🔴 carries what to do now: the account's recovery page and three steps
@@ -27,6 +27,7 @@ Every 🔴 carries what to do now: the account's recovery page and three steps
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -65,9 +66,9 @@ class Verdict:
     mine: dict | None = None                              # the «✅ Это я» that quiets this sign
 
 
-def _at(row: dict) -> datetime | None:
+def _at(row: dict, column: str = "occurred_at") -> datetime | None:
     try:
-        return parse_utc(row["occurred_at"])
+        return parse_utc(row[column])
     except (ValueError, TypeError, KeyError):
         return None
 
@@ -75,16 +76,17 @@ def _at(row: dict) -> datetime | None:
 async def decide(db: Database, signal: Signal, uid: str, now: datetime | None = None) -> Verdict:
     """What alert this sign gets, from the account's signs before it."""
     now = now or utcnow()
-    rows = [r for r in await db.signals_since(signal.account, now - MINE_QUIET) if r["uid"] != uid]
     if signal.kind in ALONE:
         return Verdict(HIJACK)
-    mine = next((r for r in reversed(rows) if r["kind"] == signal.kind and r["label"] == MINE), None)
+    # The quiet runs from the owner's tap, however old the sign tapped.
+    marked = [r for r in await db.mine_since(signal.account, now - MINE_QUIET) if r["uid"] != uid]
+    mine = next((r for r in reversed(marked) if r["kind"] == signal.kind), None)
     if mine is not None:
         return Verdict(WARNING, mine=mine)
+    rows = [r for r in await db.signals_since(signal.account, now - WINDOW) if r["uid"] != uid]
     partners = [
         r for r in rows
-        if r["kind"] != signal.kind and r["label"] != MINE and (at := _at(r)) is not None and at >= now - WINDOW
-        and (signal.strong or r["strong"])
+        if r["kind"] != signal.kind and r["label"] != MINE and (signal.strong or r["strong"])
     ]
     if partners:
         return Verdict(HIJACK, partners)
@@ -94,16 +96,24 @@ async def decide(db: Database, signal: Signal, uid: str, now: datetime | None = 
 async def record(db: Database, uid: str, signal: Signal, verdict: Verdict, now: datetime | None = None) -> dict:
     """Keep the sign with the alert it got; the row's id is what «✅ Это я» carries."""
     return await db.add_signal(uid, signal.account, signal.kind, signal.strong, humanize.dump(signal.title),
-                               verdict.level, [r["id"] for r in verdict.partners], now)
+                               verdict.level, [r["uid"] for r in verdict.partners], now)
 
 
-async def label_mine(db: Database, signal_id: int) -> dict | None:
+def partner_uids(row: dict) -> list[str]:
+    try:
+        uids = json.loads(row.get("partners") or "[]")
+    except (ValueError, TypeError):
+        return []
+    return [str(u) for u in uids] if isinstance(uids, list) else []
+
+
+async def label_mine(db: Database, signal_id: int, now: datetime | None = None) -> dict | None:
     """«✅ Это я»: the sign — and the signs its hijack alert added up — are the owner's."""
     row = await db.signal(signal_id)
     if row is None:
         return None
-    ids = [row["id"], *(int(i) for i in row["partners"].split(",") if i)]
-    await db.label_signals(ids, MINE)
+    ids = [row["id"], *await db.signal_ids(partner_uids(row))]
+    await db.label_signals(ids, MINE, now)
     return row
 
 
@@ -165,7 +175,7 @@ def hijack_explanation(signal: Signal, verdict: Verdict) -> Explanation:
 def mine_note(mine: dict, now: datetime | None = None) -> str:
     """The line under a 🟠 sign quieted by «✅ Это я»: how long ago the same
     sign of this account was marked (no clock time: the chat's zone is not here)."""
-    at = _at(mine) or (now or utcnow())
+    at = _at(mine, "labeled_at") or _at(mine) or (now or utcnow())
     ago = humanize.render(duration(((now or utcnow()) - at).total_seconds() / 60))
     return t("Похоже на твоё: такое же событие {ago} назад ты отметил «✅ Это я», поэтому без звука.").format(ago=ago)
 

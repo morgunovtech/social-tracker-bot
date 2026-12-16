@@ -258,10 +258,12 @@ FACT_TITLES = {
 }
 
 
-def signals(platform: Platform, found: list[Change]) -> list[tuple[hijack.Signal, str]]:
+def signals(platform: Platform, found: list[Change], generation: int = 0) -> list[tuple[hijack.Signal, str]]:
     """The signs of one check, each with its uid: the changes of the profile
-    are one sign, each account fact its own. The uid is made of the lines,
-    so a send retried after a failure keeps the same sign."""
+    are one sign, each account fact its own. The uid is made of the lines and
+    the generation — the number of checks with changes so far, moved on once
+    the baseline is saved —, so a send retried after a failure keeps the same
+    sign, and the same change made again later (2FA off, on, off) is a new one."""
     groups: dict[str, list[Change]] = {}
     for change in found:
         groups.setdefault(change.fact, []).append(change)
@@ -271,16 +273,16 @@ def signals(platform: Platform, found: list[Change]) -> list[tuple[hijack.Signal
             "\n".join(humanize.dump(c.line) for c in items).encode(), usedforsecurity=False).hexdigest()[:12]
         signal = hijack.Signal(platform.id, platform.label, fact, any(c.strong for c in items),
                                humanize.phrase(FACT_TITLES[fact]))
-        result.append((signal, f"profile:{platform.id}:{fact}:{digest}"))
+        result.append((signal, f"profile:{platform.id}:{generation}:{fact}:{digest}"))
     return result
 
 
-async def _verdicts(db: Database, platform: Platform, found: list[Change], now: datetime
+async def _verdicts(db: Database, platform: Platform, found: list[Change], now: datetime, generation: int = 0
                     ) -> list[tuple[hijack.Signal, hijack.Verdict, dict]]:
     """Decide and keep each sign of the check in turn: a key and an address
     added in one check add up like two mails do."""
     result = []
-    for signal, uid in signals(platform, found):
+    for signal, uid in signals(platform, found, generation):
         verdict = await hijack.decide(db, signal, uid, now)
         row = await hijack.record(db, uid, signal, verdict, now)
         result.append((signal, verdict, row))
@@ -288,6 +290,13 @@ async def _verdicts(db: Database, platform: Platform, found: list[Change], now: 
 
 
 _RANK = {hijack.HIJACK: 2, hijack.ASK: 1, hijack.WARNING: 0}
+# A 🔴 line the owner's «✅ Это я» quieted, as the log keeps it: the security
+# log draws it 🟠 (bot/security_log.py), as the alert did.
+QUIETED = "{line}"
+
+
+def generation_key(platform_id: str) -> str:
+    return f"profile_signal_gen_{platform_id}"
 
 
 def checked_key(platform_id: str) -> str:
@@ -344,9 +353,10 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         priority = Priority.CRITICAL if parts else Priority.NORMAL
         found = changes(platform, baseline, current) if current is not None and baseline is not None else []
         lines = [humanize.render(c.line) + c.more for c in found]
-        mine, logged = None, None
+        mine, logged, quieted = None, None, False
+        generation = int(await db.get_setting(generation_key(platform.id)) or "0")
         if lines:
-            decided = await _verdicts(db, platform, found, now)
+            decided = await _verdicts(db, platform, found, now, generation)
             signal, verdict, row = max(decided, key=lambda d: _RANK[d[1].level])
             if verdict.level == hijack.HIJACK:
                 parts.append(change_alert(lines, head=humanize.render(hijack.hijack_headline(signal, verdict, now)),
@@ -357,6 +367,7 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
             else:
                 # Weak signs, or a strong one the owner marked «✅ Это я» a moment ago: silent.
                 quiet = [WARNING + line[len(CRITICAL):] if line.startswith(CRITICAL) else line for line in lines]
+                quieted = True
                 parts.append(change_alert(quiet, note=hijack.mine_note(verdict.mine) if verdict.mine else ""))
             if verdict.level != hijack.WARNING:
                 priority = Priority.CRITICAL
@@ -366,6 +377,8 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
             if not await _send(bot, config, db, parts[0] if len(parts) == 1 else "\n\n".join(parts), priority, mine):
                 continue
             sent += 1
+            if mine is not None:
+                await db.mark_signal_shown(mine)
 
         if current is None:
             if fails == 0:
@@ -379,12 +392,16 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
             merged = {**(baseline or {}), **current}
             if merged != baseline:
                 await db.set_setting(key, json.dumps(merged, ensure_ascii=False))
+            if found:
+                await db.set_setting(generation_key(platform.id), str(generation + 1))
         # The log keeps the line before translation: 🛡 Безопасность shows it in
         # the chat language of the day it is read.
         stamp = utcnow().isoformat()
         if logged:
             await db.add_event(logged[0], platform.label, "hijack", logged[1])
         for i, change in enumerate(found):
-            await db.add_event(f"profile:{platform.id}:{stamp}:{i}", platform.label, "profile",
-                               humanize.dump(change.line))
+            line = change.line
+            if quieted and humanize.render(line).startswith(CRITICAL):
+                line = humanize.phrase(QUIETED, line=line)
+            await db.add_event(f"profile:{platform.id}:{stamp}:{i}", platform.label, "profile", humanize.dump(line))
     return sent
