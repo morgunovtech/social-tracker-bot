@@ -687,7 +687,7 @@ async def test_the_status_waits_for_the_first_read_and_sees_a_stale_one(config, 
 async def test_the_home_and_the_status_count_the_late_ones(config, db):
     await db.add_awaiting("youtube", "late", utcnow() - timedelta(hours=9), text="x")
     found = await attention.items(db, config)
-    assert any(item.line == "🟠 Без ответа дольше 8 ч: 1 комментарий" and item.screen == cb.REPLIES for item in found)
+    assert any(item.line == "🟠 1 комментарий в YouTube ждёт твоего ответа больше 8 ч" and item.screen == cb.REPLIES for item in found)
     rows = [row for section in (await status.sections(db, config)).values() for row in section]
     late = [row for row in rows if "без ответа дольше 8 ч: 1" in row.text]
     assert len(late) == 1 and late[0].fix == cb.REPLIES and late[0].icon != "✅"

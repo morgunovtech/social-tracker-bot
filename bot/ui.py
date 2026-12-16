@@ -495,14 +495,16 @@ async def home(db: Database, config: Config) -> Screen:
     if collected_any:
         lines.append(t("{icon} Остальное в порядке").format(icon=monitors.OK) if problems
                      else t("{icon} Всё в порядке").format(icon=monitors.OK))
-        lines += ["", *(esc(line) for line in await home_lines(db, config.enabled_platforms, config.linkedin_stale_days))]
+        lines += ["", *(esc(line) for line in await home_lines(
+            db, config.enabled_platforms, config.linkedin_stale_days,
+            lambda since, until, delta: channel.home_moves(db, config, since, until, delta)))]
     else:
         if problems:
             lines.append("")
         lines.append(t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled
                      else t("Данных пока нет — нажми «🔄 Обновить данные»."))
-    rep_line = await reputation.line(db, config)
-    status = [line for line in (await channel.report_line(db, config), rep_line) if line]
+    rep_line = await reputation.lines(db, config)
+    status = [line for line in (await channel.report_line(db, config), *rep_line) if line]
     if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
         status.append(hygiene.score_line(summary))
     if status:

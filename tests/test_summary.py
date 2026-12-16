@@ -26,7 +26,8 @@ from bot.monitors import hygiene, links, outgoing
 NBSP = " "
 # A phone shows about 35 characters of a message line; a line of the report
 # may wrap once (a long link name, a quoted change), never break a list.
-PHONE_LINE = 48
+# 56 since 1.35.0: «Чек-лист: проверено 14 пунктов из 14, не в порядке 14».
+PHONE_LINE = 56
 
 
 def _week(insert, platform: str, counts: list[int]) -> None:
@@ -72,7 +73,7 @@ async def test_a_busy_week_a_fact_a_line(db, config, insert):
     blocks = text.split("\n\n")
     start, end = summary.week_of(utcnow().date())
     assert blocks[0] == f"<b>🧾 Итоги недели</b> · {reporter.period(start, end)}"
-    assert blocks[1] == "🟠 Telegram · пароль не менялся 394 дн."                 # what needs the owner first
+    assert blocks[1] == "🟠 Telegram: пароль не менялся 394 дн."                 # what needs the owner first
     assert blocks[2].splitlines() == [
         "<b>👥 Аудитория</b>",
         f"LinkedIn — 5{NBSP}033 · +41 (+0,8%) 🎯",                             # the most grown first
@@ -89,17 +90,18 @@ async def test_a_busy_week_a_fact_a_line(db, config, insert):
         f'<a href="https://t.me/test_channel/10">Лучший пост</a> {reporter.day_month(day.date())} — 12 реакций',
     ]
     # The AI week is the report's: no line says which week it is.
-    assert _section(text, "🔎 Репутация") == ["<b>🔎 Репутация</b>", "ИИ-ассистенты — 223 (+12%)"]
+    assert _section(text, "🔎 Репутация") == ["<b>🔎 Репутация</b>", "🤖 ИИ-ассистенты открывали твои страницы 223 раза — неделей раньше было 199"]
     assert _section(text, "🛡 Безопасность") == [
         "<b>🛡 Безопасность</b>",
-        "Чек-лист: 1 из 11, 1 проблема",
-        "События: 1",
-        f"• {reporter.day_month((utcnow() - timedelta(days=2)).date())} 🟠 Google: оповещение безопасности",
+        "Чек-лист: проверено 1 пункт из 11, не в порядке 1",        # its problem is the report's first line
+        "🟠 Google: оповещение безопасности",
     ]
     assert _section(text, "🤖 Как я работал") == [
         "<b>🤖 Как я работал</b>", "✅ Собирал данные каждый день",
         "➖ Сторожа нет: мой сбой никто не заметит"]
-    lines = _plain(text).splitlines()
+    # The reputation is a sentence since 1.35.0 (the owner chose the
+    # sentence over the short «ИИ-ассистенты — 223 (+12%)»): it may wrap twice.
+    lines = [line for line in _plain(text).splitlines() if not line.startswith(("🤖", "🔍"))]
     assert max(len(line) for line in lines) <= PHONE_LINE, max(lines, key=len)
 
 
@@ -132,7 +134,7 @@ async def test_zero_reputation_figures_are_left_out_and_a_late_week_says_whose(d
               "totals": {"rep_ai": 0, "rep_google": 4}, "before": {"rep_google": 2}, "failed": {}}
     await db.set_setting(reputation.LAST_KEY, json.dumps(record))
     assert _section(await summary.build(db, config), "🔎 Репутация") == [
-        "<b>🔎 Репутация</b>", "Поиски по бренду — 4 (+100%)",
+        "<b>🔎 Репутация</b>", "🔍 По имени и продуктам тебя искали в Google 4 раза — в 2 раза чаще, чем неделей раньше (2)",
         f"↳ за {reporter.period(start, end)}: поисковики отдают данные с задержкой"]
     record["totals"]["rep_google"] = 0
     await db.set_setting(reputation.LAST_KEY, json.dumps(record))
@@ -151,8 +153,9 @@ async def test_names_and_quotes_are_escaped(db, config, insert):
     with sqlite3.connect(db._db_path) as conn:
         conn.execute("UPDATE security_events SET occurred_at = ?", (day.strftime("%Y-%m-%d %H:%M:%S"),))
     text = await summary.build(db, config)
-    assert "1 по ссылке «&lt;b&gt;promo&lt;/b&gt; &amp; co»" in text and "&lt;i&gt;x&lt;/i&gt;" in text
-    assert "<i>" not in text and "<b>promo" not in text
+    # The report names the changed field; the quotes stay on 🛡 Безопасность.
+    assert "1 по ссылке «&lt;b&gt;promo&lt;/b&gt; &amp; co»" in text and "🟠 Telegram: изменилось название канала" in text
+    assert "<i>" not in text and "x&lt;/i&gt;" not in text and "<b>promo" not in text
 
 
 async def test_a_quiet_week_is_short_and_names_what_was_checked(db, config, insert):
@@ -207,16 +210,17 @@ async def test_collection_gaps_count_only_the_days_a_network_could_have_had(db, 
     assert "✅ Собирал данные каждый день" in _section(await summary.build(db, config), "🤖 Как я работал")
 
 
-async def test_security_events_put_a_hijack_first_and_stop_at_three(db, config, insert):
+async def test_security_events_put_a_hijack_first_and_count_the_same(db, config, insert):
+    """Until 1.35.0 three events cut at 60 characters and «…и ещё 1»: now a
+    line per kind and network with how many times, 🔴 first, whole."""
     insert("telegram", 1000, 0)
     for i, subject in enumerate(["Security alert"] * 3 + ["Your password has changed"]):
         await mail_event(db, f"mail:{i}", subject, days_ago=5 - i)
     await mail_event(db, "mail:old", "Your password has changed", days_ago=9)    # last week: not this one
     await mail_event(db, "mail:today", "Your password has changed")             # today: next week's
     lines = _section(await summary.build(db, config), "🛡 Безопасность")
-    head = lines.index("События: 4")
-    assert "🔴 Google: похоже на взлом — пароль изменён" in lines[head + 1]
-    assert lines[head + 4] == "• …и ещё 1 — в 🛡 Безопасности"
+    assert lines[-2].startswith("🔴 Google: похоже на взлом — пароль изменён") and "…" not in lines[-2]
+    assert lines[-1] == "🟠 Google: оповещение безопасности — 3 раза"
 
 
 async def test_a_broken_link_is_a_security_line_and_the_comments_are_the_channels(db, config, insert):

@@ -158,6 +158,24 @@ async def _reputation(db: Database, config: Config) -> list[Item]:
     return found
 
 
+def waiting_line(late: list[dict]) -> str:
+    """«25 комментариев ждут твоего ответа больше 8 ч: YouTube 20, Telegram 5»
+    — whose and where, the most first; one network: «3 комментария в YouTube
+    ждут…». Until 1.35.0 «Без ответа дольше 8 ч: 25 комментариев»."""
+    by: dict[str, int] = {}
+    for row in late:
+        by[row["network"]] = by.get(row["network"], 0) + 1
+    n = len(late)
+    comments = plural(n, "комментарий", "комментария", "комментариев")
+    wait = plural(n, "ждёт", "ждут", "ждут")
+    if len(by) == 1:
+        return t("{n} {comments} в {network} {wait} твоего ответа больше 8 ч").format(
+            n=n, comments=comments, network=replies.LABELS[next(iter(by))], wait=wait)
+    split = ", ".join(f"{replies.LABELS[net]} {k}" for net, k in sorted(by.items(), key=lambda kv: -kv[1]))
+    return t("{n} {comments} {wait} твоего ответа больше 8 ч: {split}").format(
+        n=n, comments=comments, wait=wait, split=split)
+
+
 async def _replies(db: Database, config: Config) -> list[Item]:
     """Comments waiting longer than 8 hours for the owner's answer (🟠), and a
     network whose comments cannot be read for want of access (⚠️)."""
@@ -165,8 +183,7 @@ async def _replies(db: Database, config: Config) -> list[Item]:
         return []
     found = []
     if late := replies.overdue(await db.awaiting()):
-        found.append(Item(WARNING_LEVEL, t("Без ответа дольше 8 ч: {n} {comments}").format(
-            n=len(late), comments=plural(len(late), "комментарий", "комментария", "комментариев")), REPLIES))
+        found.append(Item(WARNING_LEVEL, waiting_line(late), REPLIES))
     state = await replies.state(db)
     for network in monitors.reply_networks(config):
         if (state.get(network) or {}).get("error") in (replies.NO_ACCESS, replies.NO_TOKEN):

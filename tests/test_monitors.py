@@ -277,7 +277,7 @@ def test_unknown_is_not_a_failure():
     assert (summary.known, summary.total) == (2, 4)
     recs = [p.todo for p in summary.problems]              # the most important first
     assert "SMS" in recs[0] and "400 дн." in recs[1]          # the 2FA advice outweighs the password age
-    assert summary.problems[0].short == "YouTube · 2FA: SMS"
+    assert summary.problems[0].short == "YouTube: 2FA только по SMS"
 
 
 def test_2fa_on_from_a_mail_is_not_a_problem():
@@ -308,15 +308,15 @@ def test_a_password_range_stays_a_range():
     assert view(_pwd("half", 0)) == (("✅", "около полугода назад"), [])           # the owner's words
     assert view(_pwd("half", 40)) == (("✅", "4–14 мес. назад"), [])               # 131–405 days by now
     assert view(_pwd("half", 140)) == (                                           # the middle (228 + 140) is past a year
-        ("🟠", "7–17 мес. назад"), ["YouTube · пароль, похоже, не менялся больше года"])
-    assert view(_pwd("year", 0)) == (("🟠", "больше года назад"), ["YouTube · пароль не менялся больше года"])
+        ("🟠", "7–17 мес. назад"), ["YouTube: пароль, похоже, не менялся больше года"])
+    assert view(_pwd("year", 0)) == (("🟠", "больше года назад"), ["YouTube: пароль не менялся больше года"])
     assert view(_pwd("month", 0)) == (("✅", "около месяца назад"), [])
     assert view(_pwd("month", 330)) == (                                          # middle 45.5 + 330 > 365
-        ("🟠", "11–14 мес. назад"), ["YouTube · пароль, похоже, не менялся больше года"])
-    assert view(_pwd("month", 400)) == (("🟠", "больше года назад"), ["YouTube · пароль не менялся больше года"])
+        ("🟠", "11–14 мес. назад"), ["YouTube: пароль, похоже, не менялся больше года"])
+    assert view(_pwd("month", 400)) == (("🟠", "больше года назад"), ["YouTube: пароль не менялся больше года"])
 
     exact = (today - timedelta(days=400)).isoformat()
-    assert view(_pwd(exact, 0, hygiene.BY_MAIL)) == (("🟠", "400 дн. назад"), ["YouTube · пароль не менялся 400 дн."])
+    assert view(_pwd(exact, 0, hygiene.BY_MAIL)) == (("🟠", "400 дн. назад"), ["YouTube: пароль не менялся 400 дн."])
     assert view(_pwd(today.isoformat(), 0)) == (("✅", "сегодня"), [])            # «сегодня»: a day, known
 
 
@@ -371,7 +371,7 @@ async def test_overall_counts_what_is_known_and_names_the_worst_problem(config, 
     await hygiene.set_answer(db, "linkedin", "2fa", "off")
     await hygiene.set_answer(db, "youtube", "recovery", "no")
     line = await hygiene.report_line(db, config)
-    assert line == "🛡 Безопасность: проверено 6 из 11, 🟠 LinkedIn · 2FA: нет и ещё 1"
+    assert line == "🛡 Безопасность: проверено 6 из 11, 🟠 LinkedIn: 2FA выключена — и ещё 1 пункт чек-листа"
 
 
 async def test_overall_puts_the_most_valuable_advice_first(config, db):

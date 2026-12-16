@@ -780,7 +780,6 @@ STRINGS: dict[str, str] = {
         "the token needs the instagram_manage_comments permission: add it to the Meta app's login configuration "
         "and send a new token (📸 Instagram)"
     ),
-    "Без ответа дольше 8 ч: {n} {comments}": "Unanswered for over 8 h: {n} {comments}",
     "{network}: нет доступа к комментариям": "{network}: no access to the comments",
     "не читаются комментарии: {networks}": "comments are not read: {networks}",
     "{networks}: не читал с {when}": "{networks}: not read since {when}",
@@ -789,11 +788,15 @@ STRINGS: dict[str, str] = {
     "ждут ответа: {n}, все моложе 8 ч": "waiting: {n}, all under 8 h",
     "Telegram: жду первое сообщение": "Telegram: waiting for a first message",
     "всё отвечено": "everything answered",
+    # 1.35.0
+    "{n} {comments} в {network} {wait} твоего ответа больше 8 ч": "{n} {comments} on {network} {wait} for your reply for over 8 h",
+    "{n} {comments} {wait} твоего ответа больше 8 ч: {split}": "{n} {comments} {wait} for your reply for over 8 h: {split}",
 }
 
 # Russian singular → (English singular, English plural).
 PLURALS: dict[str, tuple[str, str]] = {
     "проверка": ("check", "checks"),
+    "ждёт": ("is waiting", "are waiting"),
     "запрос": ("request", "requests"),
     "проблема": ("problem", "problems"),
     "дн.": ("day", "days"),

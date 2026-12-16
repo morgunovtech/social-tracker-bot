@@ -88,7 +88,6 @@ from bot.reporter import (
     change,
     changed,
     comparison_note,
-    day_month,
     mark_legend,
     period,
     usd,
@@ -97,17 +96,10 @@ from bot.reporter import (
 
 DAYS = 7
 PROBLEMS_SHOWN = 5
-EVENTS_SHOWN = 3
-# A profile change quotes the text before and after: the report keeps the start.
-EVENT_LEN = 60
 # Set once the report has said what 🎯 means; it says so the first time a 🎯 is in it.
 MARK_EXPLAINED_KEY = "summary_mark_explained"
 MARK = "🎯"
 SUB = "↳"
-
-
-def _short(text: str, limit: int = EVENT_LEN) -> str:
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def _section(title: str, lines: list[str]) -> list[str]:
@@ -181,53 +173,52 @@ async def _channel(db: Database, config: Config, tz, since: datetime, until: dat
     return _section(t("📣 Канал"), lines)
 
 
-async def _reputation_figures(db: Database, config: Config) -> list[reputation.Figure]:
-    """The last reputation numbers that are not zero — a zero every week says nothing."""
-    return [figure for figure in await reputation.figures(db, config) if figure.total]
-
-
 async def has_reputation(db: Database, config: Config) -> bool:
     """The report has a «🔎 Репутация» section: its row of buttons then opens
     the screen with the details (scheduler._report_actions)."""
-    return bool(await _reputation_figures(db, config))
+    return bool(await reputation.figures(db, config))
 
 
 async def _reputation(db: Database, config: Config, week: tuple[date, date]) -> list[str]:
-    """The reputation numbers; a source whose week is not the report's says which it is."""
+    """The reputation numbers as the home screen says them (Figure.sentence);
+    a source whose week is not the report's says which it is."""
     lines = []
-    for figure in await _reputation_figures(db, config):
-        lines.append(esc(f"{figure.name[:1].upper()}{figure.name[1:]} — {_fmt(figure.total)}{figure.change}"))
+    for figure in await reputation.figures(db, config):
+        lines.append(esc(figure.sentence))
         if (figure.start, figure.end) != week:
             note = t("за {period}: поисковики отдают данные с задержкой") if figure.search else t("за {period}")
             lines.append(esc(f"{SUB} " + note.format(period=period(figure.start, figure.end))))
     return _section(t("🔎 Репутация"), lines)
 
 
-async def _security(db: Database, config: Config, tz, since: datetime, until: datetime) -> list[str]:
-    """Three lines: the checklist, the week's security mails and profile
-    changes (🔴 first, the newest), the links in the profiles."""
+async def _security(db: Database, config: Config, since: datetime, until: datetime, shown: str = "") -> list[str]:
+    """The checklist in words and its main problem; the week's security mails
+    and profile changes, a line per kind and network with how many times (🔴
+    first, whole: security_log.brief); the links in the profiles. Until
+    1.35.0: «Чек-лист: 4 из 14, 1 проблема», «События: 7» and three events
+    cut at 60 characters."""
     lines = []
     if await monitors.is_on(db, config, "hygiene") and (summary := await hygiene.overall(db, config)):
         if summary.known:
-            line = t("Чек-лист: {known} из {total}").format(known=summary.known, total=summary.total)
+            line = t("Чек-лист: проверено {known} {items} из {total}").format(
+                known=summary.known, items=plural(summary.known, "пункт", "пункта", "пунктов"), total=summary.total)
+            line += t(", не в порядке {n}").format(n=len(summary.problems)) if summary.problems else t(", всё в порядке")
         else:
             line = t("Чек-лист: пока ничего не проверено")
-        if n := len(summary.problems):
-            line += f", {n} {plural(n, 'проблема', 'проблемы', 'проблем')}"
         lines.append(esc(line))
+        # The main problem is said here only when the report's first block
+        # does not already say it (it does while the checklist is on top there).
+        if summary.problems and summary.problems[0].short not in shown:
+            lines.append(esc(f"{SUB} " + t("главное — {problem}").format(problem=summary.problems[0].short)))
     events = await db.events_since(since, until)
     if events:
-        rows = [(security_log.line(event["detail"]), event) for event in events]
-        rows.sort(key=lambda row: not row[0].startswith(CRITICAL))    # stable: the newest first within a level
-        lines.append(esc(t("События: {n}").format(n=len(events))))
-        for text, event in rows[:EVENTS_SHOWN]:
-            try:
-                day = day_month(parse_utc(event["occurred_at"]).astimezone(tz).date())
-            except (ValueError, TypeError):
-                day = "?"
-            lines.append(esc(f"• {day} {_short(text)}"))
-        if len(rows) > EVENTS_SHOWN:
-            lines.append(esc(t("• …и ещё {n} — в 🛡 Безопасности").format(n=len(rows) - EVENTS_SHOWN)))
+        counted: dict[str, int] = {}
+        for event in events:                                  # the newest first: dicts keep that order
+            text = security_log.brief(event["detail"])
+            counted[text] = counted.get(text, 0) + 1
+        for text, n in sorted(counted.items(), key=lambda kv: not kv[0].startswith(CRITICAL)):
+            lines.append(esc(text if n == 1 else t("{what} — {n} {times}").format(
+                what=text, n=n, times=plural(n, "раз", "раза", "раз"))))
     elif await monitors.is_on(db, config, "mail") or await monitors.is_on(db, config, "profile"):
         lines.append(esc(t("Событий не было")))
     if await monitors.is_on(db, config, links.MONITOR_ID):
@@ -356,12 +347,13 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
     # Whatever carries a date is of the title's days, local midnight to midnight.
     since = datetime.combine(week[0], datetime.min.time(), tz)
     until = datetime.combine(week[1] + timedelta(days=1), datetime.min.time(), tz)
+    problems = await _problems(db, config)
     blocks = [
-        await _problems(db, config),
+        problems,
         await _audience(db, config, audience, explain),
         await _channel(db, config, tz, since, until),
         await _reputation(db, config, week),
-        await _security(db, config, tz, since, until),
+        await _security(db, config, since, until, "\n".join(problems)),
         await _bot(db, config),
     ]
     # «Всё в порядке» is about now; under it the week may say what was missed (until 1.27.0 the two read as a contradiction).

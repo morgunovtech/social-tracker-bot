@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
@@ -163,32 +164,39 @@ async def _platform_snapshot(
         "latest": latest,
         "day": day_row["count"] if day_row else None,
         "week": week_row["count"] if week_row else None,
+        "week_at": measured_at(week_row),
         "month": month_row["count"] if month_row else None,
     }
 
 
-def _compact(current: int, week: int | None, month: int | None) -> str:
-    """The home screen's change: the week — the report's number —, else the
-    month, else «без изменений». '' while there is nothing to compare with:
-    that is not «no change»."""
-    if week is None and month is None:
+def _compact(current: int, week: int | None) -> str:
+    """The home screen's change: the week's, as in the weekly report — «±0 за
+    неделю» when nothing moved. '' while there is no week-ago count: that is
+    not «no change». (Until 1.35.0 a quiet week fell back to the month's
+    change — a remnant of the day-and-week line of 1.20.0 that put «за месяц»
+    next to «за неделю».)"""
+    if week is None:
         return ""
-    for delta, template in ((_delta_str(current, week), t("{delta} за неделю")),
-                            (_delta_str(current, month), t("{delta} за месяц"))):
-        if delta and delta != "0":
-            return template.format(delta=delta)
-    return t("без изменений")
+    delta = current - week
+    return t("{delta} за неделю").format(delta=_signed(delta) if delta else "±0")
 
 
-async def home_lines(db: Database, platforms: list[str], manual_days: int = 7) -> list[str]:
+# The Telegram line's joins and leaves (bot/monitors/channel.week_moves): the
+# window and change of the line in, a phrase out ('' for none). Passed in by
+# the home screen: the channel monitor imports this module.
+Moves = Callable[[datetime, datetime, int | None], Awaitable[str]]
+
+
+async def home_lines(db: Database, platforms: list[str], manual_days: int = 7,
+                     telegram_moves: Moves | None = None) -> list[str]:
     """The networks on the home screen, one line each: the number and what
-    changed over the week (_compact); then the total's change. The weekly
-    report is bot/summary.py."""
+    changed over the week (_compact) — on Telegram with who came and left in
+    the same window, as under the line in «🧾 Итоги недели»; then the
+    total's change. The weekly report is bot/summary.py."""
     now = utcnow()
     lines: list[str] = []
     total = 0
     week_sum: int | None = 0
-    month_sum: int | None = 0
     for platform in PLATFORM_IDS:
         if platform not in platforms:
             continue
@@ -201,11 +209,13 @@ async def home_lines(db: Database, platforms: list[str], manual_days: int = 7) -
         count = latest["count"]
         total += count
         head = f"{label} — {_fmt(count)}"
-        change = comparison_note(measured_at(latest)) if snap.get("stale") else _compact(count, snap["week"], snap["month"])
+        change = comparison_note(measured_at(latest)) if snap.get("stale") else _compact(count, snap["week"])
+        if change and platform == "telegram" and telegram_moves and not snap.get("stale") and snap["week_at"]:
+            if moves := await telegram_moves(snap["week_at"], measured_at(latest), count - snap["week"]):
+                change += f": {moves}"
         lines.append(f"{head} · {change}" if change else head)
-        week_sum = week_sum + snap["week"] if week_sum is not None and snap["week"] is not None else None
-        month_sum = month_sum + snap["month"] if month_sum is not None and snap["month"] is not None else None
-    change = _compact(total, week_sum, month_sum) if total else ""
+        week_sum = week_sum + snap["week"] if week_sum is not None and snap.get("week") is not None else None
+    change = _compact(total, week_sum) if total else ""
     if change and len([p for p in platforms if p in PLATFORM_IDS]) > 1:
         lines.append(t("Всего: {change}").format(change=change))
     return lines

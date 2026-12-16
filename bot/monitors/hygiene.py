@@ -22,7 +22,7 @@ from datetime import date, timedelta
 from bot import platforms
 from bot.config import Config
 from bot.db import Database, utcnow
-from bot.i18n import t
+from bot.i18n import plural, t
 from bot.monitors import OK, UNMARKED, WARNING, is_on
 from bot.platforms import BY_ID
 from bot.platforms.base import Platform
@@ -51,6 +51,7 @@ class Choice:
     button: str
     weight: int  # the item's best answer has the highest; anything less is a known problem
     tap: bool = True  # a button on the question; False: only a security mail sets it
+    problem: str = ""  # what is wrong, as a sentence, for an answer that is not the best
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,7 @@ class Mark:
 class Problem:
     weight: int  # how much it matters: the most important first
     todo: str  # what to do, with the network's name
-    short: str  # what is wrong, for the report line
+    short: str  # what is wrong, as a sentence: «YouTube: резервные коды 2FA не сохранены»
 
 
 @dataclass(frozen=True)
@@ -91,8 +92,8 @@ class Summary:
     problems: tuple[Problem, ...]  # known problems, the most important first
 
 
-def _yes_no(weight: int) -> tuple[Choice, ...]:
-    return Choice("yes", "да", weight), Choice("no", "нет", 0)
+def _yes_no(weight: int, problem: str) -> tuple[Choice, ...]:
+    return Choice("yes", "да", weight), Choice("no", "нет", 0, problem=problem)
 
 
 GENERIC = (
@@ -102,8 +103,8 @@ GENERIC = (
         "Как включена двухфакторная защита?",
         (
             Choice("app", "приложение/ключ", 4),
-            Choice("sms", "SMS", 2),
-            Choice("off", "нет", 0),
+            Choice("sms", "SMS", 2, problem="2FA только по SMS"),
+            Choice("off", "нет", 0, problem="2FA выключена"),
             # A mail that says 2FA was turned on but not how (Google's does).
             Choice("on", "включена, способ не назван", 4, tap=False),
         ),
@@ -113,21 +114,21 @@ GENERIC = (
         "backup",
         "Резервные коды",
         "Резервные коды 2FA сохранены?",
-        _yes_no(2),
+        _yes_no(2, "резервные коды 2FA не сохранены"),
         "сохрани резервные коды 2FA в менеджере паролей — без них потеря телефона = потеря аккаунта",
     ),
     Item(
         "recovery",
         "Почта и телефон актуальны",
         "Почта и телефон для восстановления актуальны?",
-        _yes_no(2),
+        _yes_no(2, "почта и телефон для восстановления устарели"),
         "проверь почту и телефон для восстановления — через них аккаунт возвращают после взлома",
     ),
     Item(
         "unique",
         "Уникальный пароль",
         "Пароль уникальный и хранится в менеджере паролей?",
-        _yes_no(1),
+        _yes_no(1, "пароль не уникальный"),
         "поставь уникальный пароль из менеджера паролей — повторённый пароль утекает вместе с чужим сайтом",
     ),
 )
@@ -137,28 +138,28 @@ TELEGRAM = (
         "2fa",
         "Облачный пароль",
         "Облачный пароль включён? Настройки → Конфиденциальность → Облачный пароль",
-        (Choice("on", "включён", 4), Choice("off", "нет", 0)),
+        (Choice("on", "включён", 4), Choice("off", "нет", 0, problem="облачный пароль не включён")),
         "включи облачный пароль (Настройки → Конфиденциальность) — без него для входа хватает одного кода",
     ),
     Item(
         "backup",
         "Почта восстановления",
         "К облачному паролю привязана почта для восстановления?",
-        _yes_no(2),
+        _yes_no(2, "у облачного пароля нет почты для восстановления"),
         "укажи почту для восстановления облачного пароля — без неё забытый пароль не вернуть",
     ),
     Item(
         "sessions",
         "Только свои сеансы",
         "Все сеансы в Настройки → Устройства — твои?",
-        _yes_no(2),
+        _yes_no(2, "в Устройствах есть чужие сеансы"),
         "открой Настройки → Устройства и заверши незнакомые сеансы — через них читают чаты и управляют каналом",
     ),
     Item(
         "unique",
         "Уникальный пароль",
         "Облачный пароль уникальный, больше нигде не используется?",
-        _yes_no(1),
+        _yes_no(1, "облачный пароль используется где-то ещё"),
         "сделай облачный пароль уникальным, из менеджера паролей",
     ),
 )
@@ -414,7 +415,7 @@ def account(platform: Platform, ans: dict[str, Mark], today: date) -> Summary:
             problems.append(Problem(
                 item.best,
                 f"{platform.label}: {t(item.advice)}",
-                f"{platform.label} · {t(item.label)}: {t(choice.button)}",
+                f"{platform.label}: {t(choice.problem)}",
             ))
     pw = password(ans, today)
     if pw is not None:
@@ -435,7 +436,7 @@ def _password_problem(platform: Platform, pw: Password, overdue: str, today: dat
             t("{label}: пароль не менялся {age} дн. — смени, если он не уникальный или где-то светился").format(
                 label=label, age=age
             ),
-            t("{label} · пароль не менялся {age} дн.").format(label=label, age=age),
+            t("{label}: пароль не менялся {age} дн.").format(label=label, age=age),
         )
     if overdue == CERTAIN:
         return Problem(
@@ -443,14 +444,14 @@ def _password_problem(platform: Platform, pw: Password, overdue: str, today: dat
             t("{label}: пароль не менялся больше года — смени, если он не уникальный или где-то светился").format(
                 label=label
             ),
-            t("{label} · пароль не менялся больше года").format(label=label),
+            t("{label}: пароль не менялся больше года").format(label=label),
         )
     return Problem(
         PASSWORD_WEIGHT,
         t("{label}: пароль, похоже, не менялся больше года — смени, если он не уникальный или где-то светился").format(
             label=label
         ),
-        t("{label} · пароль, похоже, не менялся больше года").format(label=label),
+        t("{label}: пароль, похоже, не менялся больше года").format(label=label),
     )
 
 
@@ -483,12 +484,14 @@ def score_line(summary: Summary) -> str:
 
 
 def worst(summary: Summary) -> str | None:
-    """«Telegram · пароль не менялся 393 дн. и ещё 2», None without a known problem."""
+    """«YouTube: резервные коды 2FA не сохранены — и ещё 3 пункта чек-листа»,
+    None without a known problem. Until 1.35.0 «YouTube · Резервные коды: нет
+    и ещё 3» — the form's label and the owner's button."""
     if not summary.problems:
         return None
     line = summary.problems[0].short
-    if len(summary.problems) > 1:
-        line += t(" и ещё {n}").format(n=len(summary.problems) - 1)
+    if (n := len(summary.problems) - 1) > 0:
+        line += t(" — и ещё {n} {items} чек-листа").format(n=n, items=plural(n, "пункт", "пункта", "пунктов"))
     return line
 
 

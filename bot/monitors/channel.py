@@ -196,14 +196,6 @@ def _reactions(n: int) -> str:
     return f"{n} {plural(n, 'реакция', 'реакции', 'реакций')}"
 
 
-def _joins(n: int) -> str:
-    return f"+{n} {plural(n, 'подписка', 'подписки', 'подписок')}"
-
-
-def _leaves(n: int) -> str:
-    return f"−{n} {plural(n, 'отписка', 'отписки', 'отписок')}"
-
-
 def via_label(via: str) -> str:
     """The source of a join as the owner reads it: a link's name in quotes, or the kind."""
     if via in VIA_LABELS:
@@ -231,15 +223,26 @@ async def has_data(db: Database) -> bool:
 
 
 async def report_line(db: Database, config: Config) -> str | None:
-    """«📣 Канал за 7 дн.: +12 подписок · −3 отписки · 4 поста · 37 реакций»,
-    or None while there is nothing to tell."""
+    """«📣 Канал за 7 дн.: 4 поста · 37 реакций», or None while there is
+    nothing to tell. The joins and leaves are on the Telegram line above it
+    (home_moves) — until 1.35.0 they were here too, a second form of the
+    same change."""
     if not await monitors.is_on(db, config, MONITOR_ID) or not await has_data(db):
         return None
     counts = await db.channel_counts(utcnow() - timedelta(days=REPORT_DAYS))
-    parts = [_joins(counts["joins"]), _leaves(counts["leaves"]), _posts(counts["posts"])]
+    parts = [_posts(counts["posts"])] if counts["posts"] else []
     if counts["reactions"]:
         parts.append(_reactions(counts["reactions"]))
+    if not parts:
+        return t("📣 Канал за {days} дн.: постов не было").format(days=REPORT_DAYS)
     return t("📣 Канал за {days} дн.: {parts}").format(days=REPORT_DAYS, parts=" · ".join(parts))
+
+
+async def home_moves(db: Database, config: Config, since: datetime, until: datetime, delta: int | None) -> str:
+    """The home screen's Telegram line after its change: «пришли 3, ушли 5»
+    in the line's own window — week_moves' first line; '' for none."""
+    moves = await week_moves(db, config, since, until, delta)
+    return moves[0] if moves else ""
 
 
 # «🧾 Итоги недели»: where the joins came from, the first this many; the

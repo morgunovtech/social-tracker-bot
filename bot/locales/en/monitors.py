@@ -264,15 +264,12 @@ STRINGS: dict[str, str] = {
     "из письма": "from an email",
     "отмечено тобой {day}": "marked by you on {day}",
     "отмечено тобой": "marked by you",
-    "{label} · пароль не менялся {age} дн.": "{label} · password unchanged for {age} days",
     "{label}: пароль не менялся {age} дн. — смени, если он не уникальный или где-то светился": (
         "{label}: the password has not changed in {age} days — change it if it is not unique or may have been exposed"
     ),
-    "{label} · пароль не менялся больше года": "{label} · password unchanged for over a year",
     "{label}: пароль не менялся больше года — смени, если он не уникальный или где-то светился": (
         "{label}: the password has not changed in over a year — change it if it is not unique or may have been exposed"
     ),
-    "{label} · пароль, похоже, не менялся больше года": "{label} · password probably unchanged for over a year",
     "{label}: пароль, похоже, не менялся больше года — смени, если он не уникальный или где-то светился": (
         "{label}: the password has probably not changed in over a year — change it if it is not unique or may have "
         "been exposed"
@@ -298,7 +295,6 @@ STRINGS: dict[str, str] = {
     "🔴 {label}: {hijack} — сменился владелец: {before} → {after}": "🔴 {label}: {hijack} — owner changed: {before} → {after}",
     "{icon} {platform}: {hijack} — {field}: «{before}» → «{after}»": '{icon} {platform}: {hijack} — {field}: "{before}" → "{after}"',
     "{icon} {platform}: {field} — «{before}» → «{after}»": '{icon} {platform}: {field} — "{before}" → "{after}"',
-    " и ещё {n}": " and {n} more",
     "новые ссылки: {links}{more}": "new links: {links}{more}",
     "🟠 {platform}: новая {field}": "🟠 {platform}: new {field}",
     "🔴 {platform}: {hijack} — {field}: было {was}, стало {now} (−{drop})":
@@ -854,16 +850,29 @@ STRINGS: dict[str, str] = {
     "Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — на экране «💭 Без ответа».": (
         "Reply or react — the comment leaves the list by itself. Reply drafts in your style are on the «💭 Unanswered» screen."
     ),
+    # 1.35.0: a checklist problem as a sentence
+    "2FA только по SMS": "2FA by SMS only",
+    "2FA выключена": "2FA is off",
+    "резервные коды 2FA не сохранены": "2FA backup codes are not saved",
+    "почта и телефон для восстановления устарели": "the recovery email and phone are out of date",
+    "пароль не уникальный": "the password is not unique",
+    "облачный пароль не включён": "the cloud password is off",
+    "у облачного пароля нет почты для восстановления": "the cloud password has no recovery email",
+    "в Устройствах есть чужие сеансы": "Devices lists sessions that are not yours",
+    "облачный пароль используется где-то ещё": "the cloud password is used elsewhere too",
+    "{label}: пароль не менялся {age} дн.": "{label}: password unchanged for {age} days",
+    "{label}: пароль не менялся больше года": "{label}: password unchanged for over a year",
+    "{label}: пароль, похоже, не менялся больше года": "{label}: password probably unchanged for over a year",
+    " — и ещё {n} {items} чек-листа": " — and {n} more checklist {items}",
 }
 
 PLURALS: dict[str, tuple[str, str]] = {
     "год": ("year", "years"),
+    "пункт": ("item", "items"),
     "месяц": ("month", "months"),
     "проверку": ("check", "checks"),
     "звезда": ("star", "stars"),
     "форк": ("fork", "forks"),
     "пост": ("post", "posts"),
     "реакция": ("reaction", "reactions"),
-    "подписка": ("join", "joins"),
-    "отписка": ("leave", "leaves"),
 }

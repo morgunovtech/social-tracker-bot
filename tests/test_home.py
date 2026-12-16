@@ -72,7 +72,7 @@ async def test_the_checklist_problem_is_on_top_and_the_score_below(db, config, i
     changed = utcnow().date() - timedelta(days=393)
     await hygiene.mark_from_mail(db, "telegram", hygiene.PASSWORD_KEY, changed.isoformat(), changed)
     text = (await ui.home(db, config)).text
-    assert "🟠 Telegram · пароль не менялся 393 дн." in text
+    assert "🟠 Telegram: пароль не менялся 393 дн." in text
     assert "🛡 Безопасность: проверено 1 из" in text and "🛡 Безопасность: проверено 1 из 14, 🟠" not in text
 
 
@@ -97,7 +97,7 @@ async def test_the_worst_comes_first_three_at_most(db, config, insert):
     assert lines[2].startswith("🔴 Telegram: профиль не читается")
     assert lines[3].startswith("🟠 Google:") and lines[4].startswith("🟠 Цифры на сайт: не доходят — отвечает ошибкой 401")
     assert lines[5] == "…и ещё 1" and lines[6] == "✅ Остальное в порядке"
-    assert "🔎 Репутация 21–27\xa0ноя: ИИ-ассистенты — 223" in screen.text
+    assert "🤖 ИИ-ассистенты открывали твои страницы 223 раза" in screen.text
     # 🔴 is fixed on 🔌 Подключения, which the home screen's own buttons open: no extra row.
     assert screen.keyboard.inline_keyboard[0][0].callback_data == "now"
 
@@ -130,7 +130,7 @@ async def test_the_reputation_line_has_a_button_to_its_details(db, config, inser
     await db.set_setting(reputation.LAST_KEY, json.dumps({
         "start": "2026-11-21", "end": "2026-11-27", "totals": {"rep_ai": 223}, "failed": {"rep_yandex": "yandex_rights"}}))
     screen = await ui.home(db, config)
-    assert "🔎 Репутация 21–27\xa0ноя: ИИ-ассистенты — 223" in screen.text
+    assert "🤖 ИИ-ассистенты открывали твои страницы 223 раза" in screen.text
     rows = [[b.callback_data for b in row] for row in screen.keyboard.inline_keyboard]
     assert rows[0] == ["now"] and ["dyn", "sec", "rep"] in rows
     assert sum(row.count("rep") for row in rows) == 1

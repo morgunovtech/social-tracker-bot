@@ -109,7 +109,7 @@ async def test_security_screen_shows_accounts_advice_and_events(config, db):
     await hygiene.set_answer(db, "telegram", "2fa", "off")
     await db.add_event("e1", "Google", "new_login", "🔴 Google: новый вход <в> аккаунт\n«Security alert»")
     screen = await ui.security(db, config)
-    assert screen.text.startswith("<b>🛡 Безопасность: проверено 1 из 11, 🟠 Telegram · Облачный пароль: нет</b>")
+    assert screen.text.startswith("<b>🛡 Безопасность: проверено 1 из 11, 🟠 Telegram: облачный пароль не включён</b>")
     assert "🟠 Telegram (аккаунт владельца канала) — проверено 1 из 4, 1 проблема" in screen.text
     assert "❓ YouTube (Google-аккаунт канала) — не проверено" in screen.text
     assert "Что сделать в первую очередь" in screen.text and "включи облачный пароль" in screen.text

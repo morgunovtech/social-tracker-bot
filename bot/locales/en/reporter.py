@@ -8,7 +8,6 @@ STRINGS: dict[str, str] = {
     "данные за {date} · нет сравнения": "as of {date} · no comparison",
     # --- bot/reporter.py: the daily report
     "{delta} за неделю": "{delta} this week",
-    "{delta} за месяц": "{delta} this month",
     "🟠 Instagram подключён, но токена нет — пришли его: 🔌 Подключения → 📸 Instagram":
         "🟠 Instagram is connected but there is no token — send it: 🔌 Connections → 📸 Instagram",
     "🔮 {label}: {goal} через ~{weeks} нед.": "🔮 {label}: {goal} in ~{weeks} wk.",
@@ -101,15 +100,12 @@ STRINGS: dict[str, str] = {
         "pick your zone, the report stays at the same moment, and set the time with «🕗 Report time»."
     ),
     # --- the home screen's network lines (reporter.home_lines)
-    "без изменений": "no change",
     "{label} — пока нет данных": "{label} — no data yet",
     "Всего: {change}": "Total: {change}",
     # --- bot/summary.py: «🧾 Итоги недели» (and reporter.audience_week)
     "💬 Комментарии: {checked}, отмечено {flagged}": "💬 Comments: {checked}, flagged {flagged}",
-    "Чек-лист: {known} из {total}": "Checklist: {known} of {total}",
     "{icon} Ссылки в профилях: {parts}": "{icon} Profile links: {parts}",
     "Чек-лист: пока ничего не проверено": "Checklist: nothing checked yet",
-    "• …и ещё {n} — в 🛡 Безопасности": "• …and {n} more — in 🛡 Security",
     "{n} через переадресацию": "{n} through a redirect",
     "{n} на технический адрес": "{n} to a technical address",
     "строки в TofsDevOps": "lines to TofsDevOps",
@@ -120,6 +116,7 @@ STRINGS: dict[str, str] = {
         "🔍 {source}: {shows} {shows_word}, {clicks} {clicks_word} on brand queries{change}",
     "🔍 {source}: {shows} {shows_word} по брендовым запросам{change}": "🔍 {source}: {shows} {shows_word} on brand queries{change}",
     "🤖 ИИ-ассистенты открывали твои страницы {n} {times}{change}": "🤖 AI assistants opened your pages {n} {times}{change}",
+    "🤖 ИИ-ассистенты открывали твои страницы {n} {times}": "🤖 AI assistants opened your pages {n} {times}",
     "чаще всего — {host}": "most often — {host}",
     "подсчёт запросов по user-agent ИИ-ассистентов в Cloudflare, не «AI Answer retrievals» из его панели":
         "a count of requests by AI-assistant user agents in Cloudflare, not the «AI Answer retrievals» of its dashboard",
@@ -146,8 +143,6 @@ STRINGS: dict[str, str] = {
         "ChatGPT, Perplexity and other AI assistants opened your pages. It needs a site of your own in Google "
         "Search Console, Yandex Webmaster or Cloudflare: brand words and an access key to the source, 5–10 minutes per "
         "source — button below. No site — skip it, I won't remind you again.",
-    "🔎 Репутация {period}: {parts}": "🔎 Reputation {period}: {parts}",
-    "поиски по бренду": "brand searches",
     "🔍 {sources}: 0 показов по брендовым запросам": "🔍 {sources}: 0 impressions for brand queries",
     "Поиски — за {period}: поисковики отдают данные с задержкой в {n} дня":
         "Searches — for {period}: the search engines give their data {n} days late",
@@ -162,7 +157,6 @@ STRINGS: dict[str, str] = {
     "💬 Комментариев не было": "💬 No comments",
     "за {period}: поисковики отдают данные с задержкой": "for {period}: the search engines give their data late",
     "за {period}": "for {period}",
-    "События: {n}": "Events: {n}",
     "Событий не было": "No events",
     "Ссылки в профилях: все {n} открываются": "Profile links: all {n} open",
     "🤖 Как я работал": "🤖 How I worked",
@@ -233,6 +227,27 @@ STRINGS: dict[str, str] = {
     "📅 Неделя · {period}": "📅 Week · {period}",
     "🔄 Бот обновился:": "🔄 The bot has been updated:",
     "🔄 Бот обновился: {versions}": "🔄 The bot has been updated: {versions}",
+    # 1.35.0: the home screen and «🧾 Итоги недели» in sentences
+    "🔍 По имени и продуктам тебя искали {where} {n} {times}": "🔍 People searched for your name and products {where} {n} {times}",
+    " и ": " and ",
+    "в поиске": "in search",
+    "в Google": "on Google",
+    "в Яндексе": "on Yandex",
+    " — столько же, сколько неделей раньше": " — as many as the week before",
+    " — в {k} {times} чаще, чем неделей раньше ({before})": " — {k} {times} as often as the week before ({before})",
+    " — в {k} {times} реже, чем неделей раньше ({before})": " — {k} {times} less often than the week before ({before})",
+    " — неделей раньше было {before}": " — {before} the week before",
+    "Чек-лист: проверено {known} {items} из {total}": "Checklist: {known} {items} of {total} checked",
+    ", не в порядке {n}": ", {n} not in order",
+    ", всё в порядке": ", all in order",
+    "главное — {problem}": "the main one — {problem}",
+    "{what} — {n} {times}": "{what} — {n} {times}",
+    "изменилась": "changed",
+    "изменился": "changed",
+    "изменилось": "changed",
+    "{icon} {platform}: {hijack} — {changed} {field}": "{icon} {platform}: {hijack} — {field} {changed}",
+    "{icon} {platform}: {changed} {field}": "{icon} {platform}: {field} {changed}",
+    "📣 Канал за {days} дн.: постов не было": "📣 Channel, last {days} days: no posts",
 }
 
 # Russian singular → (English singular, English plural).
