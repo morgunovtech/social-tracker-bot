@@ -1,4 +1,4 @@
-# 💬 Channel comments
+# 🛡 Check for dangerous ones
 
 🇷🇺 [По-русски](comments.md) · [All connections](../SETUP.en.md#the-other-connections)
 
@@ -6,9 +6,9 @@ Telegram blocks a whole discussion group for drug sales, pornography, sexualizat
 
 ## What it costs and what you need
 
-It is paid: every comment is a request to Claude on your key, and Anthropic bills you. About $0.01 per comment on the default model (Opus 5.5, at the prices of 27 Nov 2026): roughly $9 a month at 30 comments a day and up to $90 at 300. The bot shows the exact sum for the week on the «💬 Channel comments» screen.
+It is paid: every comment is a request to Claude on your key, and Anthropic bills you. About $0.01 per comment on the default model (Opus 5.5, at the prices of 27 Nov 2026): roughly $9 a month at 30 comments a day and up to $90 at 300. The bot shows the exact sum for the week on the «🛡 Check for dangerous ones» screen.
 
-You need an account at [console.anthropic.com](https://console.anthropic.com) with a card for API billing, and a Telegram channel with a discussion group already connected to the bot (🔌 Connections → «➕ Telegram»).
+You need an account at [console.anthropic.com](https://console.anthropic.com) with a card for API billing, and a Telegram channel with a discussion group already connected to the bot (🔌 Connections → «➖ Telegram»).
 
 ## Steps
 
@@ -28,4 +28,4 @@ Every new comment in the discussion group goes to the Claude API (`api.anthropic
 
 ## How to switch it off and remove it
 
-Switch the check off in ⚙️ Settings → 🧩 Monitors. To remove the key from the bot: «✏️ Claude key» → send «-». Revoke the key itself at console.anthropic.com → «API Keys»; the workspace can be archived.
+Switch the check off in ⚙️ Settings → 🩺 Checks. To remove the key from the bot: «✏️ Claude key» → send «-». Revoke the key itself at console.anthropic.com → «API Keys»; the workspace can be archived.

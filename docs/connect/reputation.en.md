@@ -41,4 +41,4 @@ On the report days, once a day before the report, and on «🔄 Update the numbe
 
 ## How to switch it off and remove it
 
-Each source is a check of its own in ⚙️ Settings → 🧩 Monitors. Revoke the keys where you made them: delete the service account in Google Cloud (and the user in Search Console), the app on oauth.yandex.ru, the token in Cloudflare.
+Each source is a check of its own in ⚙️ Settings → 🩺 Checks. Revoke the keys where you made them: delete the service account in Google Cloud (and the user in Search Console), the app on oauth.yandex.ru, the token in Cloudflare.

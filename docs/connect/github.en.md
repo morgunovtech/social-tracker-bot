@@ -11,8 +11,8 @@ A minute and your GitHub login. No key: everything the bot reads is public on Gi
 ## Steps
 
 1. **Login.** The one in your profile's address: `github.com/login`. The link itself works too.
-2. **In the bot:** 🔌 Connections → «➕ GitHub» → send the login or the link. The bot finds the profile with a live request, shows the follower count and remembers today's stars and achievements — from the next collection on it tells you about new ones.
-3. **The news messages** switch off on their own: ⚙️ Settings → 🧩 Monitors → «GitHub stars». GitHub followers stay in the report.
+2. **In the bot:** 🔌 Connections → «➖ GitHub» → send the login or the link. The bot finds the profile with a live request, shows the follower count and remembers today's stars and achievements — from the next collection on it tells you about new ones.
+3. **The news messages** switch off on their own: ⚙️ Settings → 🩺 Checks → «GitHub stars». GitHub followers stay in the report.
 
 ## What the bot reads and where it goes
 
@@ -22,4 +22,4 @@ In the weekly report, under GitHub: the stars over the week and new achievements
 
 ## How to switch it off and remove it
 
-🔌 Connections → «✏️ GitHub» → send «-». If the login is also set in `GITHUB_USERNAME`, «-» brings it back: remove the variable and restart the bot. There are no keys to delete: there were none.
+🔌 Connections → «✅ GitHub» → send «-». If the login is also set in `GITHUB_USERNAME`, «-» brings it back: remove the variable and restart the bot. There are no keys to delete: there were none.

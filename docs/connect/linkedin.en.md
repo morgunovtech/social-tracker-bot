@@ -10,7 +10,7 @@ A minute: the link to your profile and the follower count from its page.
 
 ## Steps
 
-1. In the bot: 🔌 Connections → «➕ LinkedIn» → send the link to your profile, like `https://www.linkedin.com/in/name/`.
+1. In the bot: 🔌 Connections → «➖ LinkedIn» → send the link to your profile, like `https://www.linkedin.com/in/name/`.
 2. Open your profile on linkedin.com and find the follower count.
 3. In the bot: 🔌 Connections → 💼 LinkedIn → «🔢 Enter count by hand» — and send the number, for example `4520`.
 
@@ -33,4 +33,4 @@ By hand — nothing: you type the number. With the cookie — your profile page 
 
 ## How to switch it off and remove it
 
-🔌 Connections → «✏️ LinkedIn» → send «-». To make the cookie stop working, sign out of LinkedIn on the computer you took it from.
+🔌 Connections → «✅ LinkedIn» → send «-». To make the cookie stop working, sign out of LinkedIn on the computer you took it from.

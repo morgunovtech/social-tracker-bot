@@ -15,14 +15,14 @@ About 5 minutes, a Google account and your channel id. The YouTube key is free: 
 3. **Enable the API.** Type «YouTube Data API v3» into the search at the top, open it and press «Enable».
 4. **The key.** «APIs & Services» → «Credentials» → «Create credentials» → «API key». Copy the key.
 5. **Restrict the key** (recommended): in the key's window, «Edit API key» → «API restrictions» → «Restrict key» → tick only «YouTube Data API v3» → «Save». A leaked key is then good for nothing else.
-6. **In the bot:** 🔌 Connections → «➕ YouTube» → send the channel id, then the key. The bot checks the pair with a live request to your channel, deletes the message with the key at once and starts collecting.
+6. **In the bot:** 🔌 Connections → «➖ YouTube» → send the channel id, then the key. The bot checks the pair with a live request to your channel, deletes the message with the key at once and starts collecting.
 
 ## What the bot reads and where it goes
 
 Once a day, your channel's statistics with your key (`googleapis.com`); every half hour, the title, description, avatar and video count. The key is kept in the bot's database and never reaches the backup or the log.
 
-Once a week the bot also opens the links in the profile's description — one request per hop, sending nothing of yours (the «Profile links» check, switched off in ⚙️ Settings → 🧩 Monitors).
+Once a week the bot also opens the links in the profile's description — one request per hop, sending nothing of yours (the «Profile links» check, switched off in ⚙️ Settings → 🩺 Checks).
 
 ## How to switch it off and remove it
 
-🔌 Connections → «✏️ YouTube» → send «-». Delete the key in Google Cloud: «APIs & Services» → «Credentials» → the key → «Delete»; or delete the whole project.
+🔌 Connections → «✅ YouTube» → send «-». Delete the key in Google Cloud: «APIs & Services» → «Credentials» → the key → «Delete»; or delete the whole project.

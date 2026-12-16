@@ -83,11 +83,12 @@ def _bot_texts() -> str:
                 and n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
         texts += [n.value for n in ast.walk(tree)
                   if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs]
-    # Buttons put together at run time: «➕ YouTube», «✏️ Telegram», «🔑 Google» / «🔑 Яндекс».
+    # Buttons put together at run time: «➖ YouTube», «✅ Telegram» (1.35.0: the state on the network's
+    # button, «➕» / «✏️» before), «🔑 Google» / «🔑 Яндекс».
     from bot import reputation
     from bot.locales.en import STRINGS
     from bot.platforms import PLATFORMS
-    texts += [f"{sign} {p.label}" for p in PLATFORMS for sign in ("➕", "✏️")]
+    texts += [f"{sign} {p.label}" for p in PLATFORMS for sign in ("➖", "✅", "🟠", "⏳")]
     texts += [f"🔑 {label}" for s in reputation.SOURCES for label in (s.label, STRINGS.get(s.label, s.label))]
     # 🔗 Проверка ссылок: «🔑 VirusTotal», «⏏ Яндекс».
     from bot.ui import LC_SHORT
@@ -106,7 +107,7 @@ def _starts_with_emoji(text: str) -> bool:
 NOT_A_BUTTON = re.compile(
     r"^(✅|🔴|🟠|⚠️|ℹ️|⏳|🔄 Бот обновился|🔄 The bot has been updated|📬|🎯|📈 Всего|📊)"
     r"|\d"                                               # a sample line with numbers
-    r"| …$|<"                                            # a placeholder: «➕ …», «✏️ <network>»
+    r"| …$|<"                                            # a placeholder: «➖ …», «✅ <network>»
 )
 
 

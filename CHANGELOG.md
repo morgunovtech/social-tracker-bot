@@ -2,6 +2,20 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.35.0 — 2026-12-16
+
+Plainer words and fewer screens. Nothing new is collected: the same facts read as sentences, and each thing has one place.
+
+- **Home screen.** The Telegram line says who joined and who left over the week; the channel line keeps posts and reactions. Every line counts the week, never a month. Reputation reads as a sentence: how many times AI assistants opened your pages and how many times people searched for your name and products, against the week before; zeros are left out. A checklist problem names the account and what is wrong, and the comments waiting for you say how many and where.
+- **Weekly report, 🛡 Security.** «Checklist: 6 items of 14 checked, 4 not in order», the main problem, then one line per kind of event and network with a count, 🔴 first.
+- **«📖 How I work»** replaces «📖 What I do» and «❓ Icons»: two buttons under the input field now. The old buttons open the new screen.
+- **🔌 Connections** is one grid, two a row, with the state on each button: ➖ connects, ✅ 🟠 ⏳ change or remove.
+- **⚙️ Settings.** Report days, time, time zone, the quiet week and quiet hours are on one screen, «🔔 When to write»; settings show it in one line. «Short when unchanged» is now «A quiet week in one line».
+- **«🩺 Checks»** replaces «🩺 All statuses» and «🧩 Monitors»: every check with its state and its switch, from the home screen and from ⚙️ Settings.
+- **«💬 Comments»** replaces «💭 Unanswered» and the channel comments screen: the comments waiting for your reply, then a line on the check for dangerous ones; that check's own screen is «🛡 Check for dangerous ones».
+
+Buttons and links in old messages still open the right screen.
+
 ## 1.34.0 — 2026-12-16
 
 A new sign-in to an account is 🟠 and silent now. It used to come as 🔴 «looks like a hijack», with sound even at night, for every sign-in from a new browser or phone. Such a mail cannot tell you from a stranger, and nearly always it is you. Like a login code, it comes at once without sound, and during quiet hours or a mute it waits for the digest. A changed password, email, phone or 2FA and a new key are still 🔴. Sign-ins already logged as «looks like a hijack» read as 🟠 too, on 🛡 Security and on the home screen. After the update the bot says once, in «Since the update I work differently», that the sign-in mail moved from 🔴 to 🟠.

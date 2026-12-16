@@ -1,4 +1,4 @@
-# 💬 Channel comments — paid
+# 🛡 Check for dangerous ones — paid
 
 Guide for people: https://github.com/morgunovtech/social-tracker-bot/blob/main/docs/connect/comments.en.md (Russian: comments.md).
 

@@ -38,4 +38,4 @@ With a key: once a week, at the daily collection, and on «🔄 Check now», eac
 
 ## How to turn it off and delete it
 
-⚙️ Settings → 🧩 Monitors → Email breaches. The link in every HIBP email cancels the notifications; the key ends when you cancel the subscription in your haveibeenpwned.com dashboard.
+⚙️ Settings → 🩺 Checks → Email breaches. The link in every HIBP email cancels the notifications; the key ends when you cancel the subscription in your haveibeenpwned.com dashboard.
