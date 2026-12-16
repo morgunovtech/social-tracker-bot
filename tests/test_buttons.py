@@ -88,8 +88,8 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     insert("telegram", 1000, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, scheduler.AsyncIOScheduler(timezone=scheduler.UTC))
-    # The report names the problems; «🩺 Все статусы» shows the green ones too.
-    assert buttons(bot.markups[0]) == {"open:st": "🩺 Все статусы", "open:dyn": "📈 Динамика", "open:sec": "🛡 Безопасность"}
+    # The report names the problems; «🩺 Проверки» shows the green ones too.
+    assert buttons(bot.markups[0]) == {"open:st": "🩺 Проверки", "open:dyn": "📈 Динамика", "open:sec": "🛡 Безопасность"}
 
     bot.messages.clear()
     bot.markups.clear()
@@ -134,12 +134,12 @@ async def test_a_monitor_is_switched_off_from_its_alert_and_toggled_on_its_scree
     query = await press(make_update, make_context, "mod:profile:off")
     assert query.edits == [] and query.answers[0]["text"].startswith("Профиль: выключено")
     assert not await monitors.is_switched_on(db, "profile")
-    # One switch per check, in 🧩 Мониторинги: the toggles on 💬 and 📣 are gone, their old buttons do nothing.
+    # One switch per check, on 🩺 Проверки: the toggles on 💬 and 📣 are gone, their old buttons do nothing.
     query = await press(make_update, make_context, "mod:channel:ch")
     assert query.edits == [] and await monitors.is_switched_on(db, "channel")
     query = await press(make_update, make_context, "mod:channel")
     assert buttons(query.markups[0])["mod:channel"] == "⬜ Жизнь канала"
-    assert "Включить: ⚙️ Настройки → 🧩 Мониторинги" in (await ui.channel_screen(db, make_context().bot_data["config"])).text
+    assert "Включить: ⚙️ Настройки → 🩺 Проверки" in (await ui.channel_screen(db, make_context().bot_data["config"])).text
 
 
 async def test_backup_now(make_update, make_context, bot, db):

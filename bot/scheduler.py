@@ -284,7 +284,7 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
 async def _report_actions(db: Database, config: Config) -> tuple[str, ...]:
     """The buttons under the report: the screens it leads to — 🔌 Подключения
     first while no network is connected (the report then says «кнопка ниже»),
-    then 🩺 Все статусы: the report names the problems, the statuses show
+    then 🩺 Проверки: the report names the problems, the statuses show
     the green ones too; 🔎 Репутация while the report has its numbers — the
     details are on that screen (1.32.0)."""
     first = () if config.enabled_platforms else (CONNECTIONS,)

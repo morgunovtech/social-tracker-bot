@@ -192,9 +192,9 @@ def _changes(previous: dict[str, dict], now: dict[str, dict], pending: Pending) 
                     now=item["value"] or t("без лимита"), before=before["value"] or t("без лимита")),
                     callbacks.COMMENTS)
         elif key == "short_week":
-            pending.add(t("• «Коротко без изменений»: {now} — было {before}").format(
+            pending.add(t("• «Тихая неделя — одной строкой»: {now} — было {before}").format(
                 now=t("включено") if item["value"] else t("выключено"),
-                before=t("включено") if before["value"] else t("выключено")), callbacks.SETTINGS)
+                before=t("включено") if before["value"] else t("выключено")), callbacks.OPEN_WHEN)
         elif kind == "monitor":
             pending.add(t("• Проверка «{label}»: {now} — была {before}").format(
                 label=_monitor_label(name), now=_on(item["value"]), before=_on(before["value"])), callbacks.MONITORS)

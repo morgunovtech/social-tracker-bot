@@ -113,8 +113,8 @@ STRINGS: dict[str, str] = {
     "График — ниже": "The chart is below",
     "Язык: {lang}. Кнопки под полем ввода обновил.": "Language: {lang}. The buttons under the input field are updated.",
     "Сохранено": "Saved",
-    "{label}: выключено. Включить снова — ⚙️ Настройки → 🧩 Мониторинги":
-        "{label}: off. To switch it back on — ⚙️ Settings → 🧩 Monitors",
+    "{label}: выключено. Включить снова — ⚙️ Настройки → 🩺 Проверки":
+        "{label}: off. To switch it back on — ⚙️ Settings → 🩺 Checks",
     "📦 Отправляю бэкап…": "📦 Sending the backup…",
     "Чтобы вернуть историю, пришли файл бэкапа («📦 Еженедельный бэкап базы») и подтверди кнопкой, "
     "или ответь на него командой /restore.\n\n"
@@ -128,8 +128,6 @@ STRINGS: dict[str, str] = {
         "I don't know what to do with this file. A database backup (.db) I can restore — send it and confirm with the button.",
     "Файл не нашёл — пришли его заново или ответь на него командой /restore":
         "I can't find the file — send it again or reply to it with /restore",
-    "Коротко без изменений: включено": "Short when unchanged: on",
-    "Коротко без изменений: выключено": "Short when unchanged: off",
     "Нужен хотя бы один день": "At least one day is needed",
     "Отчёт будет приходить в {time}": "The report will come at {time}",
     "включено": "on",
@@ -276,5 +274,9 @@ STRINGS: dict[str, str] = {
         "I didn't understand. Everything is on the buttons under the input field: 🏠 Home and 📖 How I work.",
     "Под полем ввода теперь две кнопки: 🏠 Главная и 📖 Как я работаю — в нём и что звонит, и значки.":
         "There are two buttons under the input field now: 🏠 Home and 📖 How I work — what rings and the icons are there too.",
+    "Тихая неделя — одной строкой: включено":
+        "A quiet week in one line: on",
+    "Тихая неделя — одной строкой: выключено":
+        "A quiet week in one line: off",
 }
 PLURALS: dict[str, tuple[str, str]] = {}

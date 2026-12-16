@@ -72,7 +72,6 @@ STRINGS: dict[str, str] = {
     "{days}, {time} по поясу {zone}": "{days}, {time} in the {zone} zone",
     "• Отчёт: {now} — было {before}": "• Report: {now} — was {before}",
     "• Тихие часы: {now} — было {before}": "• Quiet hours: {now} — were {before}",
-    "• «Коротко без изменений»: {now} — было {before}": "• «Short when unchanged»: {now} — was {before}",
     "• Проверка «{label}»: {now} — была {before}": "• The «{label}» check: {now} — was {before}",
     "• Новая проверка включена: {label} — {what}": "• A new check is on: {label} — {what}",
     "• Письма «{title}» теперь распознаю: {level}": "• I now recognise «{title}» mails: {level}",
@@ -248,6 +247,8 @@ STRINGS: dict[str, str] = {
     "{icon} {platform}: {hijack} — {changed} {field}": "{icon} {platform}: {hijack} — {field} {changed}",
     "{icon} {platform}: {changed} {field}": "{icon} {platform}: {field} {changed}",
     "📣 Канал за {days} дн.: постов не было": "📣 Channel, last {days} days: no posts",
+    "• «Тихая неделя — одной строкой»: {now} — было {before}":
+        "• «A quiet week in one line»: {now} — was {before}",
 }
 
 # Russian singular → (English singular, English plural).

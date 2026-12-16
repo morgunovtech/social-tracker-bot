@@ -524,7 +524,7 @@ async def _save_linkedin(db: Database, config: Config, count: int) -> ui.Screen:
 # an alert's button (open:<id>) as a new message below the alert.
 _SCREENS = {
     cb.HOME: ui.home,
-    cb.STATUS: ui.status_screen,
+    cb.STATUS: ui.checks_screen,
     cb.DYNAMICS: ui.dynamics,
     cb.SECURITY: ui.security,
     cb.CHANNEL: ui.channel_screen,
@@ -537,7 +537,7 @@ _SCREENS = {
     cb.LEAKS: ui.leaks_screen,
     cb.LINKCHECK: ui.linkcheck_screen,
     cb.SETTINGS: ui.settings,
-    cb.MONITORS: ui.monitors_screen,
+    cb.MONITORS: ui.checks_screen,           # «🧩 Мониторинги» until 1.35.0
     cb.LINKEDIN: ui.linkedin,
     cb.INSTAGRAM: ui.instagram,
     cb.ABOUT: lambda db, config: ui.how_screen(),        # «📖 Как я работаю»
@@ -1101,8 +1101,9 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
     elif action == "quiet" and len(args) == 1:
         quiet = not await is_quiet_mode(db, config)
         await db.set_setting("quiet_if_no_change", "1" if quiet else "0")
-        await press.answer(t("Коротко без изменений: включено") if quiet else t("Коротко без изменений: выключено"))
-        screen = await ui.settings(db, config)
+        await press.answer(t("Тихая неделя — одной строкой: включено") if quiet
+                           else t("Тихая неделя — одной строкой: выключено"))
+        screen = await ui.when_to_write(db, config)
     elif action == "lang" and len(args) == 1:
         screen = ui.language_screen(config)
     elif action == "lang" and value in ui.LANG_NAMES:
@@ -1165,7 +1166,7 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
         except ValueError:
             return
         note = await _set_report_tz(context, tz)
-        screen = (await ui.settings(db, config)).noted(note)
+        screen = (await ui.when_to_write(db, config)).noted(note)
     else:
         return
     await _show(press.query, screen)
@@ -1176,7 +1177,7 @@ async def _cb_monitors(press: _Press, context, args: list[str]) -> None:
     mod:<id>:off — «⚙️ Не присылать такие» under an alert: a toast, the alert stays."""
     config, db = _deps(context)
     if not args:
-        await _show(press.query, await ui.monitors_screen(db, config))
+        await _show(press.query, await ui.checks_screen(db, config))
         return
     if args[0] not in monitors.BY_ID or len(args) > 2:
         return
@@ -1184,14 +1185,14 @@ async def _cb_monitors(press: _Press, context, args: list[str]) -> None:
     if len(args) == 2 and args[1] == "off":
         await monitors.set_switch(db, args[0], False)
         await press.answer(
-            t("{label}: выключено. Включить снова — ⚙️ Настройки → 🧩 Мониторинги").format(label=label)
+            t("{label}: выключено. Включить снова — ⚙️ Настройки → 🩺 Проверки").format(label=label)
         )
         return
     if len(args) == 2:
         return
     on = await monitors.toggle(db, args[0])
     await press.answer(f"{label}: {t('включено') if on else t('выключено')}")
-    await _show(press.query, await ui.monitors_screen(db, config))
+    await _show(press.query, await ui.checks_screen(db, config))
 
 
 async def _cb_comments(press: _Press, context, args: list[str]) -> None:
@@ -1641,7 +1642,7 @@ async def input_conv_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await _reply(update, ui.input_retry_tz())
             return AWAITING_INPUT
         note = await _set_report_tz(context, ZoneInfo(name))
-        await _reply(update, (await ui.settings(db, config)).noted(note))
+        await _reply(update, (await ui.when_to_write(db, config)).noted(note))
     elif kind == "watchdog" and not await _store_watchdog(update, context, value):
         context.user_data["awaiting"] = "watchdog"
         return AWAITING_INPUT

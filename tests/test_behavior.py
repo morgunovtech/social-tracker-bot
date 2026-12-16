@@ -124,7 +124,7 @@ async def test_the_buttons_open_their_screens(make_update, make_context, bot, co
     from bot import handlers
 
     for screen, title in ((callbacks.OPEN_TZ, "🌍 Часовой пояс"), (callbacks.OPEN_TIME, "🕗 Время отчёта"),
-                          (callbacks.OPEN_WHEN, "🔔 Когда писать"), (callbacks.MONITORS, "🧩 Мониторинги"),
+                          (callbacks.OPEN_WHEN, "🔔 Когда писать"), (callbacks.MONITORS, "🩺 Проверки"),
                           (callbacks.SETTINGS, "⚙️ Настройки")):
         update = make_update(callback=f"{callbacks.OPEN}:{screen}")
         await handlers.on_callback(update, make_context())

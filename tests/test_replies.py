@@ -838,11 +838,14 @@ async def test_the_screen_lists_and_clears(make_update, make_context, config, db
     await db.add_awaiting("youtube", "a", utcnow() - timedelta(hours=9), text="первый")
     await db.add_awaiting("youtube", "b", utcnow() - timedelta(hours=1), text="второй")
     screen = await ui.replies_screen(db, config)
-    assert "<b>Ждут ответа: 2</b> · дольше 8 ч: 1" in screen.text
+    assert screen.text.startswith("<b>💬 Комментарии</b>\n\n<b>Ждут твоего ответа: 2</b>, дольше 8 ч — 1\n• ")
+    assert "Ответишь или поставишь реакцию — уйдут отсюда сами." in screen.text
+    assert "Проверка на опасные — с ключом Claude: кнопка ниже." in screen.text
     assert "⏳ Telegram — из группы обсуждения ещё ничего не пришло" in screen.text
     assert "⏳ YouTube — ещё не читал" in screen.text
     assert "с ключом Claude" in screen.text
     assert buttons(screen.keyboard) == {"rp:scan": "🔎 Собрать прошлые", "rp:clear": "✅ Все отвечены",
+                                        "cm": "🛡 Проверка на опасные",
                                         "rp:voice": "Удалить примеры ответов", "home": "🏠 Главная"}
 
     query = await press(make_update, make_context, "rp:clear")

@@ -49,7 +49,6 @@ STRINGS: dict[str, str] = {
     "⏭ Следующий отчёт: {next}": "⏭ Next report: {next}",
     "🔄 Обновить данные": "🔄 Refresh data",
     "🧾 Итоги недели": "🧾 Weekly summary",
-    "🩺 Все статусы": "🩺 All statuses",
     "📈 Динамика": "📈 Trends",
     "🛡 Безопасность": "🛡 Security",
     "⚙️ Настройки": "⚙️ Settings",
@@ -94,16 +93,8 @@ STRINGS: dict[str, str] = {
         "Now: {current}",
     # Settings
     "<b>⚙️ Настройки</b>": "<b>⚙️ Settings</b>",
-    "📅 Отчёт: {days}, в {time}": "📅 Report: {days}, at {time}",
-    "🌍 Часовой пояс: {tz}": "🌍 Time zone: {tz}",
-    "Данные собираются каждый день в это время, а отчёт приходит в выбранные дни.":
-        "Data is collected every day at this time; the report comes on the chosen days.",
-    "📝 Коротко без изменений: {state}": "📝 Short when unchanged: {state}",
     "включён": "on",
     "выключен": "off",
-    "Когда включено, неделя без изменений — это одна строка вместо отчёта.":
-        "When it is on, a week without changes is a single line instead of a report.",
-    "🧩 Мониторинги": "🧩 Monitors",
     "📅 Дни отчёта": "📅 Report days",
     "🕗 Время отчёта": "🕗 Report time",
     "🌍 Часовой пояс": "🌍 Time zone",
@@ -115,7 +106,6 @@ STRINGS: dict[str, str] = {
     "русский": "Russian",
     "английский": "English",
     "🗣 Говорю по-английски, как твой Telegram. Перейти на русский — кнопка ниже.": "🗣 I speak English, as your Telegram does. To switch to Russian, use the button below.",
-    "Коротко без изменений": "Short when unchanged",
     "📦 Бэкап сейчас": "📦 Backup now",
     "<b>📅 Дни отчёта</b>\n\n"
     "Сейчас: {days}, в {time}\n\n"
@@ -145,9 +135,7 @@ STRINGS: dict[str, str] = {
         "Now: {tz}, where it is {now:%H:%M}\n\n"
         "The report time and days follow this zone. Pick yours — or press «✏️ Another zone…» and send its "
         "name, e.g. Asia/Kolkata",
-    "<b>🧩 Мониторинги</b>": "<b>🧩 Monitors</b>",
     "не подключено": "not connected",
-    "{icon} {label} — нужно: {needs}": "{icon} {label} — needs: {needs}",
     # LinkedIn
     "Профиль: {url}": "Profile: {url}",
     "не задан": "not set",
@@ -213,25 +201,16 @@ STRINGS: dict[str, str] = {
     # 🔔 Когда писать: quiet hours and «🔕 Помолчать…» (bot/ui.py when_to_write, bot/notifier.py)
     "🔔 Когда писать: {when}": "🔔 When to write: {when}",
     "🔔 Когда писать": "🔔 When to write",
-    "тихие часы {hours}": "quiet hours {hours}",
-    "всегда": "always",
+    "тихие часы {start}–{end}": "quiet hours {start}–{end}",
     "<b>🔔 Когда писать</b>": "<b>🔔 When to write</b>",
-    "🌙 Тихие часы: {state}": "🌙 Quiet hours: {state}",
     "выключены": "off",
-    "Ночью некритичное ждёт до утра и приходит одной сводкой. Часы — по поясу {tz}.":
-        "At night anything non-critical waits for the morning and comes as one digest. Hours in {tz}.",
     "🌙 выкл": "🌙 off",
     "🔕 Молчу до {until}.": "🔕 Muted until {until}.",
     "🌙 Тихие часы до {end:02d}:00": "🌙 Quiet hours until {end:02d}:00",
     "🌙 Накопилось, пока было тихо:": "🌙 Piled up while it was quiet:",
     "🌙 (продолжение)": "🌙 (continued)",
     "ℹ️ N — пункт целиком, с его кнопками.": "ℹ️ N — the item in full, with its buttons.",
-    "Сводка — строка на событие, 🔴 и 🟠 первыми, у каждого время; «ℹ️ N» под ней присылает пункт целиком. "
-    "Полные тексты храню {days} дн.":
-        "The digest is a line per event, 🔴 and 🟠 first, each with its time; «ℹ️ N» under it sends the item "
-        "in full. I keep the full texts for {days} days.",
     # Comments screen
-    "<b>💬 Комментарии канала</b>": "<b>💬 Channel comments</b>",
     "Не подключено — нужно: {needs}. Тогда я буду смотреть каждый комментарий в группе обсуждения "
     "и присылать карточку с кнопками на запрещённый контент.": (
         "Not connected — needed: {needs}. Then I will look at every comment in the discussion group "
@@ -393,8 +372,6 @@ STRINGS: dict[str, str] = {
     "не удаётся подключиться — сеть или DNS": "cannot connect — network or DNS",
     "не отвечает": "does not answer",
     "TofsDevOps не принял отметку": "TofsDevOps did not take the ping",
-    "С чего начать:\n1. 🔌 Подключения → «➕» у своей сети.\n2. 🌍 Часовой пояс — чтобы отчёт приходил в твоё утро.\n3. ⏱ Сторож — после первой сети я предложу его сам: он скажет, если я остановлюсь.":
-        "Where to start:\n1. 🔌 Connections → «➕» next to your network.\n2. 🌍 Time zone — so the report comes in your morning.\n3. ⏱ Watchdog — I will offer it myself after the first network: it tells you if I stop.",
     "Начнём: выбери сеть, которую подключить первой. Проще всего — Telegram-канал: достаточно сделать меня его админом.":
         "Let's start: pick the network to connect first. The easiest is a Telegram channel: just make me its admin.",
     "сеть — пока ни одна не подключена":
@@ -533,8 +510,8 @@ STRINGS: dict[str, str] = {
         "{icon} ☁️ Your own Cloudflare worker — not connected",
     "☁️ Свой воркер на Cloudflare (для продвинутых)":
         "☁️ Your own Cloudflare worker (advanced)",
-    "⬜ Проверка писем выключена: ⚙️ Настройки → 🧩 Мониторинги.":
-        "⬜ The email check is switched off: ⚙️ Settings → 🧩 Monitors.",
+    "⬜ Проверка писем выключена: ⚙️ Настройки → 🩺 Проверки.":
+        "⬜ The email check is switched off: ⚙️ Settings → 🩺 Checks.",
     "Как это устроено: заведи отдельный ящик только для бота, в основном ящике настрой фильтр, который пересылает туда уведомления безопасности, а мне дай пароль приложения от отдельного ящика. Пошагово: {guide}":
         "How it works: make a separate mailbox just for the bot, set a filter in your main mailbox that forwards the security notifications there, and give me an app password of the separate one. Step by step: {guide}",
     "⏏ Отключить ящик":
@@ -563,7 +540,7 @@ STRINGS: dict[str, str] = {
     "Почта для писем безопасности не принимает пароль приложения":
         "The mailbox for security emails does not accept its app password",
     "{source}: отчёт о репутации без данных — {reason}": "{source}: the reputation report got no data — {reason}",
-    # --- bot/status.py and its screen: «🩺 Все статусы»
+    # --- bot/status.py and its screen: «🩺 Проверки»
     "Число подписчиков на сайте": "The follower count on the site",
     "Сторож {who}": "Watchdog {who}",
     "Сторожа нет: мой сбой никто не заметит": "No watchdog: nobody will notice if I stop",
@@ -573,8 +550,6 @@ STRINGS: dict[str, str] = {
     "сбор {when}": "collected {when}",
     ", правок: {n}": ", changes: {n}",
     "проверка {when}": "checked {when}",
-    "Выключено: {names}": "Off: {names}",
-    "Не подключено: {names}": "Not connected: {names}",
     "{what} — ещё не было": "{what} — none yet",
     "вручную {when}": "by hand {when}",
     "сбора ещё не было": "no collection yet",
@@ -597,13 +572,9 @@ STRINGS: dict[str, str] = {
     "{what} — сбой с {when}": "{what} — failing since {when}",
     "Сторож — не подключён": "Watchdog — not connected",
     ", ждут: {n}": ", waiting: {n}",
-    "<b>🩺 Все статусы</b> · {time}": "<b>🩺 All statuses</b> · {time}",
-    "<i>Зелёное — проверка запускалась вовремя и ничего не нашла.</i>":
-        "<i>Green — the check ran on time and found nothing.</i>",
     "Сети": "Networks",
     "Проверки": "Checks",
     "Сам бот": "The bot itself",
-    "{icon} {n} в порядке": "{icon} {n} fine",
     "собрано {when}": "collected {when}",
     "токен до {date}": "token until {date}",
     "токен бессрочный": "token without an end date",
@@ -620,16 +591,12 @@ STRINGS: dict[str, str] = {
     "{icon} Сейчас всё в порядке": "{icon} All is well now",
     "<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}": "<b>🔢 LinkedIn by hand</b>\n\nSend the follower count in one message, e.g. 4520.{current}",
     "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения {prev}. Возможно, это опечатка.": "<b>🔢 Check the number</b>\n\n{count} differs a lot from the previous value {prev}. It may be a typo.",
-    "{icon} {label} — не подключено: 🔌 Подключения → {screen}": "{icon} {label} — not connected: 🔌 Connections → {screen}",
     "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:": "Without keys I check the address itself: whether it poses as a known service, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
-    "Нажми на проверку, чтобы включить или выключить её.": "Tap a check to turn it on or off.",
     "Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой, а редкие запросы Google не показывает — поиски по личному имени часто дают 0.": "Searches are for the week that ended three days ago: the search engines give their data late, and Google does not show rare queries — searches for a personal name often come out as 0.",
-    "Помолчать несколько часов днём — «🔕 Помолчать…» на главной.": "To mute for a few hours in the daytime — «🔕 Mute…» on the home screen.",
     "Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку я не открываю.": "Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself.",
     "Просмотры, пересылки и цитирование Telegram боту не сообщает — они в статистике канала (в канале: ⋮ → Статистика).": "Telegram does not tell a bot about views, forwards and citations — they are in the channel's statistics (in the channel: ⋮ → Statistics).",
     "Сколько раз тебя и твои продукты искали и сколько раз ИИ-ассистенты открывали твои страницы. Раз в неделю цифры приходят в «🧾 Итоги недели», подробно — здесь. Нужен свой сайт в Google Search Console, Яндекс.Вебмастере или Cloudflare: без сайта этот раздел можно пропустить.": "How many times people searched for you and your products and how many times AI assistants opened your pages. Once a week the numbers come in «🧾 Weekly summary», in detail — here. It needs a site of your own in Google Search Console, Yandex Webmaster or Cloudflare: without a site you can skip this section.",
     "Сторож — сервис, у которого я отмечаюсь после каждого ежедневного сбора; не отметился вовремя — он пишет тебе сам.": "A watchdog is a service I check in with after every daily collection; when I miss it, it writes to you itself.",
-    "Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: ⚙️ Настройки → 🌍 Часовой пояс.": "The hours below are UTC. To pick by your own clock, set a zone: ⚙️ Settings → 🌍 Time zone.",
     "Я только читаю; ключи не показываю и в бэкап не кладу.": "I only read; I never show the keys or put them in the backup.",
     "без звука; ночью и в «🔕 Помолчать» ждёт сводки": "silent; at night and during «🔕 Mute» it waits for the digest",
     "воркер опрошу за 5 мин": "worker — I'll poll it within 5 min",
@@ -643,8 +610,8 @@ STRINGS: dict[str, str] = {
     "• После обновления до новой версии пишу «🔄 Бот обновился».": "• After an update to a new version I say «🔄 The bot has been updated».",
     "✏️ Сменить аккаунт": "✏️ Change account",
     "✏️ Сменить профиль": "✏️ Change profile",
-    "⬜ Выключено — комментарии не проверяются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": "⬜ Switched off — comments are not checked. To switch it on: ⚙️ Settings → 🧩 Monitors.",
-    "⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": "⬜ Switched off — events are not recorded. To switch it on: ⚙️ Settings → 🧩 Monitors.",
+    "⬜ Выключено — комментарии не проверяются. Включить: ⚙️ Настройки → 🩺 Проверки.": "⬜ Switched off — comments are not checked. To switch it on: ⚙️ Settings → 🩺 Checks.",
+    "⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🩺 Проверки.": "⬜ Switched off — events are not recorded. To switch it on: ⚙️ Settings → 🩺 Checks.",
     "🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; под ними — кнопки всех разделов.": "🏠 Home — what needs you first, then the networks, the channel, reputation and security; below them — the buttons of every section.",
     "🔔 Снова писать": "🔔 Unmute",
     "🔕 Молчу до {until}": "🔕 Muted until {until}",
@@ -655,20 +622,9 @@ STRINGS: dict[str, str] = {
     "🔢 число вручную": "🔢 the number by hand",
     "🔴 — похоже на взлом, смена пароля или почты, пропавший профиль, проверка писем молчит, опасный комментарий — придёт сразу, со звуком. Остальное, и новый вход в аккаунт тоже, подождёт и придёт одной сводкой.": "🔴 — a likely hijack, a changed password or email, a vanished profile, a mail check gone silent, a dangerous comment — comes at once, with sound. Everything else, a new sign-in included, waits and comes as one digest.",
     # bot/ui.py — 💭 Без ответа, and its lines in attention.py and status.py
-    "💭 Без ответа": "💭 Unanswered",
-    "Без ответа": "Unanswered",
-    "<b>💭 Без ответа</b>": "<b>💭 Unanswered</b>",
-    "Комментарии, на которые ты ещё не ответил и не поставил реакцию. Ответишь — уйдут отсюда сами; раз в день напомню о тех, что ждут дольше 8 часов.": (
-        "Comments you have not answered or reacted to yet. Answer and they leave by themselves; "
-        "once a day I remind you of those waiting for more than 8 hours."
+    "⬜ Выключено — новые комментарии не записываются. Включить: ⚙️ Настройки → 🩺 Проверки.": (
+        "⬜ Switched off — new comments are not recorded. To switch it on: ⚙️ Settings → 🩺 Checks."
     ),
-    "Не подключено: нужен Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub — 🔌 Подключения.": (
-        "Not connected: needs a Telegram channel with a discussion group, YouTube, Instagram or GitHub — 🔌 Connections."
-    ),
-    "⬜ Выключено — новые комментарии не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": (
-        "⬜ Switched off — new comments are not recorded. To switch it on: ⚙️ Settings → 🧩 Monitors."
-    ),
-    "<b>Ждут ответа: {n}</b> · дольше 8 ч: {late}": "<b>Waiting for an answer: {n}</b> · over 8 h: {late}",
     "✍️ Черновики ответов": "✍️ Reply drafts",
     "<b>✍️ Черновики ответов</b>": "<b>✍️ Reply drafts</b>",
     "<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>": (
@@ -786,6 +742,68 @@ STRINGS: dict[str, str] = {
         "🔗 Links",
     "Кнопка сети с ➖ подключает её, с другим значком — меняет или убирает.":
         "A network button with ➖ connects it; with any other icon it changes or removes it.",
+    "отчёт {days} в {time}":
+        "report {days} at {time}",
+    "тихих часов нет":
+        "no quiet hours",
+    "Отчёт — {days} в {time}, {tz}. В это же время каждый день собираю данные.":
+        "The report — {days} at {time}, {tz}. At the same time every day I collect the data.",
+    "Тихая неделя — одной строкой: если за неделю ничего не изменилось, вместо отчёта пришлю «всё стабильно».":
+        "A quiet week in one line: if nothing changed during the week, instead of the report I send «all steady».",
+    "Ночью с {start} до {end} некритичное ждёт до утра и приходит одной сводкой; 🔴 звонит всегда.":
+        "At night from {start} to {end} what is not critical waits for the morning and comes as one digest; 🔴 always rings.",
+    "Тихих часов нет: некритичное приходит сразу; 🔴 звонит всегда.":
+        "No quiet hours: what is not critical comes at once; 🔴 always rings.",
+    "🔕 Молчу до {until} — снять на главной.":
+        "🔕 Muted until {until} — lift it on the home screen.",
+    "Тихая неделя — одной строкой":
+        "A quiet week in one line",
+    "Когда писать":
+        "When to write",
+    "🩺 Проверки":
+        "🩺 Checks",
+    "Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: 🔔 Когда писать → 🌍 Часовой пояс.":
+        "The hours below are UTC. To pick by your own clock, set the zone: 🔔 When to write → 🌍 Time zone.",
+    "С чего начать:\n1. 🔌 Подключения → кнопка своей сети.\n2. ⚙️ Настройки → 🔔 Когда писать → 🌍 Часовой пояс — чтобы отчёт приходил в твоё утро.\n3. ⏱ Сторож — после первой сети я предложу его сам: он скажет, если я остановлюсь.":
+        "Where to start:\n1. 🔌 Connections → your network's button.\n2. ⚙️ Settings → 🔔 When to write → 🌍 Time zone — so the report comes in your morning.\n3. ⏱ Watchdog — I will offer it myself after the first network: it tells you if I stop.",
+    "<b>🩺 Проверки</b> · {time}":
+        "<b>🩺 Checks</b> · {time}",
+    "Включить или выключить проверку — кнопкой ниже; подключить сеть или ключ — 🔌 Подключения.":
+        "To switch a check on or off — the buttons below; to connect a network or a key — 🔌 Connections.",
+    "<b>🛡 Проверка на опасные</b>":
+        "<b>🛡 Check for dangerous ones</b>",
+    "🛡 Проверка на опасные":
+        "🛡 Check for dangerous ones",
+    "<b>💬 Комментарии</b>":
+        "<b>💬 Comments</b>",
+    "Комментарии без ответа: нужен Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub — 🔌 Подключения.":
+        "Comments without an answer: needs a Telegram channel with a discussion group, YouTube, Instagram or GitHub — 🔌 Connections.",
+    "Ответишь или поставишь реакцию — уйдут отсюда сами. Раз в день напомню о тех, что ждут дольше 8 ч.":
+        "Reply or react — they leave this list by themselves. Once a day I remind you of those waiting over 8 h.",
+    "<b>Ждут твоего ответа: {n}</b>, дольше 8 ч — {late}":
+        "<b>Waiting for your reply: {n}</b>, over 8 h — {late}",
+    "Проверка на опасные — с ключом Claude: кнопка ниже.":
+        "The check for dangerous ones — with a Claude key: the button below.",
+    "Проверка на опасные — ключ Claude есть, нужен Telegram-канал с группой обсуждения.":
+        "The check for dangerous ones — the Claude key is there; it needs a Telegram channel with a discussion group.",
+    "⬜ Проверка на опасные выключена: ⚙️ Настройки → 🩺 Проверки.":
+        "⬜ The check for dangerous ones is off: ⚙️ Settings → 🩺 Checks.",
+    "Проверка на опасные (группа обсуждения канала): за {days} дн. проверено {checked}, отмечено {flagged}":
+        "The check for dangerous ones (the channel's discussion group): in {days} days {checked} checked, {flagged} flagged",
+    "точность {pct}%":
+        "accuracy {pct}%",
+    "{label} — выключено":
+        "{label} — off",
+    "{label} — нужно: {needs}":
+        "{label} — needs: {needs}",
+    "{label} — нужен ключ: 🔌 Подключения → {screen}":
+        "{label} — needs a key: 🔌 Connections → {screen}",
+    "Всё работает: {n}":
+        "Working: {n}",
+    "выключено: {n}":
+        "off: {n}",
+    "{label} — не подключено: 🔌 Подключения → {screen}":
+        "{label} — not connected: 🔌 Connections → {screen}",
 }
 
 # Russian singular → (English singular, English plural).

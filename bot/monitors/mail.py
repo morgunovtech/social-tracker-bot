@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 POLL_INTERVAL = timedelta(minutes=5)
 # Consecutive failed polls before the worker is reported unreachable (~30 min).
 UNREACHABLE_AFTER = 6
-# When the worker last answered a poll: «🩺 Все статусы» shows it.
+# When the worker last answered a poll: «🩺 Проверки» shows it.
 POLLED_KEY = "mail_polled_at"
 # restore_from excludes live %fail% settings, including the delivery state.
 WORKER_ALERTED = "mail_fail_alerted"

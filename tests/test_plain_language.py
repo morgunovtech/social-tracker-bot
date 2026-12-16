@@ -51,7 +51,7 @@ async def _screens(db, config) -> dict[str, ui.Screen]:
         "watchdog": await ui.watchdog_screen(db, config),
         "reputation": await ui.reputation_screen(db, config),
         "settings": await ui.settings(db, config),
-        "monitors": await ui.monitors_screen(db, config),
+        "monitors": await ui.checks_screen(db, config),
         "linkedin": await ui.linkedin(db, config),
         "instagram": await ui.instagram(db, config),
         "security": await ui.security(db, config),

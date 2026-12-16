@@ -15,7 +15,7 @@ STRINGS: dict[str, str] = {
     "Ждут подтверждения": "Pending confirmation",
     "Сайт пропустил": "Skipped by the site",
     "Нет замера": "No reading",
-    # bot/monitors/__init__.py — the monitors in 🧩 Мониторинги
+    # bot/monitors/__init__.py — the monitors on 🩺 Проверки
     "Подписчики": "Followers",
     "падения, наплыв ботов, круглые числа": "drops, bot waves, round numbers",
     "Сбор данных": "Data collection",
@@ -843,8 +843,8 @@ STRINGS: dict[str, str] = {
     "открыть": "open",
     "{icon} Без ответа дольше {hours} ч: {n} {comments}": "{icon} Unanswered for more than {hours} h: {n} {comments}",
     "И ещё {n} ждут с прошлых напоминаний.": "And {n} more are waiting since earlier reminders.",
-    "Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — на экране «💭 Без ответа».": (
-        "Reply or react — the comment leaves the list by itself. Reply drafts in your style are on the «💭 Unanswered» screen."
+    "Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — на экране «💬 Комментарии».": (
+        "Reply or react — the comment leaves the list by itself. Reply drafts in your style are on the «💬 Comments» screen."
     ),
     # 1.35.0: a checklist problem as a sentence
     "2FA только по SMS": "2FA by SMS only",

@@ -112,7 +112,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
     insert("telegram", 1010, 0)
     insert("youtube", 128, 0)
     await db.add_awaiting("youtube", "c1", utcnow() - timedelta(hours=9), author="a", text="hi",
-                          link="https://www.youtube.com/watch?v=x&lc=c1")       # so 💭 Без ответа has its buttons
+                          link="https://www.youtube.com/watch?v=x&lc=c1")       # so 💬 Комментарии has its buttons
 
     async def collect(*args, **kwargs):
         return CollectOutcome()
@@ -151,8 +151,8 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
                     f"{data}: no way back"
                 )
             queue.extend(targets)
-    assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", ui.MONITORS, "mute",
-            cb.REPLIES, "rp:scan", "rp:clear"} <= seen
+    assert {ui.DYNAMICS, ui.TABLE, ui.SECURITY, "sec:ask:youtube:pwd", "set:hour:9", cb.STATUS, "mod:profile",
+            "mute", cb.REPLIES, cb.COMMENTS, "rp:scan", "rp:clear"} <= seen
     assert any(data.startswith("rp:clear:yes:") for data in seen)
     for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons
         query = await press(make_update, make_context, data)
@@ -365,18 +365,19 @@ async def test_forged_security_callbacks_change_nothing(make_update, make_contex
 # --- monitors ----------------------------------------------------------------
 
 async def test_monitors_screen_and_toggle(make_update, make_context, db):
+    """mod — «🧩 Мониторинги» until 1.35.0 — opens «🩺 Проверки»: a line per check, a switch per one that can run."""
     update = make_update()
     await handlers._reply_screen(update, make_context(), "mod")
     text = update.message.replies[0]
-    assert "@test_channel" not in text and "Для разработчика" not in text   # the networks are 🔌 Подключения's
-    assert "➖ Утечки почты — не подключено: 🔌 Подключения → 🔓 Утечки почты" in text   # until 1.27.0 «→ 🔎 Репутация»
-    assert "• Профиль — смена названия" in text                          # the state is on the button alone
+    assert text.startswith("<b>🩺 Проверки</b>") and "Для разработчика" not in text
+    assert "➖ Утечки почты — нужен ключ: 🔌 Подключения → 🔓 Утечки почты" in text   # until 1.27.0 «→ 🔎 Репутация»
     assert "➖ Письма безопасности — нужно: почта — 🔌 Подключения → ✉️ Письма безопасности" in text
     assert "mod:mail" not in buttons(update.message.markups[0])          # unavailable: no switch
+    assert buttons(update.message.markups[0])["mod:profile"] == "✅ Профиль"
 
     query = await press(make_update, make_context, "mod:profile")
     assert query.answers[0]["text"] == "Профиль: выключено"
-    assert buttons(query.markups[0])["mod:profile"] == "⬜ Профиль"
+    assert buttons(query.markups[0])["mod:profile"] == "⬜ Профиль" and "⬜ Профиль — выключено" in query.edits[0]
     assert await db.get_setting("monitor_profile") == "off"
 
 
@@ -434,8 +435,9 @@ async def test_cancel_returns_home(make_update, make_context):
 async def test_hour_picker(make_update, make_context, db, sched):
     query = await press(make_update, make_context, "set:time", scheduler=sched)
     assert buttons(query.markups[0])["set:hour:8"] == "✅ 08:00" and "Часы ниже — по UTC" in query.edits[0]
-    assert "по Москве" not in query.edits[0] and "⚙️ Настройки → 🌍 Часовой пояс" in query.edits[0]
-    assert "set:tz" not in buttons(query.markups[0])                     # one button for the zone: in ⚙️ Настройки
+    assert "по Москве" not in query.edits[0] and "🔔 Когда писать → 🌍 Часовой пояс" in query.edits[0]
+    assert "set:tz" not in buttons(query.markups[0])                     # one button for the zone: in 🔔 Когда писать
+    assert buttons(query.markups[0])["set:when"] == "← Когда писать"
     query = await press(make_update, make_context, "set:hour:19", scheduler=sched)
     assert await db.get_setting("report_time") == "19:00"
     assert str(sched.get_job("scheduled_report").trigger.fields[5]) == "19"
@@ -457,12 +459,14 @@ def _trigger(sched) -> tuple[str, str]:
 
 async def test_timezone_picker(make_update, make_context, db, sched, insert):
     query = await press(make_update, make_context, "set", scheduler=sched)
-    assert "🌍 Часовой пояс: UTC" in query.edits[0] and "set:tz" in buttons(query.markups[0])
+    assert "🔔 Когда писать: отчёт по субботам в 08:00 UTC, тихих часов нет" in query.edits[0]
+    query = await press(make_update, make_context, "set:when", scheduler=sched)
+    assert "Отчёт — по субботам в 08:00, UTC." in query.edits[0] and "set:tz" in buttons(query.markups[0])
 
     query = await press(make_update, make_context, "set:tz", scheduler=sched)
     picks = buttons(query.markups[0])
     assert picks["set:tz:UTC"] == "✅ UTC" and picks["set:tz:Europe/Moscow"] == "Москва +3"
-    assert picks["set"] == "← Настройки" and "✏️ Другой пояс…" in query.edits[0]
+    assert picks["set:when"] == "← Когда писать" and "✏️ Другой пояс…" in query.edits[0]
 
     # Nobody set the schedule: the default 08:00 is on the owner's clock, so it
     # moves to the new zone (1.20.2; it used to stay at 08:00 UTC = 11:00 Moscow).
@@ -470,7 +474,8 @@ async def test_timezone_picker(make_update, make_context, db, sched, insert):
     assert await db.get_setting("report_tz") == "Europe/Moscow"
     assert await db.get_setting("report_time") is None and await db.get_setting("report_dow") is None
     assert _trigger(sched) == ("Europe/Moscow", "8")
-    assert "✅ Часовой пояс: Москва (UTC+3)" in query.edits[0] and "по субботам, в 08:00\n" in query.edits[0]
+    assert query.edits[0].startswith("✅ Часовой пояс: Москва (UTC+3)\n\n<b>🔔 Когда писать</b>")
+    assert "Отчёт — по субботам в 08:00, Москва (UTC+3)." in query.edits[0]
     assert "в тот же момент" not in query.edits[0]
 
     query = await press(make_update, make_context, "set:time", scheduler=sched)    # the grid is in local hours
@@ -522,32 +527,38 @@ async def test_day_toggles_and_presets(make_update, make_context, db):
 
 
 async def test_short_when_unchanged_toggle(make_update, make_context, db):
+    """«Тихая неделя — одной строкой», «Коротко без изменений» until 1.35.0: its switch is on 🔔 Когда писать."""
     await db.set_setting("quiet_if_no_change", "1")
     query = await press(make_update, make_context, "set:quiet")
     assert await db.get_setting("quiet_if_no_change") == "0"
-    assert "Настройки" in query.edits[0] and query.answers[0]["text"] == "Коротко без изменений: выключено"
-    assert buttons(query.markups[0])["set:quiet"] == "⬜ Коротко без изменений"
+    assert query.edits[0].startswith("<b>🔔 Когда писать</b>")
+    assert query.answers[0]["text"] == "Тихая неделя — одной строкой: выключено"
+    assert buttons(query.markups[0])["set:quiet"] == "⬜ Тихая неделя — одной строкой"
 
 
 async def test_when_to_write_screen(make_update, make_context, db, bot):
     query = await press(make_update, make_context, "set:when")
-    assert "🔔 Когда писать" in query.edits[0] and "Тихие часы: выключены" in query.edits[0]
+    assert "🔔 Когда писать" in query.edits[0] and "Тихих часов нет: некритичное приходит сразу" in query.edits[0]
     targets = buttons(query.markups[0])
     assert targets["set:qh:23-8"] == "🌙 23:00–08:00" and targets["set:qh:off"] == "✅ 🌙 выкл"
+    assert {"set:days", "set:time", "set:tz", "set:quiet"} <= set(targets) and targets["set"] == "← Настройки"
     assert not [data for data in targets if data.startswith("set:mute")]   # «🔕 Помолчать…» is the home screen's
-    assert "«🔕 Помолчать…» на главной" in query.edits[0]
 
     query = await press(make_update, make_context, "set:qh:23-8")
     assert await db.get_setting("quiet_hours") == "23-8" and query.answers[0]["text"] == "Сохранено"
     assert buttons(query.markups[0])["set:qh:23-8"] == "✅ 🌙 23:00–08:00"
-    assert "Тихие часы: 23:00–08:00" in query.edits[0]
+    assert "Ночью с 23 до 8 некритичное ждёт до утра и приходит одной сводкой; 🔴 звонит всегда." in query.edits[0]
+    settings = await press(make_update, make_context, "set")
+    assert ", тихие часы 23–8" in settings.edits[0]
     query = await press(make_update, make_context, "set:qh:25-3")       # not offered: ignored
     assert query.edits == [] and await db.get_setting("quiet_hours") == "23-8"
 
     query = await press(make_update, make_context, "set:qh:off")
     assert await db.get_setting("quiet_hours") == "off"
     settings = await press(make_update, make_context, "set")
-    assert "🔔 Когда писать: всегда" in settings.edits[0]
+    assert ", тихих часов нет" in settings.edits[0]
+    assert buttons(settings.markups[0]) == {"set:when": "🔔 Когда писать", "set:lang": "🗣 Язык / Language",
+                                            "st": "🩺 Проверки", "backup": "📦 Бэкап сейчас", "home": "🏠 Главная"}
 
 
 # --- cookie ------------------------------------------------------------------

@@ -83,7 +83,7 @@ from bot.callbacks import (
     WD_URL,
 )
 from bot.config import DOW_ORDER, Config, normalize_tz
-from bot.db import HELD_KEEP_DAYS, Database, parse_utc, utcnow
+from bot.db import Database, parse_utc, utcnow
 from bot.i18n import language, plural, t
 from bot.monitors import channel, comments, hygiene, leaks, outgoing, replies
 from bot.monitors import mail as mail_monitor
@@ -224,8 +224,8 @@ def welcome(claimed: bool = False, fresh: bool = False) -> str:
     if fresh:
         text += "\n\n" + t(
             "С чего начать:\n"
-            "1. 🔌 Подключения → «➕» у своей сети.\n"
-            "2. 🌍 Часовой пояс — чтобы отчёт приходил в твоё утро.\n"
+            "1. 🔌 Подключения → кнопка своей сети.\n"
+            "2. ⚙️ Настройки → 🔔 Когда писать → 🌍 Часовой пояс — чтобы отчёт приходил в твоё утро.\n"
             "3. ⏱ Сторож — после первой сети я предложу его сам: он скажет, если я остановлюсь."
         )
     return text
@@ -529,7 +529,7 @@ async def home(db: Database, config: Config) -> Screen:
     # The weekly report now, and every status with the green ones: what the
     # screens below show one by one.
     if collected_any:
-        rows.append([_button(t("🧾 Итоги недели"), SUMMARY), _button(t("🩺 Все статусы"), STATUS)])
+        rows.append([_button(t("🧾 Итоги недели"), SUMMARY), _button(t("🩺 Проверки"), STATUS)])
     # The most urgent problem's screen, when no button below opens it.
     # 🔎 Репутация has a button of its own while its line is on the screen (1.32.0): the details are there.
     own = _HOME_OWN_SCREENS | ({REPUTATION} if rep_line else set())
@@ -539,8 +539,8 @@ async def home(db: Database, config: Config) -> Screen:
     rows.append([_button(t("📈 Динамика"), DYNAMICS), _button(t("🛡 Безопасность"), SECURITY)]
                 + ([_button(t("🔎 Репутация"), REPUTATION)] if rep_line else []))
     middle = [_button(t("📣 Канал"), CHANNEL)] if BY_ID["telegram"].enabled(config) else []
-    if monitors.BY_ID[replies.MONITOR_ID].requires(config):
-        middle.append(_button(t("💭 Без ответа"), REPLIES))
+    if monitors.BY_ID[replies.MONITOR_ID].requires(config) or monitors.BY_ID[comments.MONITOR_ID].requires(config):
+        middle.append(_button(t("💬 Комментарии"), REPLIES))
     if not any(callback == CONNECTIONS for callback, _, _ in todo):   # else «🔌 Подключить сеть» below is the way
         middle.append(_button(t("🔌 Подключения"), CONNECTIONS))
     if middle:
@@ -556,28 +556,34 @@ async def home(db: Database, config: Config) -> Screen:
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
-async def status_screen(db: Database, config: Config) -> Screen:
-    """🩺 Все статусы (bot/status.py): the count first, then every network,
-    check and delivery a line each, the green ones too, with when it last ran."""
+async def checks_screen(db: Database, config: Config) -> Screen:
+    """«🩺 Проверки» (bot/status.py): the count first, then every network,
+    check and delivery a line each, the green ones too, with when it last
+    ran; under them a switch for every check that can run, two a row, and a
+    button to where each line that is not green is looked into. Until 1.35.0
+    two screens: «🩺 Все статусы» and «🧩 Мониторинги» (the switches)."""
     found = await status.sections(db, config)
     now = utcnow().astimezone(await get_report_tz(db, config))
     lines = [
-        t("<b>🩺 Все статусы</b> · {time}").format(time=now.strftime("%H:%M")),
+        t("<b>🩺 Проверки</b> · {time}").format(time=now.strftime("%H:%M")),
         esc(status.tally(found)),
-        t("<i>Зелёное — проверка запускалась вовремя и ничего не нашла.</i>"),
     ]
     for title, rows in found.items():
         if rows:
             lines += ["", f"<b>{esc(t(title))}</b>", *(esc(row.line) for row in rows)]
-    # A button to where each line that is not green is looked into (until 1.23.0, only 🏠 Главная).
+    lines += ["", t("Включить или выключить проверку — кнопкой ниже; подключить сеть или ключ — 🔌 Подключения.")]
+    switches = []
+    for m in monitors.MONITORS:
+        if m.requires(config) and await monitors.is_connected(db, m.id):
+            switches.append(_button(f"{_check(await monitors.is_switched_on(db, m.id))} {t(m.label)}", f"{MONITORS}:{m.id}"))
     look = [_button(t(_SCREEN_LABELS[screen]), screen) for screen in status.fixes(found) if screen in _SCREEN_LABELS]
-    return Screen("\n".join(lines), InlineKeyboardMarkup([*_rows(look), _home()]))
+    return Screen("\n".join(lines), InlineKeyboardMarkup([*_rows(switches), *_rows(look), _home()]))
 
 
-# The screens a line of 🩺 Все статусы may lead to, by their buttons' words elsewhere.
+# The screens a line of «🩺 Проверки» may lead to, by their buttons' words elsewhere.
 _SCREEN_LABELS = {
     SECURITY: "🛡 Безопасность", MAIL: "✉️ Письма безопасности", REPUTATION: "🔎 Репутация",
-    COMMENTS: "💬 Комментарии", REPLIES: "💭 Без ответа", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
+    COMMENTS: "🛡 Проверка на опасные", REPLIES: "💬 Комментарии", WATCHDOG: "⏱ Сторож", CONNECTIONS: "🔌 Подключения", SETTINGS: "⚙️ Настройки",
     DYNAMICS: "📈 Динамика", CHANNEL: "📣 Канал", INSTAGRAM: "📸 Instagram", LINKEDIN: "💼 LinkedIn",
     LEAKS: "🔓 Утечки почты", LINKCHECK: "🔗 Проверка ссылок",
 }
@@ -978,7 +984,7 @@ async def mail_screen(db: Database, config: Config) -> Screen:
         lines.append(t("{icon} ☁️ Свой воркер на Cloudflare — не подключён").format(icon=UNAVAILABLE))
         rows.append([_button(t("☁️ Свой воркер на Cloudflare (для продвинутых)"), MAIL_WORKER)])
     if monitors.BY_ID["mail"].requires(config) and not await monitors.is_switched_on(db, "mail"):
-        lines += ["", t("⬜ Проверка писем выключена: ⚙️ Настройки → 🧩 Мониторинги.")]
+        lines += ["", t("⬜ Проверка писем выключена: ⚙️ Настройки → 🩺 Проверки.")]
     if monitors.BY_ID["mail"].requires(config):
         lines += await _mail_senders(db, config)
     lines += [
@@ -1060,7 +1066,7 @@ async def channel_screen(db: Database, config: Config) -> Screen:
         return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
     on = await monitors.is_switched_on(db, channel.MONITOR_ID)
     if not on:
-        lines.append(t("⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги."))
+        lines.append(t("⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🩺 Проверки."))
         lines.append("")
     lines += await channel.overview(db, config, await get_report_tz(db, config))
     lines += [
@@ -1184,10 +1190,11 @@ async def _spending(db: Database, config: Config) -> list[str]:
 
 
 async def comments_screen(db: Database, config: Config) -> Screen:
-    """What the comment monitor does, what it costs, the daily limit, the
-    Claude key (sent here) and the accuracy table its cards built."""
+    """«🛡 Проверка на опасные» (until 1.35.0 «💬 Комментарии канала»), under
+    «💬 Комментарии»: what the comment monitor does, what it costs, the daily
+    limit, the Claude key (sent here) and the accuracy table its cards built."""
     monitor = monitors.BY_ID[comments.MONITOR_ID]
-    lines = [t("<b>💬 Комментарии канала</b>"), ""]
+    lines = [t("<b>🛡 Проверка на опасные</b>"), ""]
     rows: list[list[InlineKeyboardButton]] = []
     configured = monitor.requires(config)
     if not config.anthropic_api_key:
@@ -1211,7 +1218,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                            "участников.").format(chat=esc(config.comments_chat_id)))
         lines.append(t("Модель: {model}").format(model=esc(config.comments_model)))
         if not on:
-            lines.append(t("⬜ Выключено — комментарии не проверяются. Включить: ⚙️ Настройки → 🧩 Мониторинги."))
+            lines.append(t("⬜ Выключено — комментарии не проверяются. Включить: ⚙️ Настройки → 🩺 Проверки."))
 
     # The key, the money, the limit: what makes the check safe to leave on.
     if config.anthropic_api_key:
@@ -1258,11 +1265,11 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                 )
             else:
                 lines.append(t("Отмечай карточки кнопками — из отметок складывается точность."))
-    rows.append(_back(CONNECTIONS, t("Подключения")))
+    rows.append(_back(REPLIES, t("Комментарии")))
     return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
-# 💭 Без ответа: the comments listed on one page, as many as fit in a message; «Следующие →» pages on.
+# «💬 Комментарии»: the comments waiting for an answer listed on one page, as many as fit in a message; «Следующие →» pages on.
 REPLIES_SHOWN = 15
 # Why a network could not be read, as the screen says it (replies.FAILED, NO_ACCESS, NO_TOKEN).
 _REPLY_ERRORS = {
@@ -1309,38 +1316,64 @@ async def _reply_sources(db: Database, config: Config) -> list[str]:
     return lines
 
 
+async def _danger_line(db: Database, config: Config) -> str:
+    """One line of «💬 Комментарии» on the check for dangerous ones: «Проверка
+    на опасные (группа обсуждения канала): за 30 дн. проверено 40, отмечено 0
+    · точность 95%» — or what it needs, or that it is off."""
+    monitor = monitors.BY_ID[comments.MONITOR_ID]
+    if not config.anthropic_api_key:
+        return t("Проверка на опасные — с ключом Claude: кнопка ниже.")
+    if not monitor.requires(config):
+        return t("Проверка на опасные — ключ Claude есть, нужен Telegram-канал с группой обсуждения.")
+    if not await monitors.is_switched_on(db, comments.MONITOR_ID):
+        return t("⬜ Проверка на опасные выключена: ⚙️ Настройки → 🩺 Проверки.")
+    stats = await db.review_stats(COMMENTS_STATS_DAYS)
+    rows = stats["categories"].values()
+    flagged = sum(row["flagged"] for row in rows)
+    confirmed = sum(row["confirmed"] or 0 for row in rows)
+    judged = confirmed + sum(row["false_positive"] or 0 for row in rows)
+    line = t("Проверка на опасные (группа обсуждения канала): за {days} дн. проверено {checked}, отмечено {flagged}").format(
+        days=COMMENTS_STATS_DAYS, checked=stats["checked"], flagged=flagged)
+    if judged:
+        line += " · " + t("точность {pct}%").format(pct=round(100 * confirmed / judged))
+    return line
+
+
 async def replies_screen(db: Database, config: Config, offset: int = 0) -> Screen:
-    """💭 Без ответа (bot/monitors/replies.py): the comments that wait for the
-    owner's answer, oldest first, a page from offset — REPLIES_SHOWN at most and
-    no more than fit in one message; where each network is read from; drafts
-    in his voice, the scan of the past, «all answered»."""
+    """«💬 Комментарии» (bot/monitors/replies.py): the comments that wait for
+    the owner's answer, oldest first, a page from offset — REPLIES_SHOWN at
+    most and no more than fit in one message; where each network is read
+    from; drafts in his voice, the scan of the past, «all answered»; a line
+    on the check for dangerous ones and its button. Until 1.35.0 two screens:
+    «💭 Без ответа» and «💬 Комментарии» (now «🛡 Проверка на опасные»)."""
     monitor = monitors.BY_ID[replies.MONITOR_ID]
     configured = monitor.requires(config)
-    lines = [t("<b>💭 Без ответа</b>"), "",
-             t("Комментарии, на которые ты ещё не ответил и не поставил реакцию. Ответишь — уйдут отсюда сами; "
-               "раз в день напомню о тех, что ждут дольше 8 часов.")]
+    lines = [t("<b>💬 Комментарии</b>"), ""]
     if not configured:
-        lines.append(t("Не подключено: нужен Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub — "
-                       "🔌 Подключения."))
+        lines.append(t("Комментарии без ответа: нужен Telegram-канал с группой обсуждения, YouTube, Instagram или "
+                       "GitHub — 🔌 Подключения."))
     elif not await monitors.is_switched_on(db, replies.MONITOR_ID):
-        lines.append(t("⬜ Выключено — новые комментарии не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги."))
+        lines.append(t("⬜ Выключено — новые комментарии не записываются. Включить: ⚙️ Настройки → 🩺 Проверки."))
     waiting = await db.awaiting()
     offset = min(max(offset, 0), max(len(waiting) - 1, 0))
     rows: list[list[InlineKeyboardButton]] = []
     tail: list[str] = []
+    if configured:
+        tail.append(t("Ответишь или поставишь реакцию — уйдут отсюда сами. Раз в день напомню о тех, что ждут "
+                      "дольше 8 ч."))
     if waiting:
-        lines += ["", t("<b>Ждут ответа: {n}</b> · дольше 8 ч: {late}").format(
-            n=len(waiting), late=len(replies.overdue(waiting)))]
+        lines.append(t("<b>Ждут твоего ответа: {n}</b>, дольше 8 ч — {late}").format(
+            n=len(waiting), late=len(replies.overdue(waiting))))
         if config.anthropic_api_key:
             rows.append([_button(t("✍️ Черновики ответов"), f"{REPLIES}:draft")])
         else:
             tail.append(t("<i>Черновики ответов в твоём стиле — с ключом Claude: 🔌 Подключения → 💬 Комментарии.</i>"))
     elif configured:
-        lines += ["", t("✅ Все комментарии отвечены.")]
+        lines.append(t("✅ Все комментарии отвечены."))
+    tail += ["", esc(await _danger_line(db, config))]
     if configured:
         tail += ["", t("<b>Откуда читаю</b>"), *await _reply_sources(db, config),
                  t("<i>Лайк или ♥ API YouTube и Instagram не показывают: ответил так — отметь кнопкой ниже.</i>")]
-        rows.append([_button(t("🔎 Собрать прошлые"), f"{REPLIES}:scan")])
     if waiting:
         # Whole lines only, as many as fit beside the fixed parts and the «…и ещё» line.
         room = notifier.SAFE_LIMIT - len("\n".join([*lines, *tail])) - 100
@@ -1361,8 +1394,17 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
         if rest > 0:
             paging.append(_button(t("Следующие →"), f"{REPLIES}:o:{offset + len(shown)}"))
         if paging:
-            rows.insert(0, paging)
-        rows.append([_button(t("✅ Все отвечены"), f"{REPLIES}:clear")])
+            rows.append(paging)
+    if tail and tail[0]:
+        tail.insert(0, "")
+    last = []
+    if waiting:
+        last.append(_button(t("✅ Все отвечены"), f"{REPLIES}:clear"))
+    if configured:
+        last.append(_button(t("🔎 Собрать прошлые"), f"{REPLIES}:scan"))
+    if last:
+        rows.append(last)
+    rows.append([_button(t("🛡 Проверка на опасные"), COMMENTS)])
     if await replies.voice_paused(db):
         rows.append([_button(t("Снова сохранять примеры"), f"{REPLIES}:voice:on")])
     else:
@@ -1376,7 +1418,7 @@ def voice_clear_confirm() -> Screen:
                     "Комментарии в очереди и ранее отправленные копии останутся. "
                     "Сбор можно снова включить здесь."), InlineKeyboardMarkup([
         [_button(t("Удалить и остановить сбор"), f"{REPLIES}:voice:off")],
-        _back(REPLIES, t("Без ответа")),
+        _back(REPLIES, t("Комментарии")),
     ]))
 
 
@@ -1390,7 +1432,7 @@ async def replies_clear_confirm(db: Database) -> Screen:
     upto = max((row["id"] for row in waiting), default=0)
     return Screen(text, InlineKeyboardMarkup([
         [_button(t("✅ Да, все отвечены"), f"{REPLIES}:clear:yes:{upto}")],
-        _back(REPLIES, t("Без ответа")),
+        _back(REPLIES, t("Комментарии")),
     ]))
 
 
@@ -1420,7 +1462,7 @@ def drafts_screens(written: list[tuple[dict, str]]) -> list[Screen]:
             pages.append(block[1:])
         else:
             pages[-1] += block
-    keyboard = InlineKeyboardMarkup([_back(REPLIES, t("Без ответа")), _home()])
+    keyboard = InlineKeyboardMarkup([_back(REPLIES, t("Комментарии")), _home()])
     return [Screen("\n".join(page), keyboard if n == len(pages) else None) for n, page in enumerate(pages, 1)]
 
 
@@ -1546,31 +1588,23 @@ def language_screen(config: Config) -> Screen:
 
 
 async def settings(db: Database, config: Config) -> Screen:
-    dow, hour, minute, tz = await _schedule(db, config)
-    quiet = await is_quiet_mode(db, config)
+    """⚙️ Настройки: when I write and the language in a line each, what I send
+    out by myself, the version. The report's days, time and zone, the quiet
+    week and the quiet hours are one screen since 1.35.0, «🔔 Когда писать»;
+    the checks' switches are on «🩺 Проверки»."""
     build = t(" · сборка {commit}").format(commit=esc(config.app_commit[:7])) if config.app_commit else ""
     text = "\n".join([
         t("<b>⚙️ Настройки</b>"),
         "",
-        t("📅 Отчёт: {days}, в {time}").format(days=dow_pretty(dow), time=clock(hour, minute, tz)),
-        t("🌍 Часовой пояс: {tz}").format(tz=esc(tz_name(tz))),
-        t("Данные собираются каждый день в это время, а отчёт приходит в выбранные дни."),
-        "",
-        t("🗣 Язык: {lang}").format(lang=t(LANG_NAMES[config.lang])),
-        "",
-        t("📝 Коротко без изменений: {state}").format(state=t("включено") if quiet else t("выключено")),
-        t("Когда включено, неделя без изменений — это одна строка вместо отчёта."),
-        "",
         t("🔔 Когда писать: {when}").format(when=esc(await _when_summary(db, config))),
+        t("🗣 Язык: {lang}").format(lang=t(LANG_NAMES[config.lang])),
         *await _outgoing_lines(db, config),
         "",
         "<i>" + t("Версия {version}").format(version=__version__) + build + "</i>",
     ])
     rows = [
-        [_button(t("📅 Дни отчёта"), f"{SETTINGS}:days"), _button(t("🕗 Время отчёта"), f"{SETTINGS}:time")],
-        [_button(t("🌍 Часовой пояс"), f"{SETTINGS}:tz"), _button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")],
-        [_button(f"{_check(quiet)} {t('Коротко без изменений')}", f"{SETTINGS}:quiet"), _button(t("🔔 Когда писать"), f"{SETTINGS}:when")],
-        [_button(t("🧩 Мониторинги"), MONITORS), _button(t("📦 Бэкап сейчас"), BACKUP)],
+        [_button(t("🔔 Когда писать"), f"{SETTINGS}:when"), _button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")],
+        [_button(t("🩺 Проверки"), STATUS), _button(t("📦 Бэкап сейчас"), BACKUP)],
         _home(),
     ]
     return Screen(text, InlineKeyboardMarkup(rows))
@@ -1597,10 +1631,24 @@ async def _outgoing_lines(db: Database, config: Config) -> list[str]:
     return ["", t("📤 <b>Отправки</b>"), *(esc(line) for line in lines)] if lines else []
 
 
+def _zone_short(tz: ZoneInfo) -> str:
+    """«Москва» of a named zone, its key otherwise; '' for UTC (clock() says it)."""
+    if tz.key == "UTC":
+        return ""
+    return t(_ZONE_NAMES[tz.key]) if tz.key in _ZONE_NAMES else tz.key
+
+
 async def _when_summary(db: Database, config: Config) -> str:
-    """One line for the settings screen: the quiet hours and a running mute."""
+    """One line for the settings screen: «отчёт по субботам в 08:00 (Москва),
+    тихие часы 23–8», and a running mute."""
+    dow, hour, minute, tz = await _schedule(db, config)
+    zone = _zone_short(tz)
+    text = t("отчёт {days} в {time}").format(days=dow_pretty(dow), time=clock(hour, minute, tz))
+    if zone:
+        text += f" ({zone})"
     hours = await notifier.quiet_hours(db)
-    text = t("тихие часы {hours}").format(hours=notifier.quiet_hours_pretty(hours)) if hours else t("всегда")
+    text += ", " + (t("тихие часы {start}–{end}").format(start=hours[0], end=hours[1]) if hours
+                    else t("тихих часов нет"))
     until = await notifier.mute_until_local(db, config)
     if until:
         text += " · " + t("молчу до {until}").format(until=until)
@@ -1608,32 +1656,37 @@ async def _when_summary(db: Database, config: Config) -> str:
 
 
 async def when_to_write(db: Database, config: Config) -> Screen:
-    """Quiet hours: presets and off. «🔕 Помолчать…» for a few hours is on the home screen."""
+    """«🔔 Когда писать»: the report's days, time and zone, the quiet week and
+    the quiet hours — until 1.35.0 four buttons of ⚙️ Настройки and this
+    screen. «🔕 Помолчать…» for a few hours is on the home screen."""
+    dow, hour, minute, tz = await _schedule(db, config)
+    quiet = await is_quiet_mode(db, config)
     hours = await notifier.quiet_hours(db)
-    tz = await get_report_tz(db, config)
     lines = [
         t("<b>🔔 Когда писать</b>"),
         "",
-        t("🌙 Тихие часы: {state}").format(
-            state=notifier.quiet_hours_pretty(hours) if hours else t("выключены")
-        ),
-        t("Ночью некритичное ждёт до утра и приходит одной сводкой. Часы — по поясу {tz}.").format(
-            tz=esc(tz_name(tz))
-        ),
-        "",
-        t("Сводка — строка на событие, 🔴 и 🟠 первыми, у каждого время; «ℹ️ N» под ней присылает пункт целиком. "
-          "Полные тексты храню {days} дн.").format(days=HELD_KEEP_DAYS),
-        "",
-        esc(notifier.what_rings_through()),
-        "",
-        t("Помолчать несколько часов днём — «🔕 Помолчать…» на главной."),
+        t("Отчёт — {days} в {time}, {tz}. В это же время каждый день собираю данные.").format(
+            days=dow_pretty(dow), time=f"{hour:02d}:{minute:02d}", tz=esc(tz_name(tz))),
+        t("Тихая неделя — одной строкой: если за неделю ничего не изменилось, вместо отчёта пришлю «всё стабильно»."),
+        t("Ночью с {start} до {end} некритичное ждёт до утра и приходит одной сводкой; 🔴 звонит всегда.").format(
+            start=hours[0], end=hours[1]) if hours
+        else t("Тихих часов нет: некритичное приходит сразу; 🔴 звонит всегда."),
     ]
+    if until := await notifier.mute_until_local(db, config):
+        lines.append(t("🔕 Молчу до {until} — снять на главной.").format(until=esc(until)))
     current = f"{hours[0]}-{hours[1]}" if hours else None
     quiet_row = [
         _button(_picked(preset == current, f"🌙 {notifier.quiet_hours_pretty(notifier.parse_quiet_hours(preset))}"), f"{SETTINGS}:qh:{preset}")
         for preset in notifier.QUIET_PRESETS
     ] + [_button(_picked(hours is None, t("🌙 выкл")), f"{SETTINGS}:qh:off")]
-    return Screen("\n".join(lines), InlineKeyboardMarkup([quiet_row, _back(SETTINGS, t("Настройки"))]))
+    rows = [
+        [_button(t("📅 Дни отчёта"), f"{SETTINGS}:days"), _button(t("🕗 Время отчёта"), f"{SETTINGS}:time")],
+        [_button(t("🌍 Часовой пояс"), f"{SETTINGS}:tz"),
+         _button(f"{_check(quiet)} {t('Тихая неделя — одной строкой')}", f"{SETTINGS}:quiet")],
+        quiet_row,
+        _back(SETTINGS, t("Настройки")),
+    ]
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
 def _duration_label(choice: str) -> str:
@@ -1659,14 +1712,14 @@ async def report_days(db: Database, config: Config) -> Screen:
     presets = [
         _button(_picked(dow_days(expr) == days, t(label)), f"{SETTINGS}:days:{expr}") for label, expr in _DAY_PRESETS
     ]
-    rows = [toggles[:4], toggles[4:], presets, _back(SETTINGS, t("Настройки"))]
+    rows = [toggles[:4], toggles[4:], presets, _back(f"{SETTINGS}:when", t("Когда писать"))]
     return Screen(text, InlineKeyboardMarkup(rows))
 
 
 async def report_time(db: Database, config: Config) -> Screen:
     _, hour, minute, tz = await _schedule(db, config)
     if tz.key == "UTC":
-        zone = t("Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: ⚙️ Настройки → 🌍 Часовой пояс.")
+        zone = t("Часы ниже — по UTC. Чтобы выбирать по своим часам, укажи пояс: 🔔 Когда писать → 🌍 Часовой пояс.")
     else:
         zone = t("Часы ниже — по поясу {tz}.").format(tz=esc(tz_name(tz)))
     text = t(
@@ -1676,7 +1729,7 @@ async def report_time(db: Database, config: Config) -> Screen:
     ).format(time=clock(hour, minute, tz), zone=zone)
     hours = [_button(_picked(h == hour, f"{h:02d}:00"), f"{SETTINGS}:hour:{h}") for h in range(24)]
     minutes = [_button(_picked(m == minute, f":{m:02d}"), f"{SETTINGS}:minute:{m}") for m in MINUTE_CHOICES]
-    rows = _rows(hours, 4) + [minutes, _back(SETTINGS, t("Настройки"))]
+    rows = _rows(hours, 4) + [minutes, _back(f"{SETTINGS}:when", t("Когда писать"))]
     return Screen(text, InlineKeyboardMarkup(rows))
 
 
@@ -1692,30 +1745,8 @@ async def timezone(db: Database, config: Config) -> Screen:
     for key, name in COMMON_ZONES:
         label = name if key == "UTC" else f"{t(name)} {utc_offset(ZoneInfo(key)).removeprefix('UTC')}"
         picks.append(_button(_picked(key == tz.key, label), f"{SETTINGS}:tz:{key}"))
-    rows = _rows(picks) + [[_button(t("✏️ Другой пояс…"), TZ_OTHER)], _back(SETTINGS, t("Настройки"))]
+    rows = _rows(picks) + [[_button(t("✏️ Другой пояс…"), TZ_OTHER)], _back(f"{SETTINGS}:when", t("Когда писать"))]
     return Screen(text, InlineKeyboardMarkup(rows))
-
-
-async def monitors_screen(db: Database, config: Config) -> Screen:
-    """The checks: what each watches as a line, its switch as a button. The
-    networks are 🔌 Подключения's; «Для разработчика» is listed only where
-    the hosting lets the bot watch its repository."""
-    lines = [t("<b>🧩 Мониторинги</b>"), "", t("Нажми на проверку, чтобы включить или выключить её.")]
-    rows: list[list[InlineKeyboardButton]] = []
-    for m in monitors.MONITORS:
-        label = esc(t(m.label))
-        if not m.requires(config):
-            if m.id != monitors.DEV_NOTICES:
-                lines.append(t("{icon} {label} — нужно: {needs}").format(icon=UNAVAILABLE, label=label, needs=esc(t(m.needs))))
-            continue
-        if not await monitors.is_connected(db, m.id):
-            lines.append(t("{icon} {label} — не подключено: 🔌 Подключения → {screen}").format(
-                icon=UNAVAILABLE, label=label, screen=t(SCREEN_LABELS[LEAKS if m.id == leaks.MONITOR_ID else REPUTATION])))
-            continue
-        lines.append(f"• {label} — {esc(t(m.description))}")
-        rows.append([_button(f"{_check(await monitors.is_switched_on(db, m.id))} {t(m.label)}", f"{MONITORS}:{m.id}")])
-    rows.append(_back(SETTINGS, t("Настройки")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
 
 
 async def linkedin(db: Database, config: Config) -> Screen:

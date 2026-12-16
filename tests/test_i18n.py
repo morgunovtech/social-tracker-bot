@@ -167,7 +167,7 @@ async def test_every_screen(config, db, insert, monkeypatch):
         await ui.report_days(db, config),
         await ui.report_time(db, config),
         await ui.timezone(db, config),
-        await ui.monitors_screen(db, config),
+        await ui.checks_screen(db, config),
         await ui.linkedin(db, config),
         await ui.instagram(db, config),
         await ui.linkedin_prompt(db),
@@ -637,7 +637,7 @@ async def test_weekly_summary(config, db, insert):
     # «🩺 All statuses» in its states: waiting, late, failing, off, fine.
     from bot.monitors import mail, profile
 
-    screen = await ui.status_screen(db, with_all)
+    screen = await ui.checks_screen(db, with_all)
     screen_english(screen)
     assert ", 1 problem" in screen.text and "problems 1" not in screen.text
     assert re.search(r"Total — \d,\d{3} · \+", text) and " %)" not in text      # 1,206; (+12%) as everywhere
@@ -650,11 +650,11 @@ async def test_weekly_summary(config, db, insert):
     await db.set_setting(ig.EXPIRES_KEY, ig.NEVER)
     mail_on = dataclasses.replace(with_all, security_mail_url="https://mail.example", security_mail_token="s",
                                   mailbox_address="bot@example.com", mailbox_password="p", instagram_username="x")
-    screen_english(await ui.status_screen(db, mail_on))
+    screen_english(await ui.checks_screen(db, mail_on))
     await db.set_setting("mail_fail_streak", str(mail.UNREACHABLE_AFTER))
     await monitors.set_switch(db, "links", False)
     await notifier.set_mute(db, timedelta(hours=1))
-    screen_english(await ui.status_screen(db, mail_on))
+    screen_english(await ui.checks_screen(db, mail_on))
     await notifier.set_mute(db, None)
 
 
