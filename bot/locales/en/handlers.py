@@ -158,17 +158,11 @@ STRINGS: dict[str, str] = {
     "это не файл базы SQLite": "it is not an SQLite database file",
     "в файле нет таблиц бота": "the file has none of the bot's tables",
     # The three buttons (BOT_PRINCIPLES §2): what is not understood, a stale button, the note after the update
-    "Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки.":
-        "Didn't get that. Everything is on the buttons under the input field: 🏠 Home, 📖 What I do, ❓ Icons.",
     "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»":
         "This button is outdated — here is the home screen. It is always under the input field: «🏠 Home»",
     "Полного текста уже нет: я храню его {days} дн. после сводки.":
         "The full text is gone: I keep it for {days} days after the digest.",
     "Не вошли — больше {n} слов не беру: {rest}": "Left out — I take no more than {n} words: {rest}",
-    "Главные кнопки теперь под полем ввода: 🏠 Главная, 📖 Что я умею и ❓ Значки. Меню ☰ убрал — "
-    "команды работают как раньше, а «🔄 Обновить данные» и «🔕 Помолчать…» — на главной.":
-        "The main buttons are now under the input field: 🏠 Home, 📖 What I do and ❓ Icons. The ☰ menu is gone — "
-        "commands work as before, and «🔄 Refresh data» and «🔕 Mute…» are on the home screen.",
     # ⏱ Сторож from the chat
     "🟠 Удалить сообщение со ссылкой не получилось — удали его из чата вручную.":
         "🟠 Could not delete the message with the link — delete it from the chat yourself.",
@@ -278,5 +272,9 @@ STRINGS: dict[str, str] = {
     "Сначала включи «Комментарии без ответа» в 🧩 Мониторингах": "First switch on «Unanswered comments» in 🧩 Monitors",
     "🔎 Собираю — до пары минут": "🔎 Collecting — up to a couple of minutes",
     "Отметил отвеченными: {n}.": "Marked as answered: {n}.",
+    "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю.":
+        "I didn't understand. Everything is on the buttons under the input field: 🏠 Home and 📖 How I work.",
+    "Под полем ввода теперь две кнопки: 🏠 Главная и 📖 Как я работаю — в нём и что звонит, и значки.":
+        "There are two buttons under the input field now: 🏠 Home and 📖 How I work — what rings and the icons are there too.",
 }
 PLURALS: dict[str, tuple[str, str]] = {}

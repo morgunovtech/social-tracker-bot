@@ -115,7 +115,7 @@ async def test_the_mark_is_explained_the_first_time_only(bot, config, db, insert
     assert explain in bot.messages[0].splitlines()
     await scheduler.send_report(bot, config, db)
     assert "🎯 —" not in bot.messages[1] and "🎯" in bot.messages[1]
-    assert "🎯 — сеть перешагнула круглое число" in ui.icons_screen().text
+    assert "🎯 — сеть перешагнула круглое число" in ui.how_screen().text
 
 
 async def test_a_week_with_no_growth_has_no_mark_and_no_explanation(db, config, insert):

@@ -829,10 +829,6 @@ STRINGS: dict[str, str] = {
         "🔑 A VirusTotal API key: virustotal.com → sign in → the profile menu → «API key». A free key gives 4 requests a minute and 500 a day. Step by step: {guide}\nSend the key in one message — I'll check it and delete the message right away.",
     "<i>Telegram сам открывает ссылку, чтобы показать её превью, когда ты её отправляешь. Чтобы не открывал — убери превью перед отправкой или перешли сообщение.</i>":
         "<i>Telegram itself opens a link to show its preview when you send it. To stop that — remove the preview before sending, or forward the message.</i>",
-    "• 🔓 Утечки почты — по Have I Been Pwned: его письма об утечках бесплатно, а с ключом раз в неделю проверяю твои адреса сам.":
-        "• 🔓 Email breaches — by Have I Been Pwned: its breach emails for free, and with a key I check your addresses myself once a week.",
-    "• 🔗 Пришли мне ссылку или перешли сообщение с ней — скажу, можно ли по ней переходить. Саму ссылку не открываю.":
-        "• 🔗 Send me a link or forward a message with one — I'll tell you whether it is safe to open. I don't open the link itself.",
     "🔑 {source}": "🔑 {source}",
     "⏏ {source}": "⏏ {source}",
     # bot/monitors/__init__.py and bot/monitors/replies.py — comments without an answer

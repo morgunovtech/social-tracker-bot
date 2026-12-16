@@ -141,10 +141,10 @@ class _ReplyButton(filters.MessageFilter):
 
 _HOME_BUTTON = _ReplyButton("home_button", ui.HOME_BUTTON_TEXT)
 _ABOUT_BUTTON = _ReplyButton("about_button", ui.ABOUT_BUTTON_TEXT)
-_ICONS_BUTTON = _ReplyButton("icons_button", ui.ICONS_BUTTON_TEXT)
-_REPLY_BUTTONS = _HOME_BUTTON | _ABOUT_BUTTON | _ICONS_BUTTON
+_OLD_BUTTONS = [_ReplyButton(f"old_button_{i}", text) for i, text in enumerate(ui.OLD_REPLY_TEXTS)]
+_REPLY_BUTTONS = _HOME_BUTTON | _ABOUT_BUTTON | _OLD_BUTTONS[0] | _OLD_BUTTONS[1]
 # The answer to anything the bot does not understand, and to a stale button.
-NOT_UNDERSTOOD = "Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки."
+NOT_UNDERSTOOD = "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."
 STALE_BUTTON = "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»"
 
 
@@ -215,7 +215,7 @@ def _is_admin(update: Update, config: Config) -> bool:
 # so the new one is brought by one note after the update (Telegram replaces a
 # keyboard only with a message).
 KEYBOARD_SETTING = "reply_keyboard"
-KEYBOARD_VERSION = "2"   # 1.5.0: 🏠 Главная · 📖 Что я умею · ❓ Значки
+KEYBOARD_VERSION = "3"   # 1.35.0: 🏠 Главная · 📖 Как я работаю (1.5.0: and «📖 Что я умею» · «❓ Значки»)
 
 
 async def show_keyboard_once(bot, config: Config, db: Database) -> bool:
@@ -225,8 +225,7 @@ async def show_keyboard_once(bot, config: Config, db: Database) -> bool:
         return False
     await notifier.send_keyboard(
         bot, config, db,
-        t("Главные кнопки теперь под полем ввода: 🏠 Главная, 📖 Что я умею и ❓ Значки. Меню ☰ убрал — "
-          "команды работают как раньше, а «🔄 Обновить данные» и «🔕 Помолчать…» — на главной."),
+        t("Под полем ввода теперь две кнопки: 🏠 Главная и 📖 Как я работаю — в нём и что звонит, и значки."),
         ui.persistent_keyboard(),
     )
     await db.set_setting(KEYBOARD_SETTING, KEYBOARD_VERSION)
@@ -541,8 +540,8 @@ _SCREENS = {
     cb.MONITORS: ui.monitors_screen,
     cb.LINKEDIN: ui.linkedin,
     cb.INSTAGRAM: ui.instagram,
-    cb.ABOUT: lambda db, config: ui.about_screen(),      # «📖 Что я умею»
-    cb.ICONS: lambda db, config: ui.icons_screen(),      # «❓ Значки»
+    cb.ABOUT: lambda db, config: ui.how_screen(),        # «📖 Как я работаю»
+    cb.ICONS: lambda db, config: ui.how_screen(),        # «❓ Значки» until 1.35.0
     cb.OPEN_TIME: ui.report_time,
     cb.OPEN_TZ: ui.timezone,
     cb.OPEN_WHEN: ui.when_to_write,
@@ -618,9 +617,9 @@ async def _unmute(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 @_admin_only
 async def _reply_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """One of the three buttons at the bottom of the chat."""
+    """One of the buttons at the bottom of the chat, the old ones included."""
     text = update.message.text or ""
-    screen_id = cb.ABOUT if text in _ABOUT_BUTTON.texts() else cb.ICONS if text in _ICONS_BUTTON.texts() else cb.HOME
+    screen_id = cb.HOME if text in _HOME_BUTTON.texts() else cb.ABOUT
     await _reply_screen(update, context, screen_id)
 
 

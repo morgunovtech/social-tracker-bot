@@ -102,7 +102,10 @@ def test_the_legend_is_the_one_icon_dictionary():
     legend = "\n".join(ui.icon_legend())
     for icon in ("🔴", "🟠", "✅", "⚠️", "⏳", "ℹ️", "⬜", "➖", "❓"):
         assert f"\n{icon} " in f"\n{legend}"
-    assert "🚨" not in legend and "похоже на взлом" in legend and "проверка писем" in legend
+    assert "🚨" not in legend
+    # What 🔴 is here sits next to it on «📖 Как я работаю».
+    how = ui.how_screen().text
+    assert "🚨" not in how and "похоже на взлом" in how and "проверка писем" in how
 
 
 async def test_security_screen_shows_accounts_advice_and_events(config, db):

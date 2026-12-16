@@ -359,64 +359,10 @@ STRINGS: dict[str, str] = {
     "Тихие часы на каждую ночь — ⚙️ Настройки → 🔔 Когда писать.":
         "Quiet hours for every night — ⚙️ Settings → 🔔 When to write.",
     # «📖 Что я умею»
-    "<b>📖 Что я умею</b>": "<b>📖 What I do</b>",
-    "Пока всё в порядке — молчу; о проблеме пишу сразу, а «🧾 Итоги недели» присылаю по расписанию. "
-    "Сети, ключи и расписание — кнопками, без правки файлов.":
-        "While everything is fine, I stay quiet; I report a problem right away, and «🧾 Weekly summary» comes on "
-        "schedule. "
-        "Networks, keys and the schedule are set with buttons — no files to edit.",
     "<b>Подписчики</b>": "<b>Followers</b>",
-    "• Каждый день собираю подписчиков Telegram, YouTube, Instagram, LinkedIn и GitHub — тех сетей, что подключены.":
-        "• Every day I collect the followers of Telegram, YouTube, Instagram, LinkedIn and GitHub — the networks "
-        "connected.",
-    "• GitHub: новые звёзды и форки твоих репозиториев и новые достижения — одним сообщением в день сбора.":
-        "• GitHub: new stars and forks of your repositories and new achievements — one message on the day of the "
-        "collection.",
-    "• Еженедельный отчёт «🧾 Итоги недели» — по расписанию и кнопкой на главной в любой момент: что "
-    "требует тебя, аудитория — сети по росту за неделю, с круглыми числами и прошлой неделей, канал, "
-    "репутация, безопасность и как работал я сам; за ним — график за 30 дней. 1-го числа — итоги месяца.":
-        "• The weekly report «🧾 Weekly summary» — on schedule, and by a button on the home screen at any moment: "
-        "what needs you; the audience, the networks by the week's growth, with milestones and the week before; "
-        "the channel, reputation, security and how I worked myself; then a 30-day chart. On the 1st — the month's "
-        "results.",
-    "• Сразу пишу о падении подписчиков, наплыве ботов, круглом числе и о том, что сбор не работает.":
-        "• I write at once about a drop in followers, a bot influx, a milestone and a collection that fails.",
-    "• 📣 Канал — подписки и отписки, откуда пришли, посты и реакции.":
-        "• 📣 Channel — joins and leaves, where they came from, posts and reactions.",
     "<b>Безопасность</b>": "<b>Security</b>",
-    "• Каждые 30 минут сверяю профиль: название, описание и ссылки, аватарку, админов и владельца, "
-    "число видео, публикаций и репозиториев.":
-        "• Every 30 minutes I compare the profile: the title, the description and its links, the avatar, "
-        "the admins and the owner, the number of videos, posts and repositories.",
-    "• Комментарии канала, если есть ключ Claude: карточка с кнопками на то, за что блокируют группу. "
-    "Сам ничего не удаляю.":
-        "• The channel's comments, with a Claude key: a card with buttons for what gets a group blocked. "
-        "I delete nothing myself.",
-    "• Чек-лист 2FA и паролей: отмечаю сам по письмам безопасности, в отчёте — сколько проверено и главная "
-    "проблема. Сами пароли ему не нужны.":
-        "• A 2FA and password checklist: I mark it myself from security emails; the report says how much is "
-        "checked and the main problem. It doesn't need the passwords themselves.",
     "<b>Сам за собой</b>": "<b>Looking after myself</b>",
-    "• По воскресеньям присылаю бэкап базы (и по кнопке «📦 Бэкап сейчас» в настройках). Пришли файл "
-    "обратно — верну историю, уже собранное не перезапишется.":
-        "• On Sundays I send a database backup (and on «📦 Backup now» in the settings). Send the file "
-        "back — I bring the history back without overwriting what is already collected.",
-    "• После обновления пишу «🔄 Бот обновился», по воскресеньям — об уязвимостях в своих пакетах.":
-        "• After an update I write «🔄 The bot has been updated», on Sundays — about vulnerabilities in my packages.",
-    "• Если обновление поменяло, когда и как я пишу, а ты — нет, скажу об этом один раз, с кнопкой на настройку.":
-        "• If an update changed when and how I write while you didn't, I say so once, with a button to the setting.",
-    "<b>Где что</b>": "<b>Where things are</b>",
-    "❓ Значки — что значат значки и что звонит. Под тревогами — кнопки туда, где разбираться.":
-        "❓ Icons — what the icons mean and what rings. Under the alerts — buttons to where to look into them.",
     # «❓ Значки»
-    "<b>❓ Значки</b>": "<b>❓ Icons</b>",
-    "Значок говорит, насколько срочно; слова — что случилось. Значки одни на тревогах, экранах и в отчётах.":
-        "The icon says how urgent; the words say what happened. The icons are the same in alerts, screens and reports.",
-    "<b>Что звонит</b>": "<b>What rings</b>",
-    "Помолчать — «🔕 Помолчать…» на главной; тихие часы — ⚙️ Настройки → 🔔 Когда писать. "
-    "«⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
-        "To mute — «🔕 Mute…» on the home screen; quiet hours — ⚙️ Settings → 🔔 When to write. "
-        "«⚙️ Stop sending these» under an alert switches such notifications off.",
     # ⏱ Сторож (bot/watchdog.py, bot/ui.py)
     "⏱ Сторож": "⏱ Watchdog",
     "{icon} ⏱ Сторож — не подключён: если я остановлюсь, никто не скажет":
@@ -508,10 +454,6 @@ STRINGS: dict[str, str] = {
         "🔗 Send the watchdog link in one message: https://hc-ping.com/… from healthchecks.io or a link from TofsDevOps. I will check in on it at once, tell you whether it got through and delete the message.",
     "Не знаю такой пояс. Пришли город по-английски (Berlin) или название вида Europe/Berlin — или нажми «✖️ Отмена».":
         "I do not know that zone. Send a city in English (Berlin) or a name like Europe/Berlin — or press «✖️ Cancel».",
-    "🔴 у меня — это: похоже на взлом (новый админ или владелец, ссылка в описании, смена пароля, почты или 2FA), пропавшие видео, публикации или репозитории, профиль не читается, проверка писем молчит, комментарий, за который блокируют группу. 🟠 — новый вход в аккаунт, истёкший cookie, отклонённый токен, сбои сбора, падение подписчиков, смена названия или аватарки.":
-        "🔴 here means: looks like a hijack (a new admin or owner, a link in the description, a changed password, email or 2FA), vanished videos, posts or repositories, an unreadable profile, a silent email check, a comment the group gets blocked for. 🟠 — a new sign-in, an expired cookie, a rejected token, collection failures, a drop in followers, a new title or avatar.",
-    "• Письма безопасности, если они подключены: новый вход, смена пароля, почты или 2FA, код входа.":
-        "• Security emails, if they are connected: a new sign-in, a changed password, email or 2FA, a login code.",
     "Платно: каждый комментарий — запрос к Claude по твоему ключу.":
         "Paid: every comment is a request to Claude on your key.",
     "Цену модели {model} я не знаю — после первых проверок покажу израсходованные токены.":
@@ -626,7 +568,6 @@ STRINGS: dict[str, str] = {
     "Число подписчиков на сайте": "The follower count on the site",
     "Сторож {who}": "Watchdog {who}",
     "Сторожа нет: мой сбой никто не заметит": "No watchdog: nobody will notice if I stop",
-    "<b>В «🧾 Итоги недели»</b>": "<b>In «🧾 Weekly summary»</b>",
     "↳ — подробности строки над ней: кто пришёл и ушёл, за какие дни данные":
         "↳ — details of the line above: who joined and left, which days the data covers",
     "без пропусков": "no gaps",
@@ -683,7 +624,6 @@ STRINGS: dict[str, str] = {
     "{icon} {label} — не подключено: 🔌 Подключения → {screen}": "{icon} {label} — not connected: 🔌 Connections → {screen}",
     "«➕» подключает сеть прямо здесь.": "«➕» connects a network right here.",
     "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:": "Without keys I check the address itself: whether it poses as a known service, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
-    "Звонит только 🔴 — даже в тихие часы и в «🔕 Помолчать». Остальное приходит без звука, а в тихие часы и пока я молчу ждёт и приходит одной сводкой. Отчёт по расписанию — тоже без звука.": "Only 🔴 rings — even in quiet hours and during «🔕 Mute». Everything else arrives silently, and in quiet hours or while muted it waits and comes as one digest. The scheduled report is silent too.",
     "Нажми на проверку, чтобы включить или выключить её.": "Tap a check to turn it on or off.",
     "Поиски — за неделю, закончившуюся три дня назад: поисковики отдают данные с задержкой, а редкие запросы Google не показывает — поиски по личному имени часто дают 0.": "Searches are for the week that ended three days ago: the search engines give their data late, and Google does not show rare queries — searches for a personal name often come out as 0.",
     "Помолчать несколько часов днём — «🔕 Помолчать…» на главной.": "To mute for a few hours in the daytime — «🔕 Mute…» on the home screen.",
@@ -708,7 +648,6 @@ STRINGS: dict[str, str] = {
     "⬜ Выключено — комментарии не проверяются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": "⬜ Switched off — comments are not checked. To switch it on: ⚙️ Settings → 🧩 Monitors.",
     "⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🧩 Мониторинги.": "⬜ Switched off — events are not recorded. To switch it on: ⚙️ Settings → 🧩 Monitors.",
     "🏠 Главная — сначала то, что требует тебя, потом сети, канал, репутация и безопасность; под ними — кнопки всех разделов.": "🏠 Home — what needs you first, then the networks, the channel, reputation and security; below them — the buttons of every section.",
-    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nПод полем ввода — три кнопки: «{home}» — главный экран, «{about}» — что я делаю, «{icons}» — что значат значки и что звонит.": "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nThree buttons under the input field: «{home}» — the home screen, «{about}» — what I do, «{icons}» — what the icons mean and what rings.",
     "🔔 Снова писать": "🔔 Unmute",
     "🔕 Молчу до {until}": "🔕 Muted until {until}",
     "🔕 Помолчать 8 ч": "🔕 Mute for 8 h",
@@ -791,6 +730,54 @@ STRINGS: dict[str, str] = {
     # 1.35.0
     "{n} {comments} в {network} {wait} твоего ответа больше 8 ч": "{n} {comments} on {network} {wait} for your reply for over 8 h",
     "{n} {comments} {wait} твоего ответа больше 8 ч: {split}": "{n} {comments} {wait} for your reply for over 8 h: {split}",
+    "📖 Как я работаю":
+        "📖 How I work",
+    "<b>📖 Как я работаю</b>":
+        "<b>📖 How I work</b>",
+    "Пока всё в порядке — молчу. О проблеме пишу сразу, по расписанию присылаю «🧾 Итоги недели». Всё настраивается кнопками.":
+        "While everything is fine, I stay quiet. I report a problem right away and send «🧾 Weekly summary» on schedule. Everything is set with buttons.",
+    "<b>Что звонит, а что ждёт</b>":
+        "<b>What rings and what waits</b>",
+    "🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — новый админ или владелец, ссылка в описании, смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец сайта в Search Console; пропали видео, публикации или репозитории; профиль не читается; проверка писем молчит; комментарий, за который блокируют группу.":
+        "🔴 rings at once, even at night and during «🔕 Mute»: looks like a hijack — a new admin or owner, a link in the description, a changed password, email, phone or 2FA, a new key, token or app, a new site owner in Search Console; videos, posts or repositories gone; the profile cannot be read; the email check is silent; a comment that gets a group blocked.",
+    "🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, смена названия, описания без ссылки или аватарки, удалён админ, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без ответа дольше 8 ч.":
+        "🟠 silent, and at night it waits for the digest: a new sign-in, a changed name, description without a link or avatar, an admin removed, a drop in followers, an expired cookie or token, collection failures, comments unanswered for over 8 h.",
+    "Тихие часы — ⚙️ Настройки → 🔔 Когда писать; «⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
+        "Quiet hours — ⚙️ Settings → 🔔 When to write; «⚙️ Stop sending these» under an alert switches such notifications off.",
+    "• Каждый день собираю подписчиков подключённых сетей; 📈 Динамика — график.":
+        "• Every day I collect the followers of the connected networks; 📈 Trends is the chart.",
+    "• GitHub: новые звёзды, форки и достижения — одним сообщением в день сбора.":
+        "• GitHub: new stars, forks and achievements — one message on the day of the collection.",
+    "• 📣 Канал — кто пришёл, ушёл и откуда, посты и реакции.":
+        "• 📣 Channel — who joined, who left and from where, posts and reactions.",
+    "• «🧾 Итоги недели» — по расписанию и кнопкой на главной; 1-го числа — итоги месяца.":
+        "• «🧾 Weekly summary» — on schedule and by a button on the home screen; on the 1st — the month's results.",
+    "• Каждые 30 минут сверяю профили: название, описание, ссылки, аватарку, админов и владельца, число видео, публикаций и репозиториев. Раз в неделю проверяю, что ссылки в описаниях открываются.":
+        "• Every 30 minutes I compare the profiles: the name, the description, the links, the avatar, the admins and the owner, the number of videos, posts and repositories. Once a week I check that the links in the descriptions open.",
+    "• ✉️ Письма безопасности: новые входы, смена пароля, почты, телефона или 2FA, новый ключ или приложение, новый владелец сайта в Search Console, коды входа.":
+        "• ✉️ Security emails: new sign-ins, a changed password, email, phone or 2FA, a new key or app, a new site owner in Search Console, sign-in codes.",
+    "• Чек-лист 2FA и паролей — отмечаю сам по письмам; паролей не спрашиваю.":
+        "• A 2FA and password checklist — I mark it myself from the emails; I never ask for passwords.",
+    "• 🔓 Утечки почты — по Have I Been Pwned. 🔗 Пришли ссылку — скажу, можно ли по ней переходить; саму не открываю.":
+        "• 🔓 Email breaches — from Have I Been Pwned. 🔗 Send me a link — I'll tell you whether it is safe to open; I don't open it myself.",
+    "• Для разработчика: упавший деплой, PR от Dependabot, уязвимости в пакетах.":
+        "• For a developer: a failed deploy, a Dependabot PR, vulnerabilities in packages.",
+    "<b>Комментарии и репутация</b>":
+        "<b>Comments and reputation</b>",
+    "• 💬 Комментарии — те, что ждут твоего ответа: раз в день напоминаю о тех, что ждут дольше 8 ч, и по кнопке пишу черновики ответов.":
+        "• 💬 Comments — the ones waiting for your reply: once a day I remind you of those waiting over 8 h, and on a button I draft the replies.",
+    "• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам ничего не удаляю.":
+        "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself.",
+    "• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали твои страницы.":
+        "• 🔎 Reputation — how many times people searched for you on Google and Yandex, and how many times AI assistants opened your pages.",
+    "• ⏱ Сторож скажет, если я остановлюсь. По воскресеньям — бэкап базы. После обновления — «🔄 Бот обновился».":
+        "• ⏱ Watchdog tells you if I stop. On Sundays — a database backup. After an update — «🔄 The bot has been updated».",
+    "• 🩺 Проверки — каждая проверка, когда она шла, и выключатель к ней.":
+        "• 🩺 Checks — every check, when it last ran, and its switch.",
+    "<b>Значки</b>":
+        "<b>Icons</b>",
+    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nПод полем ввода — две кнопки: «{home}» — главный экран, «{about}» — что звонит, что я делаю и что значат значки.":
+        "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nTwo buttons under the input field: «{home}» — the home screen, «{about}» — what rings, what I do and what the icons mean.",
 }
 
 # Russian singular → (English singular, English plural).

@@ -156,7 +156,7 @@ async def test_every_button_answers_once_and_leads_back(make_update, make_contex
     assert any(data.startswith("rp:clear:yes:") for data in seen)
     for data in (cb.ABOUT, cb.ICONS):                                  # the inline twins of the bottom buttons
         query = await press(make_update, make_context, data)
-        assert query.edits[0].startswith(("<b>📖", "<b>❓")) and buttons(query.markups[0]) == {"home": "🏠 Главная"}
+        assert query.edits[0].startswith("<b>📖 Как я работаю</b>") and buttons(query.markups[0]) == {"home": "🏠 Главная"}
 
 
 async def test_home_is_the_state_with_the_next_run(make_update, make_context, insert):
@@ -177,20 +177,20 @@ async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
     # The two marks of «🧾 Итоги недели» are taught before the first report has them.
     assert f"🎯 — сеть, которая за неделю перешагнула круглое число (1{NBSP}000, 5{NBSP}000, 10{NBSP}000…)" in greeting
     assert "↳ — подробности строки над ней" in greeting
-    assert [b.text for b in update.message.markups[0].keyboard[0]] == ["🏠 Главная", "📖 Что я умею", "❓ Значки"]
-    assert "📖 Что я умею" in greeting
+    assert [b.text for b in update.message.markups[0].keyboard[0]] == ["🏠 Главная", "📖 Как я работаю"]
+    assert "📖 Как я работаю" in greeting
     assert home.startswith("<b>📊 Соцсети")
 
 
 async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
     update = make_update(text="привет")
     await handlers.on_unknown_text(update, make_context())
-    assert update.message.replies[0] == "Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки."
+    assert update.message.replies[0] == "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."
     assert update.message.markups[0].keyboard
 
     update = make_update(text="/foo")
     await handlers.on_unknown_command(update, make_context())
-    assert update.message.replies == ["Не понял. Всё — кнопками под полем ввода: 🏠 Главная, 📖 Что я умею, ❓ Значки."]
+    assert update.message.replies == ["Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."]
 
 
 # --- followers ---------------------------------------------------------------

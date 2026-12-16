@@ -164,24 +164,25 @@ async def test_the_error_notice_carries_a_way_home(make_context, bot):
 
 # --- the reply keyboard ---------------------------------------------------------
 
-async def test_the_three_reply_buttons_act(make_update, make_context, db):
-    assert [b.text for row in ui.persistent_keyboard().keyboard for b in row] == ["🏠 Главная", "📖 Что я умею", "❓ Значки"]
+async def test_the_two_reply_buttons_act_and_the_old_ones_still_answer(make_update, make_context, db):
+    assert [b.text for row in ui.persistent_keyboard().keyboard for b in row] == ["🏠 Главная", "📖 Как я работаю"]
 
     update = make_update(text="🏠 Главная")
     await handlers._reply_button(update, make_context())
     assert update.message.replies[0].startswith("<b>📊")
     assert {"now", "mute", "set"} <= set(buttons(update.message.markups[0]))       # refresh and silence: one tap
 
-    update = make_update(text="📖 Что я умею")
+    update = make_update(text="📖 Как я работаю")
     await handlers._reply_button(update, make_context())
     text = update.message.replies[0]
-    assert text.startswith("<b>📖 Что я умею</b>") and buttons(update.message.markups[0]) == {"home": "🏠 Главная"}
+    assert text.startswith("<b>📖 Как я работаю</b>") and buttons(update.message.markups[0]) == {"home": "🏠 Главная"}
     assert "/" not in text.replace("</b>", "")                                 # no commands: all by button
+    assert "🔴 звонит сразу" in text and "🔴 нужно действие сейчас" in text and "🎯 — сеть перешагнула" in text
 
-    update = make_update(text="❓ Значки")
-    await handlers._reply_button(update, make_context())
-    text = update.message.replies[0]
-    assert text.startswith("<b>❓ Значки</b>") and "🔴 нужно действие сейчас" in text and "Звонит только 🔴" in text
+    for old in ("📖 Что я умею", "❓ Значки"):                                  # the keyboard of 1.5.0–1.34.0
+        update = make_update(text=old)
+        await handlers._reply_button(update, make_context())
+        assert update.message.replies[0].startswith("<b>📖 Как я работаю</b>")
 
 
 # --- the home screen ------------------------------------------------------------
@@ -232,8 +233,8 @@ async def test_no_command_list_and_the_new_keyboard_is_brought_once(bot, config,
     await main._post_init(app)
     app.bot_data["scheduler"].shutdown(wait=False)
     assert bot.calls == ["delete_my_commands", "set_chat_menu_button"]           # no ☰ list (§2)
-    assert len(bot.messages) == 1 and bot.messages[0].startswith("Главные кнопки теперь под полем ввода")
-    assert [b.text for row in bot.markups[0].keyboard for b in row] == ["🏠 Главная", "📖 Что я умею", "❓ Значки"]
+    assert len(bot.messages) == 1 and bot.messages[0].startswith("Под полем ввода теперь две кнопки")
+    assert [b.text for row in bot.markups[0].keyboard for b in row] == ["🏠 Главная", "📖 Как я работаю"]
     assert bot.silent == [True]
     assert not await handlers.show_keyboard_once(bot, config, db)                # once
 
