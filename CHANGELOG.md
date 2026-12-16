@@ -2,6 +2,15 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.36.0 — 2026-12-16
+
+A 🟠 alert (needs doing, not today) is short now: the headline and what to do. Nothing new is collected and no new settings.
+
+- **«ℹ️ Details»** under a 🟠 alert grows the same message to the whole: what it means, what it usually is, the quoted email subject, the link, the list of breaches, the technical line. The button goes after the tap, the others stay. This covers every 🟠 built the one alert way — a follower drop or a bot influx, a failed collection, a profile change, a new sign-in and other 🟠 security mails, a broken profile link, an email breach, the mailbox and the comment check, a push the site did not take.
+- **A 🔴 alert is whole, as before**, and so is anything that rings, a recovery, a ⚠️ and an ℹ️.
+- **In a digest** a held 🟠 is one line, as before; its «ℹ️ N» sends the whole.
+- **The whole is kept** for the last 500 alerts (a new table, `alert_details`), never goes into the Sunday backup, and a button from before a restore never opens another alert. If the database cannot keep it, the alert comes whole.
+
 ## 1.35.0 — 2026-12-16
 
 Plainer words and fewer screens. Nothing new is collected: the same facts read as sentences, and each thing has one place.

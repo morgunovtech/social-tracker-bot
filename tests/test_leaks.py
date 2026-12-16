@@ -10,6 +10,7 @@ from datetime import timedelta
 
 import aiohttp
 import pytest
+from conftest import whole
 
 from bot import callbacks as cb
 from bot import handlers, i18n, monitors, status, ui
@@ -141,7 +142,8 @@ async def test_the_first_check_says_what_is_known_then_only_what_is_new(bot, con
     # A new breach is an alert with its meaning and steps.
     hibp.found = {"me@x.io": [LINKEDIN], "work@y.io": [ADOBE]}
     assert await leaks.run(bot, config, db, force=True) == 1
-    alert = bot.messages[1]
+    assert bot.messages[1].startswith("🟠 Почта в утечке: work@y.io — Adobe\n\nЧто делать:")     # short: the list is behind
+    alert = await whole(db, bot, 1)
     assert alert.startswith("🟠 Почта в утечке: work@y.io — Adobe\n• work@y.io — Adobe (2013)\n")
     assert "Сайт, где ты заводил аккаунт на эту почту, взломали" in alert
     assert "passwords.google.com" in alert and "Have I Been Pwned, проверка раз в неделю" in alert
@@ -153,7 +155,7 @@ async def test_the_first_check_says_what_is_known_then_only_what_is_new(bot, con
     hibp.found["me@x.io"] = [LINKEDIN, {**ADOBE, "Name": "Canva", "Title": "Canva"},
                              {**ADOBE, "Name": "Dropbox", "Title": "Dropbox"}]
     await leaks.run(bot, config, db, force=True)
-    assert bot.messages[2].startswith("🟠 Почта в новых утечках: 2\n• me@x.io — Canva (2013)\n• me@x.io — Dropbox")
+    assert (await whole(db, bot, 2)).startswith("🟠 Почта в новых утечках: 2\n• me@x.io — Canva (2013)\n• me@x.io — Dropbox")
 
 
 async def test_an_address_added_later_is_a_first_check_not_an_alert(bot, config, db, hibp):

@@ -250,11 +250,27 @@ async def mail_event(db, uid: str, subject: str, days_ago: int = 0) -> None:
             conn.execute("UPDATE security_events SET occurred_at = ? WHERE uid = ?", (at, uid))
 
 
+async def whole(db, bot, i: int = -1) -> str:
+    """The whole of a sent alert: what «ℹ️ Подробнее» keeps behind a short
+    🟠 (bot/notifier.py, _short), or the message itself."""
+    markup = bot.markups[i]
+    for row in (markup.inline_keyboard if markup else []):
+        for b in row:
+            if b.callback_data.startswith("more:"):
+                return await db.alert_details(int(b.callback_data.split(":")[1]))
+    return bot.messages[i]
+
+
 def buttons(markup) -> dict[str, str]:
     """callback_data -> label of an inline keyboard."""
     if markup is None:
         return {}
     return {b.callback_data: b.text for row in markup.inline_keyboard for b in row}
+
+
+def actions(markup) -> dict[str, str]:
+    """buttons() without «ℹ️ Подробнее», which a short 🟠 adds to its row."""
+    return {data: label for data, label in buttons(markup).items() if not data.startswith("more:")}
 
 
 def labels(markup) -> list[str]:

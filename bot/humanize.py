@@ -214,20 +214,43 @@ def tech(*parts: object) -> str:
     return t("Тех.: {details}").format(details=" · ".join(bits)) if bits else ""
 
 
+class Brief(str):
+    """An alert that has a short form: the str itself is the whole alert,
+    .short is what a 🟠 shows (BOT_PRINCIPLES §3) — the headline and what to
+    do; bot/notifier.py keeps the whole behind «ℹ️ Подробнее»."""
+
+    short: str
+
+    def __new__(cls, full: str, short: str) -> Brief:
+        obj = super().__new__(cls, full)
+        obj.short = short
+        return obj
+
+
+# The level icons of a finding line (bot/monitors/__init__.py, LEVEL_ICONS): a
+# headline line that starts with one stays in the short form; the quoted
+# subject, the link, the breach list under it go behind «ℹ️ Подробнее».
+_FINDING = ("🔴", "🟠")
+
+
 def alert(headline: str | Iterable[str], key: str | Explanation, *details: object) -> str:
     """The alert in its one shape. headline — the first line, or several
-    lines of one check (the worst first); details — the technical line."""
-    head = headline if isinstance(headline, str) else "\n".join(headline)
+    lines of one check (the worst first); details — the technical line.
+    A 🟠 comes back as a Brief: its short form is the finding lines and
+    «Что делать»; a 🔴, a ⚠️ or a ✅ is plain text, always whole."""
+    lines = [headline] if isinstance(headline, str) else list(headline)
+    head = "\n".join(lines)
     e = explanation(key)
-    parts = [
-        head,
-        t("{meaning} Обычно это {cause}.").format(meaning=e.meaning, cause=e.cause),
-        t("Что делать:") + "\n" + "\n".join(f"• {step}" for step in e.steps),
-    ]
+    todo = t("Что делать:") + "\n" + "\n".join(f"• {step}" for step in e.steps)
+    parts = [head, t("{meaning} Обычно это {cause}.").format(meaning=e.meaning, cause=e.cause), todo]
     line = tech(*details)
     if line:
         parts.append(line)
-    return "\n\n".join(parts)
+    full = "\n\n".join(parts)
+    if not head.startswith("🟠"):
+        return full
+    found = [line for line in head.split("\n") if line.startswith(_FINDING)]
+    return Brief(full, "\n\n".join(["\n".join(found), todo]))
 
 
 def headline(text: str) -> str:

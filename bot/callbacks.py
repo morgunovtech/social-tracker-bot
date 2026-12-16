@@ -53,6 +53,7 @@ MUTE_OFF = f"{MUTE}:off"
 BACKUP = "backup"        # the database file now, not on Sunday
 RESTORE = "restore"      # restore:yes | restore:no under a .db file sent without a caption
 DIGEST = "dg"            # dg:<id> — «ℹ️ N» under a digest: the held message in full, below it
+MORE = "more"            # more:<alert_details id>:<tag> — «ℹ️ Подробнее» under a short 🟠: the same message, whole
 
 # Entry points of the text-input conversations (bot/handlers.py); a handler
 # that walks every button skips them, since the answer is the next message.
@@ -105,6 +106,12 @@ SCREEN_LABELS = {
     OPEN_TZ: "🌍 Часовой пояс",
     OPEN_WHEN: "🔔 Когда писать",
 }
+
+
+def more_button(details_id: int, tag: str) -> InlineKeyboardButton:
+    """«ℹ️ Подробнее» under a short 🟠 alert; tag — a few hex digits of the
+    whole text (bot/notifier.py, details_tag)."""
+    return InlineKeyboardButton(t("ℹ️ Подробнее"), callback_data=f"{MORE}:{details_id}:{tag}")
 
 
 # The most buttons one row under a message holds.

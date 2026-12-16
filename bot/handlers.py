@@ -13,7 +13,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import aiohttp
-from telegram import Update
+from telegram import InlineKeyboardMarkup, Message, Update
 from telegram.constants import ChatMemberStatus, ChatType, MessageOriginType, ParseMode
 from telegram.error import BadRequest, Conflict, NetworkError, TelegramError
 from telegram.ext import (
@@ -41,7 +41,7 @@ from bot import (
     watchdog,
 )
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
-from bot.db import HELD_KEEP_DAYS, Database, utcnow
+from bot.db import DETAILS_MAX, HELD_KEEP_DAYS, Database, utcnow
 from bot.i18n import LANGUAGES, set_language, t
 from bot.monitors import NO_PREVIEW, channel, comments, leaks, replies
 from bot.monitors import github as github_news
@@ -1398,6 +1398,44 @@ async def _cb_digest(press: _Press, context, args: list[str]) -> None:
     )
 
 
+async def _cb_more(press: _Press, context, args: list[str]) -> None:
+    """more:<id>:<tag> — «ℹ️ Подробнее» under a short 🟠 (BOT_PRINCIPLES §3):
+    the same message grows to the whole alert, the button goes, the others
+    stay; a message Telegram no longer lets edit gets the whole below it."""
+    config, db = _deps(context)
+    text = await db.alert_details(int(args[0])) if len(args) == 2 and args[0].isdigit() else None
+    if text is not None and notifier.details_tag(text) != args[1]:
+        text = None             # the number was given out again after a restore: not this alert's
+    if text is None:
+        await press.answer(t("Подробностей уже нет: я храню их для последних {n} тревог.").format(n=DETAILS_MAX))
+        return
+    message = getattr(press.query, "message", None)
+    if isinstance(message, Message) and len(text) <= notifier.TELEGRAM_LIMIT:
+        rows = [[b for b in row if b.callback_data != press.query.data]
+                for row in (message.reply_markup.inline_keyboard if message.reply_markup else [])]
+        rows = [row for row in rows if row]
+        try:
+            await _safe_edit(press.query, text, reply_markup=InlineKeyboardMarkup(rows) if rows else None,
+                             link_preview_options=NO_PREVIEW)
+            return
+        except BadRequest:
+            pass                # no longer editable: below it
+    # Gone, too old (InaccessibleMessage) or longer than one message: below it, in parts that fit.
+    for part in _parts(text, notifier.TELEGRAM_LIMIT):
+        await context.bot.send_message(chat_id=config.admin_chat_id, text=part, link_preview_options=NO_PREVIEW)
+
+
+def _parts(text: str, limit: int) -> list[str]:
+    """The text in pieces of at most limit characters, cut at a line end where there is one."""
+    parts = []
+    while len(text) > limit:
+        cut = text.rfind("\n", 0, limit)
+        cut = cut if cut > 0 else limit
+        parts.append(text[:cut])
+        text = text[cut:].lstrip("\n")
+    return [*parts, text] if text else parts
+
+
 async def _cb_mute(press: _Press, context, args: list[str]) -> None:
     """mute — the «🔕 Помолчать…» picker; mute:<1h|4h|8h|1d> | mute:off — a
     toast; under an alert the alert stays; with :home — pressed on the home
@@ -1472,6 +1510,7 @@ _ROUTES: dict[str, Route] = {
     cb.MAIL: _cb_mail,
     cb.OPEN: _cb_open,
     cb.DIGEST: _cb_digest,
+    cb.MORE: _cb_more,
     cb.MUTE: _cb_mute,
     cb.BACKUP: _cb_backup,
     cb.RESTORE: _cb_restore,

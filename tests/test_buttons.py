@@ -9,7 +9,7 @@ import shutil
 from datetime import timedelta
 from types import SimpleNamespace
 
-from conftest import COOKIE, STRANGER_ID, buttons, press
+from conftest import COOKIE, STRANGER_ID, actions, buttons, press
 from telegram.ext import ConversationHandler
 
 from bot import callbacks as cb
@@ -95,14 +95,15 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     bot.markups.clear()
     drop = CollectOutcome(drops={"telegram": (1000, 900)})
     await send_alerts(bot, config, db, drop)
-    assert buttons(bot.markups[0]) == {
+    assert "ℹ️ Подробнее" in buttons(bot.markups[0]).values()                     # the 🟠 is short
+    assert actions(bot.markups[0]) == {
         "open:dyn": "📈 За 30 дней", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
     }
     mixed = CollectOutcome(drops={"youtube": (100, 50)}, errors={"linkedin_cookie_expired": True})
     await send_alerts(bot, config, db, mixed)
     # One message per problem, each with its own monitor's switch-off (BOT_PRINCIPLES §3).
     assert len(bot.messages) == 3 and bot.messages[1].startswith("🟠 LinkedIn cookie истёк")
-    assert buttons(bot.markups[1]) == {
+    assert actions(bot.markups[1]) == {
         "open:conn": "🔌 Подключения", "mute:8h": "🔕 Помолчать 8 ч", "mod:collection:off": "⚙️ Не присылать такие",
     }
     assert "mod:followers:off" in buttons(bot.markups[2])

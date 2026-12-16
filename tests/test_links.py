@@ -10,6 +10,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from conftest import whole
 
 from bot import monitors, scheduler
 from bot.db import utcnow
@@ -112,7 +113,8 @@ async def test_weekly_check_tells_each_change_once(bot, config, db, web_hosts):
     await _profiles(db, "Сайт morgunov.tech · foundyou.pages.dev · https://gone.example/x · https://s.morgunov.tech")
     async with Session() as session:
         assert await links.check(bot, config, db, session, retry_after=0) == 2
-    alert, notes = bot.messages
+    notes = bot.messages[1]
+    alert = await whole(db, bot, 0)
     assert alert.startswith("🟠 Telegram, описание канала: ссылка не открывается — страница не найдена (404)")
     assert "gone[.]example/x" in alert and "Тех.: HTTP 404 · проверка ссылок раз в неделю" in alert
     assert notes.startswith("ℹ️ Ссылки в профилях — можно лучше:")

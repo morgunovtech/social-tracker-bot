@@ -11,7 +11,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from conftest import buttons
+from conftest import actions, whole
 
 from bot import monitors, scheduler, status, summary, tofs_status, ui, watchdog
 from bot.db import utcnow
@@ -51,11 +51,12 @@ async def test_a_day_without_a_landed_push_is_one_warning_and_its_end_one_recove
     assert bot.messages == []                                   # one failure is not a day
     await _age(db, SITE, ALERT_AFTER)
     await record(bot, config, db, SITE, "rejected:401", "s.example.com")
-    (text,) = bot.messages
+    assert len(bot.messages) == 1
+    text = await whole(db, bot)
     assert text.startswith("🟠 s.example.com не принимает цифры подписчиков уже 23 ч: отвечает ошибкой 401")
     assert "SOCIALBOT_INGEST_TOKEN" in text and "Тех.: последняя удачная" in text and "rejected:401" in text
     assert bot.silent == [True]
-    assert buttons(bot.markups[0]) == {
+    assert actions(bot.markups[0]) == {
         "open:set": "⚙️ Настройки", "mute:8h": "🔕 Помолчать 8 ч", "mod:outgoing:off": "⚙️ Не присылать такие",
     }
     await record(bot, config, db, SITE, "timeout", "s.example.com")

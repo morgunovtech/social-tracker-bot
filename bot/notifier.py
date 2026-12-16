@@ -76,10 +76,12 @@ brings back the item's own row, switch-off included.
 
 from __future__ import annotations
 
+import hashlib
 import html as html_lib
 import json
 import logging
 import re
+import sqlite3
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -92,7 +94,7 @@ from telegram.constants import ParseMode
 
 from bot import humanize
 from bot.callbacks import DIGEST as DIGEST_CALLBACK
-from bot.callbacks import actions_markup
+from bot.callbacks import actions_markup, more_button
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
@@ -261,10 +263,16 @@ async def send(
 
     reply_markup is a keyboard of the message's own (a card); actions and
     monitor describe the action row (module docstring) and are ignored when
-    a reply_markup is given."""
+    a reply_markup is given.
+
+    A humanize.Brief that does not ring goes out short (BOT_PRINCIPLES §3):
+    its headline and «Что делать», the whole behind «ℹ️ Подробнее» (_short).
+    A held one waits whole: the digest shows its headline, «ℹ️ N» the rest."""
     if config.admin_chat_id is None:
         logger.info("No owner yet — not sent")
         return False
+    short = text.short if isinstance(text, humanize.Brief) and priority is not Priority.CRITICAL else None
+    text = str(text)
     spec = _actions(priority, actions, monitor, html)
     if reply_markup is None and (spec["actions"] or spec["mute"] or spec["monitor"] or html):
         stored = json.dumps(spec)
@@ -276,10 +284,11 @@ async def send(
         await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
         logger.info("Queued (quiet hours / mute)")
         return True
+    shown, markup = await _short(db, text, short, markup) if short and short.strip() != text.strip() else (text, markup)
     try:
         await bot.send_message(
             chat_id=config.admin_chat_id,
-            text=text,
+            text=shown,
             reply_markup=markup,
             disable_notification=priority is not Priority.CRITICAL,
             link_preview_options=NO_PREVIEW if no_preview else None,
@@ -291,6 +300,28 @@ async def send(
         logger.warning("Telegram did not take the message — held for the next flush")
         await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
     return True
+
+
+def details_tag(text: str) -> str:
+    """A few hex digits of the whole text, carried by «ℹ️ Подробнее»: a
+    restored backup gives the row numbers out again, and a button from
+    before must not open the details of a later alert that got its number."""
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
+async def _short(
+    db: Database, full: str, short: str, markup: InlineKeyboardMarkup | None
+) -> tuple[str, InlineKeyboardMarkup | None]:
+    """The short form with «ℹ️ Подробнее» last under it — what to do comes
+    first —, or the whole when the database cannot keep it: a long alert
+    beats a lost one."""
+    try:
+        details_id = await db.save_alert_details(full)
+    except sqlite3.Error as e:
+        logger.warning("Could not keep the whole of an alert — sending it whole: %s", e)
+        return full, markup
+    rows = [list(row) for row in markup.inline_keyboard] if markup else []
+    return short, InlineKeyboardMarkup([*rows, [more_button(details_id, details_tag(full))]])
 
 
 async def send_photo(
