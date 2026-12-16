@@ -495,7 +495,7 @@ async def home(db: Database, config: Config) -> Screen:
     if collected_any:
         lines.append(t("{icon} Остальное в порядке").format(icon=monitors.OK) if problems
                      else t("{icon} Всё в порядке").format(icon=monitors.OK))
-        lines += ["", *(esc(line) for line in await home_lines(db, config.enabled_platforms))]
+        lines += ["", *(esc(line) for line in await home_lines(db, config.enabled_platforms, config.linkedin_stale_days))]
     else:
         if problems:
             lines.append("")
@@ -1033,7 +1033,7 @@ async def dynamics(db: Database, config: Config) -> Screen:
         [_button(t("🖼 График за 30 дней"), CHART), _button(t("📋 По дням"), TABLE)],
         _home(),
     ]
-    return Screen(_titled(await build_week_report(db, config.enabled_platforms)), InlineKeyboardMarkup(rows))
+    return Screen(_titled(await build_week_report(db, config.enabled_platforms, config.linkedin_stale_days)), InlineKeyboardMarkup(rows))
 
 
 async def channel_screen(db: Database, config: Config) -> Screen:
@@ -1350,8 +1350,21 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
         if paging:
             rows.insert(0, paging)
         rows.append([_button(t("✅ Все отвечены"), f"{REPLIES}:clear")])
+    if await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF:
+        rows.append([_button(t("Снова сохранять примеры"), f"{REPLIES}:voice:on")])
+    else:
+        rows.append([_button(t("Удалить примеры ответов"), f"{REPLIES}:voice")])
     rows.append(_home())
     return Screen("\n".join([*lines, *tail]), InlineKeyboardMarkup(rows))
+
+
+def voice_clear_confirm() -> Screen:
+    return Screen(t("Удалить все примеры для черновиков и остановить их сбор? "
+                    "Комментарии в очереди и ранее отправленные копии останутся. "
+                    "Сбор можно снова включить здесь."), InlineKeyboardMarkup([
+        [_button(t("Удалить и остановить сбор"), f"{REPLIES}:voice:off")],
+        _back(REPLIES, t("Без ответа")),
+    ]))
 
 
 async def replies_clear_confirm(db: Database) -> Screen:
@@ -1555,6 +1568,14 @@ async def _outgoing_lines(db: Database, config: Config) -> list[str]:
     lines = []
     if config.site_ingest_url and config.site_ingest_token:
         lines.append(await outgoing.line(db, config, outgoing.SITE, outgoing.host(config.site_ingest_url)))
+        receipt = (await outgoing.state(db, outgoing.SITE)).get("receipt", {})
+        if receipt.get("legacy"):
+            lines.append(t("Сайт подтвердил доставку без разбивки по сетям."))
+        for key, label in (("accepted", t("Приняты")), ("deferred", t("Ждут подтверждения")),
+                           ("skipped", t("Сайт пропустил")), ("missing", t("Нет замера"))):
+            names = [BY_ID[ch].label for ch in receipt.get(key, []) if ch in BY_ID]
+            if names:
+                lines.append(label + " — " + ", ".join(names))
     address = await watchdog.url(db, config)
     if address and tofs_status.is_tofs_url(address):
         lines.append(await outgoing.line(db, config, outgoing.TOFS))

@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "сайт не подтвердил сохранение показателей": "the site did not confirm saving the counts",
+    "Сайт подтвердил доставку без разбивки по сетям.": "The site confirmed delivery without a per-network receipt.",
+    "Приняты": "Accepted",
+    "Ждут подтверждения": "Pending confirmation",
+    "Сайт пропустил": "Skipped by the site",
+    "Нет замера": "No reading",
     # bot/monitors/__init__.py — the monitors in 🧩 Мониторинги
     "Подписчики": "Followers",
     "падения, наплыв ботов, круглые числа": "drops, bot waves, round numbers",

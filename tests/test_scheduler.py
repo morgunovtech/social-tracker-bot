@@ -476,7 +476,7 @@ async def receiver():
     await server.close()
 
 
-async def test_site_push_waits_for_all_platforms(config, db, receiver):
+async def test_site_push_reports_missing_measurements(config, db, receiver):
     import aiohttp
 
     server, received = receiver
@@ -485,10 +485,12 @@ async def test_site_push_waits_for_all_platforms(config, db, receiver):
     await db.upsert("youtube", 128)
     async with aiohttp.ClientSession() as session:
         await _push_subscribers(session, cfg, db)
-        assert received == []
+        first = received[0]["body"]
+        assert "linkedin" in first["enabled"] and "linkedin" not in first["samples"]
+        assert "linkedin" not in first and first["youtube"] == 128
         await db.upsert("linkedin", 4520)
         await _push_subscribers(session, cfg, db)
-    body = received[0]["body"]
+    body = received[-1]["body"]
     assert received[0]["auth"] == "Bearer t0k"
     assert (body["telegram"], body["youtube"], body["linkedin"]) == (1000, 128, 4520)
     assert body["updatedAt"].endswith("Z")
@@ -521,7 +523,8 @@ async def test_site_push_counts_only_enabled_platforms(config, db, receiver):
     await db.upsert("youtube", 128)
     async with aiohttp.ClientSession() as session:
         await _push_subscribers(session, cfg, db)
-    assert set(received[0]["body"]) == {"telegram", "youtube", "updatedAt"}
+    assert set(received[0]["body"]) == {"telegram", "youtube", "updatedAt", "samples", "enabled", "schema"}
+    assert "linkedin" not in received[0]["body"]["enabled"]
 
 
 async def test_rejected_healthcheck_ping_is_a_warning(config, receiver, caplog):
@@ -713,3 +716,62 @@ async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_
 async def test_flush_job_is_scheduled(bot, config, db):
     sched = await setup_scheduler(bot, config, db)
     assert sched.get_job("flush_queue") is not None
+
+
+async def test_packet_reports_age_and_source_per_channel(config, db, insert):
+    insert("linkedin", 150, 60, source="manual")
+    insert("telegram", 0, 1)
+    data = await scheduler.subscriber_packet(config, db)
+    assert data["schema"] == 2 and data["telegram"] == 0
+    assert "youtube" not in data and "youtube" in data["enabled"]
+    assert data["samples"]["telegram"]["state"] == "fresh"
+    old = data["samples"]["linkedin"]
+    assert old["state"] == "stale" and old["source"] == "manual"
+    assert old["collectedAt"][:10] == str(utcnow().date() - timedelta(days=60))
+    assert data["updatedAt"][:10] == str(utcnow().date())
+    await db.upsert("linkedin", 151, source="manual")
+    again = await scheduler.subscriber_packet(config, db)
+    assert again["samples"]["linkedin"]["state"] == "fresh"
+    assert again["samples"]["linkedin"]["staleAfterDays"] == config.linkedin_stale_days
+
+
+async def test_receipt_distinguishes_pending_skipped_and_silent_loss(config, db, bot):
+    import json
+
+    cfg = dataclasses.replace(config, site_ingest_url="https://site.test", site_ingest_token="stub",
+                              github_username="example")
+    for platform in cfg.enabled_platforms:
+        await db.upsert(platform, 100)
+
+    class Endpoint:
+        status = 200
+        receipt = {"schema": 2, "ok": True, "accepted": ["telegram", "youtube"], "deferred": ["linkedin"],
+                   "skipped": ["github"], "missing": []}
+
+        def post(self, url, **kwargs):
+            return self
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def text(self):
+            return json.dumps(self.receipt)
+
+    from bot import ui
+    from bot.monitors import outgoing
+
+    endpoint = Endpoint()
+    await _push_subscribers(endpoint, cfg, db, bot)
+    state = await outgoing.state(db, outgoing.SITE)
+    assert state["ok_at"] and state["receipt"]["deferred"] == ["linkedin"]
+    screen = (await ui.settings(db, cfg)).text
+    assert "Сайт пропустил — GitHub" in screen and "Ждут подтверждения — LinkedIn" in screen
+    endpoint.receipt["accepted"] = ["telegram"]
+    await _push_subscribers(endpoint, cfg, db, bot)
+    assert (await outgoing.state(db, outgoing.SITE))["error"] == "receipt"
+    endpoint.receipt = {"ok": False}
+    await _push_subscribers(endpoint, cfg, db, bot)
+    assert (await outgoing.state(db, outgoing.SITE))["error"] == "receipt"

@@ -41,7 +41,7 @@ from telegram import Bot, Message, MessageReactionUpdated
 
 from bot import callbacks, classifier, drafts, monitors, notifier
 from bot.config import Config
-from bot.db import Database, parse_utc, utc_stamp, utcnow
+from bot.db import REPLY_VOICE, VOICE_OFF, Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
 from bot.monitors import comments
 from bot.notifier import Priority
@@ -59,7 +59,7 @@ SINCE_KEY = "replies_since"
 # Per network: the last poll's error code ('' — read fine) and when.
 STATE_KEY = "replies_state"
 # The owner's own answers, comment and reply: the drafts' examples of his voice.
-VOICE_KEY = "replies_voice"
+VOICE_KEY = REPLY_VOICE
 VOICE_KEEP = 40
 # Instagram: comments_count per post at the last poll; a post whose count did not move is not re-read.
 IG_COUNTS_KEY = "replies_ig_counts"
@@ -169,18 +169,30 @@ async def _json_setting(db: Database, key: str) -> dict:
 
 # ── The owner's voice ───────────────────────────────────────────────────────
 
+async def set_voice_enabled(db: Database, enabled: bool) -> None:
+    # Replace the examples and their collection preference atomically. A poll
+    # already in flight must see the pause before appending another pair.
+    async with _voice_lock:
+        if not enabled:
+            await db.set_setting(VOICE_KEY, VOICE_OFF)
+        elif await db.get_setting(VOICE_KEY) == VOICE_OFF:
+            await db.set_setting(VOICE_KEY, "[]")
+
+
 async def voice(db: Database) -> list[dict]:
     """The owner's answers kept as examples, oldest first: {"comment", "reply"}."""
     try:
         samples = json.loads(await db.get_setting(VOICE_KEY) or "[]")
     except ValueError:
         return []
-    return [s for s in samples if isinstance(s, dict) and s.get("reply")]
+    return [s for s in samples if isinstance(s, dict) and s.get("reply")] if isinstance(samples, list) else []
 
 
 async def remember_voice(db: Database, pairs: list[tuple[str, str]]) -> None:
     """Keep the owner's answers (the comment and his reply), newest last, VOICE_KEEP at most."""
     async with _voice_lock:
+        if await db.get_setting(VOICE_KEY) == VOICE_OFF:
+            return
         samples = await voice(db)
         for comment, reply in pairs:
             reply = _flat(reply, SAMPLE_LEN)
@@ -188,7 +200,7 @@ async def remember_voice(db: Database, pairs: list[tuple[str, str]]) -> None:
                 continue
             samples = [s for s in samples if s["reply"] != reply]
             samples.append({"comment": _flat(comment, SAMPLE_LEN), "reply": reply})
-        await db.set_setting(VOICE_KEY, json.dumps(samples[-VOICE_KEEP:], ensure_ascii=False))
+        await db.save_reply_examples(json.dumps(samples[-VOICE_KEEP:], ensure_ascii=False))
 
 
 # ── Telegram: the discussion group, as it happens ───────────────────────────

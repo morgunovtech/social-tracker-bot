@@ -657,3 +657,18 @@ async def test_weekly_summary(config, db, insert):
     await notifier.set_mute(db, timedelta(hours=1))
     screen_english(await ui.status_screen(db, mail_on))
     await notifier.set_mute(db, None)
+
+
+async def test_sample_controls_and_site_receipt_in_english(config, db):
+    from bot.monitors import outgoing, replies
+
+    cfg = dataclasses.replace(config, site_ingest_url="https://site.test", site_ingest_token="stub")
+    screen_english(ui.voice_clear_confirm())
+    await replies.set_voice_enabled(db, False)
+    screen_english(await ui.replies_screen(db, cfg))
+    await outgoing.record(None, cfg, db, outgoing.SITE, None, "site.test",
+                          receipt={"accepted": ["telegram"], "deferred": ["youtube"], "skipped": ["github"]})
+    screen = await ui.settings(db, cfg)
+    screen_english(screen)
+    assert "Skipped by the site — GitHub" in screen.text
+    english_only(outgoing.reason("receipt"))

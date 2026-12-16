@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "Сбор примеров включён.": "Saving reply examples again.",
+    "Примеры удалены. Сбор остановлен.": "Examples deleted. Saving paused.",
     # bot/handlers.py
     "⛔ Доступ запрещён.": "⛔ Access denied.",
     "⚠️ Что-то пошло не так ({error}). Попробуй ещё раз; подробности — в логах бота.":

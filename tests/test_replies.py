@@ -619,6 +619,27 @@ async def test_github_down_keeps_the_list(gh, config, db):
     assert len(await db.awaiting()) == 1
 
 
+async def test_restored_pause_wins_over_examples_collected_before_it(db, tmp_path):
+    paused = type(db)(str(tmp_path / "paused.db"))
+    await paused.init()
+    await replies.set_voice_enabled(paused, False)
+    await replies.remember_voice(db, [("question", "answer")])   # a fresh instance collected first
+    assert await replies.voice(db)
+    await db.restore_from(paused._db_path)
+    assert await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF
+    await replies.remember_voice(db, [("q", "a")])
+    assert await replies.voice(db) == []
+
+
+async def test_a_comment_closed_during_the_reminder_stays_unmarked(db):
+    await db.add_awaiting("youtube", "late", utcnow() - timedelta(hours=9), text="x")
+    row = (await db.awaiting())[0]
+    await db.resolve_all_awaiting(row["id"])
+    await db.mark_reminded([row["id"]])
+    with sqlite3.connect(db._db_path) as conn:
+        assert conn.execute("SELECT reminded_at FROM awaiting_replies").fetchone()[0] is None
+
+
 # --- the daily reminder ------------------------------------------------------
 
 async def test_one_reminder_a_day_for_what_crossed_8_hours(bot, config, db):
@@ -821,7 +842,8 @@ async def test_the_screen_lists_and_clears(make_update, make_context, config, db
     assert "⏳ Telegram — из группы обсуждения ещё ничего не пришло" in screen.text
     assert "⏳ YouTube — ещё не читал" in screen.text
     assert "с ключом Claude" in screen.text
-    assert buttons(screen.keyboard) == {"rp:scan": "🔎 Собрать прошлые", "rp:clear": "✅ Все отвечены", "home": "🏠 Главная"}
+    assert buttons(screen.keyboard) == {"rp:scan": "🔎 Собрать прошлые", "rp:clear": "✅ Все отвечены",
+                                        "rp:voice": "Удалить примеры ответов", "home": "🏠 Главная"}
 
     query = await press(make_update, make_context, "rp:clear")
     assert "Отметить все 2 комментария отвеченными?" in query.edits[-1]
@@ -872,3 +894,90 @@ def test_the_home_offers_the_screen_when_a_network_is_there(config):
     bare = dataclasses.replace(config, telegram_channel_id=None, youtube_api_key=None)
     assert monitors.reply_networks(bare) == []
     assert not monitors.BY_ID[replies.MONITOR_ID].requires(bare)
+
+
+@pytest.mark.parametrize("mode", ["answer", "all", "expiry"])
+async def test_closed_identity_only_in_live_backup_and_restore(db, tmp_path, mode):
+    now = utcnow()
+    marker = "private-sample-value"
+    await db.add_awaiting("youtube", "id", now - timedelta(days=2), thread_id=marker,
+                          author=marker, text=marker, link=marker, context=marker, reminded=True)
+    await replies.remember_voice(db, [(marker, marker)])
+    if mode == "answer":
+        await db.resolve_awaiting("youtube", "id")
+    elif mode == "all":
+        await db.resolve_all_awaiting(100)
+    else:
+        await db.prune(now + timedelta(days=100))
+    await db.add_awaiting("youtube", "still-open", now, text="pending")
+    backup = tmp_path / "export.db"
+    await db.snapshot_without_secrets(str(backup))
+    assert marker.encode() not in backup.read_bytes()
+    restored = type(db)(str(tmp_path / "restored.db"))
+    await restored.init()
+    await restored.restore_from(str(backup))
+    assert await replies.voice(db) and not await replies.voice(restored)
+    for path in (db._db_path, backup, restored._db_path):
+        with sqlite3.connect(path) as conn:
+            row = conn.execute("SELECT author, text, thread_id, link, context, reminded_at, seen_at, "
+                               "created_at = resolved_at FROM awaiting_replies WHERE item_id = 'id'").fetchone()
+            assert row == ("", "", "", "", "", None, None, 1)
+            assert conn.execute("SELECT text FROM awaiting_replies WHERE status = 'waiting'").fetchone() == ("pending",)
+    assert not await restored.add_awaiting("youtube", "id", now)
+
+
+async def test_old_marks_scrubbed_on_upgrade_and_restore(db, tmp_path):
+    old = type(db)(str(tmp_path / "old.db"))
+    await old.init()
+    await old.add_awaiting("github", "fixed", utcnow(), thread_id="old-thread", context="old-context")
+    await replies.remember_voice(old, [("old-comment", "old-reply")])
+    with sqlite3.connect(old._db_path) as conn:
+        conn.execute("UPDATE awaiting_replies SET status='answered', resolved_at=CURRENT_TIMESTAMP")
+    await db.restore_from(old._db_path)
+    assert not await replies.voice(db)
+    await old.init()
+    for store in (db, old):
+        with sqlite3.connect(store._db_path) as conn:
+            assert conn.execute("SELECT context, thread_id FROM awaiting_replies").fetchone() == ("", "")
+
+
+async def test_examples_can_be_erased_and_collection_paused(db, make_update, make_context, tmp_path):
+    await replies.remember_voice(db, [("question", "answer")])
+    query = await press(make_update, make_context, "rp:voice")
+    assert "rp:voice:off" in buttons(query.markups[-1]) and await replies.voice(db)
+    query = await press(make_update, make_context, "rp:voice:off")
+    assert "rp:voice:on" in buttons(query.markups[-1])
+    await replies.remember_voice(db, [("question", "answer")])
+    assert not await replies.voice(db)
+    backup = str(tmp_path / "pause.db")
+    await db.snapshot_without_secrets(backup)
+    restored = type(db)(str(tmp_path / "restored.db"))
+    await restored.init()
+    await restored.restore_from(backup)
+    await replies.remember_voice(restored, [("q", "a")])
+    assert not await replies.voice(restored)
+    await press(make_update, make_context, "rp:voice:on")
+    await replies.remember_voice(db, [("q", "a")])
+    assert await replies.voice(db) == [{"comment": "q", "reply": "a"}]
+
+
+async def test_restore_can_pause_examples_between_read_and_write(db, tmp_path, monkeypatch):
+    paused = type(db)(str(tmp_path / "paused.db"))
+    await paused.init()
+    await replies.set_voice_enabled(paused, False)
+    assert await db.get_setting(replies.VOICE_KEY) is None
+    run = db._run
+
+    async def restore_then_write(sql, params=()):
+        # Finish the restore after the poll read the preference, before its upsert.
+        await db.restore_from(paused._db_path)
+        return await run(sql, params)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "_run", restore_then_write)
+        await replies.remember_voice(db, [("question", "answer")])
+    assert await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF
+    assert await replies.voice(db) == []
+    await replies.set_voice_enabled(db, True)
+    await replies.remember_voice(db, [("new", "allowed")])
+    assert await replies.voice(db) == [{"comment": "new", "reply": "allowed"}]

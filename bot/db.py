@@ -158,8 +158,8 @@ CREATE TABLE IF NOT EXISTS api_usage (
 """
 
 # Comments waiting for the owner's answer (bot/monitors/replies.py): one row
-# per comment in every network; the text and the author are wiped once it is
-# answered — the row stays, so a rescan does not bring it back.
+# per comment in every network. After closure only the identity, status and
+# closure time remain, so a rescan cannot bring the comment back.
 _CREATE_AWAITING = """
 CREATE TABLE IF NOT EXISTS awaiting_replies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -178,6 +178,23 @@ CREATE TABLE IF NOT EXISTS awaiting_replies (
     UNIQUE(network, item_id)
 );
 """
+
+# created_at is NOT NULL in existing databases. Reuse the closure timestamp,
+# never the original comment time. seen_at has a default, so clear it explicitly.
+_CLEAR_REPLY = "thread_id = '', author = '', text = '', context = '', link = '', seen_at = NULL, reminded_at = NULL"
+REPLY_VOICE = "replies_voice"
+VOICE_OFF = "off"
+
+
+async def _scrub_closed(db: aiosqlite.Connection) -> None:
+    """Also cover rows written by earlier versions and imported backups."""
+    await db.execute(
+        f"UPDATE awaiting_replies SET {_CLEAR_REPLY}, created_at = COALESCE(resolved_at, CURRENT_TIMESTAMP), "
+        "resolved_at = COALESCE(resolved_at, CURRENT_TIMESTAMP) WHERE status != 'waiting' "
+        "AND (thread_id != '' OR author != '' OR text != '' OR context != '' OR link != '' "
+        "OR seen_at IS NOT NULL OR reminded_at IS NOT NULL OR created_at IS NOT resolved_at)"
+    )
+
 
 # Settings that must never leave the server (wiped from off-site backups):
 # the cookie, the token and the watchdog address — whoever has it can ping
@@ -327,6 +344,7 @@ class Database:
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
             await db.execute(_CREATE_AWAITING)
+            await _scrub_closed(db)
             await db.commit()
             placeholders = ",".join("?" * len(_SECRET_SETTINGS))
             for key, value in await (await db.execute(
@@ -344,6 +362,8 @@ class Database:
             await db.execute(f"DELETE FROM settings WHERE key IN ({placeholders})", _SECRET_SETTINGS)
             # Held-back alerts and the full texts behind a digest's «ℹ️ N» are live state, not history.
             await db.execute("DELETE FROM pending_notifications")
+            await db.execute("DELETE FROM settings WHERE key = ? AND value != ?", (REPLY_VOICE, VOICE_OFF))
+            await _scrub_closed(db)
             await db.commit()
             # Rebuild the file so deleted values don't linger in free pages.
             await db.execute("VACUUM")
@@ -392,10 +412,18 @@ class Database:
                       -- a recovery that never happened.
                       AND key NOT LIKE 'profile\\_%' ESCAPE '\\'
                       AND key NOT LIKE '%fail%'
+                      AND (key != ? OR value = ?)
                       -- How each network was read last and Instagram's comment counts.
                       AND key NOT IN ('replies_state', 'replies_ig_counts', 'replies_ig_failed', 'replies_ig_cursors', 'replies_gh_checked')
                     """,
-                    skip,
+                    [*skip, REPLY_VOICE, VOICE_OFF],
+                )
+                # The owner's pause in the backup wins over examples this instance
+                # collected before the restore: a privacy choice is not a conflict.
+                await db.execute(
+                    "UPDATE settings SET value = ? WHERE key = ? AND value != ? "
+                    "AND EXISTS (SELECT 1 FROM backup.settings WHERE key = ? AND value = ?)",
+                    (VOICE_OFF, REPLY_VOICE, VOICE_OFF, REPLY_VOICE, VOICE_OFF),
                 )
                 # Backups made before the security log existed have no such table.
                 if await _scalar(
@@ -444,6 +472,7 @@ class Database:
                         FROM backup.awaiting_replies
                         """
                     )
+                    await _scrub_closed(db)
                 await db.commit()
                 after = await _scalar(db, "SELECT COUNT(*) FROM followers")
                 first, last = await (
@@ -468,6 +497,17 @@ class Database:
         await self._run(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value),
+        )
+
+    async def save_reply_examples(self, examples: str) -> None:
+        """A restore can install a pause after a poll reads the setting."""
+        await self._run(
+            """
+            INSERT INTO settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            WHERE settings.value != ?
+            """,
+            (REPLY_VOICE, examples, VOICE_OFF),
         )
 
     async def upsert(self, platform: str, count: int, source: str = "api") -> None:
@@ -742,13 +782,13 @@ class Database:
             row = dict(found) if found is not None else None
             if row is not None:
                 await db.execute(
-                    "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? WHERE id = ?",
-                    (status, now, row["id"]),
+                    f"UPDATE awaiting_replies SET status = ?, {_CLEAR_REPLY}, created_at = ?, resolved_at = ? WHERE id = ?",
+                    (status, now, now, row["id"]),
                 )
             elif mark_unseen:
                 await db.execute(
-                    "INSERT OR IGNORE INTO awaiting_replies (network, item_id, created_at, status, resolved_at) "
-                    "VALUES (?, ?, ?, ?, ?)",
+                    "INSERT OR IGNORE INTO awaiting_replies (network, item_id, created_at, status, resolved_at, seen_at) "
+                    "VALUES (?, ?, ?, ?, ?, NULL)",
                     (network, item_id, now, status, now),
                 )
             await db.commit()
@@ -778,17 +818,20 @@ class Database:
     async def mark_reminded(self, ids: list[int]) -> None:
         if ids:
             await self._run(
-                f"UPDATE awaiting_replies SET reminded_at = ? WHERE id IN ({','.join('?' * len(ids))})",
+                # A comment closed while the reminder was being sent stays scrubbed.
+                f"UPDATE awaiting_replies SET reminded_at = ? WHERE status = 'waiting' "
+                f"AND id IN ({','.join('?' * len(ids))})",
                 (utc_stamp(utcnow()), *ids),
             )
 
     async def resolve_all_awaiting(self, upto: int, status: str = "dismissed") -> int:
         """«✅ Все отвечены»: every comment waiting with an id up to upto — the
         ones the confirmation counted; one recorded since keeps waiting."""
+        now = utc_stamp(utcnow())
         cursor = await self._run(
-            "UPDATE awaiting_replies SET status = ?, text = '', author = '', resolved_at = ? "
+            f"UPDATE awaiting_replies SET status = ?, {_CLEAR_REPLY}, created_at = ?, resolved_at = ? "
             "WHERE status = 'waiting' AND id <= ?",
-            (status, utc_stamp(utcnow()), upto),
+            (status, now, now, upto),
         )
         return cursor.rowcount
 
@@ -819,8 +862,8 @@ class Database:
             )
             # A comment left waiting this long is given up on, and its text goes.
             expired = await db.execute(
-                "UPDATE awaiting_replies SET status = 'expired', text = '', author = '', resolved_at = ? "
-                "WHERE status = 'waiting' AND seen_at < ?", (utc_stamp(now), before(AWAITING_KEEP_DAYS)),
+                f"UPDATE awaiting_replies SET status = 'expired', {_CLEAR_REPLY}, created_at = ?, resolved_at = ? "
+                "WHERE status = 'waiting' AND seen_at < ?", (utc_stamp(now), utc_stamp(now), before(AWAITING_KEEP_DAYS)),
             )
             done = await db.execute(
                 "DELETE FROM awaiting_replies WHERE status != 'waiting' AND resolved_at < ?",

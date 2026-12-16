@@ -2,6 +2,12 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.33.0 — 2026-12-16
+
+Weekly comparisons require two distinct, recent enough readings. An incomplete comparison shows the measurement date. Each count in a site delivery carries its own time, source and freshness. Settings show the site's per-network receipt. Update the receiving site before the bot.
+
+Closing a waiting comment clears its content, context and link. You can delete draft examples and pause saving them in Unanswered. New chat backups omit examples, and restoring an older backup skips them. Restoring a backup in which saving was paused pauses it here too and deletes examples collected before the restore.
+
 ## 1.32.3 — 2026-12-15
 
 Mail worker and IMAP outage notices retry on the next poll if Telegram refuses them. A queued notice counts once. Recovery messages retry too and keep the length of the outage they report, even if mail fails again before they get through. Logs omit message previews and malformed mail contents. The worker update script prints its diagnostics in UTF-8 locales on macOS.

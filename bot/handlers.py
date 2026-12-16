@@ -1353,6 +1353,13 @@ async def _cb_replies(press: _Press, context, args: list[str]) -> None:
         else:
             await press.answer(t("🔎 Собираю — до пары минут"))
             note = ui.scan_note(config, await replies.poll(config, db, deep=True))
+    elif args == ["voice"]:
+        await _show(press.query, ui.voice_clear_confirm())
+        return
+    elif args in (["voice", "off"], ["voice", "on"]):
+        enabled = args[1] == "on"
+        await replies.set_voice_enabled(db, enabled)
+        note = t("Сбор примеров включён.") if enabled else t("Примеры удалены. Сбор остановлен.")
     elif args == ["clear"]:
         await _show(press.query, await ui.replies_clear_confirm(db))
         return

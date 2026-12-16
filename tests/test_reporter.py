@@ -110,8 +110,9 @@ async def test_dynamics_is_the_week_of_the_weekly_report(db, insert):
     text = await build_week_report(db, both)
     start, end = reporter.week_of(utcnow().date())
     assert text.splitlines()[0] == f"📅 Неделя · {period(start, end)}"
-    assert _line(text, "Telegram").endswith("· +10 (+1,0%)") and _line(text, "LinkedIn") == f"LinkedIn — 4{NBSP}520"
-    assert _line(text, "Всего") == f"Всего — 5{NBSP}530"       # no total change without every baseline
+    assert _line(text, "Telegram").endswith("· +10 (+1,0%)") and _line(text, "LinkedIn") == (
+        f"LinkedIn — 4{NBSP}520 · данные за {utcnow().date()} · нет сравнения")
+    assert _line(text, "Всего") == f"Всего — 5{NBSP}530 · нет сравнения"       # no total change without every baseline
 
     insert("linkedin", 4500, 7)
     assert "· +30 (+0,5%)" in _line(await build_week_report(db, both), "Всего")
@@ -169,3 +170,47 @@ async def test_longest_history_fits_one_telegram_message(db, insert):
         + [len(await build_history_table(db, p, 90)) for p in reporter.PLATFORM_IDS]
     )
     assert longest < 4096
+
+
+async def test_a_single_old_point_cannot_stand_for_a_quiet_week(db, insert):
+    insert("linkedin", 150, 7)
+    report = await build_week_report(db, ["linkedin"])
+    assert "±0" not in report and "нет сравнения" in report
+    assert str(utcnow().date() - timedelta(days=7)) in report
+    assert await changed(db, ["linkedin"])
+    assert "без изменений" not in (await reporter.home_lines(db, ["linkedin"]))[0]
+    insert("linkedin", 150, 0)
+    assert "±0" in await build_week_report(db, ["linkedin"])
+    assert not await changed(db, ["linkedin"])
+
+
+async def test_short_or_stale_windows_never_produce_totals_or_forecasts(db, insert):
+    insert("telegram", 100, 7)
+    insert("telegram", 110, 1)
+    insert("youtube", 100, 9)
+    insert("youtube", 130, 2)
+    insert("linkedin", 900, 7)
+    insert("linkedin", 999, 5, source="manual")
+    week = await audience_week(db, ["telegram", "youtube", "linkedin"])
+    assert {n.id: n.delta for n in week.networks} == {"telegram": 10, "linkedin": None, "youtube": None}
+    assert week.delta is week.previous is None and not week.forecast
+    insert("youtube", 130, 0)
+    assert (await audience_week(db, ["telegram", "youtube"])).delta == 40
+
+
+async def test_manual_freshness_and_previous_week_use_real_intervals(db, insert):
+    insert("linkedin", 80, 14)
+    insert("linkedin", 90, 10)
+    insert("linkedin", 100, 3, source="manual")
+    week = await audience_week(db, ["linkedin"], manual_days=4)
+    assert week.delta == 10 and week.previous is None
+    assert (await audience_week(db, ["linkedin"], manual_days=3)).delta is None
+
+
+async def test_manual_week_skips_a_too_recent_baseline_on_both_screens(db, insert):
+    for days, value in [(17, 50), (14, 70), (10, 80), (7, 90), (3, 100)]:
+        insert("linkedin", value, days, source="manual")
+    week = await audience_week(db, ["linkedin"])
+    assert week.delta == 20 and week.previous == 30
+    assert week.networks[0].since.date() == utcnow().date() - timedelta(days=10)
+    assert "+20 за неделю" in (await reporter.home_lines(db, ["linkedin"]))[0]

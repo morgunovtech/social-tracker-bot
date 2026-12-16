@@ -9,3 +9,4 @@ Nothing to connect: the monitor «Комментарии без ответа» /
 3. GitHub discussions are read only with `GITHUB_TOKEN` in the Railway variables; issues and pull requests need nothing.
 4. Optional: «✍️ Черновики ответов» / «✍️ Reply drafts» needs the Claude key of the comment check — one paid request for six comments. The bot never posts a draft.
 5. The past: «🔎 Собрать прошлые» / «🔎 Collect past ones» reads YouTube, Instagram and GitHub. Telegram's past needs `scripts/unanswered_history.py` on the user's own laptop with their own Telegram account — **you never run it and never sign in for them**; point them to the guide.
+6. To remove draft examples, choose «Удалить примеры ответов» / «Delete reply examples» and confirm. This also pauses saving examples until explicitly resumed. Previously sent backups stay in the chat.
