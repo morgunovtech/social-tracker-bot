@@ -4,6 +4,8 @@ labels (see bot/i18n.py)."""
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "нет сравнения": "no comparison",
+    "данные за {date} · нет сравнения": "as of {date} · no comparison",
     # --- bot/reporter.py: the daily report
     "{delta} за неделю": "{delta} this week",
     "{delta} за месяц": "{delta} this month",

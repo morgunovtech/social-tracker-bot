@@ -57,7 +57,11 @@ The first run asks for your phone and the code and keeps the session in `~/.soci
 
 ## What the bot keeps and where it sends it
 
-A waiting comment is kept in the bot's database: the network, the author, the text (up to 1,000 characters), where it is (a video's title, a post's first words, a repository), the link and the time. Once you answer, the text and the author are wiped and only the mark stays — except the examples for the drafts: up to 40 pairs of a comment and your reply, without the author, are kept in the settings. A comment that waits for more than 90 days since the bot recorded it (one found by «🔎 Collect past ones» — since the scan) leaves the list and its text is wiped; the marks are deleted after a year. The backup takes all of this, like the rest of the database.
+While a comment waits, the queue stores its network, identifiers, author, text up to 1,000 characters, context, link and timestamps. After an answer, bulk dismissal or 90 days of waiting, the bot keeps a row ID, network, comment ID, status and closure time for deduplication. The mark expires 365 days after closure. Upgrading cleans previously closed rows too. The channel moderation log has separate retention rules.
+
+The bot keeps up to 40 comment and reply pairs locally for drafts. Examples have no separate author field, although their text may contain names. They have no time limit. In «💭 Unanswered», choose «Delete reply examples» and confirm. The bot pauses collection until you choose «Resume saving examples». Waiting comments stay in the queue.
+
+New chat backups include waiting comments, marks and the pause preference. The bot excludes examples from these copies and skips them when restoring older backups. Previously sent files remain unchanged in the chat.
 
 Only what reading needs goes out: requests to the YouTube API, the Instagram Graph API and the GitHub API with your keys. Drafts only on a press of «✍️ Reply drafts»: then the texts of up to six comments, their network, where they are and your earlier replies go to the Claude API (`api.anthropic.com`). The author's name, @username and id do not, and an @mention inside a text is replaced with `@…`.
 

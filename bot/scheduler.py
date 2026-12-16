@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import tempfile
@@ -28,7 +29,7 @@ from bot.monitors import github as github_news
 from bot.notifier import Priority
 from bot.platforms import LABELS, PLATFORM_IDS
 from bot.platforms.base import Context
-from bot.reporter import _crossed_milestone, build_month_report
+from bot.reporter import _crossed_milestone, build_month_report, fresh, measured_at, stale_days
 from bot.updates import run_dependency_watch, run_deploy_watch
 
 UTC = ZoneInfo("UTC")
@@ -140,35 +141,71 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
     return outcome
 
 
+async def subscriber_packet(config: Config, db: Database) -> dict:
+    """Keep the original flat counters. The delivery time never re-dates a measurement."""
+    enabled = config.enabled_platforms
+    rows = {ch: await db.get_latest(ch) for ch in enabled}
+    now = utcnow()
+    samples = {}
+    payload = {"schema": 2, "updatedAt": now.isoformat().replace("+00:00", "Z"),
+               "enabled": enabled, "samples": samples}
+    for ch, row in rows.items():
+        at = measured_at(row)
+        if row is None or at is None or at > now:
+            continue
+        payload[ch] = row["count"]
+        samples[ch] = {
+            "collectedAt": at.isoformat().replace("+00:00", "Z"),
+            "source": "manual" if row["source"] == "manual" else "auto",
+            "staleAfterDays": stale_days(row, config.linkedin_stale_days),
+            "state": "fresh" if fresh(row, now, config.linkedin_stale_days) else "stale",
+        }
+    return payload
+
+
+def site_receipt(text: str, packet: dict) -> tuple[str | None, dict]:
+    """Check the site's actual disposition. Old custom webhooks may answer plain ok."""
+    if text.strip() == "ok":
+        return None, {"legacy": True}
+    try:
+        reply = json.loads(text)
+    except ValueError:
+        return "receipt", {}
+    if not isinstance(reply, dict) or reply.get("ok") is not True:
+        return "receipt", {}
+    sent = set(packet["samples"])
+    if "schema" not in reply:
+        stored = reply.get("stored")
+        if not isinstance(stored, dict) or not sent <= stored.keys():
+            return "receipt", {}
+        return None, {"legacy": True}
+    if reply["schema"] != 2:
+        return "receipt", {}
+    groups = {}
+    for group in ("accepted", "deferred", "skipped", "missing"):
+        channels = reply.get(group)
+        if not isinstance(channels, list) or any(ch not in PLATFORM_IDS for ch in channels):
+            return "receipt", {}
+        groups[group] = set(channels)
+    accepted = groups["accepted"] | groups["deferred"]
+    # This site publishes four networks. Other receivers can accept GitHub too.
+    unsupported = groups["skipped"] & {"github"}
+    if (groups["accepted"] & groups["deferred"] or accepted & groups["skipped"]
+            or (accepted | (unsupported & sent)) != sent or groups["missing"] & sent):
+        return "receipt", {}
+    return None, {key: sorted(value) for key, value in groups.items() if value}
+
+
 async def _push_subscribers(
     session: aiohttp.ClientSession, config: Config, db: Database, bot: Bot | None = None,
 ) -> None:
-    """Push finalized subscriber counts to the website's ingest endpoint.
-
-    Never raises, so the report flow is unaffected; every attempt goes to the
-    outgoing monitor, which says so after a day without one that landed
-    (bot/monitors/outgoing.py). Reads the authoritative latest count per
-    platform from the DB, so a transient collection miss on one platform
-    still pushes the last good numbers. Skips entirely until every enabled
-    platform has data — a skip is not a failure.
-    """
+    """Report a failed delivery separately from collection, including a negative HTTP 200 receipt."""
     if not config.site_ingest_url or not config.site_ingest_token:
         return
-
-    enabled = config.enabled_platforms
-    counts: dict[str, int] = {}
-    for platform in enabled:
-        latest = await db.get_latest(platform)
-        if latest is not None:
-            counts[platform] = latest["count"]
-
-    if not enabled or len(counts) < len(enabled):
-        logger.info("Site push skipped — not all platforms have data yet: %s", sorted(counts))
-        return
-
-    payload = {**counts, "updatedAt": utcnow().isoformat().replace("+00:00", "Z")}
     error: str | None = None
+    receipt = {}
     try:
+        payload = await subscriber_packet(config, db)
         async with session.post(
             config.site_ingest_url,
             json=payload,
@@ -176,16 +213,19 @@ async def _push_subscribers(
             timeout=aiohttp.ClientTimeout(total=10),
         ) as resp:
             if resp.status == 200:
-                logger.info("Pushed subscriber counts to site: %s", counts)
+                error, receipt = site_receipt(await resp.text(), payload)
             else:
-                body = (await resp.text())[:200]
-                logger.warning("Site push failed: HTTP %s — %s", resp.status, body)
                 error = f"rejected:{resp.status}"
+            if error:
+                logger.warning("Site push not confirmed: %s", error)
+            else:
+                logger.info("Subscriber count receipt: %s", receipt)
     except Exception as e:
         logger.warning("Site push errored: %s", type(e).__name__)
         error = outgoing.error_code(e)
     try:
-        await outgoing.record(bot, config, db, outgoing.SITE, error, outgoing.host(config.site_ingest_url))
+        await outgoing.record(bot, config, db, outgoing.SITE, error, outgoing.host(config.site_ingest_url),
+                              receipt=receipt)
     except Exception:
         logger.exception("Site push bookkeeping failed")
 

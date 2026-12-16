@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import language, t
@@ -104,10 +104,40 @@ def _crossed_milestone(prev: int | None, current: int) -> int | None:
     return max(crossed) if crossed else None
 
 
+def measured_at(row: dict | None) -> datetime | None:
+    try:
+        return parse_utc(row["collected_at"]).astimezone(UTC) if row else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def stale_days(row: dict, manual_days: int) -> int:
+    return manual_days if row["source"] == "manual" else AUTO_STALE_DAYS
+
+
+def fresh(row: dict, now: datetime, manual_days: int) -> bool:
+    at = measured_at(row)
+    return at is not None and timedelta() <= now - at < timedelta(days=stale_days(row, manual_days))
+
+
+def _week_apart(start: dict | None, end: dict | None) -> bool:
+    # Daily samples use UTC calendar dates. One missed final collection
+    # allows six days; a missed baseline may reach back three more days.
+    a, b = measured_at(start), measured_at(end)
+    return a is not None and b is not None and 6 <= (b.date() - a.date()).days <= 7 + WEEK_BASELINE_SLACK_DAYS
+
+
+def comparison_note(at: datetime | None) -> str:
+    if at is None:
+        return t("нет сравнения")
+    return t("данные за {date} · нет сравнения").format(date=at.date().isoformat())
+
+
 async def _platform_snapshot(
-    db: Database, platform: str, today: date
+    db: Database, platform: str, now: datetime, manual_days: int
 ) -> dict:
     """Fetch all comparison points for a platform in one place."""
+    today = now.date()
     yesterday = today - timedelta(days=1)
     week_ago = today - timedelta(days=7)
     month_ago = today - timedelta(days=30)
@@ -116,6 +146,8 @@ async def _platform_snapshot(
     if latest is None:
         return {"latest": None}
 
+    if not fresh(latest, now, manual_days):
+        return {"latest": latest, "day": None, "week": None, "month": None, "stale": True}
     day_row = await db.get_by_date(platform, yesterday)
     week_row = await db.get_on_or_before(platform, week_ago, WEEK_BASELINE_SLACK_DAYS)
     month_row = await db.get_on_or_before(platform, month_ago, MONTH_BASELINE_SLACK_DAYS)
@@ -123,7 +155,7 @@ async def _platform_snapshot(
     return {
         "latest": latest,
         "day": day_row["count"] if day_row else None,
-        "week": week_row["count"] if week_row else None,
+        "week": week_row["count"] if _week_apart(week_row, latest) else None,
         "month": month_row["count"] if month_row else None,
     }
 
@@ -141,11 +173,11 @@ def _compact(current: int, week: int | None, month: int | None) -> str:
     return t("без изменений")
 
 
-async def home_lines(db: Database, platforms: list[str]) -> list[str]:
+async def home_lines(db: Database, platforms: list[str], manual_days: int = 7) -> list[str]:
     """The networks on the home screen, one line each: the number and what
     changed over the week (_compact); then the total's change. The weekly
     report is bot/summary.py."""
-    today = utcnow().date()
+    now = utcnow()
     lines: list[str] = []
     total = 0
     week_sum: int | None = 0
@@ -154,7 +186,7 @@ async def home_lines(db: Database, platforms: list[str]) -> list[str]:
         if platform not in platforms:
             continue
         label = LABELS[platform]
-        snap = await _platform_snapshot(db, platform, today)
+        snap = await _platform_snapshot(db, platform, now, manual_days)
         latest = snap["latest"]
         if latest is None:
             lines.append(t("{label} — пока нет данных").format(label=label))
@@ -162,7 +194,7 @@ async def home_lines(db: Database, platforms: list[str]) -> list[str]:
         count = latest["count"]
         total += count
         head = f"{label} — {_fmt(count)}"
-        change = _compact(count, snap["week"], snap["month"])
+        change = comparison_note(measured_at(latest)) if snap.get("stale") else _compact(count, snap["week"], snap["month"])
         lines.append(f"{head} · {change}" if change else head)
         week_sum = week_sum + snap["week"] if week_sum is not None and snap["week"] is not None else None
         month_sum = month_sum + snap["month"] if month_sum is not None and snap["month"] is not None else None
@@ -201,19 +233,13 @@ class AudienceWeek:
     forecast: str                 # the nearest milestone within FORECAST_WEEKS, or ''
 
 
-def _at(row: dict | None) -> datetime | None:
-    try:
-        return parse_utc(row["collected_at"]) if row else None
-    except (ValueError, TypeError):
-        return None
-
-
-async def audience_week(db: Database, platforms: list[str]) -> AudienceWeek | None:
+async def audience_week(db: Database, platforms: list[str], manual_days: int = 7) -> AudienceWeek | None:
     """The audience of the weekly report, one method for every number: the
     stored counts against the ones of a week ago (the day-ago baseline slack
     of the old report). Networks in the order of followers gained — absolute,
     not %: a large network gains people a small one cannot. None before any data."""
-    today = utcnow().date()
+    now = utcnow()
+    today = now.date()
     found: list[NetworkWeek] = []
     week_total = fortnight_total = 0
     complete = fortnight_complete = True
@@ -227,12 +253,14 @@ async def audience_week(db: Database, platforms: list[str]) -> AudienceWeek | No
         count = latest["count"]
         week_row = await db.get_on_or_before(platform, today - timedelta(days=7), WEEK_BASELINE_SLACK_DAYS)
         fortnight_row = await db.get_on_or_before(platform, today - timedelta(days=14), WEEK_BASELINE_SLACK_DAYS)
+        if not fresh(latest, now, manual_days) or not _week_apart(week_row, latest):
+            week_row = None
         week = week_row["count"] if week_row else None
         if week is None:
             complete = False
         else:
             week_total += week
-        if week is None or fortnight_row is None:
+        if week is None or not _week_apart(fortnight_row, week_row):
             fortnight_complete = False
         else:
             fortnight_total += fortnight_row["count"]
@@ -245,7 +273,7 @@ async def audience_week(db: Database, platforms: list[str]) -> AudienceWeek | No
                 nearest = (weeks, t("🔮 {label}: {goal} через ~{weeks} нед.").format(
                     label=LABELS[platform], goal=_fmt(goal), weeks=weeks))
         found.append(NetworkWeek(platform, LABELS[platform], count, delta, pct, _crossed_milestone(week, count),
-                                 _at(week_row), _at(latest)))
+                                 measured_at(week_row), measured_at(latest)))
     if not found:
         return None
     found.sort(key=lambda n: (n.delta is None, -(n.delta or 0), -n.count))
@@ -276,32 +304,34 @@ def change(delta: int | None, pct: float | None) -> str:
     return f"{_signed(delta)} ({_pct(pct)})" if pct is not None else _signed(delta)
 
 
-async def changed(db: Database, platforms: list[str]) -> bool:
+async def changed(db: Database, platforms: list[str], manual_days: int = 7) -> bool:
     """Whether any of these networks moved against yesterday or a week ago —
     what «Коротко без изменений» asks before shortening the weekly report."""
-    today = utcnow().date()
+    now = utcnow()
     for platform in platforms:
-        snap = await _platform_snapshot(db, platform, today)
+        snap = await _platform_snapshot(db, platform, now, manual_days)
         if snap["latest"] is None:
             continue
+        if snap["week"] is None:
+            return True  # a quiet-week assurance needs a valid comparison
         count = snap["latest"]["count"]
         if any(base is not None and base != count for base in (snap["day"], snap["week"])):
             return True
     return False
 
 
-async def build_week_report(db: Database, platforms: list[str]) -> str:
+async def build_week_report(db: Database, platforms: list[str], manual_days: int = 7) -> str:
     """📈 Динамика: the week of «🧾 Итоги недели» — the same days, the same
     numbers, the networks alone."""
-    audience = await audience_week(db, platforms)
+    audience = await audience_week(db, platforms, manual_days)
     if audience is None:
         return t("📅 Неделя\n\nДанных пока нет — недельное сравнение появится после первых сборов.")
     lines = [t("📅 Неделя · {period}").format(period=period(*week_of(utcnow().date()))), ""]
     for n in audience.networks:
-        lines.append(" · ".join(part for part in (f"{n.label} — {_fmt(n.count)}", change(n.delta, n.pct)) if part))
+        lines.append(" · ".join(part for part in (f"{n.label} — {_fmt(n.count)}", change(n.delta, n.pct) or comparison_note(n.until)) if part))
     if len(audience.networks) > 1:
         lines.append(" · ".join(part for part in (t("Всего — {total}").format(total=_fmt(audience.total)),
-                                                  change(audience.delta, audience.pct)) if part))
+                                                  change(audience.delta, audience.pct) or comparison_note(None)) if part))
     return "\n".join(lines)
 
 

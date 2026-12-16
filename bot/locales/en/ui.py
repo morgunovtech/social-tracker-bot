@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "Снова сохранять примеры": "Resume saving examples",
+    "Удалить примеры ответов": "Delete reply examples",
+    "Удалить и остановить сбор": "Delete and stop saving",
+    "Удалить все примеры для черновиков и остановить их сбор? Комментарии в очереди и ранее отправленные копии останутся. Сбор можно снова включить здесь.":
+        "Delete all draft examples and stop saving them? Waiting comments and earlier backups will remain. You can resume here.",
     # Reply keyboard and greeting
     "✅ Теперь этот бот твой: он отвечает только тебе.": "✅ This bot is yours now: it answers only you.",
     # Report schedule in words

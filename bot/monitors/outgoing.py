@@ -81,6 +81,8 @@ def reason(code: str) -> str:
     """Why a delivery did not land, in the chat language — the watchdog's words."""
     from bot import watchdog  # watchdog imports tofs_status, which imports the monitors
 
+    if code == "receipt":
+        return t("сайт не подтвердил сохранение показателей")
     return watchdog.reason(code)
 
 
@@ -111,7 +113,8 @@ def _when(raw: str | None) -> datetime | None:
         return None
 
 
-async def record(bot: Bot | None, config: Config, db: Database, target: str, error: str | None, where: str = "") -> None:
+async def record(bot: Bot | None, config: Config, db: Database, target: str, error: str | None, where: str = "",
+                 *, receipt: dict | None = None) -> None:
     """One delivery to target: error None when it landed, else its code
     ('rejected:401', 'timeout', …); where — the host it went to. Says the
     day without a delivery once, and its end once."""
@@ -130,7 +133,10 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
                 )
             except Exception:
                 logger.exception("Outgoing recovery notice failed")
-        await db.set_setting(_key(target), json.dumps({"ok_at": now.isoformat(), "where": where}))
+        delivered = {"ok_at": now.isoformat(), "where": where}
+        if receipt:
+            delivered["receipt"] = receipt
+        await db.set_setting(_key(target), json.dumps(delivered))
         return
     since = _when(current.get("fail_since")) or now
     current.update({"fail_since": since.isoformat(), "fail_last": now.isoformat(), "error": error, "where": where})

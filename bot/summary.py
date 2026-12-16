@@ -87,6 +87,7 @@ from bot.reporter import (
     audience_week,
     change,
     changed,
+    comparison_note,
     day_month,
     mark_legend,
     period,
@@ -134,10 +135,10 @@ async def _audience(db: Database, config: Config, audience: AudienceWeek | None,
         return []
     lines = []
     for network in audience.networks:
-        delta = change(network.delta, network.pct)
+        delta = change(network.delta, network.pct) or comparison_note(network.until)
         line = f"{network.label} — {_fmt(network.count)}" + (f" · {delta}" if delta else "")
         lines.append(esc(line + (f" {MARK}" if network.milestone else "")))
-        if network.until is None:
+        if network.until is None or network.until < utcnow() - timedelta(days=DAYS):
             continue
         since = network.since or network.until - timedelta(days=DAYS)
         if network.id == "telegram":
@@ -146,7 +147,7 @@ async def _audience(db: Database, config: Config, audience: AudienceWeek | None,
         elif network.id == "github":
             lines += [esc(f"{SUB} {line}") for line in await github_news.week_lines(db, config, since, network.until)]
     if len(audience.networks) > 1:
-        total = change(audience.delta, audience.pct)
+        total = change(audience.delta, audience.pct) or comparison_note(None)
         lines.append(esc(t("Всего — {total}").format(total=_fmt(audience.total)) + (f" · {total}" if total else "")))
     if audience.previous is not None:
         lines.append(esc(t("Неделей раньше: {delta}").format(delta=change(audience.previous, None))))
@@ -321,7 +322,7 @@ async def is_quiet(db: Database, config: Config) -> bool:
     """A week «Коротко без изменений» may turn into one line: no network
     moved, nothing needs the owner, no security event — the line says «всё
     стабильно», and an open 🟠 would make it untrue."""
-    if await changed(db, config.enabled_platforms):
+    if await changed(db, config.enabled_platforms, config.linkedin_stale_days):
         return False
     if await attention.items(db, config):
         return False
@@ -343,7 +344,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
         empty = t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled \
             else t("Данных пока нет — нажми «🔄 Обновить данные».")
         return "\n\n".join([title, *(["\n".join(esc(item.line) for item in problems)] if problems else []), esc(empty)])
-    audience = await audience_week(db, config.enabled_platforms)
+    audience = await audience_week(db, config.enabled_platforms, config.linkedin_stale_days)
     # Whatever carries a date is of the title's days, local midnight to midnight.
     since = datetime.combine(week[0], datetime.min.time(), tz)
     until = datetime.combine(week[1] + timedelta(days=1), datetime.min.time(), tz)
