@@ -120,11 +120,18 @@ def fresh(row: dict, now: datetime, manual_days: int) -> bool:
     return at is not None and timedelta() <= now - at < timedelta(days=stale_days(row, manual_days))
 
 
-def _week_apart(start: dict | None, end: dict | None) -> bool:
-    # Daily samples use UTC calendar dates. One missed final collection
-    # allows six days; a missed baseline may reach back three more days.
-    a, b = measured_at(start), measured_at(end)
-    return a is not None and b is not None and 6 <= (b.date() - a.date()).days <= 7 + WEEK_BASELINE_SLACK_DAYS
+async def _week_baseline(db: Database, platform: str, target: date, end: dict | None) -> dict | None:
+    """Search only dates in the report window that are 6–10 UTC days before the actual end."""
+    at = measured_at(end)
+    if at is None:
+        return None
+    newest = min(target, at.date() - timedelta(days=6))
+    oldest = max(target - timedelta(days=WEEK_BASELINE_SLACK_DAYS),
+                 at.date() - timedelta(days=7 + WEEK_BASELINE_SLACK_DAYS))
+    if newest < oldest:
+        return None
+    row = await db.get_on_or_before(platform, newest, (newest - oldest).days)
+    return row if measured_at(row) is not None else None
 
 
 def comparison_note(at: datetime | None) -> str:
@@ -149,13 +156,13 @@ async def _platform_snapshot(
     if not fresh(latest, now, manual_days):
         return {"latest": latest, "day": None, "week": None, "month": None, "stale": True}
     day_row = await db.get_by_date(platform, yesterday)
-    week_row = await db.get_on_or_before(platform, week_ago, WEEK_BASELINE_SLACK_DAYS)
+    week_row = await _week_baseline(db, platform, week_ago, latest)
     month_row = await db.get_on_or_before(platform, month_ago, MONTH_BASELINE_SLACK_DAYS)
 
     return {
         "latest": latest,
         "day": day_row["count"] if day_row else None,
-        "week": week_row["count"] if _week_apart(week_row, latest) else None,
+        "week": week_row["count"] if week_row else None,
         "month": month_row["count"] if month_row else None,
     }
 
@@ -251,16 +258,15 @@ async def audience_week(db: Database, platforms: list[str], manual_days: int = 7
         if latest is None:
             continue
         count = latest["count"]
-        week_row = await db.get_on_or_before(platform, today - timedelta(days=7), WEEK_BASELINE_SLACK_DAYS)
-        fortnight_row = await db.get_on_or_before(platform, today - timedelta(days=14), WEEK_BASELINE_SLACK_DAYS)
-        if not fresh(latest, now, manual_days) or not _week_apart(week_row, latest):
-            week_row = None
+        end = latest if fresh(latest, now, manual_days) else None
+        week_row = await _week_baseline(db, platform, today - timedelta(days=7), end)
+        fortnight_row = await _week_baseline(db, platform, today - timedelta(days=14), week_row)
         week = week_row["count"] if week_row else None
         if week is None:
             complete = False
         else:
             week_total += week
-        if week is None or not _week_apart(fortnight_row, week_row):
+        if fortnight_row is None:
             fortnight_complete = False
         else:
             fortnight_total += fortnight_row["count"]

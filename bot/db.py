@@ -492,6 +492,17 @@ class Database:
             (key, value),
         )
 
+    async def save_reply_examples(self, examples: str) -> None:
+        """A restore can install a pause after a poll reads the setting."""
+        await self._run(
+            """
+            INSERT INTO settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            WHERE settings.value != ?
+            """,
+            (REPLY_VOICE, examples, VOICE_OFF),
+        )
+
     async def upsert(self, platform: str, count: int, source: str = "api") -> None:
         await self._run(
             """

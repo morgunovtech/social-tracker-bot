@@ -938,3 +938,25 @@ async def test_examples_can_be_erased_and_collection_paused(db, make_update, mak
     await press(make_update, make_context, "rp:voice:on")
     await replies.remember_voice(db, [("q", "a")])
     assert await replies.voice(db) == [{"comment": "q", "reply": "a"}]
+
+
+async def test_restore_can_pause_examples_between_read_and_write(db, tmp_path, monkeypatch):
+    paused = type(db)(str(tmp_path / "paused.db"))
+    await paused.init()
+    await replies.set_voice_enabled(paused, False)
+    assert await db.get_setting(replies.VOICE_KEY) is None
+    run = db._run
+
+    async def restore_then_write(sql, params=()):
+        # Finish the restore after the poll read the preference, before its upsert.
+        await db.restore_from(paused._db_path)
+        return await run(sql, params)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "_run", restore_then_write)
+        await replies.remember_voice(db, [("question", "answer")])
+    assert await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF
+    assert await replies.voice(db) == []
+    await replies.set_voice_enabled(db, True)
+    await replies.remember_voice(db, [("new", "allowed")])
+    assert await replies.voice(db) == [{"comment": "new", "reply": "allowed"}]

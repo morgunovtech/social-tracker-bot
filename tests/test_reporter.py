@@ -205,3 +205,12 @@ async def test_manual_freshness_and_previous_week_use_real_intervals(db, insert)
     week = await audience_week(db, ["linkedin"], manual_days=4)
     assert week.delta == 10 and week.previous is None
     assert (await audience_week(db, ["linkedin"], manual_days=3)).delta is None
+
+
+async def test_manual_week_skips_a_too_recent_baseline_on_both_screens(db, insert):
+    for days, value in [(17, 50), (14, 70), (10, 80), (7, 90), (3, 100)]:
+        insert("linkedin", value, days, source="manual")
+    week = await audience_week(db, ["linkedin"])
+    assert week.delta == 20 and week.previous == 30
+    assert week.networks[0].since.date() == utcnow().date() - timedelta(days=10)
+    assert "+20 за неделю" in (await reporter.home_lines(db, ["linkedin"]))[0]

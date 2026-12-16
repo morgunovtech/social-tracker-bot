@@ -200,7 +200,7 @@ async def remember_voice(db: Database, pairs: list[tuple[str, str]]) -> None:
                 continue
             samples = [s for s in samples if s["reply"] != reply]
             samples.append({"comment": _flat(comment, SAMPLE_LEN), "reply": reply})
-        await db.set_setting(VOICE_KEY, json.dumps(samples[-VOICE_KEEP:], ensure_ascii=False))
+        await db.save_reply_examples(json.dumps(samples[-VOICE_KEEP:], ensure_ascii=False))
 
 
 # ── Telegram: the discussion group, as it happens ───────────────────────────
