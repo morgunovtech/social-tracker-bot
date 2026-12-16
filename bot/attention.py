@@ -68,7 +68,8 @@ async def _networks(db: Database, config: Config) -> list[Item]:
 
 async def _security_events(db: Database) -> list[Item]:
     """🔴/🟠 events of the security log from the last EVENT_DAYS days that came
-    after 🛡 Безопасность was last opened."""
+    after 🛡 Безопасность was last opened. The same line twice (two sign-in
+    mails from one network) is one line with «×2» and the newest day."""
     since = utcnow() - timedelta(days=EVENT_DAYS)
     seen = await db.get_setting(SEEN_KEY)
     if seen:
@@ -76,7 +77,7 @@ async def _security_events(db: Database) -> list[Item]:
             since = max(since, parse_utc(seen))
         except ValueError:
             pass
-    found = []
+    seen_lines: dict[tuple[str, str], list] = {}      # (level, line) → [count, newest day]
     for event in await db.recent_events(20):
         try:
             at = parse_utc(event["occurred_at"])
@@ -87,9 +88,15 @@ async def _security_events(db: Database) -> list[Item]:
         text = security_log.line(event["detail"])
         for level in (CRITICAL_LEVEL, WARNING_LEVEL):
             if text.startswith(ICONS[level]):
-                found.append(Item(level, t("{what} — {day}").format(
-                    what=text[len(ICONS[level]):].strip(), day=day_month(at.date())), SECURITY))
+                entry = seen_lines.setdefault((level, text[len(ICONS[level]):].strip()), [0, at])
+                entry[0] += 1
+                entry[1] = max(entry[1], at)
                 break
+    found = []
+    for (level, what), (count, at) in seen_lines.items():
+        if count > 1:
+            what = t("{what} ×{n}").format(what=what, n=count)
+        found.append(Item(level, t("{what} — {day}").format(what=what, day=day_month(at.date())), SECURITY))
     return found
 
 

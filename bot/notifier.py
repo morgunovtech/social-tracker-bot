@@ -15,12 +15,13 @@ dictionary is bot/monitors/__init__.py (LEVEL_ICONS). Which message gets
 which priority:
 
     CRITICAL  🛡 profile alerts with a 🔴 line — «похоже на взлом»: a new
-              admin or owner, a link in the description, a drop in videos or
-              posts; or the profile stopped being readable (deleted, hidden,
-              the bot lost its rights); security emails of a critical kind
-              («похоже на взлом»: a new sign-in, a changed or reset password,
-              a changed email, phone or 2FA, a new token, key or app, a new
-              owner of the site in Search Console); the mail worker silent for ~30 min; a
+              admin or owner, a link in the description; a drop in videos,
+              posts or repositories («это ты?»); or the profile stopped being
+              readable (deleted, hidden, the bot lost its rights); security
+              emails of a critical kind («похоже на взлом»: a changed or reset
+              password, a changed email, phone or 2FA, a new token, key or app,
+              a new owner of the site in Search Console — a new sign-in is 🟠,
+              it is the owner nearly always); the mail worker silent for ~30 min; a
               comment the group is blocked for, at ≥ 70 % confidence; and the
               ✅ after a 🔴 outage — the profile readable again, the mail
               worker back (BOT_PRINCIPLES §1: a recovery after a real fall rings).
@@ -203,8 +204,9 @@ async def silence_status(db: Database, config: Config) -> str | None:
 def what_rings_through() -> str:
     """What passes quiet hours and a mute — exactly what send() lets through."""
     return t(
-        "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, проверка писем молчит, "
-        "опасный комментарий — придёт сразу, со звуком. Остальное подождёт и придёт одной сводкой."
+        "🔴 — похоже на взлом, смена пароля или почты, пропавший профиль, проверка писем молчит, "
+        "опасный комментарий — придёт сразу, со звуком. Остальное, и новый вход в аккаунт тоже, подождёт "
+        "и придёт одной сводкой."
     )
 
 

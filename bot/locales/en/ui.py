@@ -508,8 +508,8 @@ STRINGS: dict[str, str] = {
         "🔗 Send the watchdog link in one message: https://hc-ping.com/… from healthchecks.io or a link from TofsDevOps. I will check in on it at once, tell you whether it got through and delete the message.",
     "Не знаю такой пояс. Пришли город по-английски (Berlin) или название вида Europe/Berlin — или нажми «✖️ Отмена».":
         "I do not know that zone. Send a city in English (Berlin) or a name like Europe/Berlin — or press «✖️ Cancel».",
-    "🔴 у меня — это: похоже на взлом (новый админ или владелец, ссылка в описании, пропавшие видео или публикации, новый вход, смена пароля, почты или 2FA), профиль не читается, проверка писем молчит, комментарий, за который блокируют группу. 🟠 — истёкший cookie, отклонённый токен, сбои сбора, падение подписчиков, смена названия или аватарки.":
-        "🔴 here means: looks like a hijack (a new admin or owner, a link in the description, vanished videos or posts, a new sign-in, a changed password, email or 2FA), an unreadable profile, a silent email check, a comment the group gets blocked for. 🟠 — an expired cookie, a rejected token, collection failures, a drop in followers, a new title or avatar.",
+    "🔴 у меня — это: похоже на взлом (новый админ или владелец, ссылка в описании, смена пароля, почты или 2FA), пропавшие видео, публикации или репозитории, профиль не читается, проверка писем молчит, комментарий, за который блокируют группу. 🟠 — новый вход в аккаунт, истёкший cookie, отклонённый токен, сбои сбора, падение подписчиков, смена названия или аватарки.":
+        "🔴 here means: looks like a hijack (a new admin or owner, a link in the description, a changed password, email or 2FA), vanished videos, posts or repositories, an unreadable profile, a silent email check, a comment the group gets blocked for. 🟠 — a new sign-in, an expired cookie, a rejected token, collection failures, a drop in followers, a new title or avatar.",
     "• Письма безопасности, если они подключены: новый вход, смена пароля, почты или 2FA, код входа.":
         "• Security emails, if they are connected: a new sign-in, a changed password, email or 2FA, a login code.",
     "Платно: каждый комментарий — запрос к Claude по твоему ключу.":
@@ -617,6 +617,7 @@ STRINGS: dict[str, str] = {
     "{icon} Остальное в порядке": "{icon} Everything else is fine",
     "{icon} Всё в порядке": "{icon} Everything is fine",
     "{what} — {day}": "{what} — {day}",
+    "{what} ×{n}": "{what} ×{n}",
     "{what}: не доходят — {reason}": "{what}: not arriving — {reason}",
     "Почта для писем безопасности не принимает пароль приложения":
         "The mailbox for security emails does not accept its app password",
@@ -715,7 +716,7 @@ STRINGS: dict[str, str] = {
     "🔢 Ввести число вручную": "🔢 Enter count by hand",
     "🔢 Число вводится вручную: cookie не задан.": "🔢 The count is entered by hand: no cookie is set.",
     "🔢 число вручную": "🔢 the number by hand",
-    "🔴 — похоже на взлом, новый вход, смена пароля, пропавший профиль, проверка писем молчит, опасный комментарий — придёт сразу, со звуком. Остальное подождёт и придёт одной сводкой.": "🔴 — a likely hijack, a new sign-in, a changed password, a vanished profile, a mail check gone silent, a dangerous comment — comes at once, with sound. Everything else waits and comes as one digest.",
+    "🔴 — похоже на взлом, смена пароля или почты, пропавший профиль, проверка писем молчит, опасный комментарий — придёт сразу, со звуком. Остальное, и новый вход в аккаунт тоже, подождёт и придёт одной сводкой.": "🔴 — a likely hijack, a changed password or email, a vanished profile, a mail check gone silent, a dangerous comment — comes at once, with sound. Everything else, a new sign-in included, waits and comes as one digest.",
     # bot/ui.py — 💭 Без ответа, and its lines in attention.py and status.py
     "💭 Без ответа": "💭 Unanswered",
     "Без ответа": "Unanswered",

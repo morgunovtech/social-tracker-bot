@@ -11,7 +11,7 @@ from datetime import timedelta
 
 from conftest import buttons, mail_event
 
-from bot import attention, reputation, ui
+from bot import attention, humanize, reputation, ui
 from bot.db import utcnow
 from bot.monitors import hygiene, outgoing
 from bot.reporter import day_month
@@ -51,6 +51,20 @@ async def test_a_security_mail_stays_on_top_until_security_is_opened(db, config,
     assert "sec" in buttons(screen.keyboard)                     # the home screen's own button opens it
     await ui.security(db, config)                                # the owner looked
     assert "🟠 Google:" not in (await ui.home(db, config)).text
+
+
+async def test_sign_ins_logged_as_a_hijack_read_as_one_orange_line(db, config, insert):
+    # Production on 2026-12-15: two LinkedIn sign-ins the owner made, stored by
+    # 1.33 as «похоже на взлом», took two 🔴 lines of the home screen.
+    insert("telegram", 1000, 0)
+    old = humanize.dump(humanize.phrase("{icon} {network}: {hijack} — {title}", icon="🔴", network="LinkedIn",
+                                        hijack=humanize.phrase("похоже на взлом"),
+                                        title=humanize.phrase("новый вход в аккаунт")))
+    await db.add_event("mail:li1", "LinkedIn", "new_login", old)
+    await db.add_event("mail:li2", "LinkedIn", "new_login", old)
+    text = (await ui.home(db, config)).text
+    assert f"🟠 LinkedIn: новый вход в аккаунт ×2 — {day_month(utcnow().date())}" in text
+    assert "похоже на взлом" not in text and text.count("новый вход") == 1
 
 
 async def test_the_checklist_problem_is_on_top_and_the_score_below(db, config, insert):

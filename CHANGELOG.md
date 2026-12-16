@@ -2,6 +2,14 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.34.0 — 2026-12-16
+
+A new sign-in to an account is 🟠 and silent now. It used to come as 🔴 «looks like a hijack», with sound even at night, for every sign-in from a new browser or phone. Such a mail cannot tell you from a stranger, and nearly always it is you. It waits for the digest like a login code. A changed password, email, phone or 2FA and a new key are still 🔴. Sign-ins already logged as «looks like a hijack» read as 🟠 too, on 🛡 Security and on the home screen. After the update the bot says once, in «Since the update I work differently», that the sign-in mail moved from 🔴 to 🟠.
+
+Videos, posts or public repositories vanishing at once are still 🔴, but the line asks «was it you?» instead of saying «looks like a hijack»: hiding or deleting your own repositories is the usual cause.
+
+The home screen shows the same security line once, with ×2, ×3 and the newest day, instead of repeating it.
+
 ## 1.33.1 — 2026-12-16
 
 Site delivery and fresh counts are reported separately. A partial, deferred or undated delivery no longer certifies fresh numbers. Changing the receiving URL or rotating the Telegram bot token starts a new delivery history. The short weekly report no longer hides missing confirmations. Chat backups omit site delivery history. Existing receipts without a receiver identifier stay hidden until the next push.

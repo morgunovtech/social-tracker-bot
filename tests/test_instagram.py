@@ -264,7 +264,7 @@ async def test_profile_monitor_watches_instagram(graph, config, db):
         assert await profile.check(bot, config, db, session) == 1
     alert = bot.messages[-1]
     assert "🔴 Instagram: похоже на взлом — описание профиля" in alert and "hxxps://evil[.]example" in alert
-    assert "публикаций: было 56, стало 10" in alert
+    assert "🔴 Instagram: публикаций — было 56, стало 10 (−46), это ты?" in alert
 
 
 # --- what the user sees ---------------------------------------------------------------

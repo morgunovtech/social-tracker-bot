@@ -67,13 +67,13 @@ async def test_new_checks_and_new_levels(bot, config, db):
     snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
     del snapshot["items"]["monitor:hygiene"]                 # «new in this version»
     del snapshot["items"]["mail:login_code"]
-    snapshot["items"]["mail:new_login"]["value"] = "warning"  # rang quietly before
+    snapshot["items"]["mail:new_login"]["value"] = "critical"  # rang before 1.34.0
     snapshot["items"]["threshold:profile_unreachable"]["value"] = profile.UNREACHABLE_AFTER - 1
     await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
     (text,) = await _start(bot, mail_on, db)
     assert "• Новая проверка включена: Чек-лист безопасности — 2FA и пароли" in text
     assert "• Письма «пришёл код входа» теперь распознаю: 🟠 без звука" in text
-    assert "• Письма «новый вход в аккаунт»: 🔴 звонит — было 🟠 без звука" in text
+    assert "• Письма «новый вход в аккаунт»: 🟠 без звука — было 🔴 звонит" in text
     assert f"профиль не читается — тревога после стольких проверок подряд: {profile.UNREACHABLE_AFTER} — было" in text
     assert "open:mod" in buttons(bot.markups[-1])
 
@@ -81,7 +81,7 @@ async def test_new_checks_and_new_levels(bot, config, db):
 async def test_levels_of_a_monitor_that_is_off_are_not_news(bot, config, db):
     # No mail worker configured: what its mails would do is nobody's concern.
     await _start(bot, config, db, ran_before=False)
-    await _moved(db, "mail:new_login", value="warning")
+    await _moved(db, "mail:new_login", value="critical")
     assert await _start(bot, config, db) == []
 
 
