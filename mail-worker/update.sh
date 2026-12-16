@@ -62,14 +62,14 @@ npm ci --ignore-scripts --no-audit --no-fund >"$TMP/npm.log" 2>&1 \
 # stdout: that version's id.
 snapshot() {
   wrangler deployments status --name "$NAME" --json >"$TMP/status.json" 2>"$TMP/err.log" \
-    || { cat "$TMP/err.log" >&2; die "Cannot read the deployment of «$NAME». Is it deployed (the README's Setup), and is wrangler logged in?"; }
+    || { cat "$TMP/err.log" >&2; die "Cannot read the deployment of «${NAME}». Is it deployed (the README's Setup), and is wrangler logged in?"; }
   version=$(node -e '
     const v = (JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).versions || []);
     if (v.length === 1 && v[0].percentage === 100) console.log(v[0].version_id);
   ' "$TMP/status.json")
-  [ -n "$version" ] || die "«$NAME» is in a gradual deployment (not one version at 100%). Finish or roll it back first."
+  [ -n "$version" ] || die "«${NAME}» is in a gradual deployment (not one version at 100%). Finish or roll it back first."
   wrangler versions view "$version" --name "$NAME" --json >"$1" 2>"$TMP/err.log" \
-    || { cat "$TMP/err.log" >&2; die "Cannot read version $version of «$NAME»."; }
+    || { cat "$TMP/err.log" >&2; die "Cannot read version $version of «${NAME}»."; }
   say "$version"
 }
 
@@ -120,7 +120,7 @@ problem=$(bindings check "$TMP/before.json") \
 say "✓ Deployed now: version $BEFORE — ALLOWED_SENDERS is set, EVENTS and TOKEN are bound."
 
 # 3. The temporary config: the real EVENTS id in, the [vars] block out.
-EVENTS_ID=$(bindings id "$TMP/before.json") || die "The EVENTS binding of «$NAME» has no usable namespace id."
+EVENTS_ID=$(bindings id "$TMP/before.json") || die "The EVENTS binding of «${NAME}» has no usable namespace id."
 EVENTS_ID="$EVENTS_ID" node -e '
   const fs = require("fs");
   const placeholder = "REPLACE_WITH_KV_NAMESPACE_ID";
@@ -187,7 +187,7 @@ elif ! command -v curl >/dev/null 2>&1; then
 else
   code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$URL/events" || true)
   [ "$code" = "401" ] \
-    || die "$URL/events answered «$code» without the token, expected 401. $UNDO"
+    || die "$URL/events answered «${code}» without the token, expected 401. $UNDO"
   say "✓ $URL/events answers 401 without the token."
 fi
 say "The bot picks up mail on its next poll (every 5 minutes); nothing to restart."

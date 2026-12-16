@@ -261,7 +261,7 @@ async def send(
     monitor describe the action row (module docstring) and are ignored when
     a reply_markup is given."""
     if config.admin_chat_id is None:
-        logger.info("No owner yet — not sent: %s", text[:60])
+        logger.info("No owner yet — not sent")
         return False
     spec = _actions(priority, actions, monitor, html)
     if reply_markup is None and (spec["actions"] or spec["mute"] or spec["monitor"] or html):
@@ -272,7 +272,7 @@ async def send(
         markup = reply_markup
     if not asked and await deferred(db, config, priority):
         await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
-        logger.info("Queued (quiet hours / mute): %s", text[:60])
+        logger.info("Queued (quiet hours / mute)")
         return True
     try:
         await bot.send_message(
@@ -286,7 +286,7 @@ async def send(
     except Exception:
         if not hold_on_error:
             raise
-        logger.warning("Telegram did not take the message — held for the next flush: %s", text[:60], exc_info=True)
+        logger.warning("Telegram did not take the message — held for the next flush")
         await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
     return True
 

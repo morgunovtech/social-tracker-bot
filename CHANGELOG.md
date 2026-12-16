@@ -2,6 +2,10 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.32.3 — 2026-12-15
+
+Mail worker and IMAP outage notices retry on the next poll if Telegram refuses them. A queued notice counts once. Recovery messages retry too and keep the length of the outage they report, even if mail fails again before they get through. Logs omit message previews and malformed mail contents. The worker update script prints its diagnostics in UTF-8 locales on macOS.
+
 ## 1.32.2 — 2026-12-14
 
 Maintenance; nothing changes on the screens, in the alerts or in the settings.

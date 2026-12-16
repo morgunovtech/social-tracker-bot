@@ -43,6 +43,8 @@ POLL_INTERVAL = timedelta(minutes=5)
 UNREACHABLE_AFTER = 6
 # When the worker last answered a poll: «🩺 Все статусы» shows it.
 POLLED_KEY = "mail_polled_at"
+# restore_from excludes live %fail% settings, including the delivery state.
+WORKER_ALERTED = "mail_fail_alerted"
 SUBJECT_LEN = 150
 # Only the start of the body is searched: footers say "if this wasn't you,
 # reset your password" under every kind of notice.
@@ -510,25 +512,81 @@ def _when(raw: str | None) -> datetime | None:
         return None
 
 
+async def resume_outage(db: Database, key: str, fails: int) -> None:
+    # Earlier releases tried once at the threshold and kept only the streak.
+    # Preserve their recovery behaviour on upgrade without a duplicate alert.
+    if fails >= UNREACHABLE_AFTER and await db.get_setting(key) is None:
+        await db.set_setting(key, "1")
+
+
+def _outage_key(key: str) -> str:
+    # Keeps "fail" in the name: restore_from leaves live %fail% state out.
+    return key + "_outage"
+
+
+async def completed_outage(db: Database, key: str, since_key: str, last_key: str,
+                           now: datetime) -> tuple[datetime | None, datetime | None, datetime]:
+    """The outage a recovery notice reports: first failed poll, last failed
+    poll, first good poll. Frozen at that good poll, so a new failure series
+    that starts before the notice is delivered cannot rewrite it."""
+    saved = (await db.get_setting(_outage_key(key)) or "").split("|")
+    if len(saved) == 3 and _when(saved[2]):
+        return _when(saved[0]), _when(saved[1]), _when(saved[2])
+    since, last = await db.get_setting(since_key) or "", await db.get_setting(last_key) or ""
+    await db.set_setting(_outage_key(key), f"{since}|{last}|{now.isoformat()}")
+    return _when(since), _when(last), now
+
+
+async def send_transition(bot: Bot, config: Config, db: Database, key: str, text: str,
+                          priority: Priority, *, recovery: bool = False, actions: tuple = ()) -> None:
+    """Persist the delivery separately from the poll counter. A refused send
+    leaves the transition due on the next poll, even across a restart. A
+    deferred notice already has a durable queue entry, so it counts once."""
+    state = await db.get_setting(key)
+    if recovery:
+        if not state:
+            return
+        if state == "pending":
+            text = t("⚠️ Предупреждение о сбое почты не дошло вовремя.") + "\n" + text
+    elif state == "1":
+        return
+    else:
+        # An outage alert is due, so the series is failing: a frozen interval
+        # belongs to an earlier outage whose recovery never went out. The
+        # recovery after this alert describes this outage.
+        await db.set_setting(_outage_key(key), "")
+        if not state:
+            await db.set_setting(key, "pending")
+    try:
+        accepted = await notifier.send(bot, config, db, text, priority, actions=actions, monitor="mail")
+    except Exception:
+        # Do not keep a recovery delivery failure from processing new mail.
+        logger.warning("Mail status delivery failed, retrying on next poll (%s)", key)
+        return
+    if accepted:
+        await db.set_setting(key, "" if recovery else "1")
+        if recovery:
+            await db.set_setting(_outage_key(key), "")
+
+
 async def _track_reachability(bot: Bot, config: Config, db: Database, error: str | None) -> None:
-    """error — None when the worker answered. The silence is alerted once, at
-    the UNREACHABLE_AFTER-th failed poll; the answer after it says how long
-    the worker was silent, from the first failed poll of the series."""
+    """The poll count drives the status screen. Only an accepted notice
+    acknowledges the outage or its recovery."""
     fails = int(await db.get_setting("mail_fail_streak") or "0")
+    await resume_outage(db, WORKER_ALERTED, fails)
     now = utcnow()
     if error is None:
         await db.set_setting(POLLED_KEY, now.isoformat())
         if fails:
             await db.set_setting("mail_fail_streak", "0")
-        if fails >= UNREACHABLE_AFTER:
-            how_long = humanize.lasted(
-                _when(await db.get_setting("mail_fail_since")), _when(await db.get_setting("mail_fail_last")),
-                now, await notifier.owner_tz(db, config), POLL_INTERVAL,
-            )
-            # After a 🔴 silence the return rings too (BOT_PRINCIPLES §1).
-            await notifier.send(
-                bot, config, db, humanize.recovery(t("✅ Почтовый воркер снова отвечает"), how_long, "Молчал"),
-                Priority.CRITICAL, monitor="mail",
+        if await db.get_setting(WORKER_ALERTED):
+            since, last, recovered = await completed_outage(
+                db, WORKER_ALERTED, "mail_fail_since", "mail_fail_last", now)
+            how_long = humanize.lasted(since, last, recovered, await notifier.owner_tz(db, config), POLL_INTERVAL)
+            await send_transition(
+                bot, config, db, WORKER_ALERTED,
+                humanize.recovery(t("✅ Почтовый воркер снова отвечает"), how_long, "Молчал"),
+                Priority.CRITICAL, recovery=True,
             )
         return
     if fails == 0:
@@ -536,17 +594,16 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
     await db.set_setting("mail_fail_last", now.isoformat())
     fails += 1
     await db.set_setting("mail_fail_streak", str(fails))
-    if fails == UNREACHABLE_AFTER:
+    if fails >= UNREACHABLE_AFTER:
         # 🔴: while the worker is silent, a new sign-in or a changed password
         # reaches nobody — the one thing this monitor is for.
-        await notifier.send(
-            bot, config, db,
+        await send_transition(
+            bot, config, db, WORKER_ALERTED,
             humanize.alert(
                 t("🔴 Почтовый воркер не отвечает ~30 мин — письма безопасности не доходят"), "mail_silent",
                 error, t("{n} опросов подряд, раз в 5 мин").format(n=fails),
             ),
             Priority.CRITICAL,
-            monitor="mail",
         )
 
 
@@ -573,7 +630,9 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         # hours and a mute; a login code or an unrecognised mail waits for the digest.
         priority = Priority.CRITICAL if kind is not None and kind.level == "critical" else Priority.NORMAL
         try:
-            await notifier.send(bot, config, db, text, priority, no_preview=True, actions=(SECURITY,), monitor="mail")
+            if not await notifier.send(bot, config, db, text, priority, no_preview=True,
+                                       actions=(SECURITY,), monitor="mail"):
+                continue
         except Exception:
             logger.exception("Mail alert send failed — will retry on the next poll")
             continue
@@ -600,7 +659,7 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         try:
             mails.append(Mail.from_json(raw))
         except (KeyError, TypeError):
-            logger.warning("Malformed mail event skipped: %r", raw)
+            logger.warning("Malformed mail event skipped")
     sent, handled = await handle(bot, config, db, mails)
     if handled:
         await _ack(session, config, [m.id for m in mails if m.id in handled])
