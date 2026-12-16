@@ -312,9 +312,13 @@ async def _bot(db: Database, config: Config) -> list[str]:
             lines.append(_delivered(await outgoing.state(db, outgoing.TOFS), t("TofsDevOps показывает мои строки"),
                                     t("TofsDevOps не получает мои строки"), t("TofsDevOps ещё не получал строк")))
     if config.site_ingest_url and config.site_ingest_token:
-        lines.append(_delivered(await outgoing.state(db, outgoing.SITE), t("Число подписчиков на сайте обновляется"),
-                                t("Число подписчиков на сайте не обновляется"),
-                                t("Число подписчиков на сайт ещё не отправлялось")))
+        delivery = await outgoing.state(db, outgoing.SITE, config)
+        if note := outgoing.site_note(delivery, utcnow()):
+            lines.append(f"{UNCHECKED} {note}")
+        else:
+            lines.append(_delivered(delivery, t("Число подписчиков на сайте обновляется"),
+                                    t("Число подписчиков на сайте не обновляется"),
+                                    t("Число подписчиков на сайт ещё не отправлялось")))
     return _section(t("🤖 Как я работал"), [esc(line) for line in lines])
 
 
@@ -324,6 +328,10 @@ async def is_quiet(db: Database, config: Config) -> bool:
     стабильно», and an open 🟠 would make it untrue."""
     if await changed(db, config.enabled_platforms, config.linkedin_stale_days):
         return False
+    if config.site_ingest_url and config.site_ingest_token:
+        delivery = await outgoing.state(db, outgoing.SITE, config)
+        if not delivery.get("ok_at") or delivery.get("fail_since") or outgoing.site_note(delivery, utcnow()):
+            return False
     if await attention.items(db, config):
         return False
     return not await db.events_since(utcnow() - timedelta(days=DAYS))

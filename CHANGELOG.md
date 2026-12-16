@@ -2,6 +2,12 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.33.1 — 2026-12-16
+
+Site delivery and fresh counts are reported separately. A partial, deferred or undated delivery no longer certifies fresh numbers. Changing the receiving URL or rotating the Telegram bot token starts a new delivery history. The short weekly report no longer hides missing confirmations. Chat backups omit site delivery history. Existing receipts without a receiver identifier stay hidden until the next push.
+
+The pause for reply examples is stored independently from the examples. A pause from an older backup is preserved. Only an explicit resume enables saving again.
+
 ## 1.33.0 — 2026-12-16
 
 Weekly comparisons require two distinct, recent enough readings. An incomplete comparison shows the measurement date. Each count in a site delivery carries its own time, source and freshness. Settings show the site's per-network receipt. Update the receiving site before the bot.

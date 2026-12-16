@@ -193,7 +193,16 @@ def site_receipt(text: str, packet: dict) -> tuple[str | None, dict]:
     if (groups["accepted"] & groups["deferred"] or accepted & groups["skipped"]
             or (accepted | (unsupported & sent)) != sent or groups["missing"] & sent):
         return "receipt", {}
-    return None, {key: sorted(value) for key, value in groups.items() if value}
+    # A legacy or partial acknowledgement is evidence of transport only.
+    # Do not silently upgrade a missing channel to success if it was omitted by the receiver.
+    expected = set(packet["enabled"]) - unsupported
+    groups["missing"].update(expected - sent)
+    receipt = {key: sorted(value) for key, value in groups.items() if value}
+    readings = [packet["samples"][ch] for ch in groups["accepted"]]
+    if readings and all(sample["state"] == "fresh" for sample in readings):
+        expiry = min(parse_utc(s["collectedAt"]) + timedelta(days=s["staleAfterDays"]) for s in readings)
+        receipt["fresh_until"] = expiry.isoformat()
+    return None, receipt
 
 
 async def _push_subscribers(

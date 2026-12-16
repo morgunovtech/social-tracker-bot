@@ -242,7 +242,8 @@ async def test_the_bot_section_says_what_works_in_words(db, config, insert):
     with_site = dataclasses.replace(config, site_ingest_url="https://s.example/api", site_ingest_token="t")
     await db.set_setting("watchdog_url", "https://hc-ping.com/1b2c3d4e-5f60-7182")
     await db.set_setting("watchdog_last", json.dumps({"at": utcnow().isoformat(), "error": None}))
-    await outgoing.record(None, with_site, db, outgoing.SITE, None)
+    await outgoing.record(None, with_site, db, outgoing.SITE, None,
+                          receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
     assert _section(await summary.build(db, with_site), "🤖 Как я работал") == [
         "<b>🤖 Как я работал</b>", "✅ Собирал данные каждый день", "✅ Если я остановлюсь, healthchecks.io напишет",
         "✅ Число подписчиков на сайте обновляется"]
@@ -329,3 +330,16 @@ async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quie
     bot.messages.clear()
     await scheduler.send_report(bot, config, db)
     assert bot.messages[0].startswith("<b>🧾 Итоги недели</b> · ")
+
+
+async def test_short_report_does_not_hide_unconfirmed_site_counts(bot, config, db, insert):
+    _week(insert, "telegram", [1000] * 8)
+    cfg = dataclasses.replace(config, site_ingest_url="https://site.example/api", site_ingest_token="t")
+    await db.set_setting("quiet_if_no_change", "1")
+    await outgoing.record(None, cfg, db, outgoing.SITE, None, receipt={"deferred": ["telegram"]})
+    assert not await summary.is_quiet(db, cfg)
+    await scheduler.send_report(bot, cfg, db)
+    assert "пока не принял ни одного замера" in bot.messages[0]
+    await outgoing.record(None, cfg, db, outgoing.SITE, None,
+                          receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
+    assert await summary.is_quiet(db, cfg)

@@ -4,6 +4,7 @@ counts to the site, the lines to TofsDevOps, the watchdog's mark."""
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import timedelta
 
 import aiohttp
@@ -12,7 +13,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import buttons
 
-from bot import monitors, scheduler, tofs_status, ui, watchdog
+from bot import monitors, scheduler, status, summary, tofs_status, ui, watchdog
+from bot.db import utcnow
 from bot.monitors import outgoing
 from bot.monitors.outgoing import ALERT_AFTER, SITE, TOFS, WATCHDOG, record
 
@@ -37,8 +39,6 @@ async def site():
 
 async def _age(db, target: str, by: timedelta) -> None:
     """Move the first failure of the series back in time."""
-    import json
-
     data = await outgoing.state(db, target)
     since = outgoing._when(data["fail_since"]) - by
     data["fail_since"] = since.isoformat()
@@ -60,7 +60,8 @@ async def test_a_day_without_a_landed_push_is_one_warning_and_its_end_one_recove
     }
     await record(bot, config, db, SITE, "timeout", "s.example.com")
     assert len(bot.messages) == 1                               # once until it recovers
-    await record(bot, config, db, SITE, None, "s.example.com")
+    await record(bot, config, db, SITE, None, "s.example.com",
+                 receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
     assert bot.messages[-1].startswith("✅ s.example.com снова принимает цифры подписчиков. Не принимал 23 ч")
     await record(bot, config, db, SITE, None, "s.example.com")
     assert len(bot.messages) == 2
@@ -134,3 +135,108 @@ async def test_settings_say_nothing_about_what_is_not_sent(config, db):
 def test_the_host_never_carries_the_path_or_the_query():
     assert outgoing.host("https://s.morgunov.tech/api/ingest/subscribers?key=x") == "s.morgunov.tech"
     assert outgoing.host(None) == ""
+
+
+@pytest.mark.parametrize("case", ["empty", "deferred", "part", "stale", "expired", "legacy", "fresh"])
+async def test_site_delivery_and_freshness_are_independent(case, db, config):
+    cfg = dataclasses.replace(config, site_ingest_url="https://example.test/a", site_ingest_token="t")
+    now = utcnow()
+    sample = {"collectedAt": now.isoformat(), "staleAfterDays": 2, "state": "fresh"}
+    packet = {"enabled": ["telegram", "github"], "samples": {"telegram": sample}}
+    reply = {"ok": True, "schema": 2, "accepted": ["telegram"], "deferred": [], "missing": [], "skipped": ["github"]}
+    if case == "empty":
+        packet["samples"] = {}
+        reply.update(accepted=[], missing=["telegram"])
+    if case == "deferred":
+        reply.update(accepted=[], deferred=["telegram"])
+    if case == "part":
+        packet["enabled"].append("youtube")
+        reply["missing"] = ["youtube"]
+    if case == "stale":
+        sample["state"] = "stale"
+    if case == "expired":
+        sample["collectedAt"] = (now - timedelta(days=3)).isoformat()
+    error, receipt = scheduler.site_receipt("ok" if case == "legacy" else json.dumps(reply), packet)
+    assert error is None
+    await record(None, cfg, db, SITE, error, "example.test", receipt=receipt)
+    current = await outgoing.state(db, SITE, cfg)
+    assert current["ok_at"] and "fail_since" not in current
+    good = case == "fresh"
+    assert bool(outgoing.site_note(current, now)) != good
+    assert outgoing.site_note(current, now + timedelta(days=3))
+    row = (await status._deliveries(db, cfg, utcnow()))[0]
+    assert row.line.startswith("✅" if good else "⚠️")
+    assert ("Число подписчиков на сайте обновляется" in " ".join(await summary._bot(db, cfg))) == good
+    assert (await outgoing.line(db, cfg, SITE)).startswith("✅" if good else "⚠️")
+
+
+@pytest.mark.parametrize("new_url", ["https://elsewhere.test/a", "https://example.test/b", "https://example.test/a?x=2"])
+async def test_changing_site_never_reuses_a_receipt_or_alert(new_url, config, db, bot):
+    old = dataclasses.replace(config, site_ingest_url="https://example.test/a?secret=testvalue", site_ingest_token="t")
+    new = dataclasses.replace(old, site_ingest_url=new_url)
+    await record(None, old, db, SITE, None, "example.test", receipt={"accepted": ["telegram"]})
+    assert "testvalue" not in await db.get_setting(outgoing._key(SITE))
+    assert await outgoing.state(db, SITE, new) == {}
+    assert "Приняты — Telegram" not in (await ui.settings(db, new)).text
+    await record(None, old, db, SITE, "timeout", "example.test")
+    await _age(db, SITE, ALERT_AFTER)
+    await record(bot, new, db, SITE, "timeout", outgoing.host(new_url))
+    current = await outgoing.state(db, SITE, new)
+    assert current["error"] == "timeout" and not bot.messages
+    assert "ok_at" not in current and "receipt" not in current
+    assert await outgoing.state(db, SITE, old) == {}
+
+
+async def test_unscoped_receipt_and_recovery_without_counts(config, db, bot):
+    cfg = dataclasses.replace(config, site_ingest_url="https://example.test/a", site_ingest_token="t")
+    await db.set_setting(outgoing._key(SITE), json.dumps({"where": "example.test", "receipt": {"legacy": True}}))
+    assert await outgoing.state(db, SITE, cfg) == {}
+    await record(bot, cfg, db, SITE, "timeout", "example.test")
+    await _age(db, SITE, ALERT_AFTER)
+    await record(bot, cfg, db, SITE, "timeout", "example.test")
+    await record(bot, cfg, db, SITE, None, "example.test", receipt={"missing": ["telegram"]})
+    assert len(bot.messages) == 2
+    assert "не принял ни одного замера" in bot.messages[-1] and "✅" not in bot.messages[-1]
+
+
+async def test_receiver_history_is_local_and_change_survives_restart_without_a_push(config, db, tmp_path):
+    old = dataclasses.replace(config, site_ingest_url="https://example.test/a?secret=test", site_ingest_token="t")
+    new = dataclasses.replace(old, site_ingest_url="https://example.test/b")
+    await record(None, old, db, SITE, None, "example.test", receipt={"accepted": ["telegram"]})
+    await outgoing.bind_site(db, old)
+    assert (await outgoing.state(db, SITE, old))["ok_at"]
+    copy = tmp_path / "chat.db"
+    await db.snapshot_without_secrets(str(copy))
+    assert outgoing._receiver(old).encode() not in copy.read_bytes()
+    # Older backup writers could copy this row. A different bot cannot use
+    # its digest to verify a guessed address without the installation key.
+    assert outgoing._receiver(dataclasses.replace(old, bot_token="different")) != outgoing._receiver(old)
+    assert old.bot_token not in await db.get_setting(outgoing._key(SITE))
+    restored = type(db)(str(tmp_path / "restored.db"))
+    await restored.init()
+    await restored.restore_from(db._db_path)
+    assert not await outgoing.state(restored, SITE)
+    await outgoing.bind_site(db, new)
+    await outgoing.bind_site(db, old)
+    assert await outgoing.state(db, SITE, old) == {}
+
+
+async def test_upgrade_closes_only_an_existing_same_host_alert_without_inventing_a_duration(config, db, bot):
+    cfg = dataclasses.replace(config, site_ingest_url="https://example.test/path", site_ingest_token="t")
+    prior = {"alerted": True, "where": "example.test", "receipt": {"accepted": ["youtube"]}}
+    await db.set_setting(outgoing._key(SITE), json.dumps(prior))
+    assert not await outgoing.state(db, SITE, dataclasses.replace(cfg, site_ingest_url="https://different.test"))
+    await outgoing.bind_site(db, cfg)
+    # 1.33.0 reads only "alerted": preserve it even before the next delivery.
+    raw = json.loads(await db.get_setting(outgoing._key(SITE)))
+    assert raw["alerted"] and raw["legacy_alert"] and "receipt" not in raw
+    await record(bot, cfg, db, SITE, "timeout", "example.test")
+    assert "receipt" not in await outgoing.state(db, SITE, cfg)
+    await _age(db, SITE, ALERT_AFTER)
+    await record(bot, cfg, db, SITE, "timeout", "example.test")
+    assert not bot.messages
+    for _ in range(2):
+        await record(bot, cfg, db, SITE, None, "example.test",
+                     receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
+    assert len(bot.messages) == 1 and "подтвердил новую доставку" in bot.messages[0]
+    assert "Статус прежнего адреса неизвестен" in bot.messages[0]

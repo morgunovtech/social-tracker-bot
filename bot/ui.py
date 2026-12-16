@@ -1350,7 +1350,7 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
         if paging:
             rows.insert(0, paging)
         rows.append([_button(t("✅ Все отвечены"), f"{REPLIES}:clear")])
-    if await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF:
+    if await replies.voice_paused(db):
         rows.append([_button(t("Снова сохранять примеры"), f"{REPLIES}:voice:on")])
     else:
         rows.append([_button(t("Удалить примеры ответов"), f"{REPLIES}:voice")])
@@ -1568,7 +1568,7 @@ async def _outgoing_lines(db: Database, config: Config) -> list[str]:
     lines = []
     if config.site_ingest_url and config.site_ingest_token:
         lines.append(await outgoing.line(db, config, outgoing.SITE, outgoing.host(config.site_ingest_url)))
-        receipt = (await outgoing.state(db, outgoing.SITE)).get("receipt", {})
+        receipt = (await outgoing.state(db, outgoing.SITE, config)).get("receipt", {})
         if receipt.get("legacy"):
             lines.append(t("Сайт подтвердил доставку без разбивки по сетям."))
         for key, label in (("accepted", t("Приняты")), ("deferred", t("Ждут подтверждения")),
