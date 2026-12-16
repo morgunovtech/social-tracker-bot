@@ -1011,3 +1011,34 @@ async def test_late_reminder_only_marks_the_still_waiting_comment(db):
         assert dict(conn.execute("SELECT item_id, reminded_at IS NOT NULL FROM awaiting_replies")) == {
             "closed": 0, "waiting": 1,
         }
+
+
+async def test_pause_is_independent_of_the_sample_row_and_imports_old_copies(db, tmp_path):
+    old = type(db)(str(tmp_path / "legacy.db"))
+    await old.init()
+    # 1.33.0 has just the marker at the samples key.
+    await old.set_setting(replies.VOICE_KEY, replies.VOICE_OFF)
+    await db.restore_from(old._db_path)
+    assert await replies.voice_paused(db)
+    with sqlite3.connect(db._db_path) as conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (replies.VOICE_KEY,))
+    await db.save_reply_examples('[{"comment":"not allowed","reply":"blocked"}]')
+    assert await db.get_setting(replies.VOICE_KEY) is None
+    assert await replies.voice_paused(db)
+    await db.init()
+    assert await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF
+    await replies.set_voice_enabled(db, True)
+    assert not await replies.voice_paused(db)
+    await replies.remember_voice(db, [("safe", "new")])
+    assert await replies.voice(db) == [{"comment": "safe", "reply": "new"}]
+
+
+async def test_active_backup_cannot_resume_a_live_pause(db, tmp_path):
+    other = type(db)(str(tmp_path / "active.db"))
+    await other.init()
+    await replies.remember_voice(other, [("old", "reply")])
+    await replies.set_voice_enabled(db, False)
+    await db.restore_from(other._db_path)
+    await db.init()
+    assert await replies.voice_paused(db)
+    assert not await replies.voice(db)

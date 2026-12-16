@@ -183,7 +183,27 @@ CREATE TABLE IF NOT EXISTS awaiting_replies (
 # never the original comment time. seen_at has a default, so clear it explicitly.
 _CLEAR_REPLY = "thread_id = '', author = '', text = '', context = '', link = '', seen_at = NULL, reminded_at = NULL"
 REPLY_VOICE = "replies_voice"
+REPLY_PAUSE = "replies_voice_paused"
 VOICE_OFF = "off"
+
+# Store the owner decision separately. Retain the old off marker in place
+# of the samples so 1.33.0 can also read the pause in a chat backup.
+_PAUSE_EXAMPLES = """
+    INSERT INTO settings (key, value) VALUES (?, ?), (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+"""
+_PAUSE_VALUES = (REPLY_PAUSE, VOICE_OFF, REPLY_VOICE, VOICE_OFF)
+
+
+async def _honor_reply_pause(db: aiosqlite.Connection, *, restoring: bool = False) -> None:
+    """A pause on either side of the merge takes priority over collected examples."""
+    sql = "SELECT COUNT(*) FROM settings WHERE key IN (?, ?) AND value = ?"
+    keys = (REPLY_PAUSE, REPLY_VOICE, VOICE_OFF)
+    paused = await _scalar(db, sql, keys)
+    if restoring and not paused:
+        paused = await _scalar(db, "SELECT COUNT(*) FROM backup.settings WHERE key IN (?, ?) AND value = ?", keys)
+    if paused:
+        await db.execute(_PAUSE_EXAMPLES, _PAUSE_VALUES)
 
 
 async def _scrub_closed(db: aiosqlite.Connection) -> None:
@@ -344,6 +364,7 @@ class Database:
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
             await db.execute(_CREATE_AWAITING)
+            await _honor_reply_pause(db)
             await _scrub_closed(db)
             await db.commit()
             placeholders = ",".join("?" * len(_SECRET_SETTINGS))
@@ -362,7 +383,11 @@ class Database:
             await db.execute(f"DELETE FROM settings WHERE key IN ({placeholders})", _SECRET_SETTINGS)
             # Held-back alerts and the full texts behind a digest's «ℹ️ N» are live state, not history.
             await db.execute("DELETE FROM pending_notifications")
-            await db.execute("DELETE FROM settings WHERE key = ? AND value != ?", (REPLY_VOICE, VOICE_OFF))
+            # The receiver digest and delivery history belong to this installation.
+            await db.execute("DELETE FROM settings WHERE key = 'outgoing_site'")
+            await _honor_reply_pause(db)
+            await db.execute("DELETE FROM settings WHERE key IN (?, ?) AND value != ?",
+                             (REPLY_VOICE, REPLY_PAUSE, VOICE_OFF))
             await _scrub_closed(db)
             await db.commit()
             # Rebuild the file so deleted values don't linger in free pages.
@@ -373,7 +398,7 @@ class Database:
 
         Follower rows are added only for (platform, day) pairs the live DB lacks,
         so data collected since the backup is kept. Settings are added only when
-        missing; the cookie and its timestamp travel as a pair, so a live cookie
+        missing, except that a saved pause on reply examples always wins; the cookie and its timestamp travel as a pair, so a live cookie
         is never replaced by an older one; profile baselines and failure
         streaks are live state and never restored. Security events are merged
         by uid. Raises ValueError for a file that is not an intact backup of
@@ -412,19 +437,13 @@ class Database:
                       -- a recovery that never happened.
                       AND key NOT LIKE 'profile\\_%' ESCAPE '\\'
                       AND key NOT LIKE '%fail%'
-                      AND (key != ? OR value = ?)
+                      AND key NOT IN (?, ?, 'outgoing_site')
                       -- How each network was read last and Instagram's comment counts.
                       AND key NOT IN ('replies_state', 'replies_ig_counts', 'replies_ig_failed', 'replies_ig_cursors', 'replies_gh_checked')
                     """,
-                    [*skip, REPLY_VOICE, VOICE_OFF],
+                    [*skip, REPLY_VOICE, REPLY_PAUSE],
                 )
-                # The owner's pause in the backup wins over examples this instance
-                # collected before the restore: a privacy choice is not a conflict.
-                await db.execute(
-                    "UPDATE settings SET value = ? WHERE key = ? AND value != ? "
-                    "AND EXISTS (SELECT 1 FROM backup.settings WHERE key = ? AND value = ?)",
-                    (VOICE_OFF, REPLY_VOICE, VOICE_OFF, REPLY_VOICE, VOICE_OFF),
-                )
+                await _honor_reply_pause(db, restoring=True)
                 # Backups made before the security log existed have no such table.
                 if await _scalar(
                     db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'security_events'"
@@ -499,15 +518,24 @@ class Database:
             (key, value),
         )
 
+    async def set_reply_saving(self, enabled: bool) -> None:
+        """Only the owner's explicit resume clears the pause. Never resurrect examples."""
+        if enabled:
+            await self._run("DELETE FROM settings WHERE key IN (?, ?) AND value = ?",
+                            (REPLY_PAUSE, REPLY_VOICE, VOICE_OFF))
+        else:
+            await self._run(_PAUSE_EXAMPLES, _PAUSE_VALUES)
+
     async def save_reply_examples(self, examples: str) -> None:
         """A restore can install a pause after a poll reads the setting."""
         await self._run(
             """
-            INSERT INTO settings (key, value) VALUES (?, ?)
+            INSERT INTO settings (key, value)
+            SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = ? AND value = ?)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value
             WHERE settings.value != ?
             """,
-            (REPLY_VOICE, examples, VOICE_OFF),
+            (REPLY_VOICE, examples, REPLY_PAUSE, VOICE_OFF, VOICE_OFF),
         )
 
     async def upsert(self, platform: str, count: int, source: str = "api") -> None:

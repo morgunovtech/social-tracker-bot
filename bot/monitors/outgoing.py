@@ -112,9 +112,23 @@ async def state(db: Database, target: str, config: Config | None = None) -> dict
     if not isinstance(data, dict):
         return {}
     if target == SITE and config is not None and data.get("receiver") != _receiver(config):
-        # Old, unscoped history cannot establish delivery to the configured URL.
+        # Keep only the obligation to close an already sent, same-host alert.
+        # An old receipt or time is never evidence for the current endpoint.
+        if (not data.get("receiver") and data.get("alerted") and data.get("where")
+                and data["where"] == host(config.site_ingest_url)):
+            return {"legacy_alert": True}
         return {}
     return data
+
+
+async def bind_site(db: Database, config: Config) -> None:
+    """Forget the previous receiver on startup, even if this run never sends a packet."""
+    previous = await state(db, SITE)
+    if previous and (not config.site_ingest_token or previous.get("receiver") != _receiver(config)):
+        current = await state(db, SITE, config) if config.site_ingest_url and config.site_ingest_token else {}
+        if current:
+            current["receiver"] = _receiver(config)
+        await db.set_setting(_key(SITE), json.dumps(current))
 
 
 def _when(raw: str | None) -> datetime | None:
@@ -155,13 +169,18 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
         delivered = {"ok_at": now.isoformat(), "where": where, **scope}
         if receipt:
             delivered["receipt"] = receipt
-        if current.get("alerted") and on and bot is not None:
-            since = _when(current.get("fail_since"))
-            how_long = humanize.lasted(since, _when(current.get("fail_last")), now, await notifier.owner_tz(db, config))
+        if (current.get("alerted") or current.get("legacy_alert")) and on and bot is not None:
             try:
                 note = site_note(delivered, now) if target == SITE else ""
-                message = (f"{monitors.UNCHECKED} {where} · {note}" if note else
-                           humanize.recovery(t(spec.back).format(where=where), how_long, spec.verb))
+                if note:
+                    message = f"{monitors.UNCHECKED} {where} · {note}"
+                elif current.get("legacy_alert") and not current.get("alerted"):
+                    message = t("✅ После прежнего предупреждения {where} подтвердил новую доставку").format(where=where)
+                else:
+                    since = _when(current.get("fail_since"))
+                    how_long = humanize.lasted(since, _when(current.get("fail_last")), now,
+                                               await notifier.owner_tz(db, config))
+                    message = humanize.recovery(t(spec.back).format(where=where), how_long, spec.verb)
                 await notifier.send(
                     bot, config, db, message,
                     Priority.NORMAL, actions=(spec.screen,),

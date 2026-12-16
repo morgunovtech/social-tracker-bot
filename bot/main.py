@@ -19,6 +19,7 @@ from bot.handlers import (
     show_keyboard_once,
 )
 from bot.i18n import set_language
+from bot.monitors import outgoing
 from bot.scheduler import setup_scheduler
 from bot.updates import SNAPSHOT_KEY, adopt_dev_notices, report_startup_changes
 
@@ -75,6 +76,7 @@ async def _post_init(app: Application) -> None:
     # the bot starts; 200 once polling runs (bot/health.py).
     app.bot_data["health"] = await health.start(app)
     await db.init()   # also hands the secrets kept in the DB to the log redactor
+    await outgoing.bind_site(db, config)
     await restore_owner(config, db)
     await restore_language(config, db)
     await connections.restore(config, db)   # networks connected from the chat

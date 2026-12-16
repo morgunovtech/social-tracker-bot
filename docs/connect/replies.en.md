@@ -61,6 +61,8 @@ While a comment waits, the queue stores its network, identifiers, author, text u
 
 The bot keeps up to 40 comment and reply pairs locally for drafts. Examples have no separate author field, although their text may contain names. They have no time limit. In «💭 Unanswered», choose «Delete reply examples» and confirm. The bot pauses collection until you choose «Resume saving examples». Waiting comments stay in the queue.
 
+The pause is stored separately from the examples. If saving was paused on the server or in the backup, it stays paused after a restore.
+
 New chat backups include waiting comments, marks and the pause preference. The bot excludes examples from these copies and skips them when restoring older backups. Previously sent files remain unchanged in the chat.
 
 Only what reading needs goes out: requests to the YouTube API, the Instagram Graph API and the GitHub API with your keys. Drafts only on a press of «✍️ Reply drafts»: then the texts of up to six comments, their network, where they are and your earlier replies go to the Claude API (`api.anthropic.com`). The author's name, @username and id do not, and an @mention inside a text is replaced with `@…`.

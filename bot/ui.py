@@ -1350,7 +1350,7 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
         if paging:
             rows.insert(0, paging)
         rows.append([_button(t("✅ Все отвечены"), f"{REPLIES}:clear")])
-    if await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF:
+    if await replies.voice_paused(db):
         rows.append([_button(t("Снова сохранять примеры"), f"{REPLIES}:voice:on")])
     else:
         rows.append([_button(t("Удалить примеры ответов"), f"{REPLIES}:voice")])

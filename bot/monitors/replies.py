@@ -41,7 +41,7 @@ from telegram import Bot, Message, MessageReactionUpdated
 
 from bot import callbacks, classifier, drafts, monitors, notifier
 from bot.config import Config
-from bot.db import REPLY_VOICE, VOICE_OFF, Database, parse_utc, utc_stamp, utcnow
+from bot.db import REPLY_PAUSE, REPLY_VOICE, VOICE_OFF, Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
 from bot.monitors import comments
 from bot.notifier import Priority
@@ -173,10 +173,11 @@ async def set_voice_enabled(db: Database, enabled: bool) -> None:
     # Replace the examples and their collection preference atomically. A poll
     # already in flight must see the pause before appending another pair.
     async with _voice_lock:
-        if not enabled:
-            await db.set_setting(VOICE_KEY, VOICE_OFF)
-        elif await db.get_setting(VOICE_KEY) == VOICE_OFF:
-            await db.set_setting(VOICE_KEY, "[]")
+        await db.set_reply_saving(enabled)
+
+
+async def voice_paused(db: Database) -> bool:
+    return await db.get_setting(REPLY_PAUSE) == VOICE_OFF
 
 
 async def voice(db: Database) -> list[dict]:
@@ -191,7 +192,7 @@ async def voice(db: Database) -> list[dict]:
 async def remember_voice(db: Database, pairs: list[tuple[str, str]]) -> None:
     """Keep the owner's answers (the comment and his reply), newest last, VOICE_KEEP at most."""
     async with _voice_lock:
-        if await db.get_setting(VOICE_KEY) == VOICE_OFF:
+        if await voice_paused(db):
             return
         samples = await voice(db)
         for comment, reply in pairs:

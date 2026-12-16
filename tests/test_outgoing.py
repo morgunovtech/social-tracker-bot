@@ -197,3 +197,35 @@ async def test_unscoped_receipt_and_recovery_without_counts(config, db, bot):
     await record(bot, cfg, db, SITE, None, "example.test", receipt={"missing": ["telegram"]})
     assert len(bot.messages) == 2
     assert "не принял ни одного замера" in bot.messages[-1] and "✅" not in bot.messages[-1]
+
+
+async def test_receiver_history_is_local_and_change_survives_restart_without_a_push(config, db, tmp_path):
+    old = dataclasses.replace(config, site_ingest_url="https://example.test/a?secret=test", site_ingest_token="t")
+    new = dataclasses.replace(old, site_ingest_url="https://example.test/b")
+    await record(None, old, db, SITE, None, "example.test", receipt={"accepted": ["telegram"]})
+    await outgoing.bind_site(db, old)
+    assert (await outgoing.state(db, SITE, old))["ok_at"]
+    copy = tmp_path / "chat.db"
+    await db.snapshot_without_secrets(str(copy))
+    assert outgoing._receiver(old).encode() not in copy.read_bytes()
+    restored = type(db)(str(tmp_path / "restored.db"))
+    await restored.init()
+    await restored.restore_from(db._db_path)
+    assert not await outgoing.state(restored, SITE)
+    await outgoing.bind_site(db, new)
+    await outgoing.bind_site(db, old)
+    assert await outgoing.state(db, SITE, old) == {}
+
+
+async def test_upgrade_closes_only_an_existing_same_host_alert_without_inventing_a_duration(config, db, bot):
+    cfg = dataclasses.replace(config, site_ingest_url="https://example.test/path", site_ingest_token="t")
+    prior = {"alerted": True, "where": "example.test", "receipt": {"accepted": ["youtube"]}}
+    await db.set_setting(outgoing._key(SITE), json.dumps(prior))
+    assert not await outgoing.state(db, SITE, dataclasses.replace(cfg, site_ingest_url="https://different.test"))
+    await outgoing.bind_site(db, cfg)
+    await record(bot, cfg, db, SITE, "timeout", "example.test")
+    assert "receipt" not in await outgoing.state(db, SITE, cfg)
+    for _ in range(2):
+        await record(bot, cfg, db, SITE, None, "example.test",
+                     receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
+    assert len(bot.messages) == 1 and "подтвердил новую доставку" in bot.messages[0]

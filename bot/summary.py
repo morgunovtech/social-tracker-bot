@@ -328,6 +328,10 @@ async def is_quiet(db: Database, config: Config) -> bool:
     стабильно», and an open 🟠 would make it untrue."""
     if await changed(db, config.enabled_platforms, config.linkedin_stale_days):
         return False
+    if config.site_ingest_url and config.site_ingest_token:
+        delivery = await outgoing.state(db, outgoing.SITE, config)
+        if not delivery.get("ok_at") or delivery.get("fail_since") or outgoing.site_note(delivery, utcnow()):
+            return False
     if await attention.items(db, config):
         return False
     return not await db.events_since(utcnow() - timedelta(days=DAYS))

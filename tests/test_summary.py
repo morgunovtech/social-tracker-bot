@@ -330,3 +330,16 @@ async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quie
     bot.messages.clear()
     await scheduler.send_report(bot, config, db)
     assert bot.messages[0].startswith("<b>🧾 Итоги недели</b> · ")
+
+
+async def test_short_report_does_not_hide_unconfirmed_site_counts(bot, config, db, insert):
+    _week(insert, "telegram", [1000] * 8)
+    cfg = dataclasses.replace(config, site_ingest_url="https://site.example/api", site_ingest_token="t")
+    await db.set_setting("quiet_if_no_change", "1")
+    await outgoing.record(None, cfg, db, outgoing.SITE, None, receipt={"deferred": ["telegram"]})
+    assert not await summary.is_quiet(db, cfg)
+    await scheduler.send_report(bot, cfg, db)
+    assert "пока не принял ни одного замера" in bot.messages[0]
+    await outgoing.record(None, cfg, db, outgoing.SITE, None,
+                          receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
+    assert await summary.is_quiet(db, cfg)

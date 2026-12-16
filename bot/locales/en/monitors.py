@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "✅ После прежнего предупреждения {where} подтвердил новую доставку":
+        "✅ After the earlier warning {where} confirmed a new delivery",
     "Пакет доставлен, сайт не подтвердил замеры по сетям": "Delivered, no per-network readings confirmed",
     "Пакет доставлен, сайт пока не принял ни одного замера": "Delivered, no readings accepted yet",
     "Сайт принял только часть замеров": "The site accepted only some readings",
