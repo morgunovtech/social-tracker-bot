@@ -31,7 +31,7 @@ from telegram import Bot
 from bot import connections, humanize, notifier
 from bot.callbacks import MAIL
 from bot.config import Config
-from bot.db import Database, parse_utc, utcnow
+from bot.db import Database, utcnow
 from bot.i18n import t
 from bot.monitors import mail
 from bot.notifier import Priority
@@ -367,13 +367,6 @@ async def _position(db: Database) -> tuple[int | None, int | None]:
     return None, None
 
 
-def _when(raw: str | None):
-    try:
-        return parse_utc(raw) if raw else None
-    except ValueError:
-        return None
-
-
 async def _track(bot: Bot, config: Config, db: Database, error: MailboxError | None) -> None:
     """One 🟠 when the box keeps refusing the password and one ✅ when it takes
     one again; one ⚠️ when the server stays silent ~30 minutes and one line
@@ -397,9 +390,8 @@ async def _track(bot: Bot, config: Config, db: Database, error: MailboxError | N
                 t("✅ Ящик {address} снова принимает пароль приложения").format(address=addr), ""),
                 Priority.NORMAL, recovery=True)
         if await db.get_setting(NET_ALERTED):
-            how_long = humanize.lasted(_when(await db.get_setting(NET_SINCE)), _when(await db.get_setting(NET_LAST)),
-                                       await mail.recovery_time(db, NET_ALERTED, now),
-                                       await notifier.owner_tz(db, config), mail.POLL_INTERVAL)
+            since, last, recovered = await mail.completed_outage(db, NET_ALERTED, NET_SINCE, NET_LAST, now)
+            how_long = humanize.lasted(since, last, recovered, await notifier.owner_tz(db, config), mail.POLL_INTERVAL)
             await mail.send_transition(bot, config, db, NET_ALERTED, humanize.recovery(
                 t("✅ Ящик {address} снова отвечает, письма прочитаны").format(address=addr), how_long, "Не отвечал"),
                 Priority.NORMAL, recovery=True)
@@ -415,7 +407,6 @@ async def _track(bot: Bot, config: Config, db: Database, error: MailboxError | N
                 Priority.NORMAL, actions=(MAIL,))
         return
     if net_fails == 0:
-        await db.set_setting(NET_ALERTED + "_recovered_at", "")
         await db.set_setting(NET_SINCE, now.isoformat())
     await db.set_setting(NET_LAST, now.isoformat())
     net_fails += 1

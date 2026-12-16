@@ -111,10 +111,42 @@ async def test_upgrade_keeps_outage_and_first_recovery_time(bot, config, db, mon
     assert "30 мин" in bot.messages[0] and "я не проверял" not in bot.messages[0]
 
 
+@pytest.mark.parametrize("worker", [True, False])
+async def test_new_failure_before_recovery_delivery_keeps_the_first_outage(bot, config, db, monkeypatch, worker):
+    now = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    source = mail if worker else mailbox
+    monkeypatch.setattr(source, "utcnow", lambda: now)
+    cfg = dataclasses.replace(config, mailbox_address="reader@example.test")
+
+    async def poll(fail=False):
+        if worker:
+            await mail._track_reachability(bot, cfg, db, "HTTP 500" if fail else None)
+        else:
+            await mailbox._track(bot, cfg, db, mailbox.MailboxError(mailbox.NETWORK) if fail else None)
+
+    for _ in range(mail.UNREACHABLE_AFTER):
+        await poll(True)
+        now += mail.POLL_INTERVAL
+    assert len(bot.messages) == 1
+    with monkeypatch.context() as patch:
+        async def offline(*args, **kwargs):
+            return False
+
+        patch.setattr(notifier, "send", offline)
+        await poll()
+    # A new failure series starts before the recovery notice is delivered.
+    now += timedelta(hours=2)
+    await poll(True)
+    now += mail.POLL_INTERVAL
+    await poll()
+    assert len(bot.messages) == 2 and bot.messages[-1].startswith("✅")
+    assert "30 мин" in bot.messages[-1]
+
+
 async def test_restore_excludes_mail_delivery_state(db, tmp_path):
     source = Database(str(tmp_path / "old.db"))
     await source.init()
-    keys = (mail.WORKER_ALERTED, mail.WORKER_ALERTED + "_recovered_at", mailbox.NET_ALERTED, mailbox.AUTH_ALERTED)
+    keys = (mail.WORKER_ALERTED, mail.WORKER_ALERTED + "_outage", mailbox.NET_ALERTED, mailbox.AUTH_ALERTED)
     for key in keys:
         await source.set_setting(key, "1")
     await source.set_setting("report_time", "10:25")

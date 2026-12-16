@@ -519,13 +519,22 @@ async def resume_outage(db: Database, key: str, fails: int) -> None:
         await db.set_setting(key, "1")
 
 
-async def recovery_time(db: Database, key: str, now: datetime) -> datetime:
-    # The first successful poll ends the outage, even if sending takes longer.
-    stamp = key + "_recovered_at"
-    recovered = _when(await db.get_setting(stamp))
-    if recovered is None:
-        await db.set_setting(stamp, now.isoformat())
-    return recovered or now
+def _outage_key(key: str) -> str:
+    # Keeps "fail" in the name: restore_from leaves live %fail% state out.
+    return key + "_outage"
+
+
+async def completed_outage(db: Database, key: str, since_key: str, last_key: str,
+                           now: datetime) -> tuple[datetime | None, datetime | None, datetime]:
+    """The outage a recovery notice reports: first failed poll, last failed
+    poll, first good poll. Frozen at that good poll, so a new failure series
+    that starts before the notice is delivered cannot rewrite it."""
+    saved = (await db.get_setting(_outage_key(key)) or "").split("|")
+    if len(saved) == 3 and _when(saved[2]):
+        return _when(saved[0]), _when(saved[1]), _when(saved[2])
+    since, last = await db.get_setting(since_key) or "", await db.get_setting(last_key) or ""
+    await db.set_setting(_outage_key(key), f"{since}|{last}|{now.isoformat()}")
+    return _when(since), _when(last), now
 
 
 async def send_transition(bot: Bot, config: Config, db: Database, key: str, text: str,
@@ -542,6 +551,8 @@ async def send_transition(bot: Bot, config: Config, db: Database, key: str, text
     elif state == "1":
         return
     elif not state:
+        # A new outage: a frozen interval left by a reset belongs to no notice.
+        await db.set_setting(_outage_key(key), "")
         await db.set_setting(key, "pending")
     try:
         accepted = await notifier.send(bot, config, db, text, priority, actions=actions, monitor="mail")
@@ -551,6 +562,8 @@ async def send_transition(bot: Bot, config: Config, db: Database, key: str, text
         return
     if accepted:
         await db.set_setting(key, "" if recovery else "1")
+        if recovery:
+            await db.set_setting(_outage_key(key), "")
 
 
 async def _track_reachability(bot: Bot, config: Config, db: Database, error: str | None) -> None:
@@ -564,10 +577,9 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
         if fails:
             await db.set_setting("mail_fail_streak", "0")
         if await db.get_setting(WORKER_ALERTED):
-            how_long = humanize.lasted(
-                _when(await db.get_setting("mail_fail_since")), _when(await db.get_setting("mail_fail_last")),
-                await recovery_time(db, WORKER_ALERTED, now), await notifier.owner_tz(db, config), POLL_INTERVAL,
-            )
+            since, last, recovered = await completed_outage(
+                db, WORKER_ALERTED, "mail_fail_since", "mail_fail_last", now)
+            how_long = humanize.lasted(since, last, recovered, await notifier.owner_tz(db, config), POLL_INTERVAL)
             await send_transition(
                 bot, config, db, WORKER_ALERTED,
                 humanize.recovery(t("✅ Почтовый воркер снова отвечает"), how_long, "Молчал"),
@@ -575,7 +587,6 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
             )
         return
     if fails == 0:
-        await db.set_setting(WORKER_ALERTED + "_recovered_at", "")
         await db.set_setting("mail_fail_since", now.isoformat())
     await db.set_setting("mail_fail_last", now.isoformat())
     fails += 1
