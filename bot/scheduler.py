@@ -536,7 +536,9 @@ async def _scheduled_job(
                 lines = await collection.run_failed(db)
                 if lines and await monitors.is_on(db, config, "collection"):
                     await notifier.send(
-                        bot, config, db, "\n".join(lines), notifier.priority_for(lines), monitor="collection"
+                        # One alert goes as it is: a 🟠 keeps its short form (humanize.Brief).
+                        bot, config, db, lines[0] if len(lines) == 1 else "\n".join(lines),
+                        notifier.priority_for(lines), monitor="collection",
                     )
             except Exception:
                 logger.exception("Collection failure notice failed")

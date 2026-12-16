@@ -5,11 +5,10 @@ behind «ℹ️ Подробнее» that grows the same message in place; a �
 from __future__ import annotations
 
 import sqlite3
-from datetime import timedelta
-from types import SimpleNamespace
+from datetime import UTC, datetime, timedelta
 
 from conftest import labels, press
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Chat, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import db as db_module
 from bot import humanize, i18n, notifier
@@ -39,7 +38,8 @@ async def test_a_short_alert_goes_with_details_last_and_the_tap_grows_it(bot, co
     assert labels(bot.markups[-1])[-1] == "ℹ️ Подробнее"                # what to do comes first
     data = _more(bot.markups[-1])
     update = make_update(callback=data)
-    update.callback_query.message = SimpleNamespace(text=ORANGE.short, reply_markup=bot.markups[-1])
+    update.callback_query.message = Message(1, datetime.now(UTC), Chat(1, "private"), text=ORANGE.short,
+                                            reply_markup=bot.markups[-1])
     from bot import handlers
     await handlers.on_callback(update, make_context())
     query = update.callback_query
@@ -110,3 +110,12 @@ async def test_the_whole_of_short_alerts_stays_out_of_the_backup(db, tmp_path):
     await db.snapshot_without_secrets(str(copy))
     with sqlite3.connect(copy) as conn:
         assert conn.execute("SELECT COUNT(*) FROM alert_details").fetchone() == (0,)
+
+
+async def test_a_gone_or_long_alert_gets_its_whole_below_in_parts(bot, db, make_update, make_context):
+    long = "🟠 a\n" + "\n".join(f"• утечка {i} " + "x" * 60 for i in range(100))
+    details_id = await db.save_alert_details(long)
+    query = await press(make_update, make_context, f"more:{details_id}:{notifier.details_tag(long)}")
+    assert query.edits == [] and len(bot.messages) == 2                 # no message to grow: below, in two parts
+    assert all(len(m) <= notifier.TELEGRAM_LIMIT for m in bot.messages) and "\n".join(bot.messages) == long
+

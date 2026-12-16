@@ -13,7 +13,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import aiohttp
-from telegram import InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardMarkup, Message, Update
 from telegram.constants import ChatMemberStatus, ChatType, MessageOriginType, ParseMode
 from telegram.error import BadRequest, Conflict, NetworkError, TelegramError
 from telegram.ext import (
@@ -1409,15 +1409,31 @@ async def _cb_more(press: _Press, context, args: list[str]) -> None:
     if text is None:
         await press.answer(t("Подробностей уже нет: я храню их для последних {n} тревог.").format(n=DETAILS_MAX))
         return
-    # An InaccessibleMessage (too old) has no keyboard to keep: the edit then fails and the whole goes below.
-    markup = getattr(getattr(press.query, "message", None), "reply_markup", None)
-    rows = [[b for b in row if b.callback_data != press.query.data] for row in (markup.inline_keyboard if markup else [])]
-    rows = [row for row in rows if row]
-    try:
-        await _safe_edit(press.query, text, reply_markup=InlineKeyboardMarkup(rows) if rows else None,
-                         link_preview_options=NO_PREVIEW)
-    except BadRequest:
-        await context.bot.send_message(chat_id=config.admin_chat_id, text=text, link_preview_options=NO_PREVIEW)
+    message = getattr(press.query, "message", None)
+    if isinstance(message, Message) and len(text) <= notifier.TELEGRAM_LIMIT:
+        rows = [[b for b in row if b.callback_data != press.query.data]
+                for row in (message.reply_markup.inline_keyboard if message.reply_markup else [])]
+        rows = [row for row in rows if row]
+        try:
+            await _safe_edit(press.query, text, reply_markup=InlineKeyboardMarkup(rows) if rows else None,
+                             link_preview_options=NO_PREVIEW)
+            return
+        except BadRequest:
+            pass                # no longer editable: below it
+    # Gone, too old (InaccessibleMessage) or longer than one message: below it, in parts that fit.
+    for part in _parts(text, notifier.TELEGRAM_LIMIT):
+        await context.bot.send_message(chat_id=config.admin_chat_id, text=part, link_preview_options=NO_PREVIEW)
+
+
+def _parts(text: str, limit: int) -> list[str]:
+    """The text in pieces of at most limit characters, cut at a line end where there is one."""
+    parts = []
+    while len(text) > limit:
+        cut = text.rfind("\n", 0, limit)
+        cut = cut if cut > 0 else limit
+        parts.append(text[:cut])
+        text = text[cut:].lstrip("\n")
+    return [*parts, text] if text else parts
 
 
 async def _cb_mute(press: _Press, context, args: list[str]) -> None:

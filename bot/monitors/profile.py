@@ -229,7 +229,8 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
             if notifier.priority_for(lines) is Priority.CRITICAL:
                 priority = Priority.CRITICAL
         if parts:
-            if not await _send(bot, config, db, "\n\n".join(parts), priority):
+            # One part goes as it is: a 🟠 change keeps its short form (humanize.Brief).
+            if not await _send(bot, config, db, parts[0] if len(parts) == 1 else "\n\n".join(parts), priority):
                 continue
             sent += 1
 

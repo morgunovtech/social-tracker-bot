@@ -4,6 +4,7 @@ import re
 from datetime import timedelta
 
 import pytest
+from conftest import whole
 
 from bot import humanize, monitors, notifier, security_log
 from bot.monitors import profile
@@ -161,8 +162,10 @@ async def test_first_look_is_baseline_then_changes_are_alerted_once(bot, config,
     assert await db.get_setting(profile.checked_key("telegram"))               # read: «🩺 Все статусы» says when
     assert await profile.check(bot, config, db, None) == 1
     line = "🟠 Telegram: название канала — «Мой канал» → «Hacked»"
+    # A 🟠 is short: the headline and what to do; the whole behind «ℹ️ Подробнее» (BOT_PRINCIPLES §3).
+    assert bot.messages[0].startswith(f"{line}\n\nЧто делать:\n• ") and "Тех.:" not in bot.messages[0]
     # The one shape: headline, what it means and usually is, what to do, the technical line last.
-    alert = bot.messages[0]
+    alert = await whole(db, bot, 0)
     assert alert.startswith(f"{line}\n\nПрофиль изменился.") and "\n\nЧто делать:\n• " in alert
     assert alert.endswith("Тех.: проверка профиля раз в 30 мин") and bot.silent == [True]
     assert await profile.check(bot, config, db, None) == 0
