@@ -54,6 +54,7 @@ BACKUP = "backup"        # the database file now, not on Sunday
 RESTORE = "restore"      # restore:yes | restore:no under a .db file sent without a caption
 DIGEST = "dg"            # dg:<id> — «ℹ️ N» under a digest: the held message in full, below it
 MORE = "more"            # more:<alert_details id>:<tag> — «ℹ️ Подробнее» under a short 🟠: the same message, whole
+MINE = "me"              # me:<signal id> — «✅ Это я» under a security 🔴 (bot/hijack.py)
 
 # Entry points of the text-input conversations (bot/handlers.py); a handler
 # that walks every button skips them, since the answer is the next message.
@@ -119,10 +120,11 @@ PER_ROW = 3
 
 
 def actions_markup(
-    screens: Iterable[str] = (), *, mute: bool = False, monitor: str | None = None
+    screens: Iterable[str] = (), *, mute: bool = False, monitor: str | None = None, mine: int | None = None
 ) -> InlineKeyboardMarkup | None:
     """The row under an alert: the screens it leads to, «🔕 Помолчать 8 ч» for one
-    that may wait, and «⚙️ Не присылать такие» for the monitor that sent it.
+    that may wait, and «⚙️ Не присылать такие» for the monitor that sent it;
+    «✅ Это я» first, on a row of its own, under a security 🔴 (mine: the sign's id).
     More than three buttons go two a row: four in one are cut on a phone."""
     row = [
         InlineKeyboardButton(t(SCREEN_LABELS[screen]), callback_data=f"{OPEN}:{screen}")
@@ -132,6 +134,8 @@ def actions_markup(
     if mute:
         row.append(InlineKeyboardButton(t("🔕 Помолчать 8 ч"), callback_data=MUTE_QUICK))
     rows = [row[i:i + 2] for i in range(0, len(row), 2)] if len(row) > PER_ROW else [row] if row else []
+    if mine is not None:
+        rows.insert(0, [InlineKeyboardButton(t("✅ Это я"), callback_data=f"{MINE}:{mine}")])
     if monitor:
         rows.append([InlineKeyboardButton(t("⚙️ Не присылать такие"), callback_data=f"{MONITORS}:{monitor}:off")])
     return InlineKeyboardMarkup(rows) if rows else None

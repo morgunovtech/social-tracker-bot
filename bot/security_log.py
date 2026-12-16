@@ -11,7 +11,10 @@ versions wrote and shows them the way a new row is shown (an old 🚨 line as
 today's 🔴 with «похоже на взлом»); a row it does not recognise is shown as
 it is. A phrase row whose wording changed since is shown in today's
 wording too (current()): a new sign-in written as «похоже на взлом» before
-1.34.0 reads as today's 🟠, on 🛡 Безопасность and on the home screen.
+1.34.0 reads as today's 🟠, on 🛡 Безопасность and on the home screen; a
+single sign written as «похоже на взлом» before 1.37.0 — a changed
+password, a new admin, a link in a description — reads as today's «это ты?»:
+since then only signs that add up are a hijack (bot/hijack.py).
 """
 
 from __future__ import annotations
@@ -19,12 +22,12 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from bot import humanize
+from bot import hijack, humanize
 from bot.humanize import Phrase, phrase
 from bot.i18n import t
 from bot.monitors import CRITICAL, HIJACK, WARNING, level_icon
-from bot.monitors.mail import KINDS
-from bot.monitors.profile import COUNT_DROP
+from bot.monitors.mail import KINDS, MAIL_ASK
+from bot.monitors.profile import COUNT_DROP, LINK_ADDED
 from bot.platforms import PLATFORMS
 from bot.platforms.base import STATE
 
@@ -45,7 +48,11 @@ _HIJACK_CHANGE = "{icon} {platform}: {hijack} — {field}: «{before}» → «{a
 # The other profile lines carry a name or numbers; brief() drops them, so two
 # new admins of one week are one line with a count, not two lines.
 _BRIEF = {
-    "🔴 {label}: {hijack} — новый админ {name}": "🔴 {label}: {hijack} — новый админ",
+    "🔴 {label}: новый админ {name}, {ask}": "🔴 {label}: новый админ",
+    "🔴 {platform}: новый SSH-ключ «{title}», {ask}": "🔴 {platform}: новый SSH-ключ",
+    "🔴 {platform}: новая почта в аккаунте {email}, {ask}": "🔴 {platform}: новая почта в аккаунте",
+    "🔴 {platform}: основная почта сменилась: {before} → {after}, {ask}": "🔴 {platform}: основная почта сменилась",
+    "🔴 {platform}: двухфакторная защита выключена, {ask}": "🔴 {platform}: двухфакторная защита выключена",
     "🟠 {label}: админ удалён — {name}": "🟠 {label}: админ удалён",
     "🔴 {label}: {hijack} — сменился владелец: {before} → {after}": "🔴 {label}: {hijack} — сменился владелец",
     COUNT_DROP: "🔴 {platform}: {field} — резкое падение",
@@ -66,7 +73,7 @@ def brief(detail: str | None) -> str:
             return humanize.headline(detail or "")
     stored = current(stored)
     params = stored.get("params") if isinstance(stored.get("params"), dict) else {}
-    if stored["key"] in (_CHANGE, _HIJACK_CHANGE):
+    if stored["key"] in (_CHANGE, _HIJACK_CHANGE, LINK_ADDED):
         field = params.get("field")
         name = field.get("key", "") if isinstance(field, dict) else str(field or "")
         changed = "изменилась" if name in _FEMININE else "изменился" if name.startswith("@") else "изменилось"
@@ -89,6 +96,7 @@ def brief(detail: str | None) -> str:
 # and «похоже на взлом». Frozen: these are what old rows hold, not what the
 # bot writes today.
 
+_ASK = hijack.ASK_WORDS
 _FIELDS = {label: kind for platform in PLATFORMS for label, kind in platform.profile_fields.values()}
 _TITLES = {kind.title: kind for kind in KINDS}
 _PLATFORM = "(?P<platform>{})".format("|".join(re.escape(p.label) for p in PLATFORMS))
@@ -112,14 +120,20 @@ def _text_change(m: re.Match, hijack: bool) -> Phrase:
     params = {"platform": m["platform"], "field": phrase(m["field"]),
               "before": _value(m["field"], m["before"]), "after": _value(m["field"], m["after"])}
     if hijack:
-        return phrase("{icon} {platform}: {hijack} — {field}: «{before}» → «{after}»", icon=CRITICAL,
-                      hijack=phrase(HIJACK), **params)
+        return _link_added(params)
     return phrase("{icon} {platform}: {field} — «{before}» → «{after}»", icon=WARNING, **params)
 
 
+def _link_added(params: dict) -> Phrase:
+    return phrase(LINK_ADDED, icon=CRITICAL, ask=phrase(_ASK), **params)
+
+
 def _new_admin(m: re.Match) -> Phrase:
-    return phrase("🔴 {label}: {hijack} — новый админ {name}", label=m["platform"], hijack=phrase(HIJACK),
-                  name=m["name"])
+    return _admin_added(m["platform"], m["name"])
+
+
+def _admin_added(label: object, name: object) -> Phrase:
+    return phrase("🔴 {label}: новый админ {name}, {ask}", label=label, name=name, ask=phrase(_ASK))
 
 
 def _owner(m: re.Match) -> Phrase:
@@ -136,10 +150,11 @@ def _counted(platform: object, field: object, was: object, now: object, drop: ob
 
 
 def _mail_line(network: object, kind) -> Phrase:
-    """A mail's first line as the mail monitor writes it today (mail.headline)."""
+    """A mail's first line as the mail monitor writes it today for a sign
+    alone (mail.headline): a strong one asks, a weak one is 🟠."""
     if kind.level == "critical":
-        return phrase("{icon} {network}: {hijack} — {title}", icon=level_icon(kind.level), network=network,
-                      hijack=phrase(HIJACK), title=phrase(kind.title))
+        return phrase(MAIL_ASK, icon=level_icon(kind.level), network=network, title=phrase(kind.title),
+                      ask=phrase(_ASK))
     return phrase("{icon} {network}: {title}", icon=level_icon(kind.level), network=network,
                   title=phrase(kind.title))
 
@@ -151,14 +166,16 @@ def _mail(m: re.Match) -> Phrase:
 # ── Phrase rows in an older wording ─────────────────────────────────────────
 #
 # Frozen like the lines above: the templates earlier versions stored.
-_MAIL_HIJACK = "{icon} {network}: {hijack} — {title}"            # ≤ 1.33: every mail kind with a 🔴 level
+_MAIL_HIJACK = "{icon} {network}: {hijack} — {title}"            # ≤ 1.36: every mail kind with a 🔴 level
 _COUNT_HIJACK = "🔴 {platform}: {hijack} — {field}: было {was}, стало {now} (−{drop})"   # ≤ 1.33
+_LINK_HIJACK = "{icon} {platform}: {hijack} — {field}: «{before}» → «{after}»"            # ≤ 1.36
+_ADMIN_HIJACK = "🔴 {label}: {hijack} — новый админ {name}"                               # ≤ 1.36
 
 
 def current(stored: Phrase) -> Phrase:
-    """A stored phrase in today's wording: a mail whose kind is no longer a
-    hijack sign (a new sign-in since 1.34.0) and a drop in a count lose
-    «похоже на взлом»; anything else as it is."""
+    """A stored phrase in today's wording: a single sign written as a hijack
+    — a mail, a drop in a count, a link added, a new admin — asks «это ты?»
+    (a weak mail is 🟠); anything else as it is."""
     params = stored.get("params")
     if not isinstance(params, dict):
         return stored
@@ -168,6 +185,10 @@ def current(stored: Phrase) -> Phrase:
         return _mail_line(params.get("network", ""), kind) if kind is not None else stored
     if stored["key"] == _COUNT_HIJACK:
         return _counted(*(params.get(name, "") for name in ("platform", "field", "was", "now", "drop")))
+    if stored["key"] == _LINK_HIJACK:
+        return _link_added({name: params.get(name, "") for name in ("platform", "field", "before", "after")})
+    if stored["key"] == _ADMIN_HIJACK:
+        return _admin_added(params.get("label", ""), params.get("name", ""))
     return stored
 
 

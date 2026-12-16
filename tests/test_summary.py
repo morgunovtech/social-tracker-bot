@@ -217,7 +217,7 @@ async def test_security_events_put_a_hijack_first_and_count_the_same(db, config,
     await mail_event(db, "mail:old", "Your password has changed", days_ago=9)    # last week: not this one
     await mail_event(db, "mail:today", "Your password has changed")             # today: next week's
     lines = _section(await summary.build(db, config), "🛡 Безопасность")
-    assert lines[-2].startswith("🔴 Google: похоже на взлом — пароль изменён") and "…" not in lines[-2]
+    assert lines[-2].startswith("🔴 Google: пароль изменён — это ты?") and "…" not in lines[-2]
     assert lines[-1] == "🟠 Google: оповещение безопасности — 3 раза"
 
 
@@ -352,7 +352,7 @@ def test_two_new_admins_of_a_week_are_one_line_with_a_count():
     from bot import humanize
     from bot.monitors import profile
     lines = profile._admin_changes("Telegram", "[]", '[{"id": 1, "name": "Ann", "status": "administrator"}, {"id": 2, "name": "Bob", "status": "administrator"}]')
-    events = [{"detail": humanize.dump(line), "platform": "Telegram"} for line in lines]
+    events = [{"detail": humanize.dump(change.line), "platform": "Telegram"} for change in lines]
     found = summary.event_lines(events)
     assert len(found) == 1 and "новый админ — 2 раза" in found[0] and "Ann" not in found[0]
 

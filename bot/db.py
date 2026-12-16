@@ -66,6 +66,32 @@ CREATE TABLE IF NOT EXISTS security_events (
 );
 """
 
+# Hijack signals (bot/hijack.py): one row per account-level sign an alert
+# was sent for — a security mail, a profile check's changes, a change of the
+# GitHub account read with the owner's token. account is the connector id
+# (a Google mail is «youtube»), or the mail's network for an account without
+# one; kind is the fact, the same for every source that reports it (a new
+# key by mail and by the API is one «new_key»), so a fact told twice is not
+# two signs. level is what the alert said: hijack (two signs within the
+# window), ask (one strong sign: «это ты?») or warning (🟠). label is the
+# owner's word from «✅ Это я» ('mine'); partners are the ids of the signs a
+# hijack alert combined, labelled with it. uid dedups a retried send.
+_CREATE_SIGNALS = """
+CREATE TABLE IF NOT EXISTS signals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT NOT NULL UNIQUE,
+    account TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    strong INTEGER NOT NULL DEFAULT 0,
+    title TEXT NOT NULL DEFAULT '',
+    level TEXT NOT NULL DEFAULT '',
+    partners TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL DEFAULT '',
+    labeled_at TIMESTAMP,
+    occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
 # Notifications held back by quiet hours or a mute (bot/notifier.py), delivered
 # as one digest of headlines when the silence ends. markup is the inline
 # keyboard as JSON. shown_at is NULL while a row waits; once the digest with
@@ -382,6 +408,7 @@ class Database:
             await db.execute(_CREATE_UNIQUE_INDEX)
             await db.execute(_CREATE_SETTINGS)
             await db.execute(_CREATE_EVENTS)
+            await db.execute(_CREATE_SIGNALS)
             await db.execute(_CREATE_PENDING)
             # Added with the headline digest: an older DB gets the column, its waiting rows stay waiting.
             pending = {row[1] for row in await (await db.execute("PRAGMA table_info(pending_notifications)")).fetchall()}
@@ -491,6 +518,16 @@ class Database:
                         """
                         INSERT OR IGNORE INTO security_events (uid, platform, kind, detail, occurred_at)
                         SELECT uid, platform, kind, detail, occurred_at FROM backup.security_events
+                        """
+                    )
+                # The hijack signs and the owner's «✅ Это я»: the false-alarm rate is made of them.
+                if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'signals'"):
+                    await db.execute(
+                        """
+                        INSERT OR IGNORE INTO signals
+                            (uid, account, kind, strong, title, level, partners, label, labeled_at, occurred_at)
+                        SELECT uid, account, kind, strong, title, level, partners, label, labeled_at, occurred_at
+                        FROM backup.signals
                         """
                     )
                 # The channel's events and posts: history too, merged the same way.
@@ -680,6 +717,51 @@ class Database:
             "ORDER BY occurred_at DESC, id DESC",
             (stamp, end),
         )
+
+    # --- hijack signals (bot/hijack.py) -----------------------------------
+
+    async def add_signal(self, uid: str, account: str, kind: str, strong: bool, title: str, level: str,
+                         partners: list[int], at: datetime | None = None) -> dict:
+        """Keep a sign — or, for a uid kept before (a send retried after a
+        failure), return the row it already has."""
+        stamp = (at or utcnow()).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        await self._run(
+            "INSERT OR IGNORE INTO signals (uid, account, kind, strong, title, level, partners, occurred_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (uid, account, kind, int(strong), title, level, ",".join(map(str, partners)), stamp),
+        )
+        return await self._row("SELECT * FROM signals WHERE uid = ?", (uid,))
+
+    async def signal(self, signal_id: int) -> dict | None:
+        return await self._row("SELECT * FROM signals WHERE id = ?", (signal_id,))
+
+    async def signals_since(self, account: str, since: datetime) -> list[dict]:
+        """The account's signs from since on, the oldest first."""
+        stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        return await self._rows(
+            "SELECT * FROM signals WHERE account = ? AND occurred_at >= ? ORDER BY occurred_at ASC, id ASC",
+            (account, stamp),
+        )
+
+    async def label_signals(self, ids: list[int], label: str, at: datetime | None = None) -> None:
+        if not ids:
+            return
+        stamp = (at or utcnow()).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        await self._run(
+            f"UPDATE signals SET label = ?, labeled_at = ? WHERE id IN ({','.join('?' * len(ids))})",
+            (label, stamp, *ids),
+        )
+
+    async def alarm_counts(self, since: datetime) -> tuple[int, int]:
+        """(🔴 hijack and «это ты?» alerts from since on, how many of them the
+        owner marked «✅ Это я»)."""
+        stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        row = await self._row(
+            "SELECT COUNT(*) AS n, SUM(label = 'mine') AS mine FROM signals "
+            "WHERE level IN ('hijack', 'ask') AND occurred_at >= ?",
+            (stamp,),
+        )
+        return (row["n"] or 0, row["mine"] or 0) if row else (0, 0)
 
     # --- the quiet queue (bot/notifier.py) ---------------------------------
 

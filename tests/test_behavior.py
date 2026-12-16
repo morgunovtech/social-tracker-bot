@@ -136,3 +136,17 @@ async def test_the_buttons_open_their_screens(make_update, make_context, bot, co
 def test_every_threshold_names_a_monitor():
     assert {th.monitor for th in behavior.THRESHOLDS} <= set(monitors.BY_ID)
     assert all(kind.level in ("critical", "warning") for kind in mail.KINDS)
+
+
+async def test_the_hijack_rule_of_1_36_0_is_told_once(bot, config, db):
+    mail_on = dataclasses.replace(config, security_mail_url="https://mail.example", security_mail_token="x")
+    await _start(bot, mail_on, db, ran_before=False)
+    snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
+    del snapshot["items"]["hijack:rule"]                          # a bot that ran 1.36 or older
+    snapshot["items"]["mail:password_reset"]["value"] = "critical"
+    await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
+    (text,) = await _start(bot, mail_on, db)
+    assert "• «Похоже на взлом» теперь пишу, только когда у одного аккаунта два признака за 6 ч" in text
+    assert "• Письма «запрошен сброс пароля»: 🟠 без звука — было 🔴 звонит" in text
+    assert f"open:{callbacks.SECURITY}" in buttons(bot.markups[-1])
+    assert await _start(bot, mail_on, db) == []

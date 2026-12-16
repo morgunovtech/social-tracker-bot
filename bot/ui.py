@@ -23,6 +23,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
 from bot import (
     __version__,
     attention,
+    hijack,
     linkcheck,
     mailbox,
     monitors,
@@ -1126,6 +1127,10 @@ async def security(db: Database, config: Config) -> Screen:
         lines += [esc(line) for line in summary.event_lines(events, limit=SECURITY_LINES_MAX)]
     else:
         lines.append(t("За {days} дней событий не было").format(days=SECURITY_DAYS))
+    # How often a 🔴 was the owner after all: the false-alarm rate of bot/hijack.py.
+    stats = hijack.stats_line(*await hijack.false_alarms(db))
+    if stats:
+        lines += ["", esc(stats)]
     sources, buttons = await _security_sources(db, config)
     lines += ["", t("<b>Откуда узнаю</b>"), *sources]
     return Screen("\n".join(lines), InlineKeyboardMarkup(_rows([*buttons, _home()[0]])))
@@ -2005,11 +2010,12 @@ def how_screen() -> Screen:
           "Всё настраивается кнопками."),
         "",
         t("<b>Что звонит, а что ждёт</b>"),
-        t("🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — новый админ или владелец, ссылка "
-          "в описании, смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец "
-          "сайта в Search Console; пропали видео, публикации или репозитории; профиль не читается; проверка "
-          "писем молчит; комментарий, за который блокируют группу."),
-        t("🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, смена названия, описания без ссылки или "
+        t("🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — два признака угона одного аккаунта "
+          "за 6 ч или новый владелец канала; «это ты?» с кнопкой «✅ Это я» — новый админ, ссылка в описании, "
+          "смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец сайта в "
+          "Search Console; пропали видео, публикации или репозитории; профиль не читается; проверка писем "
+          "молчит; комментарий, за который блокируют группу."),
+        t("🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, запрос сброса пароля, смена названия, описания без ссылки или "
           "аватарки, удалён админ, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без "
           "ответа дольше 8 ч."),
         t("Тихие часы — ⚙️ Настройки → 🔔 Когда писать; «⚙️ Не присылать такие» под тревогой выключает такие "

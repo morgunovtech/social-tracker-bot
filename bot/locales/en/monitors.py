@@ -208,7 +208,11 @@ STRINGS: dict[str, str] = {
     "похоже на взлом": "looks like a hijack",
     "🔴 {label}: {hijack} — новый админ {name}": "🔴 {label}: {hijack} — new admin {name}",
     "🟠 {label}: админ удалён — {name}": "🟠 {label}: admin removed — {name}",
-    "🔴 {label}: {hijack} — новый админ": "🔴 {label}: {hijack} — new admin",
+    "🔴 {label}: новый админ": "🔴 {label}: new admin",
+    "🔴 {platform}: новый SSH-ключ": "🔴 {platform}: new SSH key",
+    "🔴 {platform}: новая почта в аккаунте": "🔴 {platform}: new email on the account",
+    "🔴 {platform}: основная почта сменилась": "🔴 {platform}: primary email changed",
+    "🔴 {platform}: двухфакторная защита выключена": "🔴 {platform}: two-factor turned off",
     "🟠 {label}: админ удалён": "🟠 {label}: admin removed",
     "🔴 {label}: {hijack} — сменился владелец": "🔴 {label}: {hijack} — owner changed",
     "🔴 {platform}: {field} — резкое падение": "🔴 {platform}: {field} — a sharp drop",
@@ -777,6 +781,69 @@ STRINGS: dict[str, str] = {
         "🔐 Turn on the cloud password and add a recovery email: Settings → Privacy and Security → Two-Step Verification",
     "• Чек-листа безопасности больше нет: при подключении сети даю один совет про 2FA и резервные коды. 🛡 Безопасность — события и откуда я о них узнаю.":
         "• The security checklist is gone: when a network is connected I give one tip about 2FA and backup codes. 🛡 Security has the events and where I learn about them.",
+    # Hijack detection (bot/hijack.py), 1.37.0
+    "это ты?": "was it you?",
+    "Тревоги за {days} дн.: {total}, из них «✅ Это я» — {mine}": "Alarms over {days} days: {total}, of them «✅ It was me» — {mine}",
+    "🔴 {network}: {hijack} — {title}": "🔴 {network}: {hijack} — {title}",
+    "🔴 {network}: {hijack} — {before}, через {gap} {title}": "🔴 {network}: {hijack} — {before}, {gap} later {title}",
+    "{head} (и ещё {n})": "{head} (and {n} more)",
+    "У аккаунта {n} признака угона за {hours} ч.": "The account shows {n} signs of a takeover within {hours} h.",
+    "угон: поодиночке так бывает у тебя самого, вместе — так уводят аккаунт":
+        "a takeover: each alone happens to you too, together they are how an account is taken",
+    "У канала сменился владелец.": "The channel has a new owner.",
+    "угон: сам владелец канал так не отдаёт": "a takeover: an owner does not hand a channel over like this",
+    "Похоже на твоё: такое же событие {ago} назад ты отметил «✅ Это я», поэтому без звука.":
+        "Looks like yours: you marked the same event {ago} ago as «✅ It was me», so no sound.",
+    "Что делать, если это не ты:": "If it wasn't you:",
+    "Что делать сейчас:": "What to do now:",
+    "Смени пароль — с выходом на всех устройствах.": "Change the password and sign out everywhere.",
+    "Заверши чужие сеансы в настройках безопасности аккаунта.": "End unknown sessions in the account's security settings.",
+    "Проверь почту, телефон и 2FA для восстановления — верни свои.":
+        "Check the recovery email, phone and 2FA — put back your own.",
+    "Смени пароль и проверь вход: myaccount.google.com/security.":
+        "Change the password and check sign-in: myaccount.google.com/security.",
+    "Выйди на чужих устройствах: там же → «Ваши устройства».": "Sign out unknown devices: same page → «Your devices».",
+    "Проверь резервную почту, телефон и 2FA там же; в YouTube Studio → Настройки → Разрешения убери чужих.":
+        "Check the recovery email, phone and 2FA there; in YouTube Studio → Settings → Permissions remove strangers.",
+    "Заверши чужие сеансы: Настройки → Устройства → «Завершить все другие сеансы».":
+        "End unknown sessions: Settings → Devices → «Terminate all other sessions».",
+    "Включи или смени облачный пароль: Настройки → Конфиденциальность → Облачный пароль.":
+        "Turn on or change the cloud password: Settings → Privacy and Security → Two-Step Verification.",
+    "Проверь админов канала и убери чужих: канал → Управление каналом → Администраторы.":
+        "Check the channel's admins and remove strangers: channel → Manage channel → Administrators.",
+    "Смени пароль и выйди из чужих сеансов: Центр аккаунтов → Пароль и безопасность → Где выполнен вход.":
+        "Change the password and end unknown sessions: Accounts Center → Password and security → Where you're logged in.",
+    "Проверь почту и телефон: Центр аккаунтов → Личная информация.":
+        "Check the email and phone: Accounts Center → Personal details.",
+    "Включи 2FA через приложение-аутентификатор: Центр аккаунтов → Пароль и безопасность.":
+        "Turn on 2FA with an authenticator app: Accounts Center → Password and security.",
+    "Смени пароль: Настройки → Вход и безопасность → Смена пароля — с выходом на всех устройствах.":
+        "Change the password: Settings → Sign in & security → Change password — signing out everywhere.",
+    "Заверши чужие сеансы: там же → «Где выполнен вход».": "End unknown sessions: same place → «Where you're signed in».",
+    "Проверь адреса почты и телефон там же и включи двухэтапную проверку.":
+        "Check the email addresses and phone there and turn on two-step verification.",
+    "Заверши чужие сеансы: github.com/settings/sessions.": "End unknown sessions: github.com/settings/sessions.",
+    "Удали незнакомые ключи, токены и приложения: github.com/settings/keys, github.com/settings/tokens, github.com/settings/applications.":
+        "Remove unknown keys, tokens and apps: github.com/settings/keys, github.com/settings/tokens, github.com/settings/applications.",
+    "Проверь журнал безопасности и почту аккаунта: github.com/settings/security-log, github.com/settings/emails.":
+        "Check the security log and the account's email: github.com/settings/security-log, github.com/settings/emails.",
+    "🔴 {label}: новый админ {name}, {ask}": "🔴 {label}: new admin {name}, {ask}",
+    "🔴 {platform}: двухфакторная защита выключена, {ask}": "🔴 {platform}: two-factor turned off, {ask}",
+    "🔴 {platform}: новый SSH-ключ «{title}», {ask}": '🔴 {platform}: new SSH key "{title}", {ask}',
+    "🔴 {platform}: новая почта в аккаунте {email}, {ask}": "🔴 {platform}: new email on the account {email}, {ask}",
+    "🔴 {platform}: основная почта сменилась: {before} → {after}, {ask}":
+        "🔴 {platform}: primary email changed: {before} → {after}, {ask}",
+    "{icon} {platform}: {field} — «{before}» → «{after}», {ask}": '{icon} {platform}: {field} — "{before}" → "{after}", {ask}',
+    "{icon} {network}: {title} — {ask}": "{icon} {network}: {title} — {ask}",
+    "изменён профиль": "profile changed",
+    "сменился владелец канала": "the channel's owner changed",
+    "добавлен SSH-ключ": "SSH key added",
+    "двухфакторная защита выключена": "two-factor turned off",
+    "SSH-ключи": "SSH keys",
+    "почта аккаунта": "account email",
+    "двухфакторная защита": "two-factor",
+    "• «Похоже на взлом» теперь пишу, только когда у одного аккаунта два признака за {hours} ч — например, новый вход и смена пароля. Один признак — смена пароля, почты, 2FA, новый ключ или админ — звонит как 🔴 «это ты?» с кнопкой «✅ Это я»; запрос сброса пароля — 🟠 без звука.":
+        "• «Looks like a hijack» now only when one account shows two signs within {hours} h — say, a new sign-in and a changed password. One sign — a changed password, email or 2FA, a new key or admin — rings as 🔴 «was it you?» with a «✅ It was me» button; a password reset request is 🟠, silent.",
 }
 
 PLURALS: dict[str, tuple[str, str]] = {

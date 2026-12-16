@@ -55,7 +55,9 @@ def test_text_change_and_a_new_link_is_critical():
     renamed = {**CHANNEL, "title": "Tesla Live", "description": "Розыгрыш BTC: https://scam.example/x"}
     lines = profile.diff(TELEGRAM, CHANNEL, renamed)
     assert lines[0] == "🟠 Telegram: название канала — «Мой канал» → «Tesla Live»"
-    assert lines[1].startswith("🔴 Telegram: похоже на взлом — описание канала") and "hxxps://scam[.]example/x" in lines[1]
+    # A link alone asks: the owner adds links too; only a second sign makes it «похоже на взлом» (bot/hijack.py).
+    assert lines[1].startswith("🔴 Telegram: описание канала — ") and "hxxps://scam[.]example/x" in lines[1]
+    assert lines[1].split("\n")[0].endswith(", это ты?")
     assert "https://" not in "".join(lines)                # quoted links are not clickable
 
 
@@ -85,7 +87,7 @@ def test_admin_names_lose_direction_overrides():
         (1, "Owner (@owner)", "creator"), (99, "Bot", "administrator"), (7, "Supp\u202eort\u200d", "administrator"),
     )}
     (line,) = profile.diff(TELEGRAM, CHANNEL, hijacked)
-    assert line == "🔴 Telegram: похоже на взлом — новый админ Support"
+    assert line == "🔴 Telegram: новый админ Support, это ты?"
 
 
 def test_long_text_is_cut():
@@ -102,7 +104,7 @@ def test_avatar_and_admin_changes():
     }
     lines = profile.diff(TELEGRAM, CHANNEL, changed)
     assert "🟠 Telegram: новая аватарка канала" in lines
-    assert "🔴 Telegram: похоже на взлом — новый админ Stranger (@x)" in lines
+    assert "🔴 Telegram: новый админ Stranger (@x), это ты?" in lines
     assert "🟠 Telegram: админ удалён — Owner (@owner)" in lines
     assert "🔴 Telegram: похоже на взлом — сменился владелец: Owner (@owner) → Stranger (@x)" in lines
 
@@ -112,7 +114,7 @@ def test_admin_names_are_defanged():
         (1, "Owner (@owner)", "creator"), (99, "Bot", "administrator"), (7, "support evil.com", "administrator"),
     )}
     (line,) = profile.diff(TELEGRAM, CHANNEL, hijacked)
-    assert line == "🔴 Telegram: похоже на взлом — новый админ support evil[.]com"
+    assert line == "🔴 Telegram: новый админ support evil[.]com, это ты?"
 
 
 def test_admin_rename_is_not_a_change():
@@ -189,7 +191,10 @@ async def test_hijack_signs_ring_through_a_mute_while_changes_wait(bot, config, 
     assert await profile.check(bot, config, db, None) == 1          # 🟠 avatar: queued, the baseline moves on
     assert len(bot.messages) == 1 and len(await db.peek_notifications()) == 1
     assert await profile.check(bot, config, db, None) == 1          # 🔴 a link: rings through the mute
-    assert bot.silent == [True, False] and "🔴 Telegram: похоже на взлом — описание канала" in bot.messages[1]
+    assert bot.silent == [True, False] and bot.messages[1].startswith("🔴 Telegram: описание канала")
+    # The earlier changes are the same sign («profile»): one strong sign asks, with the steps of Telegram.
+    assert "похоже на взлом" not in bot.messages[1] and "Что делать, если это не ты:" in bot.messages[1]
+    assert "Завершить все другие сеансы" in bot.messages[1]
 
 
 async def test_failed_send_keeps_the_old_baseline_and_retries(bot, config, db, watch):
@@ -238,7 +243,7 @@ async def test_hijack_signs_come_first_in_one_alert(bot, config, db, watch):
     await profile.check(bot, config, db, None)
     assert await profile.check(bot, config, db, None) == 1
     head, rest = bot.messages[0].split("\n", 1)
-    assert head == "🔴 Telegram: похоже на взлом — новый админ Thief"
+    assert head == "🔴 Telegram: новый админ Thief, это ты?"
     assert rest.startswith("🟠 Telegram: название канала") and "Так выглядит угон" in rest
     assert bot.silent == [False]
 

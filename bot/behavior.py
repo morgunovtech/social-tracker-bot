@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo
 
 from telegram import Bot
 
-from bot import callbacks, monitors, notifier
+from bot import callbacks, hijack, monitors, notifier
 from bot.config import DEFAULT_TZ, Config
 from bot.db import Database, utcnow
 from bot.i18n import t
@@ -133,6 +133,8 @@ async def current(db: Database, config: Config) -> dict[str, dict]:
         }
     for kind in mail.KINDS:
         items[f"mail:{kind.id}"] = {"value": kind.level, "inputs": {}}
+    # When a security 🔴 says «похоже на взлом» (bot/hijack.py): 1.37.0 made it two signs within the window.
+    items["hijack:rule"] = {"value": int(hijack.WINDOW.total_seconds() // 3600), "inputs": {}}
     for threshold in THRESHOLDS:
         items[f"threshold:{threshold.key}"] = {"value": threshold.value(), "inputs": {}}
     return items
@@ -167,6 +169,14 @@ def _monitor_label(monitor_id: str) -> str:
     return t(m.label) if m else monitor_id
 
 
+def _hijack_rule(hours: int) -> str:
+    return t(
+        "• «Похоже на взлом» теперь пишу, только когда у одного аккаунта два признака за {hours} ч — например, "
+        "новый вход и смена пароля. Один признак — смена пароля, почты, 2FA, новый ключ или админ — звонит как "
+        "🔴 «это ты?» с кнопкой «✅ Это я»; запрос сброса пароля — 🟠 без звука."
+    ).format(hours=hours)
+
+
 def _changes(previous: dict[str, dict], now: dict[str, dict], pending: Pending) -> None:
     """The items the update moved: the value changed while the owner's inputs did not."""
     on = {key.split(":", 1)[1]: item["value"] for key, item in now.items() if key.startswith("monitor:")}
@@ -186,6 +196,8 @@ def _changes(previous: dict[str, dict], now: dict[str, dict], pending: Pending) 
             elif kind == "mail" and on.get("mail"):
                 pending.add(t("• Письма «{title}» теперь распознаю: {level}").format(
                     title=_kind_title(name), level=_level(item["value"])))
+            elif kind == "hijack" and (on.get("mail") or on.get("profile")):
+                pending.add(_hijack_rule(item["value"]), callbacks.SECURITY)
             continue
         if before.get("inputs") != item["inputs"] or before.get("value") == item["value"]:
             continue    # the owner changed it, or nothing moved
@@ -211,6 +223,8 @@ def _changes(previous: dict[str, dict], now: dict[str, dict], pending: Pending) 
         elif kind == "mail" and on.get("mail"):
             pending.add(t("• Письма «{title}»: {now} — было {before}").format(
                 title=_kind_title(name), now=_level(item["value"]), before=_level(before["value"])))
+        elif kind == "hijack" and (on.get("mail") or on.get("profile")):
+            pending.add(_hijack_rule(item["value"]), callbacks.SECURITY)
         elif kind == "threshold":
             threshold = next(th for th in THRESHOLDS if th.key == name)
             if on.get(threshold.monitor):
