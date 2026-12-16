@@ -2,7 +2,7 @@
 
 import dataclasses
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -74,3 +74,51 @@ async def test_queued_once_without_mail_in_logs(bot, config, db, caplog, monkeyp
     await mail.check(bot, cfg, db, None)
     assert "Malformed mail" in caplog.text
     assert cfg.mailbox_address not in caplog.text and "synthetic mail body" not in caplog.text
+
+
+@pytest.mark.parametrize("worker", [True, False])
+@pytest.mark.parametrize("still_down", [True, False])
+async def test_upgrade_keeps_outage_and_first_recovery_time(bot, config, db, monkeypatch, worker, still_down):
+    now = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    source = mail if worker else mailbox
+    monkeypatch.setattr(source, "utcnow", lambda: now)
+    streak = "mail_fail_streak" if worker else mailbox.NET_STREAK
+    since = "mail_fail_since" if worker else mailbox.NET_SINCE
+    last = "mail_fail_last" if worker else mailbox.NET_LAST
+    await db.set_setting(streak, str(mail.UNREACHABLE_AFTER))
+    await db.set_setting(since, (now - timedelta(minutes=30)).isoformat())
+    await db.set_setting(last, (now - mail.POLL_INTERVAL).isoformat())
+
+    async def poll(fail=False):
+        if worker:
+            await mail._track_reachability(bot, config, db, "HTTP 500" if fail else None)
+        else:
+            await mailbox._track(bot, config, db, mailbox.MailboxError(mailbox.NETWORK) if fail else None)
+
+    if still_down:
+        await poll(True)
+    assert not bot.messages
+    with monkeypatch.context() as patch:
+        async def offline(*args, **kwargs):
+            return False
+
+        patch.setattr(notifier, "send", offline)
+        await poll()
+    now += timedelta(hours=1)
+    await poll()
+    await poll()
+    assert len(bot.messages) == 1 and bot.messages[0].startswith("✅")
+    assert "30 мин" in bot.messages[0] and "я не проверял" not in bot.messages[0]
+
+
+async def test_restore_excludes_mail_delivery_state(db, tmp_path):
+    source = Database(str(tmp_path / "old.db"))
+    await source.init()
+    keys = (mail.WORKER_ALERTED, mail.WORKER_ALERTED + "_recovered_at", mailbox.NET_ALERTED, mailbox.AUTH_ALERTED)
+    for key in keys:
+        await source.set_setting(key, "1")
+    await source.set_setting("report_time", "10:25")
+    await db.restore_from(source._db_path)
+    assert await db.get_setting("report_time") == "10:25"
+    for key in keys:
+        assert await db.get_setting(key) is None

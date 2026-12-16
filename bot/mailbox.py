@@ -385,6 +385,7 @@ async def _track(bot: Bot, config: Config, db: Database, error: MailboxError | N
     auth_fails = int(await db.get_setting(AUTH_STREAK) or "0")
     net_fails = int(await db.get_setting(NET_STREAK) or "0")
 
+    await mail.resume_outage(db, NET_ALERTED, net_fails)
     if auth_fails and (error is None or error.kind != AUTH):
         await db.set_setting(AUTH_STREAK, "0")
     if net_fails and (error is None or error.kind != NETWORK):
@@ -397,7 +398,8 @@ async def _track(bot: Bot, config: Config, db: Database, error: MailboxError | N
                 Priority.NORMAL, recovery=True)
         if await db.get_setting(NET_ALERTED):
             how_long = humanize.lasted(_when(await db.get_setting(NET_SINCE)), _when(await db.get_setting(NET_LAST)),
-                                       now, await notifier.owner_tz(db, config), mail.POLL_INTERVAL)
+                                       await mail.recovery_time(db, NET_ALERTED, now),
+                                       await notifier.owner_tz(db, config), mail.POLL_INTERVAL)
             await mail.send_transition(bot, config, db, NET_ALERTED, humanize.recovery(
                 t("✅ Ящик {address} снова отвечает, письма прочитаны").format(address=addr), how_long, "Не отвечал"),
                 Priority.NORMAL, recovery=True)
@@ -413,6 +415,7 @@ async def _track(bot: Bot, config: Config, db: Database, error: MailboxError | N
                 Priority.NORMAL, actions=(MAIL,))
         return
     if net_fails == 0:
+        await db.set_setting(NET_ALERTED + "_recovered_at", "")
         await db.set_setting(NET_SINCE, now.isoformat())
     await db.set_setting(NET_LAST, now.isoformat())
     net_fails += 1

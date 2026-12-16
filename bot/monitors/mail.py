@@ -43,7 +43,8 @@ POLL_INTERVAL = timedelta(minutes=5)
 UNREACHABLE_AFTER = 6
 # When the worker last answered a poll: «🩺 Все статусы» shows it.
 POLLED_KEY = "mail_polled_at"
-WORKER_ALERTED = "mail_worker_alerted"
+# restore_from excludes live %fail% settings, including the delivery state.
+WORKER_ALERTED = "mail_fail_alerted"
 SUBJECT_LEN = 150
 # Only the start of the body is searched: footers say "if this wasn't you,
 # reset your password" under every kind of notice.
@@ -511,6 +512,22 @@ def _when(raw: str | None) -> datetime | None:
         return None
 
 
+async def resume_outage(db: Database, key: str, fails: int) -> None:
+    # Earlier releases tried once at the threshold and kept only the streak.
+    # Preserve their recovery behaviour on upgrade without a duplicate alert.
+    if fails >= UNREACHABLE_AFTER and await db.get_setting(key) is None:
+        await db.set_setting(key, "1")
+
+
+async def recovery_time(db: Database, key: str, now: datetime) -> datetime:
+    # The first successful poll ends the outage, even if sending takes longer.
+    stamp = key + "_recovered_at"
+    recovered = _when(await db.get_setting(stamp))
+    if recovered is None:
+        await db.set_setting(stamp, now.isoformat())
+    return recovered or now
+
+
 async def send_transition(bot: Bot, config: Config, db: Database, key: str, text: str,
                           priority: Priority, *, recovery: bool = False, actions: tuple = ()) -> None:
     """Persist the delivery separately from the poll counter. A refused send
@@ -540,6 +557,7 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
     """The poll count drives the status screen. Only an accepted notice
     acknowledges the outage or its recovery."""
     fails = int(await db.get_setting("mail_fail_streak") or "0")
+    await resume_outage(db, WORKER_ALERTED, fails)
     now = utcnow()
     if error is None:
         await db.set_setting(POLLED_KEY, now.isoformat())
@@ -548,7 +566,7 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
         if await db.get_setting(WORKER_ALERTED):
             how_long = humanize.lasted(
                 _when(await db.get_setting("mail_fail_since")), _when(await db.get_setting("mail_fail_last")),
-                now, await notifier.owner_tz(db, config), POLL_INTERVAL,
+                await recovery_time(db, WORKER_ALERTED, now), await notifier.owner_tz(db, config), POLL_INTERVAL,
             )
             await send_transition(
                 bot, config, db, WORKER_ALERTED,
@@ -557,6 +575,7 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
             )
         return
     if fails == 0:
+        await db.set_setting(WORKER_ALERTED + "_recovered_at", "")
         await db.set_setting("mail_fail_since", now.isoformat())
     await db.set_setting("mail_fail_last", now.isoformat())
     fails += 1
