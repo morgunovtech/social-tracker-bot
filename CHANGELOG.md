@@ -6,11 +6,16 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 
 Plainer words and fewer screens. Nothing new is collected: the same facts read as sentences, and each thing has one place.
 
-- **Home screen.** The Telegram line says who joined and who left over the week; the channel line keeps posts and reactions. Every line counts the week, never a month. Reputation reads as a sentence: how many times AI assistants opened your pages and how many times people searched for your name and products, against the week before; zeros are left out. A checklist problem names the account and what is wrong, and the comments waiting for you say how many and where.
-- **Weekly report, 🛡 Security.** «Checklist: 6 items of 14 checked, 4 not in order», the main problem, then one line per kind of event and network with a count, 🔴 first.
+- **Home screen.** The Telegram line says who joined and who left over the week; the channel line keeps posts and reactions. Every line counts the week, never a month. The comments waiting for you say how many and where. The home buttons: «🔄 Refresh» / «🧾 Weekly summary» «🛡 Security» / «📣 Channel» «💬 Comments» «🩺 Checks» / «🔕 Mute…» «⚙️ Settings»; reputation and «📈» are no longer on it — reputation shows there only when a source needs you.
+- **Reputation reads as sentences** in the report and on 🔎 Reputation: how many times AI assistants opened your pages and how many times people searched for your name and products, against the week before; zeros are left out.
+- **The security checklist is gone.** It could never see most of what it asked about, so it filled up halfway and nagged. Connecting a network now brings one tip instead — turn on 2FA and keep the backup codes, with a link to that network's settings page (for Telegram, the cloud password and its recovery email). Security emails, breaches, the link check and the profile changes stay. A bot that had the checklist on says so once after the update; the old checklist buttons open 🛡 Security, and the stored answers are wiped.
+- **🛡 Security is the security hub**: the last 7 days' events, one line per kind and network with a count, 🔴 first, then where the bot learns from — security emails, breaches, the link check — each with its button. Those three left 🔌 Connections. In the weekly report, the 🛡 section is the events.
+- **📈 Trends is «📈 30 days»**, under the report: the chart and the by-day table.
+- **The month rides with the week.** The first scheduled report after a month ends carries a «🗓 And for November» section (the quiet week's one line too); there is no message of its own on the 1st. The report on a button does not carry it.
+- **One word for refresh**: «🔄 Refresh» on home, on 🔎 Reputation and on 🔓 Email breaches; the watchdog's test is «📡 Check the link».
 - **«📖 How I work»** replaces «📖 What I do» and «❓ Icons»: two buttons under the input field now. The old buttons open the new screen.
-- **🔌 Connections** is one grid, two a row, with the state on each button: ➖ connects, ✅ 🟠 ⏳ change or remove.
-- **⚙️ Settings.** Report days, time, time zone, the quiet week and quiet hours are on one screen, «🔔 When to write»; settings show it in one line. «Short when unchanged» is now «A quiet week in one line».
+- **🔌 Connections** (⚙️ Settings → 🔌 Connections) is one grid, two a row, with the state on each button: ➖ connects, ✅ 🟠 ⏳ change or remove.
+- **⚙️ Settings.** «🔔 When to write» «🗣 Language» / «🔌 Connections» «🩺 Checks» / «📦 Backup now» «🏠 Home». Report days, time, time zone, the quiet week and quiet hours are on one screen, «🔔 When to write»; settings show it in one line. «Short when unchanged» is now «A quiet week in one line».
 - **«🩺 Checks»** replaces «🩺 All statuses» and «🧩 Monitors»: every check with its state and its switch, from the home screen and from ⚙️ Settings.
 - **«💬 Comments»** replaces «💭 Unanswered» and the channel comments screen: the comments waiting for your reply, then a line on the check for dangerous ones; that check's own screen is «🛡 Check for dangerous ones».
 

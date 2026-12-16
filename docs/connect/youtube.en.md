@@ -15,7 +15,7 @@ About 5 minutes, a Google account and your channel id. The YouTube key is free: 
 3. **Enable the API.** Type «YouTube Data API v3» into the search at the top, open it and press «Enable».
 4. **The key.** «APIs & Services» → «Credentials» → «Create credentials» → «API key». Copy the key.
 5. **Restrict the key** (recommended): in the key's window, «Edit API key» → «API restrictions» → «Restrict key» → tick only «YouTube Data API v3» → «Save». A leaked key is then good for nothing else.
-6. **In the bot:** 🔌 Connections → «➖ YouTube» → send the channel id, then the key. The bot checks the pair with a live request to your channel, deletes the message with the key at once and starts collecting.
+6. **In the bot:** ⚙️ → 🔌 Connections → «➖ YouTube» → send the channel id, then the key. The bot checks the pair with a live request to your channel, deletes the message with the key at once and starts collecting.
 
 ## What the bot reads and where it goes
 
@@ -25,4 +25,4 @@ Once a week the bot also opens the links in the profile's description — one re
 
 ## How to switch it off and remove it
 
-🔌 Connections → «✅ YouTube» → send «-». Delete the key in Google Cloud: «APIs & Services» → «Credentials» → the key → «Delete»; or delete the whole project.
+⚙️ → 🔌 Connections → «✅ YouTube» → send «-». Delete the key in Google Cloud: «APIs & Services» → «Credentials» → the key → «Delete»; or delete the whole project.

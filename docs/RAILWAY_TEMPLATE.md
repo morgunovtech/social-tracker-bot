@@ -40,7 +40,7 @@ What it costs: the bot is free; only the hosting costs money, and where it runs 
 - An alert when your email address turns up in a data breach, by Have I Been Pwned
 - A card on a comment that can get your channel's discussion group blocked, with delete and ban buttons; nothing is deleted without your tap
 - One reminder a day of the comments you have neither answered nor reacted to for more than 8 hours — in your channel, on YouTube, on Instagram and in your GitHub repositories — and, with the Claude key, reply drafts in your voice; the bot never posts them
-- A security checklist per account, filled from your security emails, and a weekly backup of the database sent to your chat without secrets
+- One tip on connecting a network — turn on 2FA and keep the backup codes — and a weekly backup of the database sent to your chat without secrets
 
 ## Dependencies for SocialTracker Hosting
 
