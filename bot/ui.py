@@ -1568,7 +1568,7 @@ async def _outgoing_lines(db: Database, config: Config) -> list[str]:
     lines = []
     if config.site_ingest_url and config.site_ingest_token:
         lines.append(await outgoing.line(db, config, outgoing.SITE, outgoing.host(config.site_ingest_url)))
-        receipt = (await outgoing.state(db, outgoing.SITE)).get("receipt", {})
+        receipt = (await outgoing.state(db, outgoing.SITE, config)).get("receipt", {})
         if receipt.get("legacy"):
             lines.append(t("Сайт подтвердил доставку без разбивки по сетям."))
         for key, label in (("accepted", t("Приняты")), ("deferred", t("Ждут подтверждения")),

@@ -338,12 +338,14 @@ async def _deliveries(db: Database, config: Config, now: datetime) -> list[Row]:
             targets.append((outgoing.WATCHDOG, t("Сторож {who}").format(who=watchdog.name(address))))
     rows = []
     for target, what in targets:
-        state = await outgoing.state(db, target)
+        state = await outgoing.state(db, target, config)
         failed, landed = _at(state.get("fail_since")), _at(state.get("ok_at"))
         if failed:
             icon = WARNING if now - failed >= outgoing.ALERT_AFTER else UNCHECKED
             rows.append(Row(icon, t("{what} — сбой с {when}").format(
                 what=what, when=await _local(db, config, failed)), _DELIVERY_FIX[target]))
+        elif target == outgoing.SITE and (note := outgoing.site_note(state, now)):
+            rows.append(Row(UNCHECKED, f"{what} — {note}", _DELIVERY_FIX[target]))
         elif landed:
             icon = UNCHECKED if _late(landed, DAILY_LATE, now) else OK
             rows.append(Row(icon, f"{what} — {await _local(db, config, landed)}", _DELIVERY_FIX[target]))

@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "Пакет доставлен, сайт не подтвердил замеры по сетям": "Delivered, no per-network readings confirmed",
+    "Пакет доставлен, сайт пока не принял ни одного замера": "Delivered, no readings accepted yet",
+    "Сайт принял только часть замеров": "The site accepted only some readings",
+    "Доставка прошла, свежесть показателей не подтверждена": "Delivered, freshness not confirmed",
     "сайт не подтвердил сохранение показателей": "the site did not confirm saving the counts",
     "Сайт подтвердил доставку без разбивки по сетям.": "The site confirmed delivery without a per-network receipt.",
     "Приняты": "Accepted",

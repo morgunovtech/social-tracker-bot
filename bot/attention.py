@@ -115,7 +115,7 @@ async def _outgoing(db: Database, config: Config) -> list[Item]:
         targets.append(outgoing.TOFS if tofs_status.is_tofs_url(address) else outgoing.WATCHDOG)
     found = []
     for target in targets:
-        state = await outgoing.state(db, target)
+        state = await outgoing.state(db, target, config)
         try:
             since = parse_utc(state["fail_since"]) if state.get("fail_since") else None
         except ValueError:

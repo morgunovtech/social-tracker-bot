@@ -2,6 +2,10 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.33.1 — 2026-12-16
+
+Site delivery and fresh counts are reported separately. A partial, deferred or undated delivery no longer certifies fresh numbers. Changing the receiving URL starts a new delivery history. Existing receipts without a receiver identifier stay hidden until the next push.
+
 ## 1.33.0 — 2026-12-16
 
 Weekly comparisons require two distinct, recent enough readings. An incomplete comparison shows the measurement date. Each count in a site delivery carries its own time, source and freshness. Settings show the site's per-network receipt. Update the receiving site before the bot.

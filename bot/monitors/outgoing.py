@@ -15,6 +15,7 @@ while the monitor is off, so switching it on does not alert a stale failure.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
@@ -98,12 +99,22 @@ def error_code(error: BaseException) -> str:
     return "error"
 
 
-async def state(db: Database, target: str) -> dict:
+def _receiver(config: Config) -> str:
+    # The same host can serve several sites. Never persist a URL containing a secret.
+    return hashlib.sha256((config.site_ingest_url or "").encode()).hexdigest()
+
+
+async def state(db: Database, target: str, config: Config | None = None) -> dict:
     try:
         data = json.loads(await db.get_setting(_key(target)) or "{}")
     except ValueError:
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    if target == SITE and config is not None and data.get("receiver") != _receiver(config):
+        # Old, unscoped history cannot establish delivery to the configured URL.
+        return {}
+    return data
 
 
 def _when(raw: str | None) -> datetime | None:
@@ -113,6 +124,23 @@ def _when(raw: str | None) -> datetime | None:
         return None
 
 
+def site_note(current: dict, now: datetime) -> str:
+    """A successful handoff alone cannot certify fresh public counts."""
+    if current.get("fail_since") or not current.get("ok_at"):
+        return ""
+    receipt = current.get("receipt") or {}
+    if receipt.get("legacy") or not receipt:
+        return t("Пакет доставлен, сайт не подтвердил замеры по сетям")
+    if not receipt.get("accepted"):
+        return t("Пакет доставлен, сайт пока не принял ни одного замера")
+    if receipt.get("deferred") or receipt.get("missing"):
+        return t("Сайт принял только часть замеров")
+    until = _when(receipt.get("fresh_until"))
+    if not until or until <= now:
+        return t("Доставка прошла, свежесть показателей не подтверждена")
+    return ""
+
+
 async def record(bot: Bot | None, config: Config, db: Database, target: str, error: str | None, where: str = "",
                  *, receipt: dict | None = None) -> None:
     """One delivery to target: error None when it landed, else its code
@@ -120,26 +148,30 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
     day without a delivery once, and its end once."""
     spec = TARGETS[target]
     now = utcnow()
-    current = await state(db, target)
+    current = await state(db, target, config)
     on = await monitors.is_on(db, config, MONITOR_ID)
+    scope = {"receiver": _receiver(config)} if target == SITE else {}
     if error is None:
+        delivered = {"ok_at": now.isoformat(), "where": where, **scope}
+        if receipt:
+            delivered["receipt"] = receipt
         if current.get("alerted") and on and bot is not None:
             since = _when(current.get("fail_since"))
             how_long = humanize.lasted(since, _when(current.get("fail_last")), now, await notifier.owner_tz(db, config))
             try:
+                note = site_note(delivered, now) if target == SITE else ""
+                message = (f"{monitors.UNCHECKED} {where} · {note}" if note else
+                           humanize.recovery(t(spec.back).format(where=where), how_long, spec.verb))
                 await notifier.send(
-                    bot, config, db, humanize.recovery(t(spec.back).format(where=where), how_long, spec.verb),
+                    bot, config, db, message,
                     Priority.NORMAL, actions=(spec.screen,),
                 )
             except Exception:
                 logger.exception("Outgoing recovery notice failed")
-        delivered = {"ok_at": now.isoformat(), "where": where}
-        if receipt:
-            delivered["receipt"] = receipt
         await db.set_setting(_key(target), json.dumps(delivered))
         return
     since = _when(current.get("fail_since")) or now
-    current.update({"fail_since": since.isoformat(), "fail_last": now.isoformat(), "error": error, "where": where})
+    current.update({**scope, "fail_since": since.isoformat(), "fail_last": now.isoformat(), "error": error, "where": where})
     if not current.get("alerted") and on and bot is not None and now - since >= ALERT_AFTER:
         last_ok = _when(current.get("ok_at"))
         tz = await notifier.owner_tz(db, config)
@@ -170,7 +202,7 @@ def _local(at: datetime, tz) -> str:
 async def line(db: Database, config: Config, target: str, where: str = "") -> str:
     """One line for ⚙️ Настройки: when it last landed, or since when it does not."""
     spec = TARGETS[target]
-    current = await state(db, target)
+    current = await state(db, target, config)
     tz = await notifier.owner_tz(db, config)
     what = t(spec.what) + (f" ({where})" if where else "")
     ok_at, since = _when(current.get("ok_at")), _when(current.get("fail_since"))
@@ -181,5 +213,7 @@ async def line(db: Database, config: Config, target: str, where: str = "") -> st
             icon=icon, what=what, since=_local(since, tz), reason=reason(current.get("error") or "error"), last=last,
         )
     if ok_at is not None:
+        if target == SITE and (note := site_note(current, utcnow())):
+            return f"{monitors.UNCHECKED} {what} · {_local(ok_at, tz)} · {note}"
         return t("{icon} {what}: последняя удачная {when}").format(icon=monitors.OK, what=what, when=_local(ok_at, tz))
     return t("{icon} {what}: ещё не отправлялись").format(icon=monitors.PENDING, what=what)

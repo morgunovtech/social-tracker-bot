@@ -242,7 +242,8 @@ async def test_the_bot_section_says_what_works_in_words(db, config, insert):
     with_site = dataclasses.replace(config, site_ingest_url="https://s.example/api", site_ingest_token="t")
     await db.set_setting("watchdog_url", "https://hc-ping.com/1b2c3d4e-5f60-7182")
     await db.set_setting("watchdog_last", json.dumps({"at": utcnow().isoformat(), "error": None}))
-    await outgoing.record(None, with_site, db, outgoing.SITE, None)
+    await outgoing.record(None, with_site, db, outgoing.SITE, None,
+                          receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
     assert _section(await summary.build(db, with_site), "🤖 Как я работал") == [
         "<b>🤖 Как я работал</b>", "✅ Собирал данные каждый день", "✅ Если я остановлюсь, healthchecks.io напишет",
         "✅ Число подписчиков на сайте обновляется"]

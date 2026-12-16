@@ -981,3 +981,33 @@ async def test_restore_can_pause_examples_between_read_and_write(db, tmp_path, m
     await replies.set_voice_enabled(db, True)
     await replies.remember_voice(db, [("new", "allowed")])
     assert await replies.voice(db) == [{"comment": "new", "reply": "allowed"}]
+
+
+async def test_restoring_pause_after_live_reply_survives_restart_and_chat_backup(db, tmp_path):
+    paused = type(db)(str(tmp_path / "paused-owner.db"))
+    await paused.init()
+    await replies.set_voice_enabled(paused, False)
+    await replies.remember_voice(db, [("live question", "live reply")])
+    await db.restore_from(paused._db_path)
+    await db.init()
+    await replies.remember_voice(db, [("another question", "another reply")])
+    assert not await replies.voice(db)
+    backup = str(tmp_path / "export.db")
+    await db.snapshot_without_secrets(backup)
+    with sqlite3.connect(backup) as conn:
+        assert conn.execute("SELECT value FROM settings WHERE key = ?", (replies.VOICE_KEY,)).fetchone() == ("off",)
+    await replies.set_voice_enabled(db, True)
+    await replies.remember_voice(db, [("new", "allowed")])
+    assert await replies.voice(db) == [{"comment": "new", "reply": "allowed"}]
+
+
+async def test_late_reminder_only_marks_the_still_waiting_comment(db):
+    for item in ("closed", "waiting"):
+        await db.add_awaiting("youtube", item, utcnow() - timedelta(hours=9), text="sample")
+    selected = await db.awaiting()
+    await db.resolve_awaiting("youtube", "closed")
+    await db.mark_reminded([r["id"] for r in selected])
+    with sqlite3.connect(db._db_path) as conn:
+        assert dict(conn.execute("SELECT item_id, reminded_at IS NOT NULL FROM awaiting_replies")) == {
+            "closed": 0, "waiting": 1,
+        }

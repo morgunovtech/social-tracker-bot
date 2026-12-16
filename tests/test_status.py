@@ -88,7 +88,8 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
     insert("telegram", 1000, 0)
     cfg = dataclasses.replace(config, site_ingest_url="https://s.example/api", site_ingest_token="t",
                               security_mail_url="https://mail.example", security_mail_token="s")
-    await outgoing.record(None, cfg, db, outgoing.SITE, None)
+    await outgoing.record(None, cfg, db, outgoing.SITE, None,
+                          receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
     await db.set_setting(mail.POLLED_KEY, utcnow().isoformat())
     found = await status.sections(db, cfg)
     rows = [row.line for row in found["Проверки"]]
@@ -97,7 +98,8 @@ async def test_deliveries_and_the_mail_worker(db, config, insert):
     assert any(re.fullmatch(f"✅ Письма безопасности — воркер {hhmm}", line) for line in rows)
 
     # A day without a delivery is 🟠; a worker silent for six polls is 🔴.
-    state = {"fail_since": (utcnow() - timedelta(days=2)).isoformat(), "error": "rejected:401"}
+    state = {"receiver": outgoing._receiver(cfg), "fail_since": (utcnow() - timedelta(days=2)).isoformat(),
+             "error": "rejected:401"}
     await db.set_setting(outgoing._key(outgoing.SITE), json.dumps(state))
     await db.set_setting("mail_fail_streak", str(mail.UNREACHABLE_AFTER))
     rows = [row.line for row in (await status.sections(db, cfg))["Проверки"]]
