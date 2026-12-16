@@ -418,6 +418,13 @@ class Database:
                     """,
                     [*skip, REPLY_VOICE, VOICE_OFF],
                 )
+                # The owner's pause in the backup wins over examples this instance
+                # collected before the restore: a privacy choice is not a conflict.
+                await db.execute(
+                    "UPDATE settings SET value = ? WHERE key = ? AND value != ? "
+                    "AND EXISTS (SELECT 1 FROM backup.settings WHERE key = ? AND value = ?)",
+                    (VOICE_OFF, REPLY_VOICE, VOICE_OFF, REPLY_VOICE, VOICE_OFF),
+                )
                 # Backups made before the security log existed have no such table.
                 if await _scalar(
                     db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'security_events'"
@@ -811,7 +818,9 @@ class Database:
     async def mark_reminded(self, ids: list[int]) -> None:
         if ids:
             await self._run(
-                f"UPDATE awaiting_replies SET reminded_at = ? WHERE id IN ({','.join('?' * len(ids))})",
+                # A comment closed while the reminder was being sent stays scrubbed.
+                f"UPDATE awaiting_replies SET reminded_at = ? WHERE status = 'waiting' "
+                f"AND id IN ({','.join('?' * len(ids))})",
                 (utc_stamp(utcnow()), *ids),
             )
 

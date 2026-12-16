@@ -6,7 +6,7 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 
 Weekly comparisons require two distinct, recent enough readings. An incomplete comparison shows the measurement date. Each count in a site delivery carries its own time, source and freshness. Settings show the site's per-network receipt. Update the receiving site before the bot.
 
-Closing a waiting comment clears its content, context and link. You can delete draft examples and pause saving them in Unanswered. New chat backups omit examples, and restoring an older backup skips them.
+Closing a waiting comment clears its content, context and link. You can delete draft examples and pause saving them in Unanswered. New chat backups omit examples, and restoring an older backup skips them. Restoring a backup in which saving was paused pauses it here too and deletes examples collected before the restore.
 
 ## 1.32.3 — 2026-12-15
 

@@ -619,6 +619,27 @@ async def test_github_down_keeps_the_list(gh, config, db):
     assert len(await db.awaiting()) == 1
 
 
+async def test_restored_pause_wins_over_examples_collected_before_it(db, tmp_path):
+    paused = type(db)(str(tmp_path / "paused.db"))
+    await paused.init()
+    await replies.set_voice_enabled(paused, False)
+    await replies.remember_voice(db, [("question", "answer")])   # a fresh instance collected first
+    assert await replies.voice(db)
+    await db.restore_from(paused._db_path)
+    assert await db.get_setting(replies.VOICE_KEY) == replies.VOICE_OFF
+    await replies.remember_voice(db, [("q", "a")])
+    assert await replies.voice(db) == []
+
+
+async def test_a_comment_closed_during_the_reminder_stays_unmarked(db):
+    await db.add_awaiting("youtube", "late", utcnow() - timedelta(hours=9), text="x")
+    row = (await db.awaiting())[0]
+    await db.resolve_all_awaiting(row["id"])
+    await db.mark_reminded([row["id"]])
+    with sqlite3.connect(db._db_path) as conn:
+        assert conn.execute("SELECT reminded_at FROM awaiting_replies").fetchone()[0] is None
+
+
 # --- the daily reminder ------------------------------------------------------
 
 async def test_one_reminder_a_day_for_what_crossed_8_hours(bot, config, db):
