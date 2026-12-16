@@ -1042,3 +1042,13 @@ async def test_active_backup_cannot_resume_a_live_pause(db, tmp_path):
     await db.init()
     assert await replies.voice_paused(db)
     assert not await replies.voice(db)
+
+
+async def test_resume_in_1330_survives_reupgrade_without_resetting_the_new_examples(db):
+    await replies.set_voice_enabled(db, False)
+    # 1.33.0's explicit Resume on the same volume, then an ordinary answer.
+    await db.set_setting(replies.VOICE_KEY, "[]")
+    await db.set_setting(replies.VOICE_KEY, '[{"comment":"later","reply":"answer"}]')
+    await db.init()
+    assert not await replies.voice_paused(db)
+    assert await replies.voice(db) == [{"comment": "later", "reply": "answer"}]

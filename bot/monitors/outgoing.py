@@ -15,7 +15,7 @@ while the monitor is off, so switching it on does not alert a stale failure.
 
 from __future__ import annotations
 
-import hashlib
+import hmac
 import json
 import logging
 from dataclasses import dataclass
@@ -101,7 +101,10 @@ def error_code(error: BaseException) -> str:
 
 def _receiver(config: Config) -> str:
     # The same host can serve several sites. Never persist a URL containing a secret.
-    return hashlib.sha256((config.site_ingest_url or "").encode()).hexdigest()
+    # Older releases can still export this row on rollback. A keyed digest
+    # keeps the URL opaque to a backup reader even in that case.
+    value = b"site-receiver-v1:" + (config.site_ingest_url or "").encode()
+    return hmac.digest(config.bot_token.encode(), value, "sha256").hex()
 
 
 async def state(db: Database, target: str, config: Config | None = None) -> dict:
@@ -175,7 +178,7 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
                 if note:
                     message = f"{monitors.UNCHECKED} {where} · {note}"
                 elif current.get("legacy_alert") and not current.get("alerted"):
-                    message = t("✅ После прежнего предупреждения {where} подтвердил новую доставку").format(where=where)
+                    message = t("{where} подтвердил новую доставку. Статус прежнего адреса неизвестен.").format(where=where)
                 else:
                     since = _when(current.get("fail_since"))
                     how_long = humanize.lasted(since, _when(current.get("fail_last")), now,
@@ -191,7 +194,8 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
         return
     since = _when(current.get("fail_since")) or now
     current.update({**scope, "fail_since": since.isoformat(), "fail_last": now.isoformat(), "error": error, "where": where})
-    if not current.get("alerted") and on and bot is not None and now - since >= ALERT_AFTER:
+    warned = current.get("alerted") or current.get("legacy_alert")
+    if not warned and on and bot is not None and now - since >= ALERT_AFTER:
         last_ok = _when(current.get("ok_at"))
         tz = await notifier.owner_tz(db, config)
         head = t(spec.down).format(

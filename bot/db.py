@@ -194,6 +194,18 @@ _PAUSE_EXAMPLES = """
 """
 _PAUSE_VALUES = (REPLY_PAUSE, VOICE_OFF, REPLY_VOICE, VOICE_OFF)
 
+# On a shared volume, 1.33.0 resumes only by changing the off marker to an
+# empty JSON list. Honor that explicit action even if we upgrade again later.
+# Deletion or any ordinary sample write must never lift the pause.
+_LEGACY_RESUME = """
+CREATE TRIGGER IF NOT EXISTS reply_examples_legacy_resume
+AFTER UPDATE OF value ON settings
+WHEN OLD.key = 'replies_voice' AND OLD.value = 'off' AND NEW.value = '[]'
+BEGIN
+    DELETE FROM settings WHERE key = 'replies_voice_paused' AND value = 'off';
+END
+"""
+
 
 async def _honor_reply_pause(db: aiosqlite.Connection, *, restoring: bool = False) -> None:
     """A pause on either side of the merge takes priority over collected examples."""
@@ -364,6 +376,7 @@ class Database:
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
             await db.execute(_CREATE_AWAITING)
+            await db.execute(_LEGACY_RESUME)
             await _honor_reply_pause(db)
             await _scrub_closed(db)
             await db.commit()

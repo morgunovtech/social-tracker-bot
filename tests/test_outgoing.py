@@ -208,6 +208,10 @@ async def test_receiver_history_is_local_and_change_survives_restart_without_a_p
     copy = tmp_path / "chat.db"
     await db.snapshot_without_secrets(str(copy))
     assert outgoing._receiver(old).encode() not in copy.read_bytes()
+    # Older backup writers could copy this row. A different bot cannot use
+    # its digest to verify a guessed address without the installation key.
+    assert outgoing._receiver(dataclasses.replace(old, bot_token="different")) != outgoing._receiver(old)
+    assert old.bot_token not in await db.get_setting(outgoing._key(SITE))
     restored = type(db)(str(tmp_path / "restored.db"))
     await restored.init()
     await restored.restore_from(db._db_path)
@@ -225,7 +229,11 @@ async def test_upgrade_closes_only_an_existing_same_host_alert_without_inventing
     await outgoing.bind_site(db, cfg)
     await record(bot, cfg, db, SITE, "timeout", "example.test")
     assert "receipt" not in await outgoing.state(db, SITE, cfg)
+    await _age(db, SITE, ALERT_AFTER)
+    await record(bot, cfg, db, SITE, "timeout", "example.test")
+    assert not bot.messages
     for _ in range(2):
         await record(bot, cfg, db, SITE, None, "example.test",
                      receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
     assert len(bot.messages) == 1 and "подтвердил новую доставку" in bot.messages[0]
+    assert "Статус прежнего адреса неизвестен" in bot.messages[0]
