@@ -16,6 +16,10 @@ IMAGE = "image"      # avatar: an opaque id, only "changed" is reported
 ADMINS = "admins"    # JSON list of {"id", "name", "status"}
 COUNT = "count"      # number of posts/videos: only a sharp drop is reported
 STATE = "state"      # a state the bot names in its own words («есть» / «нет»): old → new, translated
+# The account itself, read with the owner's token (GitHub): only a change toward a hijack is reported.
+KEYS = "keys"        # JSON {key id: title}: a key added
+EMAILS = "emails"    # JSON {address: primary}: an address added, the primary one changed
+TWO_FA = "two_fa"    # "on" / "off": turned off
 
 
 @dataclass

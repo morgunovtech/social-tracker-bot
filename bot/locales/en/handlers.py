@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "Этого события уже нет в журнале": "This event is no longer in the log",
+    "✅ Отмечено: это ты": "✅ Marked: it was you",
+    "✅ Отмечено: это ты. Такое же событие этого аккаунта ближайшие сутки пришлю без звука.":
+        "✅ Marked: it was you. The same event of this account comes without sound for the next day.",
     "Сбор примеров включён.": "Saving reply examples again.",
     "Примеры удалены. Сбор остановлен.": "Examples deleted. Saving paused.",
     # bot/handlers.py

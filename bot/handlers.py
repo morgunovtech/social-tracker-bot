@@ -31,6 +31,7 @@ from bot import callbacks as cb
 from bot import (
     classifier,
     connections,
+    hijack,
     linkcheck,
     mailbox,
     monitors,
@@ -1436,6 +1437,32 @@ def _parts(text: str, limit: int) -> list[str]:
     return [*parts, text] if text else parts
 
 
+async def _cb_mine(press: _Press, context, args: list[str]) -> None:
+    """me:<signal id> — «✅ Это я» under a security 🔴: the sign is the owner's.
+    The alert says so under its text and loses the button; the same sign of
+    the account comes silent for a day (bot/hijack.py)."""
+    _, db = _deps(context)
+    row = await hijack.label_mine(db, int(args[0])) if args and args[0].isdigit() else None
+    if row is None:
+        await press.answer(t("Этого события уже нет в журнале"))
+        return
+    await press.answer(t("✅ Отмечено: это ты"))
+    message = getattr(press.query, "message", None)
+    if message is None:
+        return
+    markup = message.reply_markup
+    if markup is not None:
+        rows = [r for r in markup.inline_keyboard if not any((b.callback_data or "").startswith(f"{cb.MINE}:") for b in r)]
+        markup = InlineKeyboardMarkup(rows) if rows else None
+    note = t("✅ Отмечено: это ты. Такое же событие этого аккаунта ближайшие сутки пришлю без звука.")
+    text = message.text
+    with contextlib.suppress(TelegramError):
+        if text and len(text) + len(note) + 2 <= 4096:
+            await _safe_edit(press.query, f"{text}\n\n{note}", reply_markup=markup, link_preview_options=NO_PREVIEW)
+        else:
+            await press.query.edit_message_reply_markup(reply_markup=markup)
+
+
 async def _cb_mute(press: _Press, context, args: list[str]) -> None:
     """mute — the «🔕 Помолчать…» picker; mute:<1h|4h|8h|1d> | mute:off — a
     toast; under an alert the alert stays; with :home — pressed on the home
@@ -1511,6 +1538,7 @@ _ROUTES: dict[str, Route] = {
     cb.OPEN: _cb_open,
     cb.DIGEST: _cb_digest,
     cb.MORE: _cb_more,
+    cb.MINE: _cb_mine,
     cb.MUTE: _cb_mute,
     cb.BACKUP: _cb_backup,
     cb.RESTORE: _cb_restore,

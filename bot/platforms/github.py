@@ -7,17 +7,25 @@ Everything here is public: the REST API answers without a token, 60 requests
 an hour per address (GITHUB_TOKEN lifts it to 5000; the bot asks about a
 dozen an hour together with bot/updates.py). The achievements have no API:
 they are read from the profile page, once a day.
+
+With the owner's own token (GITHUB_TOKEN of the watched login) the profile
+check also reads the account itself — its SSH keys, its email addresses
+and whether two-factor is on — the three things a hijacker changes first
+to stay in. Each needs its own scope (ACCOUNT_SCOPES); what the token cannot
+read is left out, never read as «nothing there». A token of another login
+reads nothing of the account.
 """
 
 from __future__ import annotations
 
 import html
+import json
 import logging
 import re
 
 import aiohttp
 
-from bot.platforms.base import COUNT, TEXT, Context, Platform, Snapshot
+from bot.platforms.base import COUNT, EMAILS, KEYS, TEXT, TWO_FA, Context, Platform, Snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +35,7 @@ WEB = "https://github.com"
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
 # Repositories read in pages of 100; an account with more than this many pages is not read.
 MAX_PAGES = 5
+PER_PAGE = 100     # GitHub's largest page
 
 # A badge on the profile page: <a href="/login?achievement=pull-shark&amp;tab=achievements" …>
 # <img … alt="Achievement: Pull Shark" …><span … achievement-tier-label …>x3</span></a>.
@@ -49,6 +58,70 @@ async def api(session: aiohttp.ClientSession, config, path: str, **params):
     except Exception as e:
         logger.warning("GitHub %s: %s", path, type(e).__name__)
     return None
+
+
+# The account fields and the classic token scope each needs (fine-grained: the
+# user permissions «Git SSH keys», «Email addresses» — read; two-factor is in
+# GET /user only for a classic token with read:user, docs.github.com/rest/users).
+ACCOUNT_SCOPES = {"ssh_keys": "read:public_key", "emails": "user:email", "two_factor": "read:user"}
+# Which of them the last check could read: «🩺» and 🔌 say what is watched.
+ACCOUNT_READ_KEY = "github_account_read"
+
+
+async def _private(session: aiohttp.ClientSession, config, path: str, page: int = 1):
+    """GitHub REST with the owner's token: the JSON, or None — not answered,
+    or the token lacks the scope (403/404 then, every check: not worth a warning)."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "social-tracker-bot",
+               "Authorization": f"Bearer {config.github_token}"}
+    params = {"per_page": str(PER_PAGE), "page": str(page)}
+    try:
+        async with session.get(API + path, params=params, headers=headers, timeout=_TIMEOUT) as resp:
+            if resp.status == 200:
+                return await resp.json()
+            logger.info("GitHub %s with the token: HTTP %d", path, resp.status)
+    except Exception as e:
+        logger.warning("GitHub %s: %s", path, type(e).__name__)
+    return None
+
+
+async def _private_list(session: aiohttp.ClientSession, config, path: str) -> list | None:
+    """Every page of a list read with the owner's token; None when a page did
+    not come or the list is longer than MAX_PAGES — an unknown, never a
+    shorter list (a key past the first page is a key all the same)."""
+    found: list = []
+    for page in range(1, MAX_PAGES + 1):
+        data = await _private(session, config, path, page)
+        if not isinstance(data, list):
+            return None
+        found += data
+        if len(data) < PER_PAGE:
+            return found
+    return None
+
+
+async def account(session: aiohttp.ClientSession, config) -> dict[str, str]:
+    """The account fields the owner's token reads (ACCOUNT_SCOPES), as the
+    profile check keeps them: ssh_keys {id: title}, emails {address: primary},
+    two_factor on/off. Empty without a token or for a token of another login."""
+    if not config.github_token or not config.github_username:
+        return {}
+    me = await _private(session, config, "/user")
+    if not isinstance(me, dict) or str(me.get("login", "")).lower() != config.github_username.lower():
+        return {}
+    fields: dict[str, str] = {}
+    if isinstance(me.get("two_factor_authentication"), bool):
+        fields["two_factor"] = "on" if me["two_factor_authentication"] else "off"
+    keys = await _private_list(session, config, "/user/keys")
+    if isinstance(keys, list):
+        fields["ssh_keys"] = json.dumps(
+            {str(k["id"]): str(k.get("title") or "") for k in keys if isinstance(k, dict) and "id" in k},
+            ensure_ascii=False, sort_keys=True)
+    emails = await _private_list(session, config, "/user/emails")
+    if isinstance(emails, list):
+        fields["emails"] = json.dumps(
+            {str(e["email"]).lower(): bool(e.get("primary")) for e in emails if isinstance(e, dict) and e.get("email")},
+            ensure_ascii=False, sort_keys=True)
+    return fields
 
 
 async def user(session: aiohttp.ClientSession, config, login: str) -> dict | None:
@@ -117,6 +190,10 @@ class GitHub(Platform):
         "bio": ("описание профиля", TEXT),
         "blog": ("ссылка в профиле", TEXT),
         "repos": ("публичные репозитории", COUNT),
+        # The account itself, only with the owner's token (account()).
+        "ssh_keys": ("SSH-ключи", KEYS),
+        "emails": ("почта аккаунта", EMAILS),
+        "two_factor": ("двухфакторная защита", TWO_FA),
     }
 
     def enabled(self, config) -> bool:
@@ -140,4 +217,6 @@ class GitHub(Platform):
         fields = {"name": found.get("name") or "", "bio": found.get("bio") or "", "blog": found.get("blog") or ""}
         if isinstance(found.get("public_repos"), int):    # left out: unknown, not «all gone»
             fields["repos"] = str(found["public_repos"])
-        return fields
+        private = await account(ctx.session, ctx.config)
+        await ctx.db.set_setting(ACCOUNT_READ_KEY, ",".join(name for name in ACCOUNT_SCOPES if name in private))
+        return {**fields, **private}

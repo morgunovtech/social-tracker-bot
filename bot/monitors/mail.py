@@ -25,12 +25,12 @@ from datetime import datetime, timedelta
 import aiohttp
 from telegram import Bot
 
-from bot import humanize, notifier
+from bot import hijack, humanize, notifier
 from bot.callbacks import SECURITY
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import HIJACK, defang, level_icon
+from bot.monitors import defang, level_icon
 from bot.notifier import Priority
 
 logger = logging.getLogger(__name__)
@@ -78,12 +78,9 @@ SENDERS: tuple[tuple[str, str, str | None], ...] = (
     ("yandex.ru", "Yandex", None),
 )
 
-RECOVERY = {
-    "Google": "https://g.co/recover",
-    "YouTube": "https://g.co/recover",
-    "Instagram": "https://www.instagram.com/hacked/",
-    "Facebook": "https://www.facebook.com/hacked",
-}
+# A strong sign alone: «🔴 GitHub: пароль изменён — это ты?»; a hijack —
+# two signs within bot/hijack.WINDOW — has the headline bot/hijack.py builds.
+MAIL_ASK = "{icon} {network}: {title} — {ask}"
 
 GMAIL_FORWARDING = "forwarding-noreply@google.com"
 FORWARDING_HEAD = "📬 Gmail просит подтвердить пересылку писем на адрес бота."
@@ -120,7 +117,9 @@ BREACH = Kind(
 KINDS: tuple[Kind, ...] = (
     BREACH,
     Kind(
-        "password_reset", "critical", "запрошен сброс пароля",
+        # Weak since 1.37.0: the password is still the owner's; with a second
+        # sign of the account within hours it is a hijack (bot/hijack.py).
+        "password_reset", "warning", "запрошен сброс пароля",
         "Кто-то попросил сбросить пароль аккаунта.",
         "ты сам; если нет — кто-то знает твою почту или логин и пробует войти",
         "Если сброс запросил кто-то другой — значит, пробуют войти. Пароль цел, проверь, что 2FA включена.",
@@ -348,9 +347,33 @@ def _sender_domain(mail: Mail) -> str:
     return defang(mail.sender.rsplit("@", 1)[-1].strip(" <>").lower()) or "?"
 
 
-def headline(mail: Mail) -> humanize.Phrase:
+# Mail kinds that are no sign of this account being taken: a breach is
+# someone else's site (bot/monitors/leaks.py does the same by the API).
+NOT_SIGNS = frozenset({BREACH.id})
+# Kinds whose own advice stays first under a 🔴: what to remove is specific.
+OWN_STEPS = frozenset({"new_owner"})
+
+
+def signal_of(mail: Mail, kind: Kind | None = None) -> hijack.Signal | None:
+    """The hijack sign a mail is (bot/hijack.py), or None: no kind, a breach,
+    Gmail's forwarding confirmation."""
+    kind = kind or kind_of(mail)
+    if kind is None or kind.id in NOT_SIGNS or mail.sender.lower() == GMAIL_FORWARDING:
+        return None
+    network, platform_id = sender_of(mail)
+    return hijack.Signal(platform_id or network, network, kind.id, kind.level == "critical",
+                         humanize.phrase(kind.title))
+
+
+def _alone(kind: Kind) -> hijack.Verdict:
+    """The verdict of a sign with nothing before it: a strong one asks."""
+    return hijack.Verdict(hijack.ASK if kind.level == "critical" else hijack.WARNING)
+
+
+def headline(mail: Mail, verdict: hijack.Verdict | None = None) -> humanize.Phrase:
     """The first line of the mail's alert before translation — what the
-    security log keeps (bot/security_log.py)."""
+    security log keeps (bot/security_log.py). verdict — what bot/hijack.py
+    decided; without it, the sign as if alone."""
     if mail.sender.lower() == GMAIL_FORWARDING:
         return humanize.phrase(FORWARDING_HEAD)
     network, _ = sender_of(mail)
@@ -358,34 +381,49 @@ def headline(mail: Mail) -> humanize.Phrase:
     if kind is None:
         return humanize.phrase("ℹ️ Письмо без признаков тревоги: {network} — «{subject}»", network=network,
                                subject=_subject(mail.subject))
-    # A hijack sign says so in its headline; the icon alone is only «act now».
-    if kind.level == "critical":
-        return humanize.phrase("{icon} {network}: {hijack} — {title}", icon=level_icon(kind.level), network=network,
-                               hijack=humanize.phrase(HIJACK), title=humanize.phrase(kind.title))
-    return humanize.phrase("{icon} {network}: {title}", icon=level_icon(kind.level), network=network,
+    verdict = verdict or _alone(kind)
+    signal = signal_of(mail, kind)
+    if verdict.level == hijack.HIJACK and signal is not None:
+        return hijack.hijack_headline(signal, verdict)
+    # One strong sign rings and asks; «похоже на взлом» is only for signs that add up.
+    if verdict.level == hijack.ASK:
+        return humanize.phrase(MAIL_ASK, icon=level_icon("critical"), network=network,
+                               title=humanize.phrase(kind.title), ask=humanize.phrase(hijack.ASK_WORDS))
+    return humanize.phrase("{icon} {network}: {title}", icon=level_icon("warning"), network=network,
                            title=humanize.phrase(kind.title))
 
 
-def describe(mail: Mail) -> tuple[str, Kind | None, str, str | None]:
+def describe(mail: Mail, verdict: hijack.Verdict | None = None) -> tuple[str, Kind | None, str, str | None]:
     """(alert text, kind, network, connector id) for one mail: the headline
-    and the quoted subject, what it means, what it usually is, what to do
-    (with the network's recovery page for a hijack sign), the sender last."""
+    and the quoted subject, what it means, what it usually is, what to do,
+    the sender last. Under a 🔴 «what to do» is the account's recovery page
+    and its steps (bot/hijack.py); a 🟠 keeps the kind's own advice."""
     if mail.sender.lower() == GMAIL_FORWARDING:
         return _forwarding_notice(mail), None, "Gmail", None
     network, platform_id = sender_of(mail)
     kind = kind_of(mail)
-    head = humanize.render(headline(mail))
+    head = humanize.render(headline(mail, verdict))
     if kind is None:
         return head, None, network, platform_id
-    subject = _snippet(mail.subject)
-    steps = [kind.advice]
-    if kind.level == "critical" and network in RECOVERY:
-        steps.append(t("Восстановление доступа: {url}").format(url=RECOVERY[network]))
-    text = humanize.alert(
-        [head, t("«{subject}»").format(subject=subject)],
-        humanize.Explanation(kind.meaning, kind.cause, tuple(steps)),
-        t("письмо от {domain}").format(domain=_sender_domain(mail)),
-    )
+    verdict = verdict or _alone(kind)
+    subject = t("«{subject}»").format(subject=_snippet(mail.subject))
+    sender = t("письмо от {domain}").format(domain=_sender_domain(mail))
+    signal = signal_of(mail, kind)
+    account = signal.account if signal else network
+    if verdict.level == hijack.HIJACK and signal is not None:
+        text = humanize.alert([head, subject], hijack.hijack_explanation(signal, verdict), sender,
+                              todo=t("Что делать сейчас:"))
+    elif verdict.level == hijack.ASK:
+        steps = hijack.recovery(account)
+        if kind.id in OWN_STEPS:
+            steps = (t(kind.advice), *steps)
+        text = humanize.alert([head, subject], humanize.Explanation(t(kind.meaning), t(kind.cause), steps), sender,
+                              todo=hijack.todo_header())
+    else:
+        # A sign quieted by «✅ Это я» says why under the subject: the technical line stays last.
+        note = [hijack.mine_note(verdict.mine)] if verdict.mine else []
+        text = humanize.alert([head, subject, *note],
+                              humanize.Explanation(kind.meaning, kind.cause, (kind.advice,)), sender)
     return text, kind, network, platform_id
 
 
@@ -538,23 +576,34 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         if await db.has_event(uid):
             handled.add(mail.id)
             continue
-        text, kind, network, platform_id = describe(mail)
-        # A critical kind (a changed password, a new key) rings through quiet hours
-        # and a mute; a new sign-in, a login code or an unrecognised mail waits for the digest.
-        priority = Priority.CRITICAL if kind is not None and kind.level == "critical" else Priority.NORMAL
+        # A sign is kept with its time before the alert goes out: the next mail
+        # of the account adds up with it (bot/hijack.py). A retried send finds its row by uid
+        # and gives it this attempt's verdict, so the button labels what this alert says.
+        signal = signal_of(mail)
+        verdict, mine = None, None
+        if signal is not None:
+            verdict = await hijack.decide(db, signal, uid)
+            mine = (await hijack.record(db, uid, signal, verdict))["id"]
+        text, kind, network, platform_id = describe(mail, verdict)
+        # A hijack or a strong sign (a changed password, a new key) rings through quiet
+        # hours and a mute, with «✅ Это я»; a weak one or an unrecognised mail waits for the digest.
+        loud = verdict is not None and verdict.level != hijack.WARNING
+        priority = Priority.CRITICAL if loud else Priority.NORMAL
         try:
             if not await notifier.send(bot, config, db, text, priority, no_preview=True,
-                                       actions=(SECURITY,), monitor="mail"):
+                                       actions=(SECURITY,), monitor="mail", mine=mine if loud else None):
                 continue
         except Exception:
             logger.exception("Mail alert send failed — will retry on the next poll")
             continue
         sent += 1
         handled.add(mail.id)
+        if loud:
+            await db.mark_signal_shown(mine)
         # Every handled mail is logged, so none is alerted twice; "info" ones
         # (unrecognized, Gmail's confirmation) stay out of the events of 🛡 Безопасность.
         # The log keeps the headline before translation (bot/security_log.py).
-        await db.add_event(uid, network, kind.id if kind else "info", humanize.dump(headline(mail)))
+        await db.add_event(uid, network, kind.id if kind else "info", humanize.dump(headline(mail, verdict)))
     return sent, handled
 
 

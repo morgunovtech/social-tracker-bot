@@ -263,7 +263,9 @@ async def test_profile_monitor_watches_instagram(graph, config, db):
         graph["user"]["media_count"] = 10
         assert await profile.check(bot, config, db, session) == 1
     alert = bot.messages[-1]
-    assert "🔴 Instagram: похоже на взлом — описание профиля" in alert and "hxxps://evil[.]example" in alert
+    # A link and a drop in one check are one sign («профиль»): it asks, it is no hijack alone.
+    assert "🔴 Instagram: описание профиля — «о себе» → «crypto giveaway hxxps://evil[.]example», это ты?" in alert
+    assert "похоже на взлом" not in alert and "Центр аккаунтов" in alert
     assert "🔴 Instagram: публикаций — было 56, стало 10 (−46), это ты?" in alert
 
 

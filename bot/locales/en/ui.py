@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "✅ Это я": "✅ It was me",
     "Снова сохранять примеры": "Resume saving examples",
     "Удалить примеры ответов": "Delete reply examples",
     "Удалить и остановить сбор": "Delete and stop saving",
@@ -653,10 +654,10 @@ STRINGS: dict[str, str] = {
         "While everything is fine, I stay quiet. I report a problem right away and send «🧾 Weekly summary» on schedule. Everything is set with buttons.",
     "<b>Что звонит, а что ждёт</b>":
         "<b>What rings and what waits</b>",
-    "🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — новый админ или владелец, ссылка в описании, смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец сайта в Search Console; пропали видео, публикации или репозитории; профиль не читается; проверка писем молчит; комментарий, за который блокируют группу.":
-        "🔴 rings at once, even at night and during «🔕 Mute»: looks like a hijack — a new admin or owner, a link in the description, a changed password, email, phone or 2FA, a new key, token or app, a new site owner in Search Console; videos, posts or repositories gone; the profile cannot be read; the email check is silent; a comment that gets a group blocked.",
-    "🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, смена названия, описания без ссылки или аватарки, удалён админ, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без ответа дольше 8 ч.":
-        "🟠 silent, and at night it waits for the digest: a new sign-in, a changed name, description without a link or avatar, an admin removed, a drop in followers, an expired cookie or token, collection failures, comments unanswered for over 8 h.",
+    "🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — два признака угона одного аккаунта за 6 ч или новый владелец канала; «это ты?» с кнопкой «✅ Это я» — новый админ, ссылка в описании, смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец сайта в Search Console; пропали видео, публикации или репозитории; профиль не читается; проверка писем молчит; комментарий, за который блокируют группу.":
+        "🔴 rings at once, even at night and during «🔕 Mute»: looks like a hijack — two hijack signs of one account within 6 h or a new channel owner; «was it you?» with a «✅ It was me» button — a new admin, a link in the description, a changed password, email, phone or 2FA, a new key, token or app, a new site owner in Search Console; videos, posts or repositories gone; the profile cannot be read; the email check is silent; a comment that gets a group blocked.",
+    "🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, запрос сброса пароля, смена названия, описания без ссылки или аватарки, удалён админ, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без ответа дольше 8 ч.":
+        "🟠 silent, and at night it waits for the digest: a new sign-in, a password reset request, a changed name, description without a link or avatar, an admin removed, a drop in followers, an expired cookie or token, collection failures, comments unanswered for over 8 h.",
     "Тихие часы — ⚙️ Настройки → 🔔 Когда писать; «⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
         "Quiet hours — ⚙️ Settings → 🔔 When to write; «⚙️ Stop sending these» under an alert switches such notifications off.",
     "• Каждый день собираю подписчиков подключённых сетей; «📈 За 30 дней» под итогами недели — график и таблица.":

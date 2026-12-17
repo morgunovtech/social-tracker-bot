@@ -221,11 +221,13 @@ async def deferred(db: Database, config: Config, priority: Priority) -> bool:
     return held(priority, await mute_until(db) is not None, await in_quiet_hours(db, config))
 
 
-def _actions(priority: Priority, actions: Iterable[str], monitor: str | None, html: bool = False) -> dict:
+def _actions(priority: Priority, actions: Iterable[str], monitor: str | None, html: bool = False,
+             mine: int | None = None) -> dict:
     """The action row as stored and built: the screens, whether «🔕» belongs
     (anything but the digest), the monitor of a 🟠 message (a 🔴 one is not
-    offered a switch-off) — and, kept with it, whether the text is Telegram
-    HTML, so a held message comes back as it was written."""
+    offered a switch-off), the sign «✅ Это я» labels — and, kept with it,
+    whether the text is Telegram HTML, so a held message comes back as it
+    was written."""
     spec = {
         "actions": list(actions),
         "mute": priority is not Priority.DIGEST,
@@ -233,6 +235,8 @@ def _actions(priority: Priority, actions: Iterable[str], monitor: str | None, ht
     }
     if html:
         spec["html"] = True
+    if mine is not None:
+        spec["mine"] = mine
     return spec
 
 
@@ -250,6 +254,7 @@ async def send(
     hold_on_error: bool = False,
     asked: bool = False,
     html: bool = False,
+    mine: int | None = None,
 ) -> bool:
     """Deliver now, silently unless CRITICAL, or queue for the digest.
     asked: the owner's own press asked for it («🧾 Итоги недели») — an answer,
@@ -263,7 +268,8 @@ async def send(
 
     reply_markup is a keyboard of the message's own (a card); actions and
     monitor describe the action row (module docstring) and are ignored when
-    a reply_markup is given.
+    a reply_markup is given; mine — the security sign «✅ Это я» labels
+    (bot/hijack.py).
 
     A humanize.Brief that does not ring goes out short (BOT_PRINCIPLES §3):
     its headline and «Что делать», the whole behind «ℹ️ Подробнее» (_short).
@@ -273,10 +279,10 @@ async def send(
         return False
     short = text.short if isinstance(text, humanize.Brief) and priority is not Priority.CRITICAL else None
     text = str(text)
-    spec = _actions(priority, actions, monitor, html)
-    if reply_markup is None and (spec["actions"] or spec["mute"] or spec["monitor"] or html):
+    spec = _actions(priority, actions, monitor, html, mine)
+    if reply_markup is None and (spec["actions"] or spec["mute"] or spec["monitor"] or html or mine is not None):
         stored = json.dumps(spec)
-        markup = actions_markup(spec["actions"], mute=spec["mute"], monitor=spec["monitor"])
+        markup = actions_markup(spec["actions"], mute=spec["mute"], monitor=spec["monitor"], mine=mine)
     else:
         stored = reply_markup.to_json() if reply_markup else None
         markup = reply_markup
@@ -527,7 +533,8 @@ async def held_item(
         return None
     markup, spec = _stored(row.get("markup"))
     if spec:
-        markup = actions_markup(spec.get("actions") or [], mute=bool(spec.get("mute")), monitor=spec.get("monitor"))
+        markup = actions_markup(spec.get("actions") or [], mute=bool(spec.get("mute")), monitor=spec.get("monitor"),
+                                mine=spec.get("mine"))
     stamp = _stamp(row.get("created_at"), await owner_tz(db, config))
     text = f"🕒 {stamp}\n{row['text']}" if stamp and len(row["text"]) + 20 < SAFE_LIMIT else row["text"]
     return (text if len(text) <= TELEGRAM_LIMIT else text[: TELEGRAM_LIMIT - 1] + "…"), markup, bool(spec and spec.get("html"))

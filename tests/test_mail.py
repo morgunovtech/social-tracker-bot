@@ -6,6 +6,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from conftest import buttons
 
 from bot import notifier
 from bot.db import utcnow
@@ -105,7 +106,8 @@ def test_infrastructure_accounts_by_their_docs(sender, subject, text, network, k
 
 def test_a_new_owner_rings_as_a_hijack_sign():
     text, kind, network, _ = describe(_mail("sc-noreply@google.com", "New owner for https://s.morgunov.tech/"))
-    assert text.startswith("🔴 Search Console: похоже на взлом — у сайта новый владелец в поиске")
+    # One sign alone asks; its own advice (who to remove) comes first, then the account's recovery.
+    assert text.startswith("🔴 Search Console: у сайта новый владелец в поиске — это ты?")
     assert "Пользователи и разрешения" in text and kind.level == "critical"
 
 
@@ -166,7 +168,8 @@ def test_alert_text_has_advice_and_recovery_link():
     assert text.startswith("🟠 Google: новый вход в аккаунт\n«New sign-in on Windows»")
     assert "Если это не ты — смени пароль" in text and platform_id == "youtube"
     text, *_ = describe(_mail("no-reply@accounts.google.com", "Your password was changed"))
-    assert text.startswith("🔴 Google: похоже на взлом — пароль изменён") and "https://g.co/recover" in text
+    assert text.startswith("🔴 Google: пароль изменён — это ты?") and "https://g.co/recover" in text
+    assert "Что делать, если это не ты:" in text and "похоже на взлом" not in text
 
 
 def test_links_in_the_subject_are_defanged():
@@ -267,7 +270,8 @@ async def test_alert_ack_and_no_duplicate_on_redelivery(bot, mail_config, db, wo
                              "subject": "Your password was changed", "text": ""})
     assert await _check(bot, mail_config, db) == 1
     assert worker["auth"][0] == "Bearer s3cret" and worker["acked"] == ["evt:1"]
-    assert bot.messages[0].startswith("🔴 LinkedIn: похоже на взлом — пароль изменён")
+    assert bot.messages[0].startswith("🔴 LinkedIn: пароль изменён — это ты?")
+    assert "✅ Это я" in buttons(bot.markups[0]).values()
     (event,) = await db.recent_events()
     assert event["kind"] == "password_changed"
 
@@ -279,14 +283,14 @@ async def test_alert_ack_and_no_duplicate_on_redelivery(bot, mail_config, db, wo
 async def test_a_password_change_rings_a_sign_in_and_a_login_code_wait(bot, mail_config, db, worker):
     await notifier.set_mute(db, timedelta(hours=1))
     worker["events"] += [
-        {"id": "evt:1", "from": "no-reply@accounts.google.com", "subject": "Your password was changed", "text": ""},
+        {"id": "evt:1", "from": "security-noreply@linkedin.com", "subject": "Your password was changed", "text": ""},
         {"id": "evt:2", "from": "security@mail.instagram.com", "subject": "123456 is your Instagram code", "text": ""},
         # Every sign-in from a new browser sends one: the owner, nearly always (1.34.0).
         {"id": "evt:3", "from": "no-reply@accounts.google.com", "subject": "Security alert",
          "text": "New sign-in on Windows"},
     ]
     assert await _check(bot, mail_config, db) == 3
-    assert bot.silent == [False] and bot.messages[0].startswith("🔴 Google: похоже на взлом — пароль изменён")
+    assert bot.silent == [False] and bot.messages[0].startswith("🔴 LinkedIn: пароль изменён — это ты?")
     held = [row["text"].split("\n", 1)[0] for row in await db.peek_notifications()]
     assert held == ["🟠 Instagram: пришёл код входа", "🟠 Google: новый вход в аккаунт"]
     assert sorted(worker["acked"]) == ["evt:1", "evt:2", "evt:3"]     # queued counts as handled
@@ -388,3 +392,20 @@ LINKEDIN_EMAIL = (  # 2025
 
 
 
+async def test_two_signs_of_one_account_add_up_to_a_hijack(bot, mail_config, db, worker):
+    # A new sign-in alone is the owner nearly always; a changed password right after it is how
+    # an account is taken: the second mail rings as «похоже на взлом» with both signs (bot/hijack.py).
+    worker["events"].append({"id": "evt:1", "from": "no-reply@accounts.google.com", "subject": "Security alert",
+                             "text": "New sign-in on Windows"})
+    assert await _check(bot, mail_config, db) == 1
+    assert bot.silent == [True] and "✅ Это я" not in buttons(bot.markups[0]).values()
+    worker["events"].append({"id": "evt:2", "from": "no-reply@accounts.google.com",
+                             "subject": "Your password was changed", "text": ""})
+    assert await _check(bot, mail_config, db) == 1
+    head, rest = bot.messages[1].split("\n", 1)
+    assert head == "🔴 Google: похоже на взлом — новый вход в аккаунт, через 1 мин пароль изменён", head
+    assert bot.silent == [True, False] and "Что делать сейчас:" in rest and "https://g.co/recover" in rest
+    assert "У аккаунта 2 признака угона за 6 ч." in rest
+    assert "✅ Это я" in buttons(bot.markups[1]).values()
+    events = {e["kind"] for e in await db.recent_events()}
+    assert {"new_login", "password_changed"} <= events

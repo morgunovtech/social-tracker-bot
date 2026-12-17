@@ -233,15 +233,16 @@ class Brief(str):
 _FINDING = ("🔴", "🟠")
 
 
-def alert(headline: str | Iterable[str], key: str | Explanation, *details: object) -> str:
+def alert(headline: str | Iterable[str], key: str | Explanation, *details: object, todo: str = "") -> str:
     """The alert in its one shape. headline — the first line, or several
-    lines of one check (the worst first); details — the technical line.
+    lines of one check (the worst first); details — the technical line;
+    todo — another header of the steps (translated), «Что делать:» by default.
     A 🟠 comes back as a Brief: its short form is the finding lines and
     «Что делать»; a 🔴, a ⚠️ or a ✅ is plain text, always whole."""
     lines = [headline] if isinstance(headline, str) else list(headline)
     head = "\n".join(lines)
     e = explanation(key)
-    todo = t("Что делать:") + "\n" + "\n".join(f"• {step}" for step in e.steps)
+    todo = (todo or t("Что делать:")) + "\n" + "\n".join(f"• {step}" for step in e.steps)
     parts = [head, t("{meaning} Обычно это {cause}.").format(meaning=e.meaning, cause=e.cause), todo]
     line = tech(*details)
     if line:

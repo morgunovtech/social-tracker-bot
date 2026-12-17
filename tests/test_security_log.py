@@ -22,14 +22,16 @@ LEGACY = {
     PRODUCTION: PRODUCTION,
     "🟠 Telegram: название канала — «My channel» → «Hacked»": "🟠 Telegram: название канала — «My channel» → «Hacked»",
     "🟠 Instagram: описание профиля — «bio» → «(пусто)»": "🟠 Instagram: описание профиля — «bio» → «(пусто)»",
+    # One sign alone asks since 1.37.0: «похоже на взлом» is for signs that add up (bot/hijack.py).
     "🔴 Telegram: похоже на взлом — описание канала: «About code» → «win hxxps://evil[.]example»":
-        "🔴 Telegram: похоже на взлом — описание канала: «About code» → «win hxxps://evil[.]example»",
+        "🔴 Telegram: описание канала — «About code» → «win hxxps://evil[.]example», это ты?",
     "🚨 YouTube: описание канала — «(пусто)» → «free hxxps://scam[.]example»":
-        "🔴 YouTube: похоже на взлом — описание канала: «(пусто)» → «free hxxps://scam[.]example»",
+        "🔴 YouTube: описание канала — «(пусто)» → «free hxxps://scam[.]example», это ты?",
     "🟠 YouTube: новая аватарка канала": "🟠 YouTube: новая аватарка канала",
-    "🔴 Telegram: похоже на взлом — новый админ Thief (@thief)": "🔴 Telegram: похоже на взлом — новый админ Thief (@thief)",
-    "🚨 Telegram: новый админ — Thief (@thief)": "🔴 Telegram: похоже на взлом — новый админ Thief (@thief)",
+    "🔴 Telegram: похоже на взлом — новый админ Thief (@thief)": "🔴 Telegram: новый админ Thief (@thief), это ты?",
+    "🚨 Telegram: новый админ — Thief (@thief)": "🔴 Telegram: новый админ Thief (@thief), это ты?",
     "🟠 Telegram: админ удалён — Mod": "🟠 Telegram: админ удалён — Mod",
+    # The one sign that is a hijack alone: an owner does not hand a channel over like this.
     "🔴 Telegram: похоже на взлом — сменился владелец: Owner → Thief":
         "🔴 Telegram: похоже на взлом — сменился владелец: Owner → Thief",
     "🚨 Telegram: сменился владелец — Owner → Thief": "🔴 Telegram: похоже на взлом — сменился владелец: Owner → Thief",
@@ -40,7 +42,7 @@ LEGACY = {
     # A new sign-in is 🟠 since 1.34.0: it is the owner nearly always.
     "🔴 Google: похоже на взлом — новый вход в аккаунт": "🟠 Google: новый вход в аккаунт",
     "🚨 LinkedIn: пароль изменён\n«Your password was changed»\nЕсли это не ты — восстанавливай доступ немедленно.":
-        "🔴 LinkedIn: похоже на взлом — пароль изменён",
+        "🔴 LinkedIn: пароль изменён — это ты?",
     "🟠 Instagram: пришёл код входа": "🟠 Instagram: пришёл код входа",
     "🟠 evil[.]example: оповещение безопасности": "🟠 evil[.]example: оповещение безопасности",
 }
@@ -79,11 +81,16 @@ def test_a_phrase_row_in_an_older_wording_reads_in_todays():
                                           platform="GitHub", hijack=humanize.phrase("похоже на взлом"),
                                           field=humanize.phrase("публичные репозитории"), was=30, now=27, drop=3))
     assert security_log.line(sign_in) == "🟠 Google: новый вход в аккаунт"
-    assert security_log.line(password) == "🔴 Google: похоже на взлом — пароль изменён"      # still a hijack sign
+    assert security_log.line(password) == "🔴 Google: пароль изменён — это ты?"      # a strong sign alone asks
+    reset = humanize.dump(humanize.phrase("{icon} {network}: {hijack} — {title}", icon="🔴", network="Google",
+                                          hijack=humanize.phrase("похоже на взлом"),
+                                          title=humanize.phrase("запрошен сброс пароля")))
+    assert security_log.line(reset) == "🟠 Google: запрошен сброс пароля"                   # weak since 1.37.0
     assert security_log.line(repos) == "🔴 GitHub: публичные репозитории — было 30, стало 27 (−3), это ты?"
     i18n.set_language("en")
     try:
         assert security_log.line(sign_in) == "🟠 Google: new sign-in to the account"
+        assert security_log.line(password) == "🔴 Google: password changed — was it you?"
         assert security_log.line(repos) == "🔴 GitHub: public repositories — was 30, now 27 (−3), was it you?"
     finally:
         i18n.set_language("ru")
@@ -108,19 +115,19 @@ def test_new_rows_are_phrases_that_follow_the_language():
     old = {"title": "Канал", "admin_access": "нет", "description": ""}
     new = {"title": "Канал", "admin_access": "есть", "description": "https://evil.example"}
     found = profile.changes(BY_ID["telegram"], old, new)
-    stored = [humanize.dump(line) for line, _ in found]
+    stored = [humanize.dump(change.line) for change in found]
     google = mail.Mail(id="1", sender="no-reply@accounts.google.com", subject="", text="New sign-in on Windows")
     stored.append(humanize.dump(mail.headline(google)))
     russian = [security_log.line(row) for row in stored]
     assert russian == [
-        "🔴 Telegram: похоже на взлом — описание канала: «(пусто)» → «hxxps://evil[.]example»",
+        "🔴 Telegram: описание канала — «(пусто)» → «hxxps://evil[.]example», это ты?",
         PRODUCTION,
         "🟠 Google: новый вход в аккаунт",
     ]
     i18n.set_language("en")
     try:
         assert [security_log.line(row) for row in stored] == [
-            '🔴 Telegram: looks like a hijack — channel description: "(empty)" → "hxxps://evil[.]example"',
+            '🔴 Telegram: channel description — "(empty)" → "hxxps://evil[.]example", was it you?',
             '🟠 Telegram: bot\'s access to the admin list — "no" → "yes"',
             "🟠 Google: new sign-in to the account",
         ]
