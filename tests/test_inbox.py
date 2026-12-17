@@ -272,7 +272,7 @@ async def test_card_buttons_reply_done_spam_and_back(bot, config, db, make_updat
     query, marks = await card_press(make_update, make_context, f"{cb.INBOX}:b:{item_id}")
     assert "✅ Готово" in buttons(marks[-1]).values()
     await card_press(make_update, make_context, f"{cb.INBOX}:S:{item_id}")
-    assert (await db.inbox_item(item_id))["status"] == inbox.SPAM
+    assert (await db.inbox_item(item_id))["status"] == inbox.BLOCKED
     assert await visitor(bot, config, db, text="снова реклама") is None       # a blocked sender is kept nowhere
     other = await visitor(bot, config, db, sender="8002")
     query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:k:{other}")
@@ -545,3 +545,74 @@ async def test_every_inbox_button_has_a_route(bot, config, db, make_update, make
         query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:{action}:{item_id}")
     query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:k:99999")
     assert query.answers[0]["text"] == "Этого обращения больше нет."
+
+
+# ── What the review found (PR #179) ────────────────────────────────────────
+
+async def test_the_models_spam_does_not_block_the_sender(bot, config, db, monkeypatch):
+    claude(monkeypatch, [{"category": "spam", "project": "other"}, {"category": "order", "project": "site"}])
+    config = keyed(config)
+    first = await visitor(bot, config, db, text="Купите SEO")
+    assert (await db.inbox_item(first))["status"] == inbox.SPAM
+    second = await visitor(bot, config, db, text="На самом деле хочу заказать сайт")
+    assert second not in (None, first) and (await db.inbox_item(second))["category"] == "order"
+
+
+async def test_every_mail_is_its_own_item_and_a_retried_event_is_taken_once(bot, config, db):
+    raw = {"id": "evt:1", "from": "a@b.org", "subject": "Вопрос", "text": "Как?"}
+    assert await inbox.from_mail(bot, config, db, raw)
+    assert await inbox.from_mail(bot, config, db, raw)               # the ack failed: the same event again
+    await inbox.from_mail(bot, config, db, {**raw, "id": "evt:2", "subject": "Заказ", "text": "Хочу аудит"})
+    items = await db.inbox()
+    assert [i["subject"] for i in items] == ["Вопрос", "Заказ"] and items[0]["text"] == "Как?"
+
+
+async def test_a_long_conversation_keeps_the_newest_words_and_the_card_fits(bot, config, db):
+    item_id = await visitor(bot, config, db, text="а" * 3990)
+    await visitor(bot, config, db, text="последнее слово")
+    item = await db.inbox_item(item_id)
+    assert item["text"].endswith("последнее слово") and len(item["text"]) <= inbox.TEXT_LEN
+    mail_id = await inbox.receive(bot, config, db, source=inbox.MAIL, sender="a@b.org", text="x" * 4000,
+                                  subject="s" * 500)
+    text, _ = inbox.card(await db.inbox_item(mail_id))
+    assert len(text) < 4096
+
+
+async def test_past_the_rate_limit_a_new_item_waits_for_the_minute_job(bot, config, db):
+    item_id = await visitor(bot, config, db, quiet=True)
+    assert bot.messages == [] and await inbox.flush(bot, config, db) == 1
+    assert (await db.inbox_item(item_id))["card_id"]
+
+
+async def test_under_mute_a_follow_up_only_edits_the_card(bot, config, db, monkeypatch):
+    item_id = await visitor(bot, config, db)
+
+    async def deferred(db, config, priority):
+        return True
+    monkeypatch.setattr(notifier, "deferred", deferred)
+    await visitor(bot, config, db, text="ещё")
+    assert len(bot.messages) == 1 and "ещё" in bot.edits[-1][1]
+    assert bot.edits[-1][0] == (await db.inbox_item(item_id))["card_id"]
+
+
+async def test_a_message_that_came_while_the_answer_was_sending_stays_waiting(bot, config, db):
+    item_id = await visitor(bot, config, db)
+    seen = (await db.inbox_item(item_id))["updated_at"]
+    await db.update_inbox(item_id, updated_at=utc_stamp(utcnow() + timedelta(seconds=1)))
+    item = await inbox.close(bot, config, db, item_id, inbox.ANSWERED, seen=seen)
+    assert item["status"] == inbox.WAITING
+
+
+async def test_a_held_urgent_card_is_not_spent_on_the_daily_line(bot, config, db, monkeypatch):
+    async def deferred(db, config, priority):
+        return True
+    monkeypatch.setattr(notifier, "deferred", deferred)
+    await visitor(bot, config, db)
+    assert (await inbox.daily(db, config)).lines == []
+
+
+def test_a_long_reminder_is_cut_between_whole_lines():
+    lines = [f"<b>{n}</b> " + "x" * 300 for n in range(30)]
+    text = replies._fit(lines)
+    assert len(text) <= replies.MESSAGE_LIMIT and text.endswith("«📥 Входящие».")
+    assert text.count("<b>") == text.count("</b>")

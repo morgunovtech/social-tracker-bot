@@ -29,6 +29,7 @@ visitor's name, id, @username or address.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import logging
@@ -51,6 +52,8 @@ CALLBACK = "ib"           # ib:<action>:<item id> under a card; ib — the scree
 
 TG, MAIL = "tg", "mail"
 WAITING, ANSWERED, DONE, DM, SPAM, SERVICE, EXPIRED = "waiting", "answered", "done", "dm", "spam", "service", "expired"
+# Only the owner's confirmed «🚫 Спам» blocks a sender; the model's «spam» files one message away.
+BLOCKED = "blocked"
 
 ORDER, BUG, QUESTION, THANKS = "order", "bug", "question", "thanks"
 CATEGORIES = (ORDER, BUG, QUESTION, THANKS, SERVICE, SPAM)
@@ -80,11 +83,14 @@ STATUS_LABELS = {
     DONE: "✅ Готово",
     DM: "👤 Перешли в личку",
     SPAM: "🚫 Спам",
+    BLOCKED: "🚫 Спам",
     SERVICE: "📨 Служебное",
     EXPIRED: "⌛ Без ответа 90 дней",
 }
 
 TEXT_LEN = 4000           # an item's text as stored, follow-ups included
+CARD_TEXT = 3000          # the part of it a card shows: Telegram takes 4096 characters a message
+SUBJECT_LEN = 200
 EXCERPT_LEN = 140         # in a list
 OVERDUE = timedelta(hours=24)
 REOPEN = timedelta(days=14)   # a visitor writing again this soon after an answer goes on with the same item
@@ -188,12 +194,23 @@ def who(item: dict) -> str:
     return f"{name} (@{item['username']})" if item["username"] else name
 
 
+def _tail(text: str) -> str:
+    """What a card shows of the text: all of it, or its latest CARD_TEXT characters."""
+    return text if len(text) <= CARD_TEXT else "…" + text[-CARD_TEXT:]
+
+
+def _joined(old: str, new: str) -> str:
+    """A follow-up added to the stored text; past TEXT_LEN the oldest words go, never the new ones."""
+    joined = old + SEP + new
+    return joined if len(joined) <= TEXT_LEN else "…" + joined[-(TEXT_LEN - 1):]
+
+
 def card(item: dict, owner_id: int | None = None, has_key: bool = False) -> tuple[str, InlineKeyboardMarkup | None]:
     """The card: what it is, the visitor's words, who — and the buttons, or how it ended."""
     lines = [f"<b>{_esc(headline(item))}</b>"]
     if item["subject"]:
-        lines.append(_esc(t("Тема: {subject}").format(subject=monitors.defang(item["subject"]))))
-    lines += ["", f"«{_esc(monitors.defang(item['text']))}»", ""]
+        lines.append(_esc(t("Тема: {subject}").format(subject=monitors.defang(item["subject"][:SUBJECT_LEN]))))
+    lines += ["", f"«{_esc(monitors.defang(_tail(item['text'])))}»", ""]
     whom = _esc(monitors.defang(who(item)))
     if item["source"] == MAIL:
         whom = f"<code>{_esc(item['sender'])}</code>"
@@ -244,39 +261,42 @@ def row_line(item: dict) -> str:
 
 async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender: str, text: str,
                   username: str = "", name: str = "", lang: str = "", label: str = "", subject: str = "",
-                  quiet: bool = False) -> int | None:
+                  ref: str = "", quiet: bool = False) -> int | None:
     """A visitor's message or a mail: a new item, or added to their open one
     (an answered one comes back to waiting, its card gets its buttons back).
-    quiet: past the contact bot's rate limit — kept, not posted to the owner.
-    None when the sender is marked spam: kept nowhere, said to nobody."""
+    quiet: past the contact bot's rate limit — kept, not posted to the owner now
+    (a new urgent one comes with the minute job). Every mail is an item of its own.
+    None when the owner marked the sender spam: kept nowhere, said to nobody."""
     if await db.inbox_blocked(source, sender):
         return None
     text = (text or "").strip()[:TEXT_LEN]
     now = utcnow()
-    open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN)
+    open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
     if open_item is not None:
         reopened = open_item["status"] != WAITING
-        changes: dict = {"text": (open_item["text"] + SEP + text)[:TEXT_LEN], "updated_at": utc_stamp(now),
+        changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
                          "username": username or open_item["username"], "name": name or open_item["name"]}
         if reopened:
             changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
         await db.update_inbox(open_item["id"], **changes)
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
-            if reopened:
+            held = quiet or await notifier.deferred(db, config, Priority.NORMAL)
+            if reopened or held:      # an edit makes no sound: the card shows the new words
                 await redraw(bot, config, item)
-            if not quiet:
+            if not held:
                 await _follow_up(bot, config, db, item, text)
         return item["id"]
     item_id = await db.add_inbox(source, sender, text, username=username, name=name, lang=lang, label=label,
-                                 subject=subject, now=now)
+                                 subject=subject[:SUBJECT_LEN], ref=ref, now=now)
     sorted_ = await classify(config, db, (f"Subject: {subject}\n" if subject else "") + text, label)
     status = sorted_.category if sorted_.category in (SPAM, SERVICE) else WAITING
     item = {"category": sorted_.category, "label": label}
     await db.update_inbox(item_id, category=sorted_.category, project=sorted_.project, status=status,
                           urgent=int(urgent(item) and status == WAITING),
                           resolved_at=utc_stamp(now) if status != WAITING else None)
-    await deliver(bot, config, db, item_id)
+    if not quiet:
+        await deliver(bot, config, db, item_id)
     return item_id
 
 
@@ -309,6 +329,14 @@ async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: s
 async def deliver(bot: Bot, config: Config, db: Database, item_id: int, *, force: bool = False) -> bool:
     """Send the item's card now, if it is an urgent one (force: any, on the owner's press) and
     quiet hours or a mute do not hold it. True when sent."""
+    async with _DELIVERY:     # intake and the minute job must not both send one card
+        return await _deliver(bot, config, db, item_id, force)
+
+
+_DELIVERY = asyncio.Lock()
+
+
+async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: bool) -> bool:
     item = await db.inbox_item(item_id)
     if item is None or config.admin_chat_id is None:
         return False
@@ -342,20 +370,25 @@ async def flush(bot: Bot, config: Config, db: Database) -> int:
 async def from_mail(bot: Bot, config: Config, db: Database, raw: dict) -> bool:
     """A mail-worker event of kind «inbox»: one mail to the public address. True once taken in."""
     sender = str(raw.get("reply_to") or raw.get("from") or "").strip().lower()
-    if not sender:
-        return True     # nothing to answer: dropped
+    ref = str(raw.get("id") or "")
+    if not sender or await db.inbox_has_ref(ref):
+        return True     # nothing to answer, or taken in before an ack that failed: dropped
     await receive(bot, config, db, source=MAIL, sender=sender, text=str(raw.get("text") or ""),
-                  subject=str(raw.get("subject") or ""))
+                  subject=str(raw.get("subject") or ""), ref=ref)
     return True
 
 
 # ── The owner's answers ─────────────────────────────────────────────────────
 
-async def close(bot: Bot, config: Config, db: Database, item_id: int, status: str) -> dict | None:
-    """End the item's wait (ANSWERED, DONE, DM, SPAM) and redraw its card without buttons."""
+async def close(bot: Bot, config: Config, db: Database, item_id: int, status: str,
+                seen: str | None = None) -> dict | None:
+    """End the item's wait (ANSWERED, DONE, DM, BLOCKED) and redraw its card without buttons.
+    seen: the item's updated_at the owner answered; if the visitor wrote since, it stays waiting."""
     item = await db.inbox_item(item_id)
     if item is None:
         return None
+    if seen is not None and item["updated_at"] != seen:
+        return item
     now = utc_stamp(utcnow())
     await db.update_inbox(item_id, status=status, resolved_at=now, updated_at=now, urgent=0)
     item = await db.inbox_item(item_id)
@@ -401,7 +434,7 @@ async def daily(db: Database, config: Config, now: datetime | None = None) -> Da
     thanks), and the ones that waited past OVERDUE and were not named before."""
     now = now or utcnow()
     waiting = await db.inbox()
-    new = [i for i in waiting if not i["shown_at"]]
+    new = [i for i in waiting if not i["shown_at"] and not i["urgent"]]   # urgent ones wait for their card
     late = [i for i in waiting if i["shown_at"] and not i["reminded_at"]
             and parse_utc(i["asked_at"]) <= now - OVERDUE]
     lines: list[str] = []

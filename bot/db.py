@@ -244,7 +244,8 @@ CREATE TABLE IF NOT EXISTS inbox_items (
     shown_at TIMESTAMP,
     reminded_at TIMESTAMP,
     resolved_at TIMESTAMP,
-    card_id INTEGER
+    card_id INTEGER,
+    ref TEXT NOT NULL DEFAULT ''
 );
 """
 # Messages in the owner's chat that belong to an item: its card, a visitor's
@@ -1106,14 +1107,19 @@ class Database:
                                "asked_at"})
 
     async def add_inbox(self, source: str, sender: str, text: str, *, username: str = "", name: str = "",
-                        lang: str = "", label: str = "", subject: str = "", now: datetime | None = None) -> int:
+                        lang: str = "", label: str = "", subject: str = "", ref: str = "",
+                        now: datetime | None = None) -> int:
         stamp = utc_stamp(now or utcnow())
         cursor = await self._run(
             "INSERT INTO inbox_items (source, sender, username, name, lang, label, subject, text, created_at, updated_at, "
-            "asked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (source, sender, username, name, lang, label, subject, text, stamp, stamp, stamp),
+            "asked_at, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (source, sender, username, name, lang, label, subject, text, stamp, stamp, stamp, ref),
         )
         return int(cursor.lastrowid)
+
+    async def inbox_has_ref(self, ref: str) -> bool:
+        """A mail-worker event already taken in (its ack may have failed): taken once only."""
+        return bool(ref) and await self._row("SELECT 1 FROM inbox_items WHERE ref = ?", (ref,)) is not None
 
     async def inbox_item(self, item_id: int) -> dict | None:
         return await self._row("SELECT * FROM inbox_items WHERE id = ?", (item_id,))
@@ -1128,7 +1134,7 @@ class Database:
 
     async def inbox_blocked(self, source: str, sender: str) -> bool:
         return bool(await self._value("SELECT COUNT(*) FROM inbox_items WHERE source = ? AND sender = ? "
-                                      "AND status = 'spam'", (source, sender)))
+                                      "AND status = 'blocked'", (source, sender)))
 
     async def update_inbox(self, item_id: int, **fields: object) -> None:
         unknown = set(fields) - self._INBOX_FIELDS
@@ -1196,7 +1202,8 @@ class Database:
             inbox_gone = await db.execute(
                 f"UPDATE inbox_items SET status = CASE status WHEN 'waiting' THEN 'expired' ELSE status END, "
                 f"{_INBOX_CLEAR}, resolved_at = COALESCE(resolved_at, ?) "
-                "WHERE text != '' AND updated_at < ?",
+                "WHERE updated_at < ? AND (text != '' OR subject != '' OR name != '' OR username != '' "
+                "OR status = 'waiting')",
                 (utc_stamp(now), before(INBOX_KEEP_DAYS)),
             )
             await db.execute("DELETE FROM inbox_cards WHERE item_id NOT IN (SELECT id FROM inbox_items)")

@@ -76,12 +76,12 @@ The bot can't answer mail: the card has the person's address in `<code>` — a t
 
 ## What the bot sends and where
 
-- **Claude** (only with a key): the message text (the first 4,000 characters) and the label — to set the category and the project — and on «💬 Draft», to write the draft. The name, @username, Telegram id and mail address are not sent. Anthropic's API data retention policy applies to what is sent; the spending is on the «💬 Comments» screen with the other requests.
+- **Claude** (only with a key): the message text (the first 4,000 characters), the mail subject and the label — to set the category and the project — and on «💬 Draft», to write the draft. The name, @username, Telegram id and mail address are not sent. Anthropic's API data retention policy applies to what is sent; the spending is on the «💬 Comments» screen with the other requests.
 - **Telegram**: your answer and the invitation to DM go to the person from the bot for your sites — only on your action. By itself the bot only says «got it» (at most once an hour), the greeting on `/start`, and «for now I can only take text» to photos and files. It downloads nothing.
-- **In the bot's database**: who (a Telegram id or an address), @username and name, language, label, category, text. After 90 days without activity the text, name and subject are wiped, after a year the record is deleted. The Sunday backup leaves the inbox out entirely.
+- **In the bot's database**: who (a Telegram id or an address), @username and name, language, label, category, text. After 90 days without activity the text, name and subject are wiped, after a year the record is deleted. The Sunday backup leaves the inbox out entirely. When you answer from the bot, an excerpt of the message and your answer are kept as an example for drafts — together with those from comments; delete them on «💬 Comments» → «Delete reply examples».
 
 ## How to switch it off and remove it
 
-- The bot for your sites: «-» instead of the token (above), then @BotFather → `/deletebot`.
+- The bot for your sites: «-» instead of the token (above); if the token is set in the hosting settings (`INBOX_BOT_TOKEN`), delete the variable there and restart the bot. Then @BotFather → `/deletebot`.
 - Mail: delete the forwarding rule in your mailbox, the address in Cloudflare Email Routing and the `INBOX_TO` variable.
 - Remove the `t.me/…` links from your site yourself.

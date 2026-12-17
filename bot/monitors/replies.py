@@ -739,6 +739,26 @@ def row_line(row: dict) -> str:
     return f"• <b>{LABELS[row['network']]}</b>{where}{who}: «{text}»{link}"
 
 
+# Telegram takes 4096 characters a message; the HTML tags count before parsing, so this is safe.
+MESSAGE_LIMIT = 3900
+
+
+def _fit(lines: list[str]) -> str:
+    """The reminder in one message: past MESSAGE_LIMIT the last whole lines give way to a pointer."""
+    text = "\n".join(lines)
+    if len(text) <= MESSAGE_LIMIT:
+        return text
+    tail = t("…остальное — на экранах «💬 Комментарии» и «📥 Входящие».")
+    kept: list[str] = []
+    size = len(tail) + 1
+    for line in lines:      # each line is whole HTML: cutting between lines leaves no tag open
+        if size + len(line) + 1 > MESSAGE_LIMIT:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    return "\n".join([*kept, tail])
+
+
 async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None = None) -> bool:
     """The daily reminder: the comments that crossed OVERDUE since the last
     one, in one 🟠 message, and how many older ones still wait; also — the
@@ -772,7 +792,7 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
             lines.append("")
         lines += [*also, "", t("Ответить — на экране «📥 Входящие»: открой карточку и ответь на неё.")]
         actions.append(callbacks.INBOX)
-    sent = await notifier.send(bot, config, db, "\n".join(lines), Priority.NORMAL, actions=actions,
+    sent = await notifier.send(bot, config, db, _fit(lines), Priority.NORMAL, actions=actions,
                                monitor=MONITOR_ID if fresh else None, no_preview=True, html=True)
     if sent and fresh:   # before the first /start nothing goes out: these wait for the next reminder
         await db.mark_reminded([row["id"] for row in fresh])

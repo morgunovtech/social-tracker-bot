@@ -168,10 +168,12 @@ async def start(owner_app: Application) -> str | None:
         await app.updater.start_polling(allowed_updates=[Update.MESSAGE], drop_pending_updates=False)
     except (InvalidToken, TelegramError) as e:
         logger.error("Contact bot not started: %s", type(e).__name__)
-        try:
+        try:   # a running Application refuses shutdown(): stop it first, or it lingers
+            if app.running:
+                await app.stop()
             await app.shutdown()
         except Exception:
-            pass
+            logger.exception("Contact bot not cleaned up after a failed start")
         return None
     owner_app.bot_data[APP_KEY] = app
     await owner_app.bot_data["db"].set_setting(USERNAME_KEY, app.bot.username or "")

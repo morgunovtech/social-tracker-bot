@@ -999,8 +999,10 @@ async def _answer_inbox(update: Update, context: ContextTypes.DEFAULT_TYPE) -> b
     result = await inbox_bot.send(context.bot_data, item, message.text)
     if result == inbox_bot.SENT:
         await inbox.remember_answer(db, item, message.text)
-        await inbox.close(context.bot, config, db, item["id"], inbox.ANSWERED)
+        closed = await inbox.close(context.bot, config, db, item["id"], inbox.ANSWERED, seen=item["updated_at"])
         note = t("✅ Отправил: {who}.").format(who=inbox.who(item))
+        if closed and closed["status"] == inbox.WAITING:     # they wrote again while it was sending
+            note += " " + t("Пока отправлял, человек дописал — карточка ждёт ответа.")
     elif result == inbox_bot.BLOCKED:
         await inbox.close(context.bot, config, db, item["id"], inbox.DONE)
         note = t("❌ Не доставлено: человек остановил бота. Карточка закрыта.")
@@ -1082,7 +1084,7 @@ async def _cb_inbox(press: _Press, context, args: list[str]) -> None:
         ]]))
     elif action == "S":
         await press.answer(t("🚫 Спам: от этого отправителя больше ничего не покажу"))
-        await inbox.close(context.bot, config, db, item["id"], inbox.SPAM)
+        await inbox.close(context.bot, config, db, item["id"], inbox.BLOCKED)
     elif action == "b" and message is not None:
         await press.answer()
         await message.edit_reply_markup(inbox.buttons(item, bool(config.anthropic_api_key)))
@@ -1114,7 +1116,7 @@ async def _store_inbox_token(update: Update, context: ContextTypes.DEFAULT_TYPE,
              else t("❌ Это не похоже на токен бота: он выглядит как 123456:AA… — его даёт @BotFather."))
             + note + "\n" + t("Пришли токен ещё раз или нажми «✖️ Отмена».")))
         return False
-    previous = config.inbox_bot_token
+    previous = await db.get_setting(connections.KEYS["inbox_bot_token"])   # the chat's own, not .env's
     await connections.save(config, db, inbox_bot_token=token)
     username = await inbox_bot.start(context.application)
     if username is None:

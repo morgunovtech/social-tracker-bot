@@ -1440,9 +1440,9 @@ async def inbox_screen(db: Database, config: Config) -> Screen:
         rows += _rows([_button(str(n), f"{INBOX}:o:{item['id']}") for n, item in enumerate(shown, 1)], 5)
     else:
         lines.append(t("✅ Всё отвечено."))
-    quiet = await db.inbox((inbox.SPAM, inbox.SERVICE), since=utcnow() - timedelta(days=INBOX_QUIET_DAYS))
+    quiet = await db.inbox((inbox.SPAM, inbox.BLOCKED, inbox.SERVICE), since=utcnow() - timedelta(days=INBOX_QUIET_DAYS))
     if quiet:
-        spam = sum(1 for item in quiet if item["status"] == inbox.SPAM)
+        spam = sum(1 for item in quiet if item["status"] != inbox.SERVICE)
         lines += ["", t("За {days} дней без уведомлений: спам — {spam}, служебные письма — {service}.").format(
             days=INBOX_QUIET_DAYS, spam=spam, service=len(quiet) - spam)]
     rows.append([_button(t("🔑 Сменить токен бота") if config.inbox_bot_token else t("🔑 Подключить бота"),

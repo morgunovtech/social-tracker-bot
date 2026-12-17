@@ -16,6 +16,8 @@ STRINGS: dict[str, str] = {
     "из /{label}": "from /{label}",
     "почта": "mail",
     "без имени": "no name",
+    "Пока отправлял, человек дописал — карточка ждёт ответа.": "While it was sending, they wrote more — the card is waiting for an answer.",
+    "…остальное — на экранах «💬 Комментарии» и «📥 Входящие».": "…the rest is on the «💬 Comments» and «📥 Inbox» screens.",
     "(это ты — проверка)": "(that's you — a test)",
     "Тема: {subject}": "Subject: {subject}",
     "Ответь из почты, потом нажми «✅ Ответил».": "Answer from your mailbox, then press «✅ Answered».",
