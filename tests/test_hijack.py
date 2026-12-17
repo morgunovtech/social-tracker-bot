@@ -121,6 +121,41 @@ async def test_a_retry_counts_the_window_from_its_first_time(db):
     assert first.level == (await hijack.decide(db, signal, "b", NOW)).level == hijack.ASK
 
 
+async def test_a_retry_pairs_within_one_window_and_tells_the_gap_between_the_signs(db):
+    await _add(db, "early", _sign("new_login", False, title="новый вход в аккаунт"), 8 * 60 + 5 * 60)  # T−5h
+    await _add(db, "b", _sign("password_changed", True), 8 * 60)                                   # T, failed
+    await _add(db, "late", _sign("login_code", False, title="код входа"), 3 * 60)                  # T+5h
+    signal = _sign("password_changed", True)
+    verdict = await hijack.decide(db, signal, "b", NOW)                # retried 8 h later
+    assert [p["uid"] for p in verdict.partners] == ["early"] and verdict.signs == 2
+    head = humanize.render(hijack.hijack_headline(signal, verdict, NOW))
+    assert head == "🔴 GitHub: похоже на взлом — новый вход в аккаунт, через 5 ч пароль изменён"
+
+
+async def test_a_retry_with_only_a_later_sign_tells_them_in_order(db):
+    await _add(db, "b", _sign("password_changed", True), 8 * 60)                                   # T, failed
+    await _add(db, "late", _sign("new_login", False, title="новый вход в аккаунт"), 7 * 60)        # T+1h
+    signal = _sign("password_changed", True)
+    verdict = await hijack.decide(db, signal, "b", NOW)
+    head = humanize.render(hijack.hijack_headline(signal, verdict, NOW))
+    assert head == "🔴 GitHub: похоже на взлом — пароль изменён, через 1 ч новый вход в аккаунт"
+
+
+async def test_a_quieted_weak_sign_does_not_pair(db):
+    _, row = await _add(db, "link", _sign("link_added", True, title="ссылка в описании"), 120)
+    await hijack.label_mine(db, row["id"], NOW - timedelta(minutes=110))
+    quiet, kept = await _add(db, "edit", _sign("link_added", False, title="ссылка в описании"), 60)
+    assert quiet.level == hijack.WARNING and kept["level"] == hijack.QUIET
+    assert (await _add(db, "key", _sign("new_key", True, title="добавлен SSH-ключ"), 0))[0].level == hijack.ASK
+
+
+async def test_the_generation_only_moves_up(db):
+    key = profile.generation_key("github")
+    await db.raise_setting(key, 5)
+    await db.raise_setting(key, 3)                                    # a stale check after a restore
+    assert await db.get_setting(key) == "5"
+
+
 async def test_one_fact_from_a_mail_and_the_api_is_one_sign(db):
     await _add(db, "mail-key", _sign("new_key", True, title="добавлен SSH-ключ"), 20)
     await _add(db, "api-key", _sign("new_key", True, title="добавлен SSH-ключ"), 19)
@@ -377,7 +412,7 @@ async def test_the_same_change_made_again_is_a_new_sign_and_a_quieted_one_is_log
     await profile.check(bot, cfg, db, None)                       # on again: nothing to say
     assert await profile.check(bot, cfg, db, None) == 1           # off again: a new sign, quieted
     rows = await db.signals_since("github", NOW - timedelta(hours=1))
-    assert len(rows) == 2 and rows[1]["uid"] != first["uid"] and rows[1]["level"] == hijack.WARNING
+    assert len(rows) == 2 and rows[1]["uid"] != first["uid"] and rows[1]["level"] == hijack.QUIET
     assert bot.messages[-1].startswith("🟠 GitHub: двухфакторная защита выключена") and bot.silent[-1]
     logged = [e for e in await db.recent_events() if e["kind"] == "profile"]
     assert security_log.line(logged[0]["detail"]).startswith("🟠 GitHub: двухфакторная защита выключена")

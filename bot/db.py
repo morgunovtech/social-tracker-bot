@@ -374,6 +374,13 @@ async def _scalar(db: aiosqlite.Connection, sql: str, params: tuple = ()):
     return row[0]
 
 
+# A counter kept in settings that only moves up (the profile sign generation).
+_RAISE_SETTING = (
+    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET "
+    "value = CAST(MAX(CAST(settings.value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)"
+)
+
+
 class Database:
     def __init__(self, db_path: str) -> None:
         self._db_path = db_path
@@ -545,11 +552,7 @@ class Database:
                             if len(parts) > 2 and parts[2].isdigit():
                                 generations[parts[1]] = max(generations.get(parts[1], 0), int(parts[2]) + 1)
                     for platform_id, generation in generations.items():
-                        await db.execute(
-                            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET "
-                            "value = CAST(MAX(CAST(settings.value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)",
-                            (f"profile_signal_gen_{platform_id}", str(generation)),
-                        )
+                        await db.execute(_RAISE_SETTING, (f"profile_signal_gen_{platform_id}", str(generation)))
                 # The channel's events and posts: history too, merged the same way.
                 if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'channel_events'"):
                     await db.execute(
@@ -606,6 +609,10 @@ class Database:
             return default
         _remember_secret(key, row[0])
         return row[0]
+
+    async def raise_setting(self, key: str, value: int) -> None:
+        """A counter that only moves up, in one statement: a check and a restore can't undo each other."""
+        await self._run(_RAISE_SETTING, (key, str(value)))
 
     async def set_setting(self, key: str, value: str) -> None:
         _remember_secret(key, value)

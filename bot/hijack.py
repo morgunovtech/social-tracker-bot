@@ -42,6 +42,9 @@ MINE_QUIET = timedelta(hours=24)
 STATS_DAYS = 90
 
 HIJACK, ASK, WARNING = "hijack", "ask", "warning"
+# The level kept for a sign the owner's «✅ Это я» quieted: it is told 🟠
+# like a WARNING and never pairs with a later sign, strong or weak.
+QUIET = "quiet"
 # Signs that are a hijack alone: the owner does not hand a channel to
 # someone else by accident (the owner's decision, 2026-12-16).
 ALONE = frozenset({"owner_changed"})
@@ -64,6 +67,7 @@ class Verdict:
     level: str
     partners: list[dict] = field(default_factory=list)   # the earlier signs a hijack adds up
     mine: dict | None = None                              # the «✅ Это я» that quiets this sign
+    at: datetime | None = None                            # when this sign happened (a retry keeps its first time)
 
     @property
     def signs(self) -> int:
@@ -92,22 +96,25 @@ async def decide(db: Database, signal: Signal, uid: str, now: datetime | None = 
     # A retried send keeps its first time (db.add_signal): the window is counted from it.
     kept = await db.signal_by_uid(uid)
     at = (_at(kept) or now) if kept is not None else now
-    rows = [r for r in await db.signals_since(signal.account, at - WINDOW)
-            if r["uid"] != uid and (_at(r) or at) <= at + WINDOW]
-    partners = [
-        r for r in rows
-        if r["kind"] != signal.kind and r["label"] != MINE and (signal.strong or r["strong"])
-        and not (r["strong"] and r["level"] == WARNING)      # a strong sign quieted by the owner's «✅ Это я»
+    rows = [
+        r for r in await db.signals_since(signal.account, at - WINDOW)
+        if r["uid"] != uid and r["kind"] != signal.kind and r["label"] != MINE and r["level"] != QUIET
+        and (signal.strong or r["strong"]) and (_at(r) or at) <= at + WINDOW
     ]
+    # One group within the window: the signs before this one, or — only when
+    # there are none, for a retry — those that came after its first attempt.
+    before = [r for r in rows if (_at(r) or at) <= at]
+    partners = before or rows
     if partners:
-        return Verdict(HIJACK, partners)
+        return Verdict(HIJACK, partners, at=at)
     return Verdict(ASK if signal.strong else WARNING)
 
 
 async def record(db: Database, uid: str, signal: Signal, verdict: Verdict, now: datetime | None = None) -> dict:
     """Keep the sign with the alert it got; the row's id is what «✅ Это я» carries."""
+    level = QUIET if verdict.mine is not None else verdict.level
     return await db.add_signal(uid, signal.account, signal.kind, signal.strong, humanize.dump(signal.title),
-                               verdict.level, [r["uid"] for r in verdict.partners], now)
+                               level, [r["uid"] for r in verdict.partners], now)
 
 
 def partner_uids(row: dict) -> list[str]:
@@ -161,11 +168,17 @@ def hijack_headline(signal: Signal, verdict: Verdict, now: datetime | None = Non
     hijack = phrase(HIJACK_WORDS)
     if not verdict.partners:
         return phrase("🔴 {network}: {hijack} — {title}", network=signal.label, hijack=hijack, title=signal.title)
-    last = verdict.partners[-1]
-    at = _at(last)
-    gap = duration(((now or utcnow()) - at).total_seconds() / 60) if at else phrase("{m} мин", m=1)
+    # From the occurrence times, in their order: a retry may pair with a sign that came after it.
+    this = verdict.at or now or utcnow()
+    first, second = verdict.partners[-1], None
+    at = _at(first)
+    if at is not None and at > this:
+        first, second = verdict.partners[0], first
+        at = _at(first)
+    gap = duration(abs(this - at).total_seconds() / 60) if at else phrase("{m} мин", m=1)
+    titles = (_title(first), signal.title) if second is None else (signal.title, _title(first))
     head = phrase("🔴 {network}: {hijack} — {before}, через {gap} {title}", network=signal.label, hijack=hijack,
-                  before=_title(last), gap=gap, title=signal.title)
+                  before=titles[0], gap=gap, title=titles[1])
     if verdict.signs > 2:
         head = phrase("{head} (и ещё {n})", head=head, n=verdict.signs - 2)
     return head

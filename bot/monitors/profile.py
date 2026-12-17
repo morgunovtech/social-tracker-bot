@@ -402,7 +402,7 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
             if merged != baseline:
                 await db.set_setting(key, json.dumps(merged, ensure_ascii=False))
             if found:
-                await db.set_setting(generation_key(platform.id), str(generation + 1))
+                await db.raise_setting(generation_key(platform.id), generation + 1)
         # The log keeps the line before translation: 🛡 Безопасность shows it in
         # the chat language of the day it is read.
         stamp = utcnow().isoformat()
