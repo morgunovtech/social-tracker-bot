@@ -659,3 +659,13 @@ async def test_a_retry_keeps_the_owners_decision_and_any_block_covers_every_card
     update = reply_update(make_update, "ответ", old_card)
     await handlers.on_unknown_text(update, context)
     assert contact.sent == [] and "в спаме" in update.message.replies[-1]
+
+
+async def test_the_owners_own_test_is_never_filed_away_as_spam(bot, config, db, monkeypatch):
+    claude(monkeypatch, [{"category": "spam", "project": "other"}, {"category": "spam", "project": "other"}])
+    config = keyed(config)
+    mine = await visitor(bot, config, db, text="проверка", sender=str(config.admin_chat_id))
+    item = await db.inbox_item(mine)
+    assert item["status"] == inbox.WAITING and item["card_id"] and "(это ты — проверка)" in bot.messages[-1]
+    theirs = await visitor(bot, config, db, text="проверка", sender="7002")
+    assert (await db.inbox_item(theirs))["status"] == inbox.SPAM
