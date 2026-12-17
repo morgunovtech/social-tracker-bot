@@ -44,6 +44,7 @@ Home — what needs you first, then a line per network · Security — what is c
 - **Your reputation.** How often people search for you and your products on Google and Yandex, how that interest changes, and how often AI assistants open your site — in the weekly summary, for those who have a site.
 - **Open comments without risking the channel.** Claude reads the text and images in your discussion group and sends a card on scams, sales of illegal goods and anything else Telegram blocks a whole group for, with «delete» and «ban» buttons. The bot never deletes anything by itself: you decide, and it counts how accurate its cards were from your answers. Needs your own paid Claude key.
 - **No comment left unanswered.** The bot keeps a list of the comments in your channel's discussion group, on YouTube, on Instagram and in your GitHub repositories that you have neither answered nor reacted to, and once a day sends one message with those that have crossed 8 hours since the last reminder, with links. With a Claude key it drafts replies in your own style from your earlier answers; you post them yourself. A button reads the past of YouTube, Instagram and GitHub; a script reads Telegram's.
+- **One inbox for your sites.** People write to a separate bot of yours — the «Write in Telegram» button on your site — and their mail comes as copies; each message is a card in this chat, an order rings, and your reply to the card goes back to them from that bot. Your personal messages stay untouched.
 - **The life of your channel.** Who joined and left and through which invite link, every post and its reactions.
 
 Works with [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot), the same author's bot for websites: a line per network on its home screen next to your sites, and it notices if this bot stops.
@@ -94,7 +95,7 @@ Everything below is off the path of a first install.
 | Document | What is in it |
 |---|---|
 | [docs/SETUP.en.md](docs/SETUP.en.md) | Setup in clicks, costs, what to do when something goes wrong |
-| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, GitHub, watchdog, security emails, email breaches, link check, comments, unanswered comments, reputation |
+| [docs/connect/](docs/connect/) | One page per connection: Telegram, YouTube, Instagram, LinkedIn, GitHub, watchdog, security emails, email breaches, link check, comments, unanswered comments, inbox, reputation |
 | [docs/WHY.en.md](docs/WHY.en.md) | What it is for, what it doesn't do |
 | [docs/FEATURES.en.md](docs/FEATURES.en.md) | Every feature, the menu, the commands, the report, the schedule, when it writes, the icons, privacy, updates, development |
 | [mail-worker/README.md](mail-worker/README.md) | The Cloudflare mail worker — the advanced way to security emails |
@@ -114,6 +115,7 @@ Everything below is off the path of a first install.
 - Optionally, for email breaches: a Have I Been Pwned API subscription (the Core 1 plan) and its key — cancel the subscription in your haveibeenpwned.com dashboard; a «Notify me» subscription of your addresses — the unsubscribe link in every HIBP email; the sender `noreply@haveibeenpwned.com` in your forwarding filter — remove it from the filter.
 - Optionally, for the link check: a Google API key with the Safe Browsing API enabled (delete it in Google Cloud → Credentials), a Yandex Safe Browsing API key (Yandex's developer console), an Auth-Key at auth.abuse.ch, a VirusTotal API key (your virustotal.com profile).
 - Optionally, for the comments: an API key in an Anthropic Console organization (sent in the chat or `ANTHROPIC_API_KEY`), billed per comment checked and per request for reply drafts; revoke it in the Console to tear down.
+- Optionally, for 📥 Inbox: a second Telegram bot at @BotFather (its token sent in the chat or `INBOX_BOT_TOKEN`; `/deletebot` to tear down), and for mail a second Email Routing address to the mail worker, its `INBOX_TO` variable and a forwarding rule in your mailbox — remove all three ([docs/connect/inbox.en.md](docs/connect/inbox.en.md)).
 - For `scripts/clean_deleted.py` and `scripts/unanswered_history.py`: an API id and hash of an application at [my.telegram.org](https://my.telegram.org) (API development tools) and a local session file on your laptop — `~/.social-tracker-clean-bot.session`, or with `--session user` `~/.social-tracker-clean-user.session`, and `~/.social-tracker-history-user.session` for the second script — a signed-in session of your own account. Teardown: delete the files and end that session under Telegram → Settings → Devices; the application stays at my.telegram.org.
 
 ## Built with

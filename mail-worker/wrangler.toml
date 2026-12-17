@@ -25,3 +25,8 @@ ALLOWED_SENDERS = ""
 
 # The bot's bearer token is a secret, not a var:
 #   npx wrangler secret put TOKEN
+
+# Optional: the address(es) here, comma-separated, whose mail is people
+# writing to you (📥 Входящие in the bot) rather than security notices —
+# e.g. inbox@example.com, routed to this Worker like the main one.
+INBOX_TO = ""

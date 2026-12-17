@@ -40,6 +40,8 @@ SUMMARY = "sum"          # 🧾 Итоги недели: the weekly report now, 
 STATUS = "st"            # 🩺 Проверки: every network, check and delivery, the green ones too, and the switches
 MAIL = "mail"            # ✉️ Письма безопасности: mail | mail:off:<box|wk>[:yes]
 REPLIES = "rp"            # 💬 Комментарии (💭 Без ответа until 1.35.0): rp | rp:o:<n> | rp:draft | rp:scan | rp:clear[:yes:<id>] | rp:voice[:off|on]
+INBOX = "ib"              # 📥 Входящие (bot/inbox.py): ib | ib:<action>:<item id> under a card
+INBOX_TOKEN = "ib:tok"    # the contact bot's token, sent on 📥 Входящие
 # Settings screens an alert may open (open:<id>); inside the menu they are set:time, set:tz, set:when.
 OPEN_TIME = "rtime"      # 🕗 Время отчёта
 OPEN_TZ = "rtz"          # 🌍 Часовой пояс
@@ -84,7 +86,7 @@ LC_KEYS = {source: f"lc:key:{source}" for source in ("google", "yandex", "urlhau
 INPUT_CANCEL = "input:cancel"
 CONVERSATION_ENTRIES = frozenset({LI_ENTER, LI_COOKIE, IG_TOKEN, TZ_OTHER, WD_URL, REP_WORDS, *REP_KEYS.values(),
                                   *CONN_ADD.values(), CLAUDE_KEY, MAIL_BOX, MAIL_WORKER, LEAK_KEY, LEAK_EMAILS, LC_URL,
-                                  *LC_KEYS.values()})
+                                  *LC_KEYS.values(), INBOX_TOKEN})
 
 # The screens an alert or a report may open, with their labels (translated when built).
 SCREEN_LABELS = {
@@ -99,6 +101,7 @@ SCREEN_LABELS = {
     REPUTATION: "🔎 Репутация",
     MAIL: "✉️ Письма безопасности",
     REPLIES: "💬 Комментарии",
+    INBOX: "📥 Входящие",
     LEAKS: "🔓 Утечки почты",
     LINKCHECK: "🔗 Проверка ссылок",
     SETTINGS: "⚙️ Настройки",

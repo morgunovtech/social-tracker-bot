@@ -177,6 +177,7 @@ Connect what you need, when you feel like it: each is a button in ⚙️ → �
 | [✉️ Security emails](connect/mail.en.md) | about 15 minutes, a separate mailbox |
 | [🛡 Check for dangerous ones](connect/comments.en.md) | 5 minutes, a paid Claude key |
 | [💬 Comments](connect/replies.en.md) | works at once for the connected networks; reply drafts with a Claude key |
+| [📥 Inbox](connect/inbox.en.md) | 5 minutes: a second bot at @BotFather; mail through the security-email worker |
 | [🔎 Reputation report](connect/reputation.en.md) | only for site owners |
 | [🔗 Link check](connect/linkcheck.en.md) | works at once; databases — 5–10 minutes per free key |
 | [🔓 Email breaches](connect/leaks.en.md) | 5 minutes, free, through security emails; weekly — with a paid HIBP key |

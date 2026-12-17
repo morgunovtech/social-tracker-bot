@@ -4,8 +4,8 @@ source byte for byte, placeholders ({count}, {label}) included."""
 
 from __future__ import annotations
 
-from bot.locales.en import handlers, monitors, reporter, ui
+from bot.locales.en import handlers, inbox, monitors, reporter, ui
 
-STRINGS: dict[str, str] = {**ui.STRINGS, **handlers.STRINGS, **reporter.STRINGS, **monitors.STRINGS}
+STRINGS: dict[str, str] = {**ui.STRINGS, **handlers.STRINGS, **reporter.STRINGS, **monitors.STRINGS, **inbox.STRINGS}
 # Russian singular → (English singular, English plural).
-PLURALS: dict[str, tuple[str, str]] = {**ui.PLURALS, **handlers.PLURALS, **reporter.PLURALS, **monitors.PLURALS}
+PLURALS: dict[str, tuple[str, str]] = {**ui.PLURALS, **handlers.PLURALS, **reporter.PLURALS, **monitors.PLURALS, **inbox.PLURALS}

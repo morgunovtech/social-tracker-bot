@@ -38,6 +38,8 @@ KEYS = {
     "mailbox_password": "conn_mailbox_password",
     "security_mail_url": "conn_security_mail_url",
     "security_mail_token": "conn_security_mail_token",
+    # 📥 Входящие: the contact bot's token (a secret).
+    "inbox_bot_token": "conn_inbox_bot_token",
 }
 REMOVE = "-"
 
@@ -95,6 +97,15 @@ def anthropic_key(raw: str) -> str | None:
     """A Claude API key as the Console shows it (sk-ant-…); spaces a copy brought along are dropped."""
     value = "".join(raw.split())
     return value if _ANTHROPIC_KEY.match(value) else None
+
+
+_BOT_TOKEN = re.compile(r"^\d{5,15}:[A-Za-z0-9_-]{30,50}$")
+
+
+def bot_token(raw: str) -> str | None:
+    """A token as @BotFather gives it (123456:AA…); spaces a copy brought along are dropped."""
+    value = "".join(raw.split())
+    return value if _BOT_TOKEN.match(value) else None
 
 
 def worker_url(raw: str) -> str | None:

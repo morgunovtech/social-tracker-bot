@@ -505,7 +505,7 @@ async def test_when_to_write_screen(make_update, make_context, db, bot):
     assert ", тихих часов нет" in settings.edits[0]
     assert [[b.text for b in row] for row in settings.markups[0].inline_keyboard] == [
         ["🔔 Когда писать", "🗣 Язык / Language"], ["🔌 Подключения", "🩺 Проверки"],
-        ["📦 Бэкап сейчас", "🏠 Главная"]]
+        ["📥 Входящие", "📦 Бэкап сейчас"], ["🏠 Главная"]]
 
 
 # --- cookie ------------------------------------------------------------------

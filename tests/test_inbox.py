@@ -1,0 +1,546 @@
+"""📥 Входящие: the contact bot, the cards, the owner's answers, the daily lines, mail."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import re
+import time
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from telegram.error import Forbidden
+
+from bot import callbacks as cb
+from bot import classifier, connections, handlers, i18n, inbox, inbox_bot, notifier, ui
+from bot.db import utc_stamp, utcnow
+from bot.monitors import mail, replies
+from tests.conftest import ADMIN_ID, FakeBot, FakeMessage, buttons, press
+
+CYRILLIC = re.compile(r"[А-Яа-яЁё]")
+
+
+class CardBot(FakeBot):
+    """FakeBot that also records edits of the cards and the replies they got."""
+
+    def __init__(self):
+        super().__init__()
+        self.edits: list[tuple[int, str, object]] = []
+        self.replied_to: list[int | None] = []
+        self.chats[ADMIN_ID] = SimpleNamespace(username="owner_name")
+
+    async def send_message(self, chat_id, text, **kwargs):
+        self.replied_to.append(kwargs.get("reply_to_message_id"))
+        return await super().send_message(chat_id, text, **kwargs)
+
+    async def edit_message_text(self, text, chat_id=None, message_id=None, **kwargs):
+        self.edits.append((message_id, text, kwargs.get("reply_markup")))
+
+
+class ContactBot:
+    """The contact bot's Bot: what went to visitors, or the error Telegram gives."""
+
+    def __init__(self, fail: Exception | None = None):
+        self.sent: list[tuple[int, str]] = []
+        self.fail = fail
+
+    async def send_message(self, chat_id, text, **kwargs):
+        if self.fail:
+            raise self.fail
+        self.sent.append((chat_id, text))
+
+
+@pytest.fixture
+def bot() -> CardBot:
+    return CardBot()
+
+
+@pytest.fixture(autouse=True)
+def _not_held(monkeypatch):
+    """Cards go at once unless a test says quiet hours hold them."""
+    async def deferred(db, config, priority):
+        return False
+    monkeypatch.setattr(notifier, "deferred", deferred)
+
+
+def claude(monkeypatch, answers: list):
+    """classifier.make_client → a client that answers category/project JSON (or raises)."""
+    calls = []
+
+    class Messages:
+        async def create(self, **kwargs):
+            calls.append(kwargs)
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text=json.dumps(answer))], model="claude-x",
+                usage=SimpleNamespace(input_tokens=10, output_tokens=3, iterations=None),
+            )
+
+    class Client:
+        beta = SimpleNamespace(messages=Messages())
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(classifier, "make_client", lambda key: Client())
+    return calls
+
+
+def keyed(config):
+    return dataclasses.replace(config, anthropic_api_key="sk-ant-" + "x" * 30)
+
+
+async def visitor(bot, config, db, text="Не открывается страница", sender="7001", **kw) -> int:
+    return await inbox.receive(bot, config, db, source=inbox.TG, sender=sender, text=text,
+                               username=kw.pop("username", ""), name=kw.pop("name", "Анна"), lang="ru", **kw)
+
+
+# ── Sorting ────────────────────────────────────────────────────────────────
+
+async def test_without_a_claude_key_everything_is_new_and_urgent(bot, config, db):
+    item_id = await visitor(bot, config, db, label="foundyou")
+    item = await db.inbox_item(item_id)
+    assert (item["category"], item["project"], item["urgent"]) == (inbox.UNSORTED, "foundyou", 1)
+    assert "📥 Новое · FoundYou · из /foundyou" in bot.messages[0]
+    assert bot.silent == [True]                 # a card, not a ring: no order and no ringing label
+
+
+async def test_claude_sorts_and_only_text_and_label_leave(bot, config, db, monkeypatch):
+    calls = claude(monkeypatch, [{"category": "bug", "project": "fingerprint"}])
+    item_id = await inbox.receive(bot, keyed(config), db, source=inbox.TG, sender="7001", text="Сломалась проверка",
+                                  username="anna_s", name="Анна Секретная", lang="ru", label="thanks")
+    item = await db.inbox_item(item_id)
+    assert (item["category"], item["project"]) == ("bug", "fingerprint")
+    sent = json.dumps(calls[0]["messages"], ensure_ascii=False)
+    assert "Сломалась проверка" in sent and "thanks" in sent
+    assert "Секретная" not in sent and "anna_s" not in sent and "7001" not in sent
+
+
+async def test_a_label_that_names_a_project_wins_and_a_bad_answer_is_unsorted(bot, config, db, monkeypatch):
+    claude(monkeypatch, [{"category": "order", "project": "other"}, {"category": "nonsense", "project": "x"},
+                         RuntimeError("down")])
+    first = await db.inbox_item(await visitor(bot, keyed(config), db, sender="1", label="consulting"))
+    assert (first["category"], first["project"]) == ("order", "site")
+    second = await db.inbox_item(await visitor(bot, keyed(config), db, sender="2"))
+    third = await db.inbox_item(await visitor(bot, keyed(config), db, sender="3"))
+    assert second["category"] == third["category"] == inbox.UNSORTED
+
+
+async def test_orders_and_consulting_ring_bugs_come_silent_questions_wait(bot, config, db, monkeypatch):
+    claude(monkeypatch, [{"category": "order", "project": "site"}, {"category": "bug", "project": "site"},
+                         {"category": "question", "project": "site"}, {"category": "thanks", "project": "site"},
+                         {"category": "spam", "project": "other"}])
+    config = keyed(config)
+    for n in range(5):
+        await visitor(bot, config, db, sender=str(n), label="collaborate" if n == 4 else "")
+    assert len(bot.messages) == 2               # the order and the bug; spam is quiet even from /collaborate
+    assert bot.silent == [False, True]
+    waiting = await db.inbox()
+    assert [i["category"] for i in waiting] == ["order", "bug", "question", "thanks"]
+    assert (await db.inbox((inbox.SPAM,)))[0]["urgent"] == 0
+
+
+# ── Cards ──────────────────────────────────────────────────────────────────
+
+async def test_card_has_the_words_who_and_buttons_and_escapes_html(bot, config, db):
+    item_id = await visitor(bot, config, db, text="<b>hi</b> https://evil.example/x", username="anna")
+    text, markup = inbox.card(await db.inbox_item(item_id), ADMIN_ID, has_key=True)
+    assert "&lt;b&gt;hi&lt;/b&gt;" in text and "Анна (@anna)" in text
+    assert "https://evil.example" not in text                 # defanged: no clickable link from a stranger
+    assert set(buttons(markup).values()) == {"✍️ Ответить", "💬 Черновик", "👤 Написать лично", "✅ Готово", "🚫 Спам"}
+    assert any(b.url == "https://t.me/anna" for row in markup.inline_keyboard for b in row)
+
+
+async def test_without_username_the_card_offers_an_invitation_and_mail_cards_differ(bot, config, db):
+    tg = await db.inbox_item(await visitor(bot, config, db))
+    assert "🤝 Позвать в личку" in buttons(inbox.buttons(tg, has_key=False)).values()
+    mail_id = await inbox.receive(bot, config, db, source=inbox.MAIL, sender="a@b.org", text="Hello",
+                                  subject="Offer")
+    text, markup = inbox.card(await db.inbox_item(mail_id))
+    assert "<code>a@b.org</code>" in text and "Тема: Offer" in text
+    assert set(buttons(markup).values()) == {"✅ Ответил", "🚫 Спам"}
+
+
+async def test_the_owner_testing_his_own_bot_is_told_so(bot, config, db):
+    item_id = await visitor(bot, config, db, sender=str(ADMIN_ID))
+    assert "(это ты — проверка)" in inbox.card(await db.inbox_item(item_id), ADMIN_ID)[0]
+
+
+async def test_quiet_hours_hold_the_card_and_the_minute_job_sends_it(bot, config, db, monkeypatch):
+    held = {"now": True}
+
+    async def deferred(db, config, priority):
+        return held["now"]
+    monkeypatch.setattr(notifier, "deferred", deferred)
+    item_id = await visitor(bot, config, db)
+    assert bot.messages == [] and await inbox.flush(bot, config, db) == 0
+    held["now"] = False
+    assert await inbox.flush(bot, config, db) == 1
+    assert (await db.inbox_item(item_id))["shown_at"] and await inbox.flush(bot, config, db) == 0
+
+
+async def test_a_follow_up_goes_under_the_card_unless_past_the_rate_limit(bot, config, db):
+    item_id = await visitor(bot, config, db)
+    card_id = (await db.inbox_item(item_id))["card_id"]
+    assert await visitor(bot, config, db, text="И ещё скриншот") == item_id
+    assert "дописал(а)" in bot.messages[-1] and bot.replied_to[-1] == card_id
+    assert (await db.inbox_by_message(len(bot.messages)))["id"] == item_id
+    await visitor(bot, config, db, text="и ещё", quiet=True)
+    assert len(bot.messages) == 2
+    assert (await db.inbox_item(item_id))["text"].count(inbox.SEP) == 2
+
+
+# ── The owner's answers ────────────────────────────────────────────────────
+
+def reply_update(make_update, text: str, to: int):
+    update = make_update(text=text)
+    update.message.reply_to_message = SimpleNamespace(message_id=to)
+    return update
+
+
+async def test_a_reply_to_the_card_goes_to_the_visitor_and_closes_it(bot, config, db, make_update, make_context):
+    item_id = await visitor(bot, config, db)
+    card_id = (await db.inbox_item(item_id))["card_id"]
+    context = make_context()
+    contact = ContactBot()
+    context.bot_data[inbox_bot.APP_KEY] = SimpleNamespace(bot=contact)
+    update = reply_update(make_update, "Починил, спасибо!", card_id)
+    await handlers.on_unknown_text(update, context)
+    assert contact.sent == [(7001, "Починил, спасибо!")]
+    assert update.message.replies == ["✅ Отправил: Анна."]
+    item = await db.inbox_item(item_id)
+    assert item["status"] == inbox.ANSWERED and await db.inbox() == []
+    assert bot.edits[-1][0] == card_id and "✅ Отвечено" in bot.edits[-1][1] and bot.edits[-1][2] is None
+    assert (await replies.voice(db))[-1]["reply"] == "Починил, спасибо!"
+
+
+async def test_a_blocked_visitor_an_off_bot_and_mail_are_said_so(bot, config, db, make_update, make_context):
+    tg = await visitor(bot, config, db)
+    context = make_context()
+    update = reply_update(make_update, "ответ", (await db.inbox_item(tg))["card_id"])
+    await handlers.on_unknown_text(update, context)
+    assert "не запущен" in update.message.replies[-1]
+    assert (await db.inbox_item(tg))["status"] == inbox.WAITING
+    context.bot_data[inbox_bot.APP_KEY] = SimpleNamespace(bot=ContactBot(Forbidden("blocked")))
+    await handlers.on_unknown_text(update, context)
+    assert "остановил бота" in update.message.replies[-1]
+    assert (await db.inbox_item(tg))["status"] == inbox.DONE
+    mail_item = await inbox.receive(bot, config, db, source=inbox.MAIL, sender="a@b.org", text="Hi")
+    update = reply_update(make_update, "ответ", (await db.inbox_item(mail_item))["card_id"])
+    await handlers.on_unknown_text(update, context)
+    assert "из почты" in update.message.replies[-1]
+
+
+async def test_a_reply_to_anything_else_is_not_taken(bot, config, db, make_update, make_context):
+    update = reply_update(make_update, "просто текст", 999)
+    await handlers.on_unknown_text(update, make_context())
+    assert update.message.replies == [handlers.t(handlers.NOT_UNDERSTOOD)]
+
+
+async def test_the_visitor_writing_again_after_an_answer_reopens_the_card(bot, config, db):
+    item_id = await visitor(bot, config, db)
+    await inbox.close(bot, config, db, item_id, inbox.ANSWERED)
+    assert await visitor(bot, config, db, text="Спасибо, а ещё вопрос") == item_id
+    item = await db.inbox_item(item_id)
+    assert item["status"] == inbox.WAITING and item["resolved_at"] is None
+    assert bot.edits[-1][2] is not None                     # buttons are back on the card
+    await db.update_inbox(item_id, status=inbox.ANSWERED, updated_at=utc_stamp(utcnow() - timedelta(days=15)))
+    assert await visitor(bot, config, db, text="Новая тема") != item_id
+
+
+async def card_press(make_update, make_context, data: str, context=None):
+    update = make_update(callback=data)
+    marks = []
+
+    async def edit_reply_markup(markup):
+        marks.append(markup)
+    update.callback_query.message = SimpleNamespace(edit_reply_markup=edit_reply_markup)
+    await handlers.on_callback(update, context or make_context())
+    return update.callback_query, marks
+
+
+async def test_card_buttons_reply_done_spam_and_back(bot, config, db, make_update, make_context):
+    item_id = await visitor(bot, config, db)
+    await card_press(make_update, make_context, f"{cb.INBOX}:r:{item_id}")
+    assert "✍️ Ответ для Анна" in bot.messages[-1]
+    assert (await db.inbox_by_message(len(bot.messages)))["id"] == item_id
+    query, marks = await card_press(make_update, make_context, f"{cb.INBOX}:s:{item_id}")
+    assert set(buttons(marks[-1])) == {f"{cb.INBOX}:S:{item_id}", f"{cb.INBOX}:b:{item_id}"}
+    query, marks = await card_press(make_update, make_context, f"{cb.INBOX}:b:{item_id}")
+    assert "✅ Готово" in buttons(marks[-1]).values()
+    await card_press(make_update, make_context, f"{cb.INBOX}:S:{item_id}")
+    assert (await db.inbox_item(item_id))["status"] == inbox.SPAM
+    assert await visitor(bot, config, db, text="снова реклама") is None       # a blocked sender is kept nowhere
+    other = await visitor(bot, config, db, sender="8002")
+    query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:k:{other}")
+    assert (await db.inbox_item(other))["status"] == inbox.DONE
+    query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:k:{other}")
+    assert query.answers[0]["text"].startswith("Уже закрыто")
+
+
+async def test_invite_to_dm_goes_from_the_contact_bot_in_the_visitors_language(bot, config, db, make_update,
+                                                                                make_context):
+    item_id = await inbox.receive(bot, config, db, source=inbox.TG, sender="7001", text="Hi", lang="en")
+    context = make_context()
+    contact = ContactBot()
+    context.bot_data[inbox_bot.APP_KEY] = SimpleNamespace(bot=contact)
+    await card_press(make_update, make_context, f"{cb.INBOX}:i:{item_id}", context)
+    assert contact.sent == [(7001, "If it's easier, write to me directly: @owner_name")]
+    assert (await db.inbox_item(item_id))["status"] == inbox.DM
+    other = await visitor(bot, config, db, sender="7002")
+    bot.chats[ADMIN_ID] = SimpleNamespace(username=None)
+    query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:i:{other}", context)
+    assert "нет @username" in query.answers[0]["text"]
+    assert (await db.inbox_item(other))["status"] == inbox.WAITING
+
+
+async def test_draft_button_writes_in_the_owners_voice(bot, config, db, make_update, make_context, monkeypatch):
+    config = keyed(config)
+    claude(monkeypatch, [{"category": "question", "project": "site"}])
+    item_id = await visitor(bot, config, db)
+
+    async def draft(config, db, item):
+        return "Спасибо! [уточнить: когда]"
+    monkeypatch.setattr(inbox, "draft", draft)
+    context = make_context()
+    context.bot_data["config"] = config
+    await card_press(make_update, make_context, f"{cb.INBOX}:d:{item_id}", context)
+    assert "<code>Спасибо! [уточнить: когда]</code>" in bot.messages[-1]
+    assert (await db.inbox_by_message(len(bot.messages)))["id"] == item_id
+
+
+async def test_open_brings_the_card_for_an_item_that_had_none(bot, config, db, make_update, make_context,
+                                                             monkeypatch):
+    config = keyed(config)
+    claude(monkeypatch, [{"category": "thanks", "project": "site"}])
+    item_id = await visitor(bot, config, db)
+    assert bot.messages == []
+    context = make_context()
+    context.bot_data["config"] = config
+    await card_press(make_update, make_context, f"{cb.INBOX}:o:{item_id}", context)
+    assert "🙏 Спасибо" in bot.messages[-1] and bot.silent[-1]
+    assert (await db.inbox_item(item_id))["card_id"] == len(bot.messages)
+
+
+# ── The daily message ──────────────────────────────────────────────────────
+
+async def test_daily_names_new_quiet_items_once_and_late_ones_once(bot, config, db, monkeypatch):
+    claude(monkeypatch, [{"category": "question", "project": "site"}, {"category": "bug", "project": "site"}])
+    config = keyed(config)
+    question = await visitor(bot, config, db, sender="1")
+    bug = await visitor(bot, config, db, sender="2")
+    part = await inbox.daily(db, config)
+    assert part.shown == [question] and part.reminded == []
+    assert part.lines[0] == "🟠 Новые во «Входящих»: 1"
+    assert await replies.remind(bot, config, db, also=part.lines)
+    assert cb.INBOX in str(bot.markups[-1]) and "📥 Входящие" in bot.messages[-1]
+    await inbox.mark_daily(db, part)
+    assert (await inbox.daily(db, config)).lines == []
+    await db.update_inbox(bug, asked_at=utc_stamp(utcnow() - timedelta(hours=25)))
+    part = await inbox.daily(db, config)
+    assert part.reminded == [bug] and "дольше 24 ч: 1 обращение" in part.lines[0]
+    await inbox.mark_daily(db, part)
+    assert (await inbox.daily(db, config)).lines == []
+    assert not await replies.remind(bot, config, db, also=[])
+
+
+# ── The screen and the token ───────────────────────────────────────────────
+
+async def test_screen_lists_what_waits_and_how_to_connect(bot, config, db):
+    screen = await ui.inbox_screen(db, config)
+    assert "не подключён" in screen.text and "✅ Всё отвечено." in screen.text
+    assert buttons(screen.keyboard)[cb.INBOX_TOKEN] == "🔑 Подключить бота"
+    item_id = await visitor(bot, config, db)
+    await db.set_setting(inbox_bot.USERNAME_KEY, "morgunovtech_bot")
+    config = dataclasses.replace(config, inbox_bot_token="1:" + "a" * 35)
+    screen = await ui.inbox_screen(db, config)
+    assert "@morgunovtech_bot — ссылка t.me/morgunovtech_bot" in screen.text and "Ждут ответа: 1" in screen.text
+    assert buttons(screen.keyboard)[f"{cb.INBOX}:o:{item_id}"] == "1"
+    home = await ui.home(db, config)
+    assert buttons(home.keyboard)[cb.INBOX] == "📥 Входящие · 1"
+
+
+async def test_token_from_the_chat_starts_the_bot_or_is_refused(config, db, make_update, make_context,
+                                                                monkeypatch):
+    started = []
+
+    async def start(app):
+        started.append(app.bot_data["config"].inbox_bot_token)
+        return "morgunovtech_bot" if app.bot_data["config"].inbox_bot_token == GOOD else None
+    monkeypatch.setattr(inbox_bot, "start", start)
+    GOOD, BAD = "123456:" + "A" * 35, "654321:" + "B" * 35
+    context = make_context()
+    context.application.bot_data = context.bot_data
+    for value in ("hello", config.bot_token):
+        update = make_update(text=value)
+        assert not await handlers._store_inbox_token(update, context, value)
+        assert update.message.deleted                # a secret leaves the chat before any check
+    update = make_update(text=BAD)
+    assert not await handlers._store_inbox_token(update, context, BAD)
+    assert config.inbox_bot_token is None and not await db.get_setting("conn_inbox_bot_token")
+    update = make_update(text=GOOD)
+    assert await handlers._store_inbox_token(update, context, GOOD)
+    assert "✅ Бот @morgunovtech_bot работает" in update.message.replies[-1]
+    assert config.inbox_bot_token == GOOD and await db.get_setting("conn_inbox_bot_token") == GOOD
+    assert update.message.deleted
+    update = make_update(text="-")
+    assert await handlers._store_inbox_token(update, context, "-")
+    assert config.inbox_bot_token is None
+
+
+def test_bot_token_shape():
+    assert connections.bot_token(" 123456:AAbb_cc-" + "d" * 25 + " ") == "123456:AAbb_cc-" + "d" * 25
+    assert connections.bot_token("sk-ant-xxx") is None and connections.bot_token("123:short") is None
+
+
+# ── The contact bot ────────────────────────────────────────────────────────
+
+def visitor_update(text: str | None = "Привет", user_id: int = 7001, lang: str = "ru", caption=None):
+    message = FakeMessage(text)
+    message.text, message.caption = text, caption
+    user = SimpleNamespace(id=user_id, username="anna", full_name="Анна", language_code=lang)
+    return SimpleNamespace(effective_user=user, effective_message=message, message=message)
+
+
+def contact_context(bot, config, db, *args):
+    return SimpleNamespace(args=list(args), bot_data={"config": config, "db": db, "owner_bot": bot,
+                                                      "visitors": inbox_bot.Visitors()})
+
+
+async def test_start_greets_like_a_person_and_keeps_the_label(bot, config, db):
+    context = contact_context(bot, config, db, "consulting")
+    update = visitor_update(lang="en")
+    await inbox_bot.on_start(update, context)
+    assert update.message.replies == [inbox_bot.TEXTS["en"]["hello"]]          # no AI line without a key
+    assert context.bot_data["visitors"].labels == {7001: "consulting"}
+    context = contact_context(bot, keyed(config), db, "../../etc")
+    update = visitor_update()
+    await inbox_bot.on_start(update, context)
+    assert update.message.replies[0].endswith(inbox_bot.TEXTS["ru"]["ai"])
+    assert context.bot_data["visitors"].labels == {}
+
+
+async def test_a_message_becomes_an_item_with_its_label_and_is_acknowledged_once_an_hour(bot, config, db):
+    context = contact_context(bot, config, db)
+    context.bot_data["visitors"].labels[7001] = "thanks"
+    first = visitor_update("Опечатка на главной")
+    await inbox_bot.on_message(first, context)
+    second = visitor_update("И ещё одна")
+    await inbox_bot.on_message(second, context)
+    assert first.message.replies == ["Получил, отвечу здесь же."] and second.message.replies == []
+    item = (await db.inbox())[0]
+    assert item["label"] == "thanks" and item["username"] == "anna" and "И ещё одна" in item["text"]
+    sticker = visitor_update(None)
+    await inbox_bot.on_message(sticker, context)
+    assert sticker.message.replies == ["Пока принимаю только текст."]
+    photo = visitor_update(None, caption="Вот скриншот")
+    await inbox_bot.on_message(photo, context)
+    assert "Вот скриншот" in (await db.inbox())[0]["text"]
+
+
+def test_rate_limit_and_ack_memory():
+    visitors = inbox_bot.Visitors()
+    now = time.monotonic()
+    assert [visitors.over_limit(1, now) for _ in range(inbox_bot.RATE + 1)] == [False] * inbox_bot.RATE + [True]
+    assert not visitors.over_limit(1, now + inbox_bot.RATE_WINDOW + 1)
+    assert visitors.should_ack(1, now) and not visitors.should_ack(1, now + 60)
+    assert visitors.should_ack(1, now + inbox_bot.ACK_EVERY + 1)
+    assert inbox_bot.lang_of("ru-RU") == "ru" and inbox_bot.lang_of("uz") == inbox_bot.lang_of(None) == "en"
+
+
+def test_visitor_texts_are_the_same_in_both_languages():
+    assert inbox_bot.TEXTS["ru"].keys() == inbox_bot.TEXTS["en"].keys()
+    assert not CYRILLIC.search(" ".join(inbox_bot.TEXTS["en"].values()))
+    assert inbox_bot.say("ru", "invite", username="s_mrgnv") == "Если удобно, напишите мне напрямую: @s_mrgnv"
+
+
+# ── Mail ───────────────────────────────────────────────────────────────────
+
+async def test_mail_to_the_inbox_address_becomes_an_item_and_the_rest_stays_security(bot, config, db,
+                                                                                     monkeypatch):
+    events = [
+        {"id": "evt:1", "kind": "inbox", "from": "anna@example.org", "reply_to": "Anna@Work.example",
+         "subject": "Сотрудничество", "text": "Хотим заказать аудит"},
+        {"id": "evt:2", "from": "no-reply@accounts.google.com", "subject": "Вход в аккаунт", "text": ""},
+    ]
+    acked = []
+
+    async def fetch(session, config):
+        return events, None
+
+    async def ack(session, config, ids):
+        acked.extend(ids)
+
+    async def handle(bot, config, db, mails):
+        return 0, {m.id for m in mails}
+
+    async def reach(*args):
+        return None
+    monkeypatch.setattr(mail, "_fetch", fetch)
+    monkeypatch.setattr(mail, "_ack", ack)
+    monkeypatch.setattr(mail, "handle", handle)
+    monkeypatch.setattr(mail, "_track_reachability", reach)
+    await mail.check(bot, config, db, session=None)
+    assert acked == ["evt:1", "evt:2"]
+    item = (await db.inbox())[0]
+    assert (item["source"], item["sender"], item["subject"]) == (inbox.MAIL, "anna@work.example", "Сотрудничество")
+
+
+# ── Storage ────────────────────────────────────────────────────────────────
+
+async def test_prune_wipes_texts_after_90_days_and_rows_after_a_year(bot, config, db, tmp_path):
+    old = await visitor(bot, config, db, sender="1")
+    older = await visitor(bot, config, db, sender="2")
+    fresh = await visitor(bot, config, db, sender="3")
+    await db.update_inbox(old, updated_at=utc_stamp(utcnow() - timedelta(days=91)))
+    await db.update_inbox(older, updated_at=utc_stamp(utcnow() - timedelta(days=366)))
+    removed = await db.prune()
+    assert removed["inbox_items"] == 2
+    gone = await db.inbox_item(old)
+    assert gone["status"] == inbox.EXPIRED and gone["text"] == gone["name"] == ""
+    assert await db.inbox_item(older) is None and (await db.inbox_item(fresh))["text"]
+    dest = str(tmp_path / "copy.db")
+    await db.snapshot_without_secrets(dest)
+    import aiosqlite
+    async with aiosqlite.connect(dest) as copy:
+        assert (await (await copy.execute("SELECT COUNT(*) FROM inbox_items")).fetchone())[0] == 0
+
+
+async def test_the_contact_bots_token_is_a_secret(config, db):
+    from bot import db as db_module
+    assert "conn_inbox_bot_token" in db_module._SECRET_SETTINGS
+    assert "9:" + "z" * 35 in dataclasses.replace(config, inbox_bot_token="9:" + "z" * 35).secrets()
+
+
+# ── English ────────────────────────────────────────────────────────────────
+
+async def test_the_owners_side_renders_in_english(bot, config, db, monkeypatch):
+    item_id = await inbox.receive(bot, config, db, source=inbox.TG, sender="1", text="hello", name="Ann",
+                                  label="thanks")
+    mail_id = await inbox.receive(bot, config, db, source=inbox.MAIL, sender="a@b.org", text="hi", subject="x")
+    i18n.set_language("en")
+    try:
+        for n in (item_id, mail_id):
+            text, markup = inbox.card(await db.inbox_item(n), ADMIN_ID, has_key=True)
+            shown = text + " ".join(buttons(markup).values())
+            assert not CYRILLIC.search(shown), shown
+        screen = await ui.inbox_screen(db, config)
+        assert not CYRILLIC.search(screen.text + " ".join(buttons(screen.keyboard).values())), screen.text
+        await db.update_inbox(item_id, asked_at=utc_stamp(utcnow() - timedelta(days=2)), shown_at=utc_stamp(utcnow()))
+        part = await inbox.daily(db, config)
+        assert part.lines and not CYRILLIC.search(" ".join(part.lines))
+        assert not CYRILLIC.search(ui.prompt_text("inbox_token"))
+    finally:
+        i18n.set_language("ru")
+
+
+async def test_every_inbox_button_has_a_route(bot, config, db, make_update, make_context):
+    await press(make_update, make_context, cb.INBOX)
+    item_id = await visitor(bot, config, db)
+    for action in ("x", "o"):
+        query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:{action}:{item_id}")
+    query, _ = await card_press(make_update, make_context, f"{cb.INBOX}:k:99999")
+    assert query.answers[0]["text"] == "Этого обращения больше нет."

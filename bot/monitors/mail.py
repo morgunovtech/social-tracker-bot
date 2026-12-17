@@ -614,6 +614,18 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
     await _track_reachability(bot, config, db, None if events is not None else error or "?")
     if not events:
         return 0
+    # Mail to the inbox address (INBOX_TO in the worker) is people, not a security notice: 📥 Входящие.
+    from bot import inbox  # here: bot.inbox reads the replies monitor, which reads this package
+    taken: list[str] = []
+    for raw in [e for e in events if isinstance(e, dict) and e.get("kind") == "inbox"]:
+        try:
+            if await inbox.from_mail(bot, config, db, raw):
+                taken.append(str(raw["id"]))
+        except Exception:
+            logger.exception("Inbox mail not taken — next poll")
+    if taken:
+        await _ack(session, config, taken)
+    events = [e for e in events if not (isinstance(e, dict) and e.get("kind") == "inbox")]
     mails = []
     for raw in events:
         try:

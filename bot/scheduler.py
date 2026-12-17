@@ -19,7 +19,7 @@ from botkit.redact import redact, without_query
 from botkit.text import esc
 from telegram import Bot
 
-from bot import mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
+from bot import inbox, mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
 from bot.callbacks import CONNECTIONS, DYNAMICS, REPUTATION, SECURITY, STATUS, WATCHDOG
 from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
@@ -577,12 +577,15 @@ async def _scheduled_job(
     except Exception:
         logger.exception("Prune failed")
 
-    # The comments that crossed 8 hours without the owner's answer, in one message a day.
+    # The comments that crossed 8 hours without the owner's answer and what came
+    # to 📥 Входящие (new questions and thanks, items waiting over a day), in one message a day.
     try:
-        if await replies.remind(bot, config, db):
-            logger.info("Unanswered comments reminder sent")
+        part = await inbox.daily(db, config)
+        if await replies.remind(bot, config, db, also=part.lines):
+            await inbox.mark_daily(db, part)
+            logger.info("Daily unanswered reminder sent")
     except Exception:
-        logger.exception("Unanswered comments reminder failed")
+        logger.exception("Daily unanswered reminder failed")
 
     # Report push on configured day(s)
     dow = await db.get_setting("report_dow") or config.report_dow
@@ -800,6 +803,16 @@ async def setup_scheduler(
         trigger=IntervalTrigger(minutes=1, timezone=UTC),
         args=[bot, config, db],
         id="flush_queue",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+    # Every minute: the urgent 📥 cards quiet hours or a mute held back.
+    scheduler.add_job(
+        inbox.flush,
+        trigger=IntervalTrigger(minutes=1, timezone=UTC),
+        args=[bot, config, db],
+        id="inbox_flush",
         replace_existing=True,
         coalesce=True,
         max_instances=1,
