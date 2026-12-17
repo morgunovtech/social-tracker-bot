@@ -87,7 +87,10 @@ class Visitors:
         return len(times) > RATE
 
     def should_ack(self, user_id: int, now: float) -> bool:
-        if now - self.acked.get(user_id, 0.0) < ACK_EVERY:
+        # Never acknowledged yet is not «an hour ago at 0»: the monotonic clock
+        # starts near zero on a fresh machine, and the first message went unanswered.
+        last = self.acked.get(user_id)
+        if last is not None and now - last < ACK_EVERY:
             return False
         self.acked[user_id] = now
         return True

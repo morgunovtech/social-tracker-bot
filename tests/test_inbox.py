@@ -443,6 +443,7 @@ async def test_a_message_becomes_an_item_with_its_label_and_is_acknowledged_once
 
 def test_rate_limit_and_ack_memory():
     visitors = inbox_bot.Visitors()
+    assert visitors.should_ack(2, 5.0)          # the clock starts near zero on a fresh machine
     now = time.monotonic()
     assert [visitors.over_limit(1, now) for _ in range(inbox_bot.RATE + 1)] == [False] * inbox_bot.RATE + [True]
     assert not visitors.over_limit(1, now + inbox_bot.RATE_WINDOW + 1)
