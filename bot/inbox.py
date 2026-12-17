@@ -299,6 +299,9 @@ async def _sort(config: Config, db: Database, item: dict) -> None:
     """Category, project, urgency — the step an empty category says is not done yet."""
     sorted_ = await classify(config, db, (f"Subject: {item['subject']}\n" if item["subject"] else "") + item["text"],
                              item["label"])
+    if item["status"] != WAITING:     # the owner already decided (a retry after a restart): only the labels
+        await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project)
+        return
     status = sorted_.category if sorted_.category in (SPAM, SERVICE) else WAITING
     await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project, status=status,
                           urgent=int(urgent({"category": sorted_.category, "label": item["label"]})

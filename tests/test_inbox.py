@@ -639,3 +639,23 @@ async def test_a_mail_cut_short_by_a_restart_is_sorted_on_the_retry(bot, config,
     item = await db.inbox_item(item_id)
     assert item["category"] == inbox.UNSORTED and item["urgent"] == 1 and item["card_id"]
     assert len(await db.inbox()) == 1
+
+
+async def test_a_retry_keeps_the_owners_decision_and_any_block_covers_every_card(bot, config, db, make_update,
+                                                                                  make_context):
+    item_id = await db.add_inbox(inbox.MAIL, "a@b.org", "Привет", ref="evt:7")
+    await db.update_inbox(item_id, status=inbox.DONE)
+    await inbox.from_mail(bot, config, db, {"id": "evt:7", "from": "a@b.org", "text": "Привет"})
+    assert (await db.inbox_item(item_id))["status"] == inbox.DONE
+    old = await visitor(bot, config, db)
+    old_card = (await db.inbox_item(old))["card_id"]
+    await inbox.close(bot, config, db, old, inbox.DONE)
+    await db.update_inbox(old, updated_at=utc_stamp(utcnow() - timedelta(days=20)))
+    newer = await visitor(bot, config, db, text="снова")
+    await inbox.close(bot, config, db, newer, inbox.BLOCKED)
+    context = make_context()
+    contact = ContactBot()
+    context.bot_data[inbox_bot.APP_KEY] = SimpleNamespace(bot=contact)
+    update = reply_update(make_update, "ответ", old_card)
+    await handlers.on_unknown_text(update, context)
+    assert contact.sent == [] and "в спаме" in update.message.replies[-1]
