@@ -303,9 +303,12 @@ async def _sort(config: Config, db: Database, item: dict) -> None:
         await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project)
         return
     status = sorted_.category if sorted_.category in (SPAM, SERVICE) else WAITING
+    mine = item["source"] == TG and item["sender"] == str(config.admin_chat_id)
+    if mine:
+        status = WAITING    # the owner's own test comes as a card at once, whatever the model says
     await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project, status=status,
-                          urgent=int(urgent({"category": sorted_.category, "label": item["label"]})
-                                     and status == WAITING),
+                          urgent=int(mine or (urgent({"category": sorted_.category, "label": item["label"]})
+                                              and status == WAITING)),
                           resolved_at=utc_stamp(utcnow()) if status != WAITING else None)
 
 

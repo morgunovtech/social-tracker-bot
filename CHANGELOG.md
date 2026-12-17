@@ -2,6 +2,11 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.38.1 — 2026-12-17
+
+### Fixed
+- 📥 Входящие: the owner's own message to the contact bot always comes as a card at once (silent unless it is an order). Claude had filed a one-word «проверка» as spam, so the first live check showed nothing but «спам — 1»; any other non-urgent test would only have reached the daily line.
+
 ## 1.38.0 — 2026-12-17
 
 **📥 Inbox: everything people write to you from your sites, in one list.** Optional; nothing changes until you connect it.
