@@ -289,15 +289,21 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
         return item["id"]
     item_id = await db.add_inbox(source, sender, text, username=username, name=name, lang=lang, label=label,
                                  subject=subject[:SUBJECT_LEN], ref=ref, now=now)
-    sorted_ = await classify(config, db, (f"Subject: {subject}\n" if subject else "") + text, label)
-    status = sorted_.category if sorted_.category in (SPAM, SERVICE) else WAITING
-    item = {"category": sorted_.category, "label": label}
-    await db.update_inbox(item_id, category=sorted_.category, project=sorted_.project, status=status,
-                          urgent=int(urgent(item) and status == WAITING),
-                          resolved_at=utc_stamp(now) if status != WAITING else None)
+    await _sort(config, db, await db.inbox_item(item_id))
     if not quiet:
         await deliver(bot, config, db, item_id)
     return item_id
+
+
+async def _sort(config: Config, db: Database, item: dict) -> None:
+    """Category, project, urgency — the step an empty category says is not done yet."""
+    sorted_ = await classify(config, db, (f"Subject: {item['subject']}\n" if item["subject"] else "") + item["text"],
+                             item["label"])
+    status = sorted_.category if sorted_.category in (SPAM, SERVICE) else WAITING
+    await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project, status=status,
+                          urgent=int(urgent({"category": sorted_.category, "label": item["label"]})
+                                     and status == WAITING),
+                          resolved_at=utc_stamp(utcnow()) if status != WAITING else None)
 
 
 async def redraw(bot: Bot, config: Config, item: dict) -> None:
@@ -349,6 +355,9 @@ async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: 
                                   disable_notification=force or not rings(item))
     await db.link_inbox_message(sent.message_id, item_id)
     await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
+    now_item = await db.inbox_item(item_id)
+    if now_item["updated_at"] != item["updated_at"]:    # the visitor wrote while it was sending
+        await redraw(bot, config, now_item)
     return True
 
 
@@ -371,8 +380,14 @@ async def from_mail(bot: Bot, config: Config, db: Database, raw: dict) -> bool:
     """A mail-worker event of kind «inbox»: one mail to the public address. True once taken in."""
     sender = str(raw.get("reply_to") or raw.get("from") or "").strip().lower()
     ref = str(raw.get("id") or "")
-    if not sender or await db.inbox_has_ref(ref):
-        return True     # nothing to answer, or taken in before an ack that failed: dropped
+    if not sender:
+        return True     # nothing to answer: dropped
+    taken = await db.inbox_by_ref(ref)
+    if taken is not None:       # taken in before an ack that failed — finished if a restart cut it short
+        if not taken["category"]:
+            await _sort(config, db, taken)
+            await deliver(bot, config, db, taken["id"])
+        return True
     await receive(bot, config, db, source=MAIL, sender=sender, text=str(raw.get("text") or ""),
                   subject=str(raw.get("subject") or ""), ref=ref)
     return True
@@ -387,8 +402,8 @@ async def close(bot: Bot, config: Config, db: Database, item_id: int, status: st
     item = await db.inbox_item(item_id)
     if item is None:
         return None
-    if seen is not None and item["updated_at"] != seen:
-        return item
+    if (seen is not None and item["updated_at"] != seen) or (item["status"] == BLOCKED and status != BLOCKED):
+        return item     # they wrote since; or the owner blocked them — an answer never lifts a block
     now = utc_stamp(utcnow())
     await db.update_inbox(item_id, status=status, resolved_at=now, updated_at=now, urgent=0)
     item = await db.inbox_item(item_id)

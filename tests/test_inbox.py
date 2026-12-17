@@ -616,3 +616,26 @@ def test_a_long_reminder_is_cut_between_whole_lines():
     text = replies._fit(lines)
     assert len(text) <= replies.MESSAGE_LIMIT and text.endswith("«📥 Входящие».")
     assert text.count("<b>") == text.count("</b>")
+
+
+async def test_a_blocked_sender_gets_no_answer_and_an_answer_never_lifts_a_block(bot, config, db, make_update,
+                                                                                  make_context):
+    item_id = await visitor(bot, config, db)
+    card_id = (await db.inbox_item(item_id))["card_id"]
+    await inbox.close(bot, config, db, item_id, inbox.BLOCKED)
+    context = make_context()
+    contact = ContactBot()
+    context.bot_data[inbox_bot.APP_KEY] = SimpleNamespace(bot=contact)
+    update = reply_update(make_update, "ответ", card_id)
+    await handlers.on_unknown_text(update, context)
+    assert contact.sent == [] and "в спаме" in update.message.replies[-1]
+    item = await inbox.close(bot, config, db, item_id, inbox.ANSWERED)
+    assert item["status"] == inbox.BLOCKED
+
+
+async def test_a_mail_cut_short_by_a_restart_is_sorted_on_the_retry(bot, config, db):
+    item_id = await db.add_inbox(inbox.MAIL, "a@b.org", "Хочу заказать", subject="Заказ", ref="evt:9")
+    assert await inbox.from_mail(bot, config, db, {"id": "evt:9", "from": "a@b.org", "text": "Хочу заказать"})
+    item = await db.inbox_item(item_id)
+    assert item["category"] == inbox.UNSORTED and item["urgent"] == 1 and item["card_id"]
+    assert len(await db.inbox()) == 1

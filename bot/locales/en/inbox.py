@@ -18,6 +18,7 @@ STRINGS: dict[str, str] = {
     "без имени": "no name",
     "Пока отправлял, человек дописал — карточка ждёт ответа.": "While it was sending, they wrote more — the card is waiting for an answer.",
     "…остальное — на экранах «💬 Комментарии» и «📥 Входящие».": "…the rest is on the «💬 Comments» and «📥 Inbox» screens.",
+    "🚫 Этот отправитель в спаме — ответ не отправлен.": "🚫 This sender is marked spam — the answer was not sent.",
     "(это ты — проверка)": "(that's you — a test)",
     "Тема: {subject}": "Subject: {subject}",
     "Ответь из почты, потом нажми «✅ Ответил».": "Answer from your mailbox, then press «✅ Answered».",

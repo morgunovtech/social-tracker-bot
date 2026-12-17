@@ -993,6 +993,9 @@ async def _answer_inbox(update: Update, context: ContextTypes.DEFAULT_TYPE) -> b
     item = await db.inbox_by_message(original.message_id)
     if item is None:
         return False
+    if item["status"] == inbox.BLOCKED:
+        await message.reply_text(t("🚫 Этот отправитель в спаме — ответ не отправлен."))
+        return True
     if item["source"] != inbox.TG:
         await message.reply_text(t("На письмо отвечай из почты, потом нажми на карточке «✅ Ответил»."))
         return True

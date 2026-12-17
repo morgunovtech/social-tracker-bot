@@ -1117,9 +1117,9 @@ class Database:
         )
         return int(cursor.lastrowid)
 
-    async def inbox_has_ref(self, ref: str) -> bool:
-        """A mail-worker event already taken in (its ack may have failed): taken once only."""
-        return bool(ref) and await self._row("SELECT 1 FROM inbox_items WHERE ref = ?", (ref,)) is not None
+    async def inbox_by_ref(self, ref: str) -> dict | None:
+        """The item a mail-worker event became (its ack may have failed): taken once only."""
+        return await self._row("SELECT * FROM inbox_items WHERE ref = ?", (ref,)) if ref else None
 
     async def inbox_item(self, item_id: int) -> dict | None:
         return await self._row("SELECT * FROM inbox_items WHERE id = ?", (item_id,))
