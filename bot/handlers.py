@@ -13,7 +13,8 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import aiohttp
-from telegram import InlineKeyboardMarkup, Message, Update
+from botkit.text import esc
+from telegram import ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.constants import ChatMemberStatus, ChatType, MessageOriginType, ParseMode
 from telegram.error import BadRequest, Conflict, NetworkError, TelegramError
 from telegram.ext import (
@@ -32,6 +33,8 @@ from bot import (
     classifier,
     connections,
     hijack,
+    inbox,
+    inbox_bot,
     linkcheck,
     mailbox,
     monitors,
@@ -83,7 +86,7 @@ INPUT_KINDS = {cb.LI_COOKIE: "cookie", cb.IG_TOKEN: "token", cb.TZ_OTHER: "tz", 
                **{entry: f"conn_{platform}" for platform, entry in cb.CONN_ADD.items()},
                cb.CLAUDE_KEY: "conn_anthropic", cb.MAIL_BOX: "mail_box", cb.MAIL_WORKER: "mail_worker",
                cb.LEAK_KEY: "leak_key", cb.LEAK_EMAILS: "leak_emails", cb.LC_URL: "lc_url",
-               **{entry: f"lc_{source}" for source, entry in cb.LC_KEYS.items()}}
+               **{entry: f"lc_{source}" for source, entry in cb.LC_KEYS.items()}, cb.INBOX_TOKEN: "inbox_token"}
 LC_KEY_KINDS = {f"lc_{source}": source for source in cb.LC_KEYS}
 # One word that is a domain with a zone of letters, a path maybe: «пример.рф», «evil.example/x» — not «привет.».
 _BARE_SITE = re.compile(r"^[^\s/@]+\.[^\W\d_]{2,}(?:[/?#]\S*)?$")
@@ -531,6 +534,7 @@ _SCREENS = {
     cb.CHANNEL: ui.channel_screen,
     cb.COMMENTS: ui.comments_screen,
     cb.REPLIES: ui.replies_screen,
+    cb.INBOX: ui.inbox_screen,
     cb.CONNECTIONS: ui.connections,
     cb.WATCHDOG: ui.watchdog_screen,
     cb.REPUTATION: ui.reputation_screen,
@@ -963,12 +967,171 @@ async def on_unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def on_unknown_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Anything typed or forwarded outside a step: a message with a link is
     a link to check (🔗 Проверка ссылок); other text is not understood."""
+    if await _answer_inbox(update, context):
+        return
     if await _check_links(update, context):
         return
     if update.message.text is None:     # a photo or a file without a link: nothing to say, as before
         return
     # The persistent keyboard again: the user may have hidden or lost it.
     await update.message.reply_text(t(NOT_UNDERSTOOD), reply_markup=ui.persistent_keyboard())
+
+
+# ---------------------------------------------------------------------------
+# 📥 Входящие (bot/inbox.py): the cards' buttons and the owner's answers
+# ---------------------------------------------------------------------------
+
+async def _answer_inbox(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """The owner's reply to a 📥 card (or to its «✍️ Ответить» prompt, a
+    follow-up, a draft): the words go to the visitor from the contact bot and
+    the item stops waiting. False when the message answers nothing of 📥."""
+    config, db = _deps(context)
+    message = update.message
+    original = getattr(message, "reply_to_message", None)
+    if original is None or not message.text or not _is_admin(update, config):
+        return False
+    item = await db.inbox_by_message(original.message_id)
+    if item is None:
+        return False
+    if await db.inbox_blocked(item["source"], item["sender"]):   # any of their items blocked: all are
+        await message.reply_text(t("🚫 Этот отправитель в спаме — ответ не отправлен."))
+        return True
+    if item["source"] != inbox.TG:
+        await message.reply_text(t("На письмо отвечай из почты, потом нажми на карточке «✅ Ответил»."))
+        return True
+    result = await inbox_bot.send(context.bot_data, item, message.text)
+    if result == inbox_bot.SENT:
+        await inbox.remember_answer(db, item, message.text)
+        closed = await inbox.close(context.bot, config, db, item["id"], inbox.ANSWERED, seen=item["updated_at"])
+        note = t("✅ Отправил: {who}.").format(who=inbox.who(item))
+        if closed and closed["status"] == inbox.WAITING:     # they wrote again while it was sending
+            note += " " + t("Пока отправлял, человек дописал — карточка ждёт ответа.")
+    elif result == inbox_bot.BLOCKED:
+        await inbox.close(context.bot, config, db, item["id"], inbox.DONE)
+        note = t("❌ Не доставлено: человек остановил бота. Карточка закрыта.")
+    elif result == inbox_bot.OFF:
+        note = t("❌ Не отправил: бот для сайтов не запущен — «📥 Входящие».")
+    else:
+        note = t("⚠️ Не отправил: Telegram не ответил. Ответь на карточку ещё раз через минуту.")
+    await message.reply_text(note)
+    return True
+
+
+async def _cb_inbox(press: _Press, context, args: list[str]) -> None:
+    """ib — the screen; under a card: ib:r (✍️ Ответить), ib:d (💬 Черновик),
+    ib:i (🤝 Позвать в личку), ib:k (✅ Готово / ✅ Ответил), ib:s → ib:S (🚫 Спам,
+    asked first) or ib:b (back); ib:o — the card again, below."""
+    config, db = _deps(context)
+    if not args:
+        await _show(press.query, await ui.inbox_screen(db, config))
+        return
+    action = args[0]
+    item = await db.inbox_item(int(args[1])) if len(args) > 1 and args[1].isdigit() else None
+    if item is None:
+        await press.answer(t("Этого обращения больше нет."))
+        return
+    if action == "o":
+        await press.answer(t("Карточка — ниже"))
+        await inbox.deliver(context.bot, config, db, item["id"], force=True)
+        return
+    waiting = item["status"] == inbox.WAITING
+    if not waiting and action in ("r", "d", "i", "k", "s", "S"):
+        await press.answer(t("Уже закрыто: {status}").format(status=t(inbox.STATUS_LABELS.get(item["status"], ""))))
+        await inbox.redraw(context.bot, config, item)
+        return
+    message = getattr(press.query, "message", None)
+    if action == "r" and item["source"] == inbox.TG:
+        await press.answer()
+        prompt = await context.bot.send_message(
+            config.admin_chat_id, t("✍️ Ответ для {who} — следующим сообщением.").format(who=inbox.who(item)),
+            reply_markup=ForceReply(selective=True, input_field_placeholder=t("Ответ")),
+        )
+        await db.link_inbox_message(prompt.message_id, item["id"])
+    elif action == "d" and config.anthropic_api_key:
+        await press.answer(t("✍️ Пишу черновик…"))
+        try:
+            draft = await inbox.draft(config, db, item)
+        except Exception as e:
+            logger.warning("Inbox draft failed: %s", type(e).__name__)
+            await context.bot.send_message(config.admin_chat_id, t("⚠️ Черновик не получился — попробуй ещё раз."))
+            return
+        if not draft:
+            text = t("Похоже на спам — черновика нет.")
+        else:
+            text = t("💬 Черновик — нажми, чтобы скопировать, поправь и ответь на это сообщение:") + \
+                f"\n\n<code>{esc(draft)}</code>"
+        sent = await context.bot.send_message(
+            config.admin_chat_id, text, parse_mode=ParseMode.HTML,
+            reply_to_message_id=item["card_id"], allow_sending_without_reply=True)
+        await db.link_inbox_message(sent.message_id, item["id"])
+    elif action == "i" and item["source"] == inbox.TG:
+        owner = await context.bot.get_chat(config.admin_chat_id)
+        if not getattr(owner, "username", None):
+            await press.answer(t("У тебя в Telegram нет @username — позвать в личку не выйдет."), )
+            return
+        result = await inbox_bot.invite(context.bot_data, item, owner.username)
+        if result != inbox_bot.SENT:
+            await press.answer(t("Не отправил: человек остановил бота или бот для сайтов не запущен."))
+            return
+        await press.answer(t("🤝 Позвал в личку"))
+        await inbox.close(context.bot, config, db, item["id"], inbox.DM)
+    elif action == "k":
+        status = inbox.DONE if item["source"] == inbox.TG else inbox.ANSWERED
+        await press.answer(t("✅ Закрыто"))
+        await inbox.close(context.bot, config, db, item["id"], status)
+    elif action == "s" and message is not None:
+        await press.answer()
+        await message.edit_reply_markup(InlineKeyboardMarkup([[
+            InlineKeyboardButton(t("🚫 Да, спам — больше не показывать"), callback_data=f"{cb.INBOX}:S:{item['id']}"),
+            InlineKeyboardButton(t("← Назад"), callback_data=f"{cb.INBOX}:b:{item['id']}"),
+        ]]))
+    elif action == "S":
+        await press.answer(t("🚫 Спам: от этого отправителя больше ничего не покажу"))
+        await inbox.close(context.bot, config, db, item["id"], inbox.BLOCKED)
+    elif action == "b" and message is not None:
+        await press.answer()
+        await message.edit_reply_markup(inbox.buttons(item, bool(config.anthropic_api_key)))
+    else:
+        await press.answer(t(STALE_BUTTON))
+
+
+async def _store_inbox_token(update: Update, context: ContextTypes.DEFAULT_TYPE, value: str) -> bool:
+    """The message after «🔑 Подключить бота» on 📥 Входящие: out of the chat,
+    a token by its shape, not SocialTracker's own; the contact bot starts with
+    it at once — Telegram's answer is the live check. «-» stops the bot set
+    here (one in the hosting settings starts again). False — ask again."""
+    config, db = _deps(context)
+    chat = update.effective_chat
+
+    async def done(note: str) -> bool:
+        await _reply(update, (await ui.inbox_screen(db, config)).noted(note))
+        return True
+
+    if value.strip() == connections.REMOVE:
+        await connections.remove(config, db, "inbox_bot_token")
+        await inbox_bot.start(context.application)
+        return await done(t("Отключил бота, заданного в чате. Если токен задан в настройках хостинга — работает он."))
+    note = await _out_of_chat(update)
+    token = connections.bot_token(value)
+    if token is None or token == config.bot_token:
+        await _send(chat, ui.input_retry(
+            (t("❌ Это токен самого SocialTracker — нужен токен другого, нового бота.") if token
+             else t("❌ Это не похоже на токен бота: он выглядит как 123456:AA… — его даёт @BotFather."))
+            + note + "\n" + t("Пришли токен ещё раз или нажми «✖️ Отмена».")))
+        return False
+    previous = await db.get_setting(connections.KEYS["inbox_bot_token"])   # the chat's own, not .env's
+    await connections.save(config, db, inbox_bot_token=token)
+    username = await inbox_bot.start(context.application)
+    if username is None:
+        if previous:
+            await connections.save(config, db, inbox_bot_token=previous)
+        else:
+            await connections.remove(config, db, "inbox_bot_token")
+        await inbox_bot.start(context.application)
+        await _send(chat, ui.input_retry(t("❌ Telegram не принял токен: проверь, что он скопирован целиком и не "
+                                           "отозван.") + note + "\n" + t("Пришли токен ещё раз или нажми «✖️ Отмена».")))
+        return False
+    return await done(t("✅ Бот @{name} работает. Ссылка для сайтов: t.me/{name}").format(name=username) + note)
 
 
 async def _check_links(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -1535,6 +1698,7 @@ _ROUTES: dict[str, Route] = {
     cb.SUMMARY: _cb_summary,
     cb.STATUS: _cb_screen(cb.STATUS),
     cb.MAIL: _cb_mail,
+    cb.INBOX: _cb_inbox,
     cb.OPEN: _cb_open,
     cb.DIGEST: _cb_digest,
     cb.MORE: _cb_more,
@@ -1710,6 +1874,9 @@ async def input_conv_value(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if again:
             context.user_data["awaiting"] = again
             return AWAITING_INPUT
+    elif kind == "inbox_token" and not await _store_inbox_token(update, context, value):
+        context.user_data["awaiting"] = kind
+        return AWAITING_INPUT
     elif kind is not None and kind.startswith("mail_"):
         again = await _store_mail(update, context, kind, value)
         if again:

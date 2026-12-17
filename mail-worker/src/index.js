@@ -29,6 +29,12 @@ export default {
       subject: mail.subject || "",
       text: (mail.text || htmlToText(mail.html || "")).slice(0, TEXT_LIMIT),
     };
+    // Mail to the inbox address (INBOX_TO) is people writing to the owner, not
+    // a security notice: the bot puts it in 📥 Входящие, with whom to answer.
+    if (recipientIn(message.to, env.INBOX_TO)) {
+      event.kind = "inbox";
+      event.reply_to = mail.replyTo?.[0]?.address || "";
+    }
     // Keys sort by arrival time, so a listing returns the oldest mail first.
     const id = `${PREFIX}${String(Date.now()).padStart(13, "0")}:${crypto.randomUUID()}`;
     // No try/catch here, on purpose. When the write fails (KV is down, or the
@@ -80,6 +86,15 @@ export function senderAllowed(envelopeFrom, allowed) {
     .filter(Boolean);
   const [local = "", domain] = String(envelopeFrom || "").toLowerCase().split("@");
   return list.includes(`${local.split("+")[0]}@${domain}`);
+}
+
+// The envelope recipient is one of the comma-separated addresses (case ignored).
+export function recipientIn(envelopeTo, addresses) {
+  const list = (addresses || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(String(envelopeTo || "").trim().toLowerCase());
 }
 
 // Gmail confirms a new forwarding address with a mail from Google itself, not

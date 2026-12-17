@@ -220,6 +220,44 @@ CREATE TABLE IF NOT EXISTS awaiting_replies (
 );
 """
 
+# 📥 Входящие (bot/inbox.py): one row per conversation a stranger opened with the
+# contact bot, or per mail to the public address. The text is wiped once the
+# item is closed and INBOX_KEEP_DAYS passed; the row goes after INBOX_DONE_KEEP_DAYS.
+_CREATE_INBOX = """
+CREATE TABLE IF NOT EXISTS inbox_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    username TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    lang TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    project TEXT NOT NULL DEFAULT '',
+    urgent INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    asked_at TIMESTAMP NOT NULL,
+    shown_at TIMESTAMP,
+    reminded_at TIMESTAMP,
+    resolved_at TIMESTAMP,
+    card_id INTEGER,
+    ref TEXT NOT NULL DEFAULT ''
+);
+"""
+# Messages in the owner's chat that belong to an item: its card, a visitor's
+# follow-up, the «✍️ Ответить» prompt, a draft. A reply to any of them goes to the visitor.
+_CREATE_INBOX_CARDS = """
+CREATE TABLE IF NOT EXISTS inbox_cards (
+    message_id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL
+);
+"""
+_INBOX_CLEAR = "username = '', name = '', subject = '', text = ''"
+
 # created_at is NOT NULL in existing databases. Reuse the closure timestamp,
 # never the original comment time. seen_at has a default, so clear it explicitly.
 _CLEAR_REPLY = "thread_id = '', author = '', text = '', context = '', link = '', seen_at = NULL, reminded_at = NULL"
@@ -287,7 +325,7 @@ _SECRET_SETTINGS = ("linkedin_li_at", "instagram_token", "watchdog_url",
                     "rep_google_key", "rep_yandex_token", "rep_cloudflare_token",
                     # keys connected from the chat (bot/connections.py)
                     "conn_youtube_api_key", "conn_anthropic_api_key", "conn_mailbox_password",
-                    "conn_security_mail_token",
+                    "conn_security_mail_token", "conn_inbox_bot_token",
                     # Have I Been Pwned's paid key (bot/monitors/leaks.py)
                     "hibp_api_key",
                     # the link checker's databases (bot/linkcheck/)
@@ -353,6 +391,8 @@ HELD_KEEP_DAYS = 7                # full texts behind a digest's «ℹ️ N»: a
 API_USAGE_KEEP_DAYS = 90          # what the comment check spent: 💬 Комментарии reads 7 days
 AWAITING_KEEP_DAYS = 90           # a comment nobody answered for this long stops being asked about
 AWAITING_DONE_KEEP_DAYS = 365     # an answered one, text wiped: only so a rescan does not bring it back
+INBOX_KEEP_DAYS = 90              # 📥: a closed item's text and the sender's name; a waiting one is given up on
+INBOX_DONE_KEEP_DAYS = 365        # 📥: the row itself — a blocked sender stays blocked this long
 
 
 def _check_backup(path: str) -> None:
@@ -436,6 +476,8 @@ class Database:
             await db.execute(_CREATE_API_USAGE)
             await db.execute(_CREATE_AWAITING)
             await db.execute(_CREATE_DETAILS)
+            await db.execute(_CREATE_INBOX)
+            await db.execute(_CREATE_INBOX_CARDS)
             await db.execute(_LEGACY_RESUME)
             await _honor_reply_pause(db)
             await _scrub_closed(db)
@@ -458,6 +500,9 @@ class Database:
             # Held-back alerts and the full texts behind a digest's «ℹ️ N» are live state, not history.
             await db.execute("DELETE FROM pending_notifications")
             await db.execute("DELETE FROM alert_details")      # the whole of short alerts, the same
+            # Strangers' messages to 📥 Входящие are not the owner's history: no copy of them leaves the bot.
+            await db.execute("DELETE FROM inbox_items")
+            await db.execute("DELETE FROM inbox_cards")
             # The receiver digest and delivery history belong to this installation.
             await db.execute("DELETE FROM settings WHERE key = 'outgoing_site'")
             await _honor_reply_pause(db)
@@ -1055,6 +1100,68 @@ class Database:
         return cursor.rowcount
 
 
+    # ── 📥 Входящие (bot/inbox.py) ──────────────────────────────────────────
+
+    _INBOX_FIELDS = frozenset({"username", "name", "lang", "label", "subject", "text", "category", "project",
+                               "urgent", "status", "shown_at", "reminded_at", "resolved_at", "card_id", "updated_at",
+                               "asked_at"})
+
+    async def add_inbox(self, source: str, sender: str, text: str, *, username: str = "", name: str = "",
+                        lang: str = "", label: str = "", subject: str = "", ref: str = "",
+                        now: datetime | None = None) -> int:
+        stamp = utc_stamp(now or utcnow())
+        cursor = await self._run(
+            "INSERT INTO inbox_items (source, sender, username, name, lang, label, subject, text, created_at, updated_at, "
+            "asked_at, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (source, sender, username, name, lang, label, subject, text, stamp, stamp, stamp, ref),
+        )
+        return int(cursor.lastrowid)
+
+    async def inbox_by_ref(self, ref: str) -> dict | None:
+        """The item a mail-worker event became (its ack may have failed): taken once only."""
+        return await self._row("SELECT * FROM inbox_items WHERE ref = ?", (ref,)) if ref else None
+
+    async def inbox_item(self, item_id: int) -> dict | None:
+        return await self._row("SELECT * FROM inbox_items WHERE id = ?", (item_id,))
+
+    async def inbox_open(self, source: str, sender: str, answered_since: datetime) -> dict | None:
+        """The sender's item a new message belongs to: one still waiting, or one
+        answered after answered_since (the visitor goes on with the conversation)."""
+        return await self._row(
+            "SELECT * FROM inbox_items WHERE source = ? AND sender = ? "
+            "AND (status = 'waiting' OR (status = 'answered' AND updated_at >= ?)) ORDER BY id DESC LIMIT 1",
+            (source, sender, utc_stamp(answered_since)))
+
+    async def inbox_blocked(self, source: str, sender: str) -> bool:
+        return bool(await self._value("SELECT COUNT(*) FROM inbox_items WHERE source = ? AND sender = ? "
+                                      "AND status = 'blocked'", (source, sender)))
+
+    async def update_inbox(self, item_id: int, **fields: object) -> None:
+        unknown = set(fields) - self._INBOX_FIELDS
+        if unknown:
+            raise ValueError(f"inbox_items has no {sorted(unknown)}")
+        if not fields:
+            return
+        sets = ", ".join(f"{name} = ?" for name in fields)
+        await self._run(f"UPDATE inbox_items SET {sets} WHERE id = ?", (*fields.values(), item_id))
+
+    async def inbox(self, statuses: tuple[str, ...] = ("waiting",), since: datetime | None = None) -> list[dict]:
+        """Items in these statuses, urgent first, then oldest first; since — updated after."""
+        marks = ",".join("?" * len(statuses))
+        sql = f"SELECT * FROM inbox_items WHERE status IN ({marks})"
+        params: list = list(statuses)
+        if since is not None:
+            sql += " AND updated_at >= ?"
+            params.append(utc_stamp(since))
+        return await self._rows(sql + " ORDER BY urgent DESC, created_at, id", params)
+
+    async def link_inbox_message(self, message_id: int, item_id: int) -> None:
+        await self._run("INSERT OR REPLACE INTO inbox_cards (message_id, item_id) VALUES (?, ?)", (message_id, item_id))
+
+    async def inbox_by_message(self, message_id: int) -> dict | None:
+        return await self._row("SELECT i.* FROM inbox_cards c JOIN inbox_items i ON i.id = c.item_id "
+                               "WHERE c.message_id = ?", (message_id,))
+
     async def prune(self, now: datetime | None = None) -> dict[str, int]:
         """Drop what no screen reads any more; returns the rows removed per table."""
         now = now or utcnow()
@@ -1088,8 +1195,21 @@ class Database:
                 "DELETE FROM awaiting_replies WHERE status != 'waiting' AND resolved_at < ?",
                 (before(AWAITING_DONE_KEEP_DAYS),),
             )
+            # 📥: a year-old row goes; one quiet for INBOX_KEEP_DAYS keeps only who and what, not the words.
+            inbox_done = await db.execute(
+                "DELETE FROM inbox_items WHERE updated_at < ?", (before(INBOX_DONE_KEEP_DAYS),)
+            )
+            inbox_gone = await db.execute(
+                f"UPDATE inbox_items SET status = CASE status WHEN 'waiting' THEN 'expired' ELSE status END, "
+                f"{_INBOX_CLEAR}, resolved_at = COALESCE(resolved_at, ?) "
+                "WHERE updated_at < ? AND (text != '' OR subject != '' OR name != '' OR username != '' "
+                "OR status = 'waiting')",
+                (utc_stamp(now), before(INBOX_KEEP_DAYS)),
+            )
+            await db.execute("DELETE FROM inbox_cards WHERE item_id NOT IN (SELECT id FROM inbox_items)")
             await db.commit()
         return {
+            "inbox_items": inbox_gone.rowcount + inbox_done.rowcount,
             "comment_reviews": ok.rowcount + flagged.rowcount,
             "channel_events": events.rowcount,
             "pending_notifications": held.rowcount,

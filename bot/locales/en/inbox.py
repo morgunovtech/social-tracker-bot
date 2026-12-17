@@ -1,0 +1,112 @@
+"""English for 📥 Входящие — the owner's side (bot/inbox.py, its screen and
+buttons). What visitors read is in bot/inbox_bot.py, TEXTS (see bot/i18n.py)."""
+
+from __future__ import annotations
+
+STRINGS: dict[str, str] = {
+    # Cards
+    "🤝 Заказ / сотрудничество": "🤝 Order / collaboration",
+    "🐞 Ошибка": "🐞 Bug",
+    "❓ Вопрос": "❓ Question",
+    "🙏 Спасибо": "🙏 Thanks",
+    "📨 Служебное": "📨 Service",
+    "🚫 Спам": "🚫 Spam",
+    "📥 Новое": "📥 New",
+    "сайт": "site",
+    "из /{label}": "from /{label}",
+    "почта": "mail",
+    "без имени": "no name",
+    "Пока отправлял, человек дописал — карточка ждёт ответа.": "While it was sending, they wrote more — the card is waiting for an answer.",
+    "…остальное — на экранах «💬 Комментарии» и «📥 Входящие».": "…the rest is on the «💬 Comments» and «📥 Inbox» screens.",
+    "🚫 Этот отправитель в спаме — ответ не отправлен.": "🚫 This sender is marked spam — the answer was not sent.",
+    "(это ты — проверка)": "(that's you — a test)",
+    "Тема: {subject}": "Subject: {subject}",
+    "Ответь из почты, потом нажми «✅ Ответил».": "Answer from your mailbox, then press «✅ Answered».",
+    "Ответь на эту карточку (свайп влево) — ответ уйдёт человеку от бота.":
+        "Reply to this card (swipe left) — the bot will pass your answer on.",
+    "✅ Отвечено": "✅ Answered",
+    "✅ Готово": "✅ Done",
+    "👤 Перешли в личку": "👤 Moved to direct messages",
+    "⌛ Без ответа 90 дней": "⌛ No answer for 90 days",
+    "✍️ Ответить": "✍️ Reply",
+    "💬 Черновик": "💬 Draft",
+    "👤 Написать лично": "👤 Write directly",
+    "🤝 Позвать в личку": "🤝 Invite to DM",
+    "✅ Ответил": "✅ Answered",
+    "↪️ {who} дописал(а):": "↪️ {who} added:",
+    # The daily message
+    "{icon} Новые во «Входящих»: {n}": "{icon} New in «Inbox»: {n}",
+    "{icon} Во «Входящих» без ответа дольше {hours} ч: {n} {items}":
+        "{icon} Unanswered in «Inbox» for over {hours} h: {n} {items}",
+    "Ответить — на экране «📥 Входящие»: открой карточку и ответь на неё.":
+        "To answer, open «📥 Inbox», bring up the card and reply to it.",
+    # The screen
+    "<b>📥 Входящие</b>": "<b>📥 Inbox</b>",
+    "📥 Входящие": "📥 Inbox",
+    "📥 Входящие · {n}": "📥 Inbox · {n}",
+    "🤖 Бот для сайтов не подключён: создай его у @BotFather и пришли токен — кнопка ниже. Пошагово: {guide}":
+        "🤖 The contact bot for the websites is not connected: create it with @BotFather and send its token — "
+        "the button below. Step by step: {guide}",
+    "🤖 Бот для сайтов: @{name} — ссылка t.me/{name}": "🤖 Contact bot: @{name} — link t.me/{name}",
+    "{icon} Бот для сайтов не запустился: Telegram не принял токен. Пришли его ещё раз.":
+        "{icon} The contact bot did not start: Telegram refused the token. Send it again.",
+    "<i>Без ключа Claude всё приходит сразу и без категорий. Ключ — на экране «💬 Комментарии».</i>":
+        "<i>Without a Claude key everything arrives at once and unsorted. The key is on «💬 Comments».</i>",
+    "<b>Ждут ответа: {n}</b>": "<b>Waiting for your answer: {n}</b>",
+    "<i>Номер ниже присылает карточку: ответь на неё — ответ уйдёт человеку.</i>":
+        "<i>A number below brings the card: reply to it and the answer goes to the person.</i>",
+    "✅ Всё отвечено.": "✅ All answered.",
+    "За {days} дней без уведомлений: спам — {spam}, служебные письма — {service}.":
+        "Kept quiet in {days} days: spam — {spam}, service mail — {service}.",
+    "🔑 Подключить бота": "🔑 Connect the bot",
+    "🔑 Сменить токен бота": "🔑 Change the bot token",
+    "🤖 Пришли токен бота для сайтов одним сообщением. Где взять: @BotFather → /newbot → имя и адрес бота → "
+    "токен вида 123456:AA…. Пошагово: {guide}\nЯ проверю токен и сразу удалю сообщение. Отключить бота, "
+    "заданного здесь, — пришли «-».":
+        "🤖 Send the contact bot's token in one message. Where to get it: @BotFather → /newbot → the bot's name and "
+        "address → a token like 123456:AA…. Step by step: {guide}\nI'll check it and delete the message at once. To "
+        "switch off the bot set here, send «-».",
+    # Buttons' answers
+    "Этого обращения больше нет.": "This message is gone.",
+    "Карточка — ниже": "The card is below",
+    "Уже закрыто: {status}": "Already closed: {status}",
+    "✍️ Ответ для {who} — следующим сообщением.": "✍️ Your answer to {who} — in the next message.",
+    "Ответ": "Answer",
+    "✍️ Пишу черновик…": "✍️ Writing a draft…",
+    "⚠️ Черновик не получился — попробуй ещё раз.": "⚠️ The draft failed — try again.",
+    "Похоже на спам — черновика нет.": "Looks like spam — no draft.",
+    "💬 Черновик — нажми, чтобы скопировать, поправь и ответь на это сообщение:":
+        "💬 Draft — tap to copy, edit it and reply to this message:",
+    "У тебя в Telegram нет @username — позвать в личку не выйдет.":
+        "You have no @username in Telegram — an invitation to DM can't work.",
+    "Не отправил: человек остановил бота или бот для сайтов не запущен.":
+        "Not sent: the person stopped the bot, or the contact bot isn't running.",
+    "🤝 Позвал в личку": "🤝 Invited to DM",
+    "✅ Закрыто": "✅ Closed",
+    "🚫 Да, спам — больше не показывать": "🚫 Yes, spam — hide this sender",
+    "← Назад": "← Back",
+    "🚫 Спам: от этого отправителя больше ничего не покажу": "🚫 Spam: nothing more from this sender will show",
+    # The owner's answer
+    "На письмо отвечай из почты, потом нажми на карточке «✅ Ответил».":
+        "Answer mail from your mailbox, then press «✅ Answered» on the card.",
+    "✅ Отправил: {who}.": "✅ Sent: {who}.",
+    "❌ Не доставлено: человек остановил бота. Карточка закрыта.":
+        "❌ Not delivered: the person stopped the bot. The card is closed.",
+    "❌ Не отправил: бот для сайтов не запущен — «📥 Входящие».": "❌ Not sent: the contact bot isn't running — «📥 Inbox».",
+    "⚠️ Не отправил: Telegram не ответил. Ответь на карточку ещё раз через минуту.":
+        "⚠️ Not sent: Telegram did not answer. Reply to the card again in a minute.",
+    # The token
+    "Отключил бота, заданного в чате. Если токен задан в настройках хостинга — работает он.":
+        "Switched off the bot set in the chat. If a token is set in the hosting settings, that one runs.",
+    "❌ Это токен самого SocialTracker — нужен токен другого, нового бота.":
+        "❌ That is SocialTracker's own token — a token of another, new bot is needed.",
+    "❌ Это не похоже на токен бота: он выглядит как 123456:AA… — его даёт @BotFather.":
+        "❌ That doesn't look like a bot token: it looks like 123456:AA… — @BotFather gives it.",
+    "❌ Telegram не принял токен: проверь, что он скопирован целиком и не отозван.":
+        "❌ Telegram refused the token: check that it was copied whole and not revoked.",
+    "Пришли токен ещё раз или нажми «✖️ Отмена».": "Send the token again or press «✖️ Cancel».",
+    "✅ Бот @{name} работает. Ссылка для сайтов: t.me/{name}": "✅ The bot @{name} is running. Link for the websites: t.me/{name}",
+}
+PLURALS: dict[str, tuple[str, str]] = {
+    "обращение": ("message", "messages"),
+}

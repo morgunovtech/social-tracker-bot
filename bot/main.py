@@ -7,7 +7,7 @@ from botkit.redact import RedactingFormatter
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
-from bot import __version__, behavior, connections, health
+from bot import __version__, behavior, connections, health, inbox_bot
 from bot.config import Config
 from bot.db import Database, known_secrets
 from bot.handlers import (
@@ -114,6 +114,11 @@ async def _post_init(app: Application) -> None:
         except Exception:
             logger.exception("Behaviour change notice failed")
 
+    # 📥 Входящие: the contact bot runs beside this one when its token is set.
+    try:
+        await inbox_bot.start(app)
+    except Exception:
+        logger.exception("Contact bot start failed")
     logger.info("Bot ready: scheduler + DB initialized")
 
 
@@ -122,6 +127,7 @@ async def _post_shutdown(app: Application) -> None:
     scheduler = app.bot_data.get("scheduler")
     if scheduler is not None:
         scheduler.shutdown(wait=False)
+    await inbox_bot.stop(app)
     runner = app.bot_data.get("health")
     if runner is not None:
         await runner.cleanup()

@@ -250,6 +250,9 @@ class Config:
     # GitHub (optional: off without a username). Public data: GITHUB_TOKEN
     # above only lifts the rate limit.
     github_username: str | None = None
+    # 📥 Входящие (bot/inbox.py): the public contact bot the websites link to,
+    # a second bot run in the same process (bot/inbox_bot.py); off without it.
+    inbox_bot_token: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -287,6 +290,7 @@ class Config:
             comments_chat_id=_chat_id("COMMENTS_CHAT_ID"),
             comments_daily_limit=_int("COMMENTS_DAILY_LIMIT", DEFAULT_COMMENTS_DAILY_LIMIT, 0, 100_000),
             github_username=(os.getenv("GITHUB_USERNAME") or "").strip().lstrip("@") or None,
+            inbox_bot_token=(os.getenv("INBOX_BOT_TOKEN") or "").strip() or None,
         )
 
     def secrets(self) -> list[str]:
@@ -295,7 +299,8 @@ class Config:
         return [self.bot_token, self.youtube_api_key or "", self.instagram_access_token or "",
                 self.linkedin_li_at or "", self.site_ingest_url or "", self.site_ingest_token or "",
                 self.healthcheck_url or "", self.github_token or "", self.security_mail_url or "",
-                self.security_mail_token or "", self.anthropic_api_key or "", self.mailbox_password or ""]
+                self.security_mail_token or "", self.anthropic_api_key or "", self.mailbox_password or "",
+                self.inbox_bot_token or ""]
 
     def set_lang(self, lang: str) -> None:
         """The chat language chosen at runtime (the second exception to the

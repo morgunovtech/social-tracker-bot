@@ -24,6 +24,8 @@ from bot import (
     __version__,
     attention,
     hijack,
+    inbox,
+    inbox_bot,
     linkcheck,
     mailbox,
     monitors,
@@ -49,6 +51,8 @@ from bot.callbacks import (
     DYNAMICS,
     HOME,
     IG_TOKEN,
+    INBOX,
+    INBOX_TOKEN,
     INPUT_CANCEL,
     INSTAGRAM,
     LC_KEYS,
@@ -541,6 +545,9 @@ async def home(db: Database, config: Config) -> Screen:
         middle.append(_button(t("💬 Комментарии"), REPLIES))
     middle.append(_button(t("🩺 Проверки"), STATUS))
     rows.append(middle)
+    if config.inbox_bot_token or await db.inbox():
+        waiting = len(await db.inbox())
+        rows.append([_button(t("📥 Входящие · {n}").format(n=waiting) if waiting else t("📥 Входящие"), INBOX)])
     rows += [[_button(label, callback)] for callback, _, label in todo]
     # A refresh is the first row; silence and the settings the last — one tap
     # from the dashboard, as the bottom buttons of 1.4.0 were.
@@ -1400,6 +1407,50 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
     return Screen("\n".join([*lines, *tail]), InlineKeyboardMarkup(rows))
 
 
+INBOX_SHOWN = 10            # items listed on 📥 Входящие, a button each
+INBOX_QUIET_DAYS = 30       # spam and service mail counted on the screen
+
+
+async def inbox_screen(db: Database, config: Config) -> Screen:
+    """«📥 Входящие» (bot/inbox.py): the contact bot and its link, what waits
+    for the owner's answer — urgent first — a button each that brings its
+    card, and how much went quietly to spam and service mail."""
+    lines = [t("<b>📥 Входящие</b>"), ""]
+    username = await db.get_setting(inbox_bot.USERNAME_KEY)
+    if not config.inbox_bot_token:
+        lines.append(t("🤖 Бот для сайтов не подключён: создай его у @BotFather и пришли токен — кнопка ниже. "
+                       "Пошагово: {guide}").format(guide=guide("inbox")))
+    elif username:
+        lines.append(t("🤖 Бот для сайтов: @{name} — ссылка t.me/{name}").format(name=esc(username)))
+    else:
+        lines.append(t("{icon} Бот для сайтов не запустился: Telegram не принял токен. Пришли его ещё раз.").format(
+            icon=monitors.UNCHECKED))
+    if not config.anthropic_api_key:
+        lines.append(t("<i>Без ключа Claude всё приходит сразу и без категорий. Ключ — на экране «💬 Комментарии».</i>"))
+    waiting = await db.inbox()
+    lines.append("")
+    rows: list[list[InlineKeyboardButton]] = []
+    if waiting:
+        lines.append(t("<b>Ждут ответа: {n}</b>").format(n=len(waiting)))
+        shown = waiting[:INBOX_SHOWN]
+        lines += [f"{n}. {inbox.row_line(item).removeprefix('• ')}" for n, item in enumerate(shown, 1)]
+        if len(waiting) > len(shown):
+            lines.append(t("…и ещё {n}").format(n=len(waiting) - len(shown)))
+        lines += ["", t("<i>Номер ниже присылает карточку: ответь на неё — ответ уйдёт человеку.</i>")]
+        rows += _rows([_button(str(n), f"{INBOX}:o:{item['id']}") for n, item in enumerate(shown, 1)], 5)
+    else:
+        lines.append(t("✅ Всё отвечено."))
+    quiet = await db.inbox((inbox.SPAM, inbox.BLOCKED, inbox.SERVICE), since=utcnow() - timedelta(days=INBOX_QUIET_DAYS))
+    if quiet:
+        spam = sum(1 for item in quiet if item["status"] != inbox.SERVICE)
+        lines += ["", t("За {days} дней без уведомлений: спам — {spam}, служебные письма — {service}.").format(
+            days=INBOX_QUIET_DAYS, spam=spam, service=len(quiet) - spam)]
+    rows.append([_button(t("🔑 Сменить токен бота") if config.inbox_bot_token else t("🔑 Подключить бота"),
+                         INBOX_TOKEN)])
+    rows.append(_home())
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+
+
 def voice_clear_confirm() -> Screen:
     return Screen(t("Удалить все примеры для черновиков и остановить их сбор? "
                     "Комментарии в очереди и ранее отправленные копии останутся. "
@@ -1503,7 +1554,8 @@ async def settings(db: Database, config: Config) -> Screen:
     rows = [
         [_button(t("🔔 Когда писать"), f"{SETTINGS}:when"), _button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")],
         [_button(t("🔌 Подключения"), CONNECTIONS), _button(t("🩺 Проверки"), STATUS)],
-        [_button(t("📦 Бэкап сейчас"), BACKUP), _home()[0]],
+        [_button(t("📥 Входящие"), INBOX), _button(t("📦 Бэкап сейчас"), BACKUP)],
+        _home(),
     ]
     return Screen(text, InlineKeyboardMarkup(rows))
 
@@ -1908,6 +1960,11 @@ INPUT_PROMPTS = {
         "не станет счётом. Пошагово: {guide}\n"
         "Я проверю ключ и сразу удалю сообщение. Убрать ключ, заданный здесь, — пришли «-»."
     ),
+    "inbox_token": (
+        "🤖 Пришли токен бота для сайтов одним сообщением. Где взять: @BotFather → /newbot → имя и адрес бота → "
+        "токен вида 123456:AA…. Пошагово: {guide}\n"
+        "Я проверю токен и сразу удалю сообщение. Отключить бота, заданного здесь, — пришли «-»."
+    ),
     "watchdog": (
         "🔗 Пришли ссылку сторожа одним сообщением: https://hc-ping.com/… из healthchecks.io или ссылку из "
         "TofsDevOps. Я сразу отмечусь по ней, скажу, дошло ли, и удалю сообщение."
@@ -1921,6 +1978,7 @@ _PROMPT_GUIDES = {
     "leak_key": "leaks",
     "lc_google": "linkcheck", "lc_yandex": "linkcheck", "lc_urlhaus": "linkcheck", "lc_virustotal": "linkcheck",
     "mail_box": "mail", "mail_worker": "mail",
+    "inbox_token": "inbox",
 }
 
 

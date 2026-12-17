@@ -21,6 +21,7 @@ The bot is modular: connect only the platforms you have, and switch monitors on 
 - **Instagram** — through the official API, with a token of your own Meta app (⚙️ → 🔌 Connections → 📸 Instagram → «🔑 Send the token»): the bot shows the token's term and reminds you a week before it ends; **LinkedIn** — by itself with the `li_at` cookie (⚙️ → 🔌 Connections → 💼 LinkedIn → «🔑 Send the cookie») or by hand with a button.
 - **GitHub** — by login, no key (⚙️ → 🔌 Connections → «➖ GitHub», [step by step](connect/github.en.md)): followers in the report like every other network; new stars and forks of your repositories and new achievements in one message on the day of the collection (switched off in ⚙️ Settings → 🩺 Checks: «GitHub stars»); under GitHub in «🧾 Weekly summary», the stars over the week and the week's achievements. The bot doesn't know who starred — only how many did.
 - **Unanswered comments** ([step by step](connect/replies.en.md)): a list of the comments in the channel's discussion group, on YouTube, on Instagram and in the issues, pull requests and discussions of your repositories that you have neither answered nor reacted to. Telegram at once (the bot is an admin of the group), the others once an hour. Once a day one 🟠 message with those that have crossed 8 hours since the last reminder, with links (nothing new late — no message); a line on the home screen while there are any. The «💬 Comments» screen has the whole list, a message's worth at a time, «✍️ Reply drafts» (with a Claude key: drafts for the six oldest in your voice, from your earlier replies; you post them), «🔎 Collect past ones» (the history of YouTube, Instagram and GitHub) and «✅ All answered». Telegram's history is read by the script `scripts/unanswered_history.py` from your laptop.
+- **📥 Inbox** ([step by step](connect/inbox.en.md)): everything people write to you from your sites, in one list. A separate bot for your sites (its own token from @BotFather, sent in the chat) takes the messages and a `?start=` label — where the person came from; copies of people's mail come through the mail worker (`INBOX_TO`). With a Claude key each message gets a category and a project: a 🤝 order comes at once with sound, a 🐞 bug at once silently, questions and thanks as a line in the daily «unanswered» message, spam and service mail only as a count; without a key everything comes at once. Answering is a reply to the card: the bot passes it on and closes the message; the card also has «💬 Draft», «👤 Write directly» or «🤝 Invite to DM», «✅ Done», «🚫 Spam». Waiting for over a day — a line in the same daily message. Message texts are wiped after 90 days, records after a year, and never reach the backup.
 
 **Security**
 
@@ -156,11 +157,12 @@ Everything is a button away. Two buttons live under the input field: «🏠 Home
 │           ⏱ Watchdog — «🔗 Send the link»; «📡 Check the link» once a watchdog is set; «⏏ Disconnect» when set in the chat
 │           🔎 Reputation — the last week in detail; «🏷 Brand words», «🔑 Google» · «🔑 Yandex» · «🔑 Cloudflare»; «🔄 Refresh» once a source is on
 │           💬 Comments — the 🛡 Check for dangerous ones screen: the Claude key is sent here
+├── 📥 Inbox (with the bot for your sites, or when something waits; also in ⚙️ Settings) — the bot and its link, what waits for an answer (urgent first, a number brings the card), spam and service mail over 30 days; «🔑 Connect the bot» / «🔑 Change the bot token»
 ├── 🔌 Connect a network · 🌍 Choose the time zone · 📸 Instagram token · 💼 First LinkedIn count — a button per «Left to set up» item
 └── 🔕 Mute… (or 🔔 Unmute) · ⚙️ Settings
     └── ⚙️ — in the text, when I write (report days and time, quiet hours) and the language, the «📤 Deliveries» lines (when a site push or a watchdog is set), the version and the build
         ├── 🔔 When to write — 📅 Report days · 🕗 Report time (a grid of hours, minutes :00 :15 :30 :45) · 🌍 Time zone (13 presets, «✏️ Another zone…») · «A quiet week in one line» · 🌙 23–08 · 🌙 00–09 · 🌙 off
-        ├── 🗣 Language · 📦 Backup now
+        ├── 🗣 Language · 📥 Inbox · 📦 Backup now
         ├── 🔌 Connections — the grid above
         └── 🩺 Checks — the same screen as on the home screen
 📖 How I work — under the input field, as a screen: what the bot does, what rings and what waits, the icons

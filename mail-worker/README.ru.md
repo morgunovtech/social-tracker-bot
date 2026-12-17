@@ -95,7 +95,7 @@ sh mail-worker/update.sh --deploy   # the same, then deploys and verifies
 
 Оба эндпоинта требуют `Authorization: Bearer <TOKEN>`; если секрет не задан, отклоняется любой запрос.
 
-- `GET /events` → `{"events": [{"id", "received_at", "from", "subject", "text"}]}`, сначала самые старые, не больше 50.
+- `GET /events` → `{"events": [{"id", "received_at", "from", "subject", "text"}]}`, сначала самые старые, не больше 50. У писем на адрес из `INBOX_TO` (необязательная переменная, задаётся как `ALLOWED_SENDERS`; «📥 Входящие» бота, [docs/connect/inbox.md](../docs/connect/inbox.md)) ещё `"kind": "inbox"` и `"reply_to"`; отправитель конверта проверяется по `ALLOWED_SENDERS` так же.
 - `POST /events/ack` с `{"ids": [...]}` → удаляет их.
 
 ## Разработка

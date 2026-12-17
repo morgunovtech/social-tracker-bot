@@ -95,7 +95,7 @@ Each bot poll is one KV list operation: 288 a day at one poll per 5 minutes. Clo
 
 Both endpoints require `Authorization: Bearer <TOKEN>`; without a configured secret every request is refused.
 
-- `GET /events` → `{"events": [{"id", "received_at", "from", "subject", "text"}]}`, oldest first, up to 50.
+- `GET /events` → `{"events": [{"id", "received_at", "from", "subject", "text"}]}`, oldest first, up to 50. Mail sent to the address in `INBOX_TO` (optional, set like `ALLOWED_SENDERS`; the bot's 📥 Inbox, [docs/connect/inbox.en.md](../docs/connect/inbox.en.md)) carries `"kind": "inbox"` and `"reply_to"` too; the envelope sender is checked against `ALLOWED_SENDERS` the same way.
 - `POST /events/ack` with `{"ids": [...]}` → deletes them.
 
 ## Development

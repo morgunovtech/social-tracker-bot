@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import worker, { htmlToText, senderAllowed } from "../src/index.js";
+import worker, { htmlToText, recipientIn, senderAllowed } from "../src/index.js";
 
 class MemoryKV {
   constructor() {
@@ -37,10 +37,11 @@ const RAW = [
   "<p>Выполнен вход в аккаунт</p><style>p{}</style><p>с нового устройства &amp; браузера</p>",
 ].join("\r\n");
 
-function emailMessage(raw, envelopeFrom = "me+caf_=bot=example.com@gmail.com") {
+function emailMessage(raw, envelopeFrom = "me+caf_=bot=example.com@gmail.com", envelopeTo = "bot@example.com") {
   const rejected = [];
   return {
     from: envelopeFrom,
+    to: envelopeTo,
     raw: new Response(raw).body,
     setReject: (reason) => rejected.push(reason),
     rejected,
@@ -156,4 +157,25 @@ test("style and script blocks are cut in one pass", () => {
   const started = performance.now();
   assert.equal(htmlToText(unclosed), unclosed);
   assert.ok(performance.now() - started < 2000, "htmlToText is not linear on unclosed <style / <script");
+});
+
+test("mail to the inbox address is marked for 📥 Входящие, with whom to answer", async () => {
+  const env = envWith({ INBOX_TO: "Inbox@example.com, other@example.com" });
+  const raw = RAW.replace("Content-Type", "Reply-To: Anna <anna@example.org>\r\nContent-Type");
+  await worker.email(emailMessage(raw, "me@gmail.com", "inbox@example.com"), env);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await worker.email(emailMessage(RAW, "me@gmail.com", "bot@example.com"), env);
+
+  const { events } = await (await worker.fetch(request("GET", "/events"), env)).json();
+  assert.equal(events[0].kind, "inbox");
+  assert.equal(events[0].reply_to, "anna@example.org");
+  assert.equal(events[1].kind, undefined);
+  assert.equal(events[1].reply_to, undefined);
+});
+
+test("recipientIn: case and spaces do not matter, an empty list matches nothing", () => {
+  assert.ok(recipientIn("INBOX@example.com", " inbox@example.com ,x@y.z"));
+  assert.ok(!recipientIn("inbox@example.com", ""));
+  assert.ok(!recipientIn("", "inbox@example.com"));
+  assert.ok(!recipientIn(undefined, undefined));
 });

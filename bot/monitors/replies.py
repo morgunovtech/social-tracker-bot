@@ -739,30 +739,62 @@ def row_line(row: dict) -> str:
     return f"• <b>{LABELS[row['network']]}</b>{where}{who}: «{text}»{link}"
 
 
-async def remind(bot: Bot, config: Config, db: Database) -> bool:
+# Telegram takes 4096 characters a message; the HTML tags count before parsing, so this is safe.
+MESSAGE_LIMIT = 3900
+
+
+def _fit(lines: list[str]) -> str:
+    """The reminder in one message: past MESSAGE_LIMIT the last whole lines give way to a pointer."""
+    text = "\n".join(lines)
+    if len(text) <= MESSAGE_LIMIT:
+        return text
+    tail = t("…остальное — на экранах «💬 Комментарии» и «📥 Входящие».")
+    kept: list[str] = []
+    size = len(tail) + 1
+    for line in lines:      # each line is whole HTML: cutting between lines leaves no tag open
+        if size + len(line) + 1 > MESSAGE_LIMIT:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    return "\n".join([*kept, tail])
+
+
+async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None = None) -> bool:
     """The daily reminder: the comments that crossed OVERDUE since the last
-    one, in one 🟠 message, and how many older ones still wait. Nothing new
-    overdue — no message (the home screen keeps the count)."""
-    if not await monitors.is_on(db, config, MONITOR_ID):
+    one, in one 🟠 message, and how many older ones still wait; also — the
+    lines of 📥 Входящие (bot/inbox.py, daily), in the same message. Nothing
+    new on either — no message (the home screen keeps the count)."""
+    fresh: list[dict] = []
+    late: list[dict] = []
+    if await monitors.is_on(db, config, MONITOR_ID):
+        late = overdue(await db.awaiting())
+        fresh = [row for row in late if row["reminded_at"] is None]
+    also = also or []
+    if not fresh and not also:
         return False
-    late = overdue(await db.awaiting())
-    fresh = [row for row in late if row["reminded_at"] is None]
-    if not fresh:
-        return False
-    hours = int(OVERDUE.total_seconds() // 3600)
-    lines = [t("{icon} Без ответа дольше {hours} ч: {n} {comments}").format(
-        icon=monitors.WARNING, hours=hours, n=len(fresh),
-        comments=plural(len(fresh), "комментарий", "комментария", "комментариев"))]
-    lines += [row_line(row) for row in fresh[:REMIND_SHOWN]]
-    if len(fresh) > REMIND_SHOWN:
-        lines.append(t("…и ещё {n}").format(n=len(fresh) - REMIND_SHOWN))
-    if older := len(late) - len(fresh):
-        lines.append(t("И ещё {n} ждут с прошлых напоминаний.").format(n=older))
-    lines += ["", t("Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — "
-                    "на экране «💬 Комментарии».")]
-    sent = await notifier.send(bot, config, db, "\n".join(lines), Priority.NORMAL, actions=(callbacks.REPLIES,),
-                               monitor=MONITOR_ID, no_preview=True, html=True)
-    if sent:   # before the first /start nothing goes out: these wait for the next reminder
+    lines: list[str] = []
+    actions: list[str] = []
+    if fresh:
+        hours = int(OVERDUE.total_seconds() // 3600)
+        lines.append(t("{icon} Без ответа дольше {hours} ч: {n} {comments}").format(
+            icon=monitors.WARNING, hours=hours, n=len(fresh),
+            comments=plural(len(fresh), "комментарий", "комментария", "комментариев")))
+        lines += [row_line(row) for row in fresh[:REMIND_SHOWN]]
+        if len(fresh) > REMIND_SHOWN:
+            lines.append(t("…и ещё {n}").format(n=len(fresh) - REMIND_SHOWN))
+        if older := len(late) - len(fresh):
+            lines.append(t("И ещё {n} ждут с прошлых напоминаний.").format(n=older))
+        lines += ["", t("Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём "
+                        "стиле — на экране «💬 Комментарии».")]
+        actions.append(callbacks.REPLIES)
+    if also:
+        if lines:
+            lines.append("")
+        lines += [*also, "", t("Ответить — на экране «📥 Входящие»: открой карточку и ответь на неё.")]
+        actions.append(callbacks.INBOX)
+    sent = await notifier.send(bot, config, db, _fit(lines), Priority.NORMAL, actions=actions,
+                               monitor=MONITOR_ID if fresh else None, no_preview=True, html=True)
+    if sent and fresh:   # before the first /start nothing goes out: these wait for the next reminder
         await db.mark_reminded([row["id"] for row in fresh])
     return sent
 
