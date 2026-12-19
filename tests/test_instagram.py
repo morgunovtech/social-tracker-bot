@@ -3,6 +3,7 @@
 import dataclasses
 import logging
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 import aiohttp
@@ -387,7 +388,7 @@ async def test_igtoken_command(graph, config, make_update, make_context, db):
 async def test_token_stays_out_of_backups(db, tmp_path):
     await ig.store_token(db, TOKEN, USER_ID)
     await db.snapshot_without_secrets(str(tmp_path / "copy.db"))
-    with sqlite3.connect(tmp_path / "copy.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "copy.db")) as conn, conn:
         keys = {k for (k,) in conn.execute("SELECT key FROM settings")}
     assert ig.TOKEN_KEY not in keys and ig.USER_ID_KEY in keys
     # The date stays: it is not a secret, and a restore brings it only with a live token (db._SECRET_KEYS).

@@ -1,6 +1,9 @@
+import asyncio
 import os
 import sqlite3
+from contextlib import closing
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from conftest import COOKIE
@@ -42,12 +45,12 @@ async def test_snapshot_drops_the_cookie_completely(db, tmp_path):
 
     await db.snapshot_without_secrets(dest)
 
-    with sqlite3.connect(dest) as conn:
+    with closing(sqlite3.connect(dest)) as conn, conn:
         keys = {row[0] for row in conn.execute("SELECT key FROM settings")}
         counts = conn.execute("SELECT count FROM followers").fetchall()
     assert keys == {"report_dow"} and counts == [(1000,)]
     # Not just unlisted: the bytes must not survive in free pages either.
-    assert COOKIE.encode() not in open(dest, "rb").read()
+    assert COOKIE.encode() not in Path(dest).read_bytes()
     assert await db.get_setting("linkedin_li_at") == COOKIE        # live DB untouched
 
 
@@ -69,7 +72,7 @@ async def _backup_db(path, rows, settings) -> Database:
     """A backup file as the bot itself writes it: same schema, given content."""
     backup = Database(str(path))
     await backup.init()
-    with sqlite3.connect(backup._db_path) as conn:
+    with closing(sqlite3.connect(backup._db_path)) as conn, conn:
         conn.executemany(
             "INSERT INTO followers (platform, count, source, collected_at) "
             "VALUES (?, ?, 'api', DATETIME('now', ?))",
@@ -143,7 +146,7 @@ async def test_restore_rejects_foreign_files(db, tmp_path):
         await db.restore_from(str(text))
 
     other = tmp_path / "other.db"
-    with sqlite3.connect(other) as conn:
+    with closing(sqlite3.connect(other)) as conn, conn:
         conn.execute("CREATE TABLE photos (id INTEGER)")
     with pytest.raises(ValueError, match="таблиц"):
         await db.restore_from(str(other))
@@ -174,7 +177,7 @@ async def test_restore_accepts_a_backup_without_the_security_log(db, tmp_path):
     await db.upsert("telegram", 1000)
     backup = str(tmp_path / "old.db")
     await db.snapshot_without_secrets(backup)
-    with sqlite3.connect(backup) as conn:
+    with closing(sqlite3.connect(backup)) as conn, conn:
         conn.execute("DROP TABLE security_events")
     live = Database(str(tmp_path / "live.db"))
     await live.init()
@@ -230,7 +233,7 @@ async def test_prune_drops_what_no_screen_reads(db):
     def old(days: int) -> str:
         return (now - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
 
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         for message_id, category, days in ((1, "ok", 31), (2, "ok", 29), (3, "drugs", 181), (4, "drugs", 179)):
             conn.execute(
                 "INSERT INTO comment_reviews (chat_id, message_id, user_id, category, reviewed_at) VALUES (1, ?, 5, ?, ?)",
@@ -241,7 +244,7 @@ async def test_prune_drops_what_no_screen_reads(db):
                 "INSERT INTO channel_events (chat_id, kind, user_id, user_name, via, occurred_at) VALUES (1, 'join', ?, 'n', '', ?)",
                 (user_id, old(days)),
             )
-    with sqlite3.connect(db._db_path) as conn:                         # full texts behind a digest's «ℹ️ N»
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:                         # full texts behind a digest's «ℹ️ N»
         for text, days in (("old digest", 8), ("fresh digest", 6)):
             conn.execute(
                 "INSERT INTO pending_notifications (text, created_at, shown_at) VALUES (?, ?, ?)",
@@ -255,3 +258,13 @@ async def test_prune_drops_what_no_screen_reads(db):
     assert await db.get_review_by_message(1, 1) is None and await db.get_review_by_message(1, 3) is None
     assert [e["user_id"] for e in await db.channel_recent_events(10)] == [2]
     assert await db.count_reviews_since(now - timedelta(days=30)) == 1
+
+
+async def test_a_counter_in_settings_counts_every_bump(db):
+    """Read-then-write lost bumps made side by side; one write transaction keeps them all."""
+    counts = await asyncio.gather(*(db.bump_setting("fails") for _ in range(20)))
+    assert sorted(counts) == list(range(1, 21)) and await db.counter("fails") == 20
+    assert await db.get_setting("fails") == "20"                  # a plain number, as the readers expect
+    # A day's counter starts again on another day.
+    assert await db.bump_setting("sorted", "2026-12-18") == 1 and await db.bump_setting("sorted", "2026-12-18") == 2
+    assert await db.counter("sorted", "2026-12-19") == 0 and await db.bump_setting("sorted", "2026-12-19") == 1

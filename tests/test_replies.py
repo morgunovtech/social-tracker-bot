@@ -11,6 +11,7 @@ import importlib.util
 import json
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -91,7 +92,7 @@ async def test_old_waiting_comments_expire_and_old_answers_go(db):
     await db.add_awaiting("github", "o/r#2", now - timedelta(days=1), text="new")
     await db.add_awaiting("github", "o/r#3", now - timedelta(days=400), text="done")
     await db.resolve_awaiting("github", "o/r#3")
-    with sqlite3.connect(db._db_path) as conn:          # seen and answered long ago
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:          # seen and answered long ago
         conn.execute("UPDATE awaiting_replies SET seen_at = ? WHERE item_id = 'o/r#1'",
                      (utc_stamp(now - timedelta(days=100)),))
         conn.execute("UPDATE awaiting_replies SET resolved_at = ? WHERE item_id = 'o/r#3'",
@@ -636,7 +637,7 @@ async def test_a_comment_closed_during_the_reminder_stays_unmarked(db):
     row = (await db.awaiting())[0]
     await db.resolve_all_awaiting(row["id"])
     await db.mark_reminded([row["id"]])
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         assert conn.execute("SELECT reminded_at FROM awaiting_replies").fetchone()[0] is None
 
 
@@ -921,7 +922,7 @@ async def test_closed_identity_only_in_live_backup_and_restore(db, tmp_path, mod
     await restored.restore_from(str(backup))
     assert await replies.voice(db) and not await replies.voice(restored)
     for path in (db._db_path, backup, restored._db_path):
-        with sqlite3.connect(path) as conn:
+        with closing(sqlite3.connect(path)) as conn, conn:
             row = conn.execute("SELECT author, text, thread_id, link, context, reminded_at, seen_at, "
                                "created_at = resolved_at FROM awaiting_replies WHERE item_id = 'id'").fetchone()
             assert row == ("", "", "", "", "", None, None, 1)
@@ -934,13 +935,13 @@ async def test_old_marks_scrubbed_on_upgrade_and_restore(db, tmp_path):
     await old.init()
     await old.add_awaiting("github", "fixed", utcnow(), thread_id="old-thread", context="old-context")
     await replies.remember_voice(old, [("old-comment", "old-reply")])
-    with sqlite3.connect(old._db_path) as conn:
+    with closing(sqlite3.connect(old._db_path)) as conn, conn:
         conn.execute("UPDATE awaiting_replies SET status='answered', resolved_at=CURRENT_TIMESTAMP")
     await db.restore_from(old._db_path)
     assert not await replies.voice(db)
     await old.init()
     for store in (db, old):
-        with sqlite3.connect(store._db_path) as conn:
+        with closing(sqlite3.connect(store._db_path)) as conn, conn:
             assert conn.execute("SELECT context, thread_id FROM awaiting_replies").fetchone() == ("", "")
 
 
@@ -997,7 +998,7 @@ async def test_restoring_pause_after_live_reply_survives_restart_and_chat_backup
     assert not await replies.voice(db)
     backup = str(tmp_path / "export.db")
     await db.snapshot_without_secrets(backup)
-    with sqlite3.connect(backup) as conn:
+    with closing(sqlite3.connect(backup)) as conn, conn:
         assert conn.execute("SELECT value FROM settings WHERE key = ?", (replies.VOICE_KEY,)).fetchone() == ("off",)
     await replies.set_voice_enabled(db, True)
     await replies.remember_voice(db, [("new", "allowed")])
@@ -1010,7 +1011,7 @@ async def test_late_reminder_only_marks_the_still_waiting_comment(db):
     selected = await db.awaiting()
     await db.resolve_awaiting("youtube", "closed")
     await db.mark_reminded([r["id"] for r in selected])
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         assert dict(conn.execute("SELECT item_id, reminded_at IS NOT NULL FROM awaiting_replies")) == {
             "closed": 0, "waiting": 1,
         }
@@ -1023,7 +1024,7 @@ async def test_pause_is_independent_of_the_sample_row_and_imports_old_copies(db,
     await old.set_setting(replies.VOICE_KEY, replies.VOICE_OFF)
     await db.restore_from(old._db_path)
     assert await replies.voice_paused(db)
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         conn.execute("DELETE FROM settings WHERE key = ?", (replies.VOICE_KEY,))
     await db.save_reply_examples('[{"comment":"not allowed","reply":"blocked"}]')
     assert await db.get_setting(replies.VOICE_KEY) is None

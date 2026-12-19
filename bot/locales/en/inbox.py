@@ -106,6 +106,18 @@ STRINGS: dict[str, str] = {
         "❌ Telegram refused the token: check that it was copied whole and not revoked.",
     "Пришли токен ещё раз или нажми «✖️ Отмена».": "Send the token again or press «✖️ Cancel».",
     "✅ Бот @{name} работает. Ссылка для сайтов: t.me/{name}": "✅ The bot @{name} is running. Link for the websites: t.me/{name}",
+    # The day's limit of messages sorted by Claude (inbox.over_daily_limit)
+    "🟠 Входящие: дневной лимит сортировки ({limit}) исчерпан": "🟠 Inbox: the daily sorting limit ({limit}) is used up",
+    "До конца суток (UTC) новые обращения не сортирую: они приходят карточкой «📥 Новое», без категории и "
+    "проекта. Ни одно не теряется.":
+        "Until the end of the day (UTC) I do not sort new messages: they come as a «📥 New» card, without a category "
+        "or a project. None is lost.",
+    "волна спама боту для сайтов или необычно много писем за день":
+        "a spam wave to the bot for your sites or unusually many mails in a day",
+    "Посмотреть 📥 Входящие: если пишет один и тот же отправитель — нажать «🚫 Спам» на его карточке.":
+        "Look at 📥 Inbox: if it is one and the same sender — press «🚫 Spam» on their card.",
+    "Если это живые люди — поднять лимит в настройках хостинга: INBOX_DAILY_LIMIT (0 — без лимита).":
+        "If these are real people — raise the limit in the hosting settings: INBOX_DAILY_LIMIT (0 — no limit).",
 }
 PLURALS: dict[str, tuple[str, str]] = {
     "обращение": ("message", "messages"),

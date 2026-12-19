@@ -1,6 +1,7 @@
 """The one door for notifications: what rings, what waits, and the digest
 after the silence (bot/notifier.py)."""
 
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -185,7 +186,7 @@ async def test_the_digest_is_headlines_red_then_orange_with_a_button_each(bot, c
 async def _all_rows(db) -> list[dict]:
     import sqlite3
 
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         conn.row_factory = sqlite3.Row
         return [dict(r) for r in conn.execute("SELECT * FROM pending_notifications ORDER BY id")]
 
@@ -304,7 +305,7 @@ async def test_an_older_db_gets_the_column_and_keeps_its_queue(tmp_path):
     import sqlite3
 
     path = tmp_path / "old.db"
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("CREATE TABLE pending_notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, "
                      "markup TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
         conn.execute("INSERT INTO pending_notifications (text) VALUES ('🟠 held before the update')")
@@ -321,7 +322,7 @@ async def test_backup_leaves_the_queue_behind(db, tmp_path):
     copy = tmp_path / "copy.db"
     await db.snapshot_without_secrets(str(copy))
     import sqlite3
-    with sqlite3.connect(copy) as conn:
+    with closing(sqlite3.connect(copy)) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM pending_notifications").fetchone()[0] == 0
 
 

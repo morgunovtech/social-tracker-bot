@@ -18,7 +18,7 @@ Talk to the person **in their language** (Russian or English — whichever they 
 4. **They sign in themselves** — Telegram, Railway, Meta, Google, Yandex, Anthropic, Have I Been Pwned, abuse.ch, VirusTotal, their mail. You never type passwords.
 5. **You never pay or enter card details.** Anything with a price is their decision and their hands.
 
-Then ask which network to connect first — one is enough for the first report: Telegram channel, YouTube, Instagram, LinkedIn, GitHub. Offer the extras only after the first network works: the watchdog (recommended), security emails, email breaches (free through security emails, or a paid HIBP key for the weekly check), the link check (works without keys; free database keys), the comment check (paid Claude key), the reputation report (only if they own a site).
+Then ask which network to connect first — one is enough for the first report: Telegram channel, YouTube, Instagram, LinkedIn, GitHub. Offer the extras only after the first network works: the watchdog (recommended), security emails, email breaches (free through security emails, or a paid HIBP key for the weekly check), the link check (works without keys; free database keys), the comment check (paid Claude key), the reputation report (only if they own a site), the inbox — a second bot for the «write to me» link on their site (only if they have one).
 
 ## The browser
 
@@ -44,6 +44,7 @@ Do **not** use the Railway CLI or any command line: some sandboxes restrict netw
    - Comment check — [references/comments.md](references/comments.md)
    - Unanswered comments — [references/replies.md](references/replies.md) (on by itself; drafts need the Claude key)
    - Reputation report — [references/reputation.md](references/reputation.md)
+   - Inbox — [references/inbox.md](references/inbox.md) (⚙️ → 📥 Входящие / 📥 Inbox; a second bot at @BotFather)
 5. **The first report**: on «🏠 Главная» / «🏠 Home» the network's line shows its number — that confirms it is connected; have them pick the time zone there («🌍 Выбрать часовой пояс» / «🌍 Choose the time zone»); the scheduled report comes at «⏭», Saturday 08:00 by default (⚙️ → «🔔 Когда писать» → «📅 Дни отчёта» / «🔔 When to write» → «📅 Report days» for more often). Day-to-day changes start on the second day.
 6. **Wrap up**: what is connected, what is left (and its guide page), how updates work (on Railway: the service → Settings → Source → Upstream Repo → «Check for updates» → «Update» → «Yes»; the bot then says «🔄 Бот обновился» / «🔄 The bot has been updated»), how to remove everything (delete the Railway project; `/deletebot` at @BotFather; the keys where they were made).
 

@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:   # the Dependabot auto-merge starts the main run (see dependabot-automerge.yml)
 
+# Every job reads the repository and nothing more; the image job alone adds
+# packages: write for ghcr.io, in its own block.
+permissions:
+  contents: read
+
 jobs:
   test:
     name: lint · test · audit

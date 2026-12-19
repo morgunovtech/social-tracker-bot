@@ -20,6 +20,10 @@ DOW_ORDER = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 # a spam wave must not turn into an unbounded API bill. The model itself is
 # classifier.DEFAULT_MODEL, re-exported here as DEFAULT_COMMENTS_MODEL.
 DEFAULT_COMMENTS_DAILY_LIMIT = 300
+# The same for 📥 Входящие: messages sorted by Claude per day unless
+# INBOX_DAILY_LIMIT says otherwise (0 = no limit). Anyone can write to the
+# contact bot; past the limit a message comes unsorted, without a call.
+DEFAULT_INBOX_DAILY_LIMIT = 100
 # The zone of the schedule when neither the chat nor TIMEZONE set one: it
 # follows the chat language (BOT_PRINCIPLES §5).
 DEFAULT_TZ = {"ru": "Europe/Moscow", "en": "UTC"}
@@ -253,6 +257,7 @@ class Config:
     # 📥 Входящие (bot/inbox.py): the public contact bot the websites link to,
     # a second bot run in the same process (bot/inbox_bot.py); off without it.
     inbox_bot_token: str | None = None
+    inbox_daily_limit: int = DEFAULT_INBOX_DAILY_LIMIT  # messages sorted by Claude per UTC day, 0 = no limit
 
     @classmethod
     def from_env(cls) -> Config:
@@ -291,6 +296,7 @@ class Config:
             comments_daily_limit=_int("COMMENTS_DAILY_LIMIT", DEFAULT_COMMENTS_DAILY_LIMIT, 0, 100_000),
             github_username=(os.getenv("GITHUB_USERNAME") or "").strip().lstrip("@") or None,
             inbox_bot_token=(os.getenv("INBOX_BOT_TOKEN") or "").strip() or None,
+            inbox_daily_limit=_int("INBOX_DAILY_LIMIT", DEFAULT_INBOX_DAILY_LIMIT, 0, 100_000),
         )
 
     def secrets(self) -> list[str]:

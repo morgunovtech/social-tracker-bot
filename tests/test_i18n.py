@@ -5,6 +5,7 @@ drifted from its English entry falls back to Russian and shows up here."""
 import dataclasses
 import re
 import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,7 @@ from bot import (
     handlers,
     humanize,
     i18n,
+    inbox,
     monitors,
     notifier,
     reporter,
@@ -362,7 +364,11 @@ async def test_alerts(config, db):
     limited = dataclasses.replace(config, comments_daily_limit=1)
     await db.add_review(-1001, 1, 5, "", "", "", "", "ok", 0, "")
     assert await comments.over_daily_limit(bot, limited, db)
-    assert len(bot.messages) == 5
+    # 📥 Входящие over its own limit of messages sorted a day.
+    sorting = dataclasses.replace(config, anthropic_api_key="sk-ant-" + "x" * 30, inbox_daily_limit=1)
+    await db.bump_setting(inbox.SORTED_KEY, utcnow().date().isoformat())
+    assert await inbox.over_daily_limit(bot, sorting, db)
+    assert len(bot.messages) == 6
     for text in bot.messages:
         english_only(text)
 
@@ -591,7 +597,7 @@ async def test_weekly_summary(config, db, insert):
     await db.set_setting(links.CHECKED_KEY, now.isoformat())
     for i, category in enumerate(["ok", "fraud", "spam"]):
         await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
-    with sqlite3.connect(db._db_path) as conn:                                   # in the report's week
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:                                   # in the report's week
         conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
     await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900,     # a model with a price: «≈ $…»
                            (utcnow() - timedelta(days=2)).date())

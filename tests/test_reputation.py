@@ -9,6 +9,7 @@ import base64
 import dataclasses
 import json
 import re
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 
 import aiohttp
@@ -426,7 +427,7 @@ async def test_the_keys_never_leave_in_a_backup(db, tmp_path):
     await db.snapshot_without_secrets(path)
     import sqlite3
 
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM settings WHERE key LIKE 'rep_%_key' OR key LIKE 'rep_%_token'"
                             ).fetchone()[0] == 0
 

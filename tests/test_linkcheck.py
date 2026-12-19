@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 
 import aiohttp
@@ -601,5 +602,5 @@ async def test_the_keys_never_leave_in_a_backup(db, tmp_path):
         await db.set_setting(setting, "secret")
     path = str(tmp_path / "copy.db")
     await db.snapshot_without_secrets(path)
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM settings WHERE key LIKE 'lc_%_key'").fetchone()[0] == 0

@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 
 import aiosqlite
@@ -398,7 +399,7 @@ INBOX_DONE_KEEP_DAYS = 365        # 📥: the row itself — a blocked sender st
 def _check_backup(path: str) -> None:
     """Raise ValueError unless path is an intact SQLite file with this bot's tables."""
     try:
-        with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as conn:
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as conn:
             if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError(t("файл повреждён"))
             columns = {row[1] for row in conn.execute("PRAGMA table_info(followers)")}
@@ -419,6 +420,16 @@ _RAISE_SETTING = (
     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET "
     "value = CAST(MAX(CAST(settings.value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)"
 )
+
+
+def _counter(raw: str | None, day: str = "") -> int:
+    """A settings counter as a number: «7», or «2026-12-19:7» of that day (0 on another)."""
+    raw = raw or ""
+    if day:
+        kept, _, raw = raw.rpartition(":")
+        if kept != day:
+            return 0
+    return int(raw) if raw.isdigit() else 0
 
 
 class Database:
@@ -654,6 +665,26 @@ class Database:
             return default
         _remember_secret(key, row[0])
         return row[0]
+
+    async def bump_setting(self, key: str, day: str = "") -> int:
+        """Add one to a counter kept in settings and return what it is now — one
+        write transaction, so two checks failing side by side count as two.
+        day: a counter of one day, kept as «<day>:<n>» — another day starts it from one."""
+        async with aiosqlite.connect(self._db_path) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute("SELECT value FROM settings WHERE key = ?", (key,))
+            row = await cursor.fetchone()
+            count = _counter(row[0] if row else None, day) + 1
+            await db.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, f"{day}:{count}" if day else str(count)),
+            )
+            await db.commit()
+        return count
+
+    async def counter(self, key: str, day: str = "") -> int:
+        """What bump_setting counted so far (of this day, when the counter is a day's)."""
+        return _counter(await self.get_setting(key), day)
 
     async def raise_setting(self, key: str, value: int) -> None:
         """A counter that only moves up, in one statement: a check and a restore can't undo each other."""
@@ -1131,6 +1162,11 @@ class Database:
             "SELECT * FROM inbox_items WHERE source = ? AND sender = ? "
             "AND (status = 'waiting' OR (status = 'answered' AND updated_at >= ?)) ORDER BY id DESC LIMIT 1",
             (source, sender, utc_stamp(answered_since)))
+
+    async def inbox_recent(self, source: str, sender: str, limit: int) -> list[dict]:
+        """The sender's newest items, in any status, the latest first."""
+        return await self._rows("SELECT * FROM inbox_items WHERE source = ? AND sender = ? ORDER BY id DESC LIMIT ?",
+                                (source, sender, limit))
 
     async def inbox_blocked(self, source: str, sender: str) -> bool:
         return bool(await self._value("SELECT COUNT(*) FROM inbox_items WHERE source = ? AND sender = ? "

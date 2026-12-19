@@ -1,5 +1,6 @@
 import dataclasses
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -293,6 +294,7 @@ async def test_report_day_is_the_owners_local_day(bot, config, db, insert, fake_
 
     bot.messages.clear()
     await db.set_setting("report_dow", "fri")                                   # Friday in UTC, not in Moscow
+    await db.set_setting("last_daily_run", "")                                  # the day's report is still due
     await _scheduled_job(bot, config, db, job_scheduler)
     assert not any(m.startswith("🧾") for m in bot.messages)
 
@@ -301,7 +303,7 @@ async def test_failed_platform_is_retried_up_to_the_limit(bot, config, db, fake_
     fake_collect["errors"] = {"youtube": True}
     await _scheduled_job(bot, config, db, job_scheduler)
     retry = job_scheduler.get_job("collect_retry")
-    assert retry is not None and retry.kwargs == {"attempt": 2}
+    assert retry is not None and retry.kwargs == {"attempt": 2, "day": utcnow().date().isoformat()}
 
     job_scheduler.remove_job("collect_retry")
     bot.messages.clear()
@@ -332,9 +334,77 @@ async def test_a_collect_that_raises_is_retried_and_counted_by_day(bot, config, 
     assert back.startswith("✅ Ежедневный сбор снова выполняется. Не выполнялся ") and back.endswith("Ничего делать не нужно.")
 
 
+async def test_a_retry_after_a_run_that_raised_does_the_rest_of_the_day_once(bot, config, db, insert, job_scheduler,
+                                                                            monkeypatch):
+    """Until 1.38.2 «the rest already ran today» was decided by the attempt's
+    number: a run that raised left the report, the reminder, the prune and the
+    closing ping to a retry that skipped them."""
+    insert("telegram", 1000, 1)
+    insert("telegram", 1010, 0)
+    await db.set_setting("report_dow", "*")
+    old = (utcnow() - timedelta(days=400)).strftime("%Y-%m-%d %H:%M:%S")
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
+        conn.execute(
+            "INSERT INTO comment_reviews (chat_id, message_id, user_id, category, reviewed_at) VALUES (1, 1, 5, 'ok', ?)",
+            (old,),
+        )
+    runs, reminders, pings = [], [], []
+
+    async def collect(*args, **kwargs):
+        runs.append(1)
+        if len(runs) == 1:
+            raise RuntimeError("database is locked")
+        return CollectOutcome()
+
+    async def remind(bot, config, db, also=()):
+        reminders.append(1)
+        return False
+
+    async def ping(config, db=None, bot=None, errors=None, stats=None, address=None):
+        pings.append(address)
+
+    monkeypatch.setattr(scheduler, "collect_and_report", collect)
+    monkeypatch.setattr(scheduler.replies, "remind", remind)
+    monkeypatch.setattr(scheduler, "_ping_healthcheck", ping)
+
+    await _scheduled_job(bot, config, db, job_scheduler)                # the scheduled run raises
+    retry = job_scheduler.get_job("collect_retry")
+    today = utcnow().date().isoformat()
+    assert retry.kwargs == {"attempt": 2, "day": today}
+    assert bot.messages == [] and not reminders and not pings and await db.get_setting("last_daily_run") is None
+
+    await _scheduled_job(bot, config, db, job_scheduler, **retry.kwargs)     # an hour later it works
+    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and len(bot.photos) == 1      # the report
+    assert reminders == [1] and pings == [None]                         # the reminder, the closing ping
+    assert await db.get_review_by_message(1, 1) is None                 # the prune
+    assert await db.get_setting("last_daily_run") == today
+
+    reports = [m for m in bot.messages if m.startswith("<b>🧾")]
+    await _scheduled_job(bot, config, db, job_scheduler)                # one more run the same day: data only
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day=today)
+    assert [m for m in bot.messages if m.startswith("<b>🧾")] == reports and len(bot.photos) == 1
+    assert reminders == [1] and pings == [None]
+
+
+async def test_a_retry_past_midnight_belongs_to_the_day_of_its_run(bot, config, db, insert, fake_collect,
+                                                                  job_scheduler, monkeypatch):
+    """Saturday's run raised at 23:30; its retry works at 00:30 on Sunday: Saturday's
+    report goes, and Sunday's own run still has its day."""
+    insert("telegram", 1000, 0)
+    await db.set_setting("report_dow", "sat")
+    monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 8, 0, 30, tzinfo=UTC))
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day="2026-11-07")
+    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and not bot.documents     # a Saturday: no backup
+    assert await db.get_setting("last_daily_run") == "2026-11-07"
+
+    monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 8, 23, 30, tzinfo=UTC))
+    await _scheduled_job(bot, config, db, job_scheduler)                # Sunday's own run
+    assert await db.get_setting("last_daily_run") == "2026-11-08" and len(bot.documents) == 1
+
+
 async def test_the_daily_run_prunes_old_rows(bot, config, db, fake_collect, job_scheduler):
     old = (utcnow() - timedelta(days=400)).strftime("%Y-%m-%d %H:%M:%S")
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         conn.execute(
             "INSERT INTO comment_reviews (chat_id, message_id, user_id, category, reviewed_at) VALUES (1, 1, 5, 'ok', ?)",
             (old,),
@@ -656,22 +726,30 @@ async def test_another_watchdog_hears_only_the_plain_ping(bot, config, db, fake_
 async def test_profile_and_mail_jobs_respect_the_switch(bot, config, db, monkeypatch):
     calls = []
 
-    async def check(*args):
-        calls.append(args)
+    async def check(*args, **kwargs):
+        calls.append(kwargs)
+        return 0
+
+    async def mailbox_check(*args):
+        calls.append("mailbox")
         return 0
 
     monkeypatch.setattr(scheduler.profile, "check", check)
     monkeypatch.setattr(scheduler.mail, "check", check)
-    mail_config = dataclasses.replace(config, security_mail_url="https://w", security_mail_token="t")
+    monkeypatch.setattr(scheduler.mailbox, "check", mailbox_check)
+    mail_config = dataclasses.replace(config, security_mail_url="https://w", security_mail_token="t",
+                                      mailbox_address="bot@gmail.com", mailbox_password="p")
     await scheduler._profile_job(bot, config, db)
     await scheduler._mail_job(bot, mail_config, db)
-    assert len(calls) == 2
+    assert calls == [{}, {"security": True}, "mailbox"]
 
+    calls.clear()
     await db.set_setting("monitor_profile", "off")
     await db.set_setting("monitor_mail", "off")
     await scheduler._profile_job(bot, config, db)
     await scheduler._mail_job(bot, mail_config, db)
-    assert len(calls) == 2
+    # The worker is still asked — people's mail for 📥 Входящие comes through it —, for no security mail.
+    assert calls == [{"security": False}]
 
 
 async def test_collection_streak_stays_current_while_switched_off(config, db):

@@ -1,6 +1,6 @@
 [project]
 name = "social-tracker-bot"
-version = "1.38.1"
+version = "1.38.2"
 description = "A free, self-hosted Telegram bot for people who want to run their social media without getting stuck in it: audience growth on Telegram, YouTube, Instagram, LinkedIn and GitHub, signs of a hijack, risky comments and how people and AI assistants find you"
 requires-python = ">=3.12"
 license = { text = "MIT" }
@@ -23,6 +23,16 @@ known-first-party = ["bot"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
 testpaths = ["tests"]
-filterwarnings = ["ignore::DeprecationWarning"]
+# Every warning is shown, but the three that are known and not ours to fix
+# (until 1.38.2 every DeprecationWarning was hidden, a real one included):
+filterwarnings = [
+    # Both conversations mix buttons and typed messages in one chat, which is what per_message=False is for.
+    "ignore:If 'per_message=False', 'CallbackQueryHandler' will not be tracked:telegram.warnings.PTBUserWarning",
+    # Raised inside RetryAfter's own constructor; the bot never reads retry_after.
+    "ignore:.*`retry_after` will be of type `datetime.timedelta`:telegram.warnings.PTBDeprecationWarning",
+    # tests/test_links.py sends every host to a local server through a ClientSession subclass.
+    "ignore:Inheritance class Session from ClientSession is discouraged:DeprecationWarning",
+]

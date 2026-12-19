@@ -485,16 +485,28 @@ async def _watchdog_address(db: Database, config: Config) -> str | None:
         return None
 
 
+async def _run_day(db: Database, config: Config) -> str | None:
+    """The owner's local date of a run that starts now; None when the database
+    cannot say (the retry then takes its own date)."""
+    try:
+        return utcnow().astimezone(await get_report_tz(db, config)).date().isoformat()
+    except Exception:
+        logger.exception("The run's day could not be read — the retry takes its own")
+        return None
+
+
 def _schedule_retry(
-    scheduler: AsyncIOScheduler, bot: Bot, config: Config, db: Database, lock: asyncio.Lock | None, attempt: int
+    scheduler: AsyncIOScheduler, bot: Bot, config: Config, db: Database, lock: asyncio.Lock | None, attempt: int,
+    day: str | None = None,
 ) -> datetime:
-    """The next attempt of today's collect, an hour from now; replaces a pending one."""
+    """The next attempt of today's collect, an hour from now; replaces a pending one.
+    day: the owner's local date of the run it retries — the retry stays that day's."""
     run_at = utcnow() + COLLECT_RETRY_DELAY
     scheduler.add_job(
         _scheduled_job,
         trigger=DateTrigger(run_date=run_at, timezone=UTC),
         args=[bot, config, db, scheduler, lock],
-        kwargs={"attempt": attempt + 1},
+        kwargs={"attempt": attempt + 1, "day": day},
         id="collect_retry",
         replace_existing=True,
     )
@@ -503,14 +515,14 @@ def _schedule_retry(
 
 async def _scheduled_job(
     bot: Bot, config: Config, db: Database, scheduler: AsyncIOScheduler, lock: asyncio.Lock | None = None,
-    attempt: int = 1,
+    attempt: int = 1, day: str | None = None,
 ) -> None:
     """Daily collect. Pushes the report only on configured report day(s); other
     daily outputs: instant problem alerts, retries for failed platforms, monthly
     digest (1st), weekly DB backup (Sunday), watchdog ping.
 
     lock is handlers.collect_lock: a manual collection in progress is waited for, never
-    doubled.
+    doubled. day: for a retry, the owner's local date of the run it retries.
     """
     lock = lock or asyncio.Lock()
     # healthchecks.io: /start now, then /fail or the ping with the run's stats
@@ -530,7 +542,7 @@ async def _scheduled_job(
         logger.exception("Scheduled collection failed")
         await watchdog.signal(address, "fail", _failure_body(exc, config))
         if attempt < COLLECT_MAX_ATTEMPTS:
-            _schedule_retry(scheduler, bot, config, db, lock, attempt)
+            _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config))
         if attempt == 1:
             try:
                 lines = await collection.run_failed(db)
@@ -546,25 +558,38 @@ async def _scheduled_job(
 
     # The report time and days, the 1st of the month and the Sunday of the
     # backup are in the owner's zone; the follower rows stay on UTC days.
-    local_now = utcnow().astimezone(await get_report_tz(db, config))
+    tz = await get_report_tz(db, config)
+    local_now = utcnow().astimezone(tz)
+    if day:
+        # A retry belongs to the day of the run it retries, past the owner's midnight too.
+        try:
+            local_now = datetime.combine(date.fromisoformat(day), local_now.time(), tz)
+        except ValueError:
+            pass
     today = local_now.date()
-    if attempt == 1:
-        await db.set_setting(LAST_DAILY_RUN_KEY, local_now.date().isoformat())
+    # The rest of the day — prune, the reminder, the report, the backup, the
+    # closing ping, the weekly checks — goes once a day, with the first run
+    # that collected: the scheduled one, or its retry when that one raised
+    # (until 1.38.2 a retry never did it, and such a day lost its report).
+    first_today = await db.get_setting(LAST_DAILY_RUN_KEY) != today.isoformat()
+    if first_today:
+        await db.set_setting(LAST_DAILY_RUN_KEY, today.isoformat())
     # Proactive alerts: sent immediately, not held for the report day.
     await send_alerts(bot, config, db, outcome)
 
     # Retry failed platforms in an hour (cookie expiry is excluded — retrying won't help).
     failed = [p for p in PLATFORM_IDS if outcome.errors.get(p)]
     if failed and attempt < COLLECT_MAX_ATTEMPTS:
-        run_at = _schedule_retry(scheduler, bot, config, db, lock, attempt)
+        run_at = _schedule_retry(scheduler, bot, config, db, lock, attempt, today.isoformat())
         logger.info(
             "Collection failed for %s — retry %d/%d at %s",
             failed, attempt + 1, COLLECT_MAX_ATTEMPTS, run_at.strftime("%H:%M UTC"),
         )
 
-    if attempt > 1:
-        # Retries only fill data and alert; the rest already ran today. A
-        # healthchecks check still gets its closing ping (it heard /start).
+    if not first_today:
+        # A later run of the day (a retry for a failed platform, a run after the
+        # report time was moved) only fills data and alerts; the rest already
+        # ran today. A healthchecks check still gets its closing ping (it heard /start).
         if watchdog.is_healthchecks(address):
             await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome), address)
         return
@@ -663,17 +688,21 @@ async def _profile_job(bot: Bot, config: Config, db: Database) -> None:
 
 async def _mail_job(bot: Bot, config: Config, db: Database) -> None:
     """Poll the mail-worker and the separate mailbox (whichever is connected)
-    every mail.POLL_INTERVAL; each security email is alerted at once."""
-    if not await monitors.is_on(db, config, "mail"):
-        return
+    every mail.POLL_INTERVAL; each security email is alerted at once.
+
+    The worker is asked even while «Письма безопасности» is switched off in
+    🩺 Проверки: people's mail for 📥 Входящие comes through it too, and the
+    switch is only about the security alerts (mail.check, security=False).
+    The separate mailbox carries security mail alone: off, it is not read."""
+    security = await monitors.is_on(db, config, "mail")
     sent = 0
     if config.security_mail_url and config.security_mail_token:
         try:
             async with aiohttp.ClientSession() as session:
-                sent += await mail.check(bot, config, db, session)
+                sent += await mail.check(bot, config, db, session, security=security)
         except Exception:
             logger.exception("Mail worker check failed")
-    if mailbox.connected(config):
+    if security and mailbox.connected(config):
         try:
             sent += await mailbox.check(bot, config, db)
         except Exception:

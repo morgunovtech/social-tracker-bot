@@ -25,6 +25,13 @@ that names the unanswered comments (bot/monitors/replies.py).
 
 What leaves the server for Claude: the text and the label, never the
 visitor's name, id, @username or address.
+
+Anyone can write to the contact bot, so the calls to Claude are bounded
+(1.38.2): a sender the model filed as spam or service mail FILED_AFTER times
+in a row is not asked about again for FILED — what they send next joins the
+filed item; a message past the contact bot's rate limit is kept unsorted; and
+at most INBOX_DAILY_LIMIT messages a day are sorted (over_daily_limit).
+Unsorted is never lost: it comes as a card, as without a key.
 """
 
 from __future__ import annotations
@@ -39,7 +46,7 @@ from datetime import datetime, timedelta
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from bot import classifier, drafts, monitors, notifier
+from bot import callbacks, classifier, drafts, humanize, monitors, notifier
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
@@ -96,6 +103,13 @@ OVERDUE = timedelta(hours=24)
 REOPEN = timedelta(days=14)   # a visitor writing again this soon after an answer goes on with the same item
 DAILY_SHOWN = 10          # items named in the daily message; the rest are «и ещё N»
 SEP = "\n\n— "            # between a visitor's messages in one item
+# The model's «spam» files one message, not the sender: the next one is looked at again. Filed
+# FILED_AFTER times in a row, the sender is not asked about for FILED — counted from the last
+# verdict, so a person filed wrongly is looked at again the next day.
+FILED_AFTER = 2
+FILED = timedelta(hours=24)
+SORTED_KEY = "inbox_sorted"                    # «<UTC day>:<n>» — the day's calls to Claude (db.bump_setting)
+LIMIT_NOTIFIED_KEY = "inbox_limit_notified"    # the UTC day the owner was told the limit is reached
 
 SYSTEM = """You sort the messages people send to a solo developer through his website's contact bot or his public e-mail. He builds a personal site and a few small open-source tools. For each message say what it is and which project it is about.
 
@@ -128,10 +142,38 @@ class Sorted:
     project: str
 
 
+async def over_daily_limit(bot: Bot, config: Config, db: Database) -> bool:
+    """INBOX_DAILY_LIMIT messages sorted per UTC day — the twin of
+    comments.over_daily_limit: a wave of messages to the contact bot must not
+    become an unbounded API bill. Past it a message is kept unsorted, and the
+    owner hears once a day."""
+    limit = config.inbox_daily_limit
+    if not limit or not config.anthropic_api_key:
+        return False
+    today = utcnow().date().isoformat()
+    if await db.counter(SORTED_KEY, today) < limit:
+        return False
+    if await db.get_setting(LIMIT_NOTIFIED_KEY) != today:
+        await db.set_setting(LIMIT_NOTIFIED_KEY, today)
+        try:
+            await notifier.send(
+                bot, config, db,
+                humanize.alert(
+                    t("🟠 Входящие: дневной лимит сортировки ({limit}) исчерпан").format(limit=limit), "inbox_limit",
+                    f"limit={limit}",
+                ),
+                Priority.NORMAL, actions=(callbacks.INBOX,),
+            )
+        except Exception:      # the notice must not cost the message that is being taken in
+            logger.exception("Inbox limit notice not sent")
+    return True
+
+
 async def classify(config: Config, db: Database, text: str, label: str) -> Sorted:
     """The item's category and project; UNSORTED without a key or when the call fails (logged, never raised)."""
     if not config.anthropic_api_key:
         return Sorted(UNSORTED, LABEL_PROJECTS.get(label, ""))
+    await db.bump_setting(SORTED_KEY, utcnow().date().isoformat())     # an attempt counts: a failed call is a call
     client = classifier.make_client(config.anthropic_api_key)
     try:
         response = await client.beta.messages.create(
@@ -265,7 +307,9 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     """A visitor's message or a mail: a new item, or added to their open one
     (an answered one comes back to waiting, its card gets its buttons back).
     quiet: past the contact bot's rate limit — kept, not posted to the owner now
-    (a new urgent one comes with the minute job). Every mail is an item of its own.
+    (a new urgent one comes with the minute job) and not sent to Claude. Every
+    mail is an item of its own. A sender the model has just filed as spam or
+    service mail FILED_AFTER times in a row is filed without a call (_filed).
     None when the owner marked the sender spam: kept nowhere, said to nobody."""
     if await db.inbox_blocked(source, sender):
         return None
@@ -287,20 +331,61 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
             if not held:
                 await _follow_up(bot, config, db, item, text)
         return item["id"]
+    filed = await _filed(db, source, sender, label, now)
+    if filed is not None and source == TG:
+        await db.update_inbox(filed["id"], text=_joined(filed["text"], text), updated_at=utc_stamp(now),
+                              username=username or filed["username"], name=name or filed["name"])
+        if filed["card_id"]:     # the owner had opened it: the card shows the new words, without a sound
+            await redraw(bot, config, await db.inbox_item(filed["id"]))
+        return filed["id"]
     item_id = await db.add_inbox(source, sender, text, username=username, name=name, lang=lang, label=label,
                                  subject=subject[:SUBJECT_LEN], ref=ref, now=now)
-    await _sort(config, db, await db.inbox_item(item_id))
+    await _sort(bot, config, db, await db.inbox_item(item_id), filed=filed, ask=not quiet)
     if not quiet:
         await deliver(bot, config, db, item_id)
     return item_id
 
 
-async def _sort(config: Config, db: Database, item: dict) -> None:
-    """Category, project, urgency — the step an empty category says is not done yet."""
-    sorted_ = await classify(config, db, (f"Subject: {item['subject']}\n" if item["subject"] else "") + item["text"],
-                             item["label"])
+async def _filed(db: Database, source: str, sender: str, label: str, now: datetime) -> dict | None:
+    """The sender's latest item, if the model filed their last FILED_AFTER
+    items as spam or service mail, each less than FILED ago, and they still
+    stand so: what the sender writes next is filed with it, without another
+    call. Not when the owner answered or closed one of them (the status is his
+    then), and not for a message from a link whose label rings whatever was
+    written (RINGING_LABELS)."""
+    if label in RINGING_LABELS:
+        return None
+    recent = await db.inbox_recent(source, sender, FILED_AFTER)
+    if len(recent) < FILED_AFTER:
+        return None
+    for item in recent:
+        # asked_at of a filed item is when the model was asked: a mail filed after another keeps that one's.
+        if (item["status"] not in (SPAM, SERVICE) or item["category"] != item["status"]
+                or parse_utc(item["asked_at"]) <= now - FILED):
+            return None
+    return recent[0]
+
+
+async def _sort(bot: Bot, config: Config, db: Database, item: dict, *, filed: dict | None = None,
+                ask: bool = True) -> None:
+    """Category, project, urgency — the step an empty category says is not done yet.
+    filed: the sender's item the model has just filed (a mail after it takes its
+    category); ask=False, or the day's limit reached — unsorted, without a call."""
+    if filed is not None:
+        sorted_ = Sorted(filed["category"], filed["project"])
+    elif not ask or await over_daily_limit(bot, config, db):
+        sorted_ = Sorted(UNSORTED, LABEL_PROJECTS.get(item["label"], ""))
+    else:
+        sorted_ = await classify(config, db,
+                                 (f"Subject: {item['subject']}\n" if item["subject"] else "") + item["text"],
+                                 item["label"])
     if item["status"] != WAITING:     # the owner already decided (a retry after a restart): only the labels
         await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project)
+        return
+    if filed is not None:             # filed by the earlier verdict, and FILED keeps counting from it
+        await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project,
+                              status=sorted_.category, urgent=0, asked_at=filed["asked_at"],
+                              resolved_at=utc_stamp(utcnow()))
         return
     status = sorted_.category if sorted_.category in (SPAM, SERVICE) else WAITING
     mine = item["source"] == TG and item["sender"] == str(config.admin_chat_id)
@@ -391,7 +476,7 @@ async def from_mail(bot: Bot, config: Config, db: Database, raw: dict) -> bool:
     taken = await db.inbox_by_ref(ref)
     if taken is not None:       # taken in before an ack that failed — finished if a restart cut it short
         if not taken["category"]:
-            await _sort(config, db, taken)
+            await _sort(bot, config, db, taken)
             await deliver(bot, config, db, taken["id"])
         return True
     await receive(bot, config, db, source=MAIL, sender=sender, text=str(raw.get("text") or ""),

@@ -75,13 +75,14 @@ def test_whole_number_variables_fail_fast_with_their_name(monkeypatch, name, val
 
 def test_empty_whole_number_variables_mean_the_default(monkeypatch):
     # Every optional variable in .env.example is left empty; these used to crash int("").
-    for name in ("REPORT_HOUR", "REPORT_MINUTE", "LINKEDIN_STALE_DAYS", "COMMENTS_DAILY_LIMIT"):
+    for name in ("REPORT_HOUR", "REPORT_MINUTE", "LINKEDIN_STALE_DAYS", "COMMENTS_DAILY_LIMIT", "INBOX_DAILY_LIMIT"):
         monkeypatch.setenv(name, "")
     config = Config.from_env()
     assert (config.report_hour, config.report_minute, config.linkedin_stale_days) == (8, 0, 7)
-    assert config.comments_daily_limit == 300
+    assert config.comments_daily_limit == 300 and config.inbox_daily_limit == 100
     monkeypatch.setenv("COMMENTS_DAILY_LIMIT", "0")
-    assert Config.from_env().comments_daily_limit == 0
+    monkeypatch.setenv("INBOX_DAILY_LIMIT", "0")
+    assert Config.from_env().comments_daily_limit == 0 and Config.from_env().inbox_daily_limit == 0
 
 
 def test_report_hour_under_its_old_name(monkeypatch):

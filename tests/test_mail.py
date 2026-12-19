@@ -8,7 +8,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import buttons
 
-from bot import notifier
+from bot import notifier, scheduler
 from bot.db import utcnow
 from bot.monitors import mail
 from bot.monitors.mail import Mail, describe, kind_of, sender_of
@@ -313,6 +313,44 @@ async def test_failed_send_is_not_acknowledged(bot, mail_config, db, worker):
     bot.send_message = broken
     assert await _check(bot, mail_config, db) == 0
     assert worker["acked"] == [] and await db.recent_events() == []
+
+
+async def test_switched_off_the_worker_still_hands_over_peoples_mail(bot, mail_config, db, worker):
+    """«Письма безопасности» off in 🩺 Проверки: until 1.38.2 the worker was not asked at
+    all, and mail for 📥 Входящие stopped coming with it — and expired there in 14 days."""
+    worker["events"] += [
+        {"id": "evt:1", "from": "security-noreply@linkedin.com", "subject": "Your password was changed", "text": ""},
+        {"id": "evt:2", "kind": "inbox", "from": "anna@example.org", "subject": "Вопрос", "text": "Как подключить?"},
+    ]
+    await db.set_setting("monitor_mail", "off")
+    await scheduler._mail_job(bot, mail_config, db)
+    (item,) = await db.inbox()
+    assert (item["sender"], item["subject"]) == ("anna@example.org", "Вопрос") and item["card_id"]
+    assert worker["acked"] == ["evt:2"]                      # the security mail waits in the worker, as before
+    assert not any("LinkedIn" in m for m in bot.messages) and await db.recent_events() == []
+
+    worker["status"] = 500                                   # the worker's silence is not this check's alert now
+    for _ in range(mail.UNREACHABLE_AFTER + 1):
+        await scheduler._mail_job(bot, mail_config, db)
+    assert not any(m.startswith("🔴") for m in bot.messages)
+
+    worker["status"] = 200
+    await db.set_setting("monitor_mail", "on")               # switched back on: the mail that waited is told
+    await scheduler._mail_job(bot, mail_config, db)
+    assert any(m.startswith("🔴 LinkedIn: пароль изменён") for m in bot.messages) and "evt:1" in worker["acked"]
+
+
+async def test_switched_off_a_batch_full_of_security_mail_does_not_hold_the_inbox_back(bot, mail_config, db, worker):
+    """The worker hands out its oldest 50: fifty security mails nobody takes would keep
+    people's mail behind them until they expire. Only then they are let go, unread."""
+    worker["events"] += [{"id": f"evt:{n}", "from": "security@mail.instagram.com",
+                          "subject": "123456 is your Instagram code", "text": ""} for n in range(mail.WORKER_BATCH - 1)]
+    await db.set_setting("monitor_mail", "off")
+    await scheduler._mail_job(bot, mail_config, db)
+    assert worker["acked"] == []                             # not full: they wait
+    worker["events"].append({"id": "evt:last", "from": "security@mail.instagram.com", "subject": "x", "text": ""})
+    await scheduler._mail_job(bot, mail_config, db)
+    assert len(worker["acked"]) == mail.WORKER_BATCH and bot.messages == [] and await db.recent_events() == []
 
 
 async def test_unreachable_worker_alerted_once_then_recovery(bot, mail_config, db, worker, monkeypatch):

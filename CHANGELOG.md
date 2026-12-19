@@ -2,6 +2,22 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.38.2 — 2026-12-19
+
+### Fixed
+- **The day's run is finished by its retry.** When the first attempt of the daily run broke on the way (not a network that failed — the run itself), the retry an hour later collected the numbers and stopped there: no weekly report on a report day, no «unanswered» reminder, no Sunday backup, nothing pruned, no closing ping to the watchdog — the next thing the owner heard was the «run did not finish» alarm. The rest of the day is now done by the first run of that day that gets through, whichever attempt it is, and only once: a second run on the same day (a retry for one network, the catch-up after a restart) collects the numbers and repeats nothing. A retry that lands after midnight still belongs to the day it was started for.
+- **📥 Inbox: people's mail comes while «Security emails» is switched off.** The switch in 🩺 Checks stopped the whole poll of the mail worker, so mail forwarded to `INBOX_TO` waited there and was deleted after 14 days. The worker is now always asked; the switch decides only whether security notices are read. Switched off, they stay on the worker as before — except when a whole batch of 50 is security mail: that batch is dropped unread, or it would stand in front of people's mail for good.
+- **📥 Inbox: a wave of messages no longer means a Claude request each.** Three bounds: a message past the contact bot's rate limit (over 5 in 10 minutes) is kept as before and not sent to Claude; someone whose last two messages Claude filed as spam (or whose last two mails as service mail) is filed the same way without a request for the next 24 hours — never a person you answered or whose card you closed with «✅ Done», never your own test message, and never a message from an order link (`consulting`, `collaborate`); and Claude sorts at most 100 new conversations a day (`INBOX_DAILY_LIMIT`, 0 — no limit). Past the limit nothing is lost: the rest come as «📥 New» cards, and the bot says so once, with what to do.
+- **Comment check: two failures at once count as two.** The «check is not working 3 times in a row» alert counted failures by read-then-write, so two comments failing side by side could count as one and the alert came late.
+
+Nothing else changes on the screens. For whoever runs or builds the bot:
+
+- **Setup skill 1.4.0** knows 📥 Inbox: the second bot at @BotFather, the token in the chat, the link labels, the mail address — `references/inbox.md`, written from docs/connect/inbox.en.md. Take the new `install-social-tracker.zip` from this release.
+- **Mail worker:** `npm test` found no tests on Node 22 and 24 (`node --test test/` takes the directory for a file there); it names the files now. CI was not affected — it runs the coverage script, fixed the same way. The worker's code is unchanged: nothing to deploy.
+- **Tests are quiet for a reason.** The suite no longer hides every `DeprecationWarning`: three known ones from libraries are named one by one, anything new shows up. The backup check and the tests close the SQLite connections they open (about a thousand «unclosed database» warnings a run). `asyncio_default_fixture_loop_scope` is set.
+- **CI:** the workflow's token reads the repository and nothing more unless a job asks (`permissions: contents: read`; the image job keeps its `packages: write`).
+- Removed what nothing called: `_cap` and `_titled` in `bot/ui.py`, `_delta_str` in `bot/reporter.py`.
+
 ## 1.38.1 — 2026-12-17
 
 ### Fixed

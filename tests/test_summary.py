@@ -14,6 +14,7 @@ import dataclasses
 import json
 import re
 import sqlite3
+from contextlib import closing
 from datetime import timedelta
 
 from conftest import buttons, mail_event
@@ -148,7 +149,7 @@ async def test_names_and_quotes_are_escaped(db, config, insert):
     line = humanize.phrase("{icon} {platform}: {field} — «{before}» → «{after}»", icon="🟠", platform="Telegram",
                            field=humanize.phrase("название канала"), before="a", after="<i>x</i>")
     await db.add_event("profile:telegram:1", "Telegram", "profile", humanize.dump(line))
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         conn.execute("UPDATE security_events SET occurred_at = ?", (day.strftime("%Y-%m-%d %H:%M:%S"),))
     text = await summary.build(db, config)
     # The report names the changed field; the quotes stay on 🛡 Безопасность.
@@ -202,7 +203,7 @@ async def test_collection_gaps_count_only_the_days_a_network_could_have_had(db, 
     assert "LinkedIn — 5" not in text.split("🤖")[1]
 
     # Before today's collection, today is not missed yet; a number typed by hand has no days to miss.
-    with sqlite3.connect(db._db_path) as conn:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
         conn.execute("DELETE FROM followers WHERE DATE(collected_at) = DATE('now')")
         conn.execute("UPDATE followers SET source = 'manual' WHERE platform = 'youtube'")
     assert "✅ Собирал данные каждый день" in _section(await summary.build(db, config), "🤖 Как я работал")
@@ -231,7 +232,7 @@ async def test_a_broken_link_is_a_security_line_and_the_comments_are_the_channel
     with_claude = dataclasses.replace(config, anthropic_api_key="k")
     for i, category in enumerate(["ok", "ok", "fraud"]):
         await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
-    with sqlite3.connect(db._db_path) as conn:                                   # the report's week ended yesterday
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:                                   # the report's week ended yesterday
         conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
     await db.add_review(-200, 9, 9, "x", "", "", "", "spam", 90, "")              # today: next week's
     text = await summary.build(db, with_claude)
