@@ -4,7 +4,6 @@ from bot import reporter
 from bot.db import utcnow
 from bot.reporter import (
     _crossed_milestone,
-    _delta_str,
     audience_week,
     build_history_all,
     build_history_table,
@@ -35,13 +34,6 @@ def test_crossed_milestone_picks_highest_crossed():
     assert _crossed_milestone(1000, 1001) is None          # already past it
     assert _crossed_milestone(240, 1100) == 1000           # 250, 500, 1000 → highest
     assert _crossed_milestone(1100, 990) is None           # drops never cross
-
-
-def test_delta_str():
-    assert _delta_str(10, None) == ""
-    assert _delta_str(1010, 10) == f"+1{NBSP}000"
-    assert _delta_str(5, 10) == "−5"
-    assert _delta_str(5, 5) == "0"
 
 
 async def test_the_audience_is_sorted_by_followers_gained_and_says_the_week_before(db, insert):

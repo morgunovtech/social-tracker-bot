@@ -558,6 +558,108 @@ async def test_the_models_spam_does_not_block_the_sender(bot, config, db, monkey
     assert second not in (None, first) and (await db.inbox_item(second))["category"] == "order"
 
 
+# ── The calls to Claude are bounded (1.38.2) ───────────────────────────────
+
+def spam_forever(monkeypatch, category: str = "spam"):
+    """A Claude that files everything away; the calls it took."""
+    calls = []
+
+    class Messages:
+        async def create(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text=json.dumps({"category": category, "project": "other"}))],
+                model="claude-x", usage=SimpleNamespace(input_tokens=10, output_tokens=3, iterations=None),
+            )
+
+    class Client:
+        beta = SimpleNamespace(messages=Messages())
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(classifier, "make_client", lambda key: Client())
+    return calls
+
+
+async def test_a_sender_filed_as_spam_twice_costs_no_more_calls(bot, config, db, monkeypatch):
+    """Until 1.38.2 every message of a sender the model had filed as spam was a new
+    item and a new call: 200 messages — 200 calls, and not a word to the owner."""
+    calls = spam_forever(monkeypatch)
+    context = contact_context(bot, keyed(config), db)
+    for n in range(200):
+        await inbox_bot.on_message(visitor_update(f"Buy crypto {n}"), context)
+    assert len(calls) == inbox.FILED_AFTER == 2          # the first, and one more look: the model files a message
+    spam = await db.inbox((inbox.SPAM,))
+    assert len(spam) == 2 and "Buy crypto 199" in spam[0]["text"] + spam[1]["text"] and bot.messages == []
+    assert await db.counter(inbox.SORTED_KEY, utcnow().date().isoformat()) == 2
+
+    # The next day the sender is looked at again; a ringing label is always looked at.
+    for item in spam:
+        await db.update_inbox(item["id"], asked_at=utc_stamp(utcnow() - inbox.FILED))
+    await visitor(bot, keyed(config), db, text="Здравствуйте, хочу заказать аудит")
+    assert len(calls) == 3
+    await visitor(bot, keyed(config), db, text="ещё раз")
+    await visitor(bot, keyed(config), db, text="и ещё", label="consulting")
+    assert len(calls) == 5
+
+
+async def test_filing_never_silences_someone_the_owner_answered(bot, config, db, monkeypatch):
+    calls = spam_forever(monkeypatch)
+    config = keyed(config)
+    first = await visitor(bot, config, db, text="привет")
+    second = await visitor(bot, config, db, text="есть кто?")
+    assert first != second and len(calls) == 2
+    await inbox.close(bot, config, db, second, inbox.ANSWERED)          # the owner opened the card and answered
+    assert await visitor(bot, config, db, text="Спасибо! А сколько стоит?") == second
+    assert (await db.inbox_item(second))["status"] == inbox.WAITING     # a conversation again, as before
+    await inbox.close(bot, config, db, second, inbox.DONE)
+    third = await visitor(bot, config, db, text="и ещё вопрос")
+    assert third not in (first, second) and len(calls) == 3             # closed by the owner: sorted anew
+
+
+async def test_mail_after_service_mail_twice_takes_its_category_without_a_call(bot, config, db, monkeypatch):
+    calls = spam_forever(monkeypatch, "service")
+    config = keyed(config)
+    for n in range(5):
+        await inbox.from_mail(bot, config, db, {"id": f"evt:{n}", "from": "news@shop.example", "text": f"Sale {n}"})
+    await inbox.from_mail(bot, config, db, {"id": "evt:x", "from": "anna@b.org", "text": "Вопрос"})   # someone else
+    assert len(calls) == 3
+    filed = await db.inbox((inbox.SERVICE,))
+    assert len(filed) == 6 and {i["category"] for i in filed} == {"service"}      # every mail is still an item
+    # The day is counted from the last verdict, not from the last mail.
+    assert len({i["asked_at"] for i in filed if i["sender"] == "news@shop.example"}) <= 2
+
+
+async def test_past_the_rate_limit_claude_is_not_asked(bot, config, db, monkeypatch):
+    calls = spam_forever(monkeypatch)
+    item_id = await visitor(bot, keyed(config), db, quiet=True)
+    item = await db.inbox_item(item_id)
+    assert calls == [] and (item["category"], item["status"], item["urgent"]) == (inbox.UNSORTED, inbox.WAITING, 1)
+    assert await inbox.flush(bot, keyed(config), db) == 1               # never lost: a card with the minute job
+
+
+async def test_the_daily_limit_leaves_the_rest_unsorted_and_says_so_once(bot, config, db, monkeypatch):
+    calls = claude(monkeypatch, [{"category": "question", "project": "site"}] * 2)
+    limited = dataclasses.replace(keyed(config), inbox_daily_limit=2)
+    for sender in ("1", "2", "3", "4"):
+        await visitor(bot, limited, db, sender=sender)
+    items = await db.inbox()
+    assert len(calls) == 2 and [i["category"] for i in items].count(inbox.UNSORTED) == 2
+    assert all(i["card_id"] for i in items if i["category"] == inbox.UNSORTED)   # as without a key: a card at once
+    said = [m for m in bot.messages if m.startswith("🟠 Входящие: дневной лимит сортировки (2) исчерпан")]
+    assert len(said) == 1 and "Что делать:" in said[0]
+
+    # A new UTC day starts the count again; 0 is no limit; without a key there is nothing to limit.
+    await db.set_setting(inbox.SORTED_KEY, "2020-01-01:2")
+    assert not await inbox.over_daily_limit(bot, limited, db)
+    await db.set_setting(inbox.SORTED_KEY, f"{utcnow().date().isoformat()}:500")
+    assert await inbox.over_daily_limit(bot, limited, db)
+    assert len([m for m in bot.messages if m.startswith("🟠 Входящие")]) == 1       # once a day
+    assert not await inbox.over_daily_limit(bot, dataclasses.replace(limited, inbox_daily_limit=0), db)
+    assert not await inbox.over_daily_limit(bot, dataclasses.replace(config, inbox_daily_limit=2), db)
+
+
 async def test_every_mail_is_its_own_item_and_a_retried_event_is_taken_once(bot, config, db):
     raw = {"id": "evt:1", "from": "a@b.org", "subject": "Вопрос", "text": "Как?"}
     assert await inbox.from_mail(bot, config, db, raw)

@@ -45,10 +45,6 @@ def _signed(diff: int) -> str:
     return "0"
 
 
-def _delta_str(current: int, previous: int | None) -> str:
-    return "" if previous is None else _signed(current - previous)
-
-
 def _decimal(text: str) -> str:
     """The decimal separator of the chat language: «6,7» in Russian, "6.7" in English."""
     return text.replace(".", ",") if language() == "ru" else text

@@ -44,6 +44,8 @@ Everything that came by a link labelled `consulting` or `collaborate` (below) al
 
 Without a Claude key everything comes at once marked «📥 New» — silently, except for the `consulting` and `collaborate` labels; no drafts.
 
+**How many requests.** Anyone can write to the bot for your sites, so the requests to Claude are bounded. A sender the bot filed as spam or service mail twice in a row is not asked about for the next day: what they send is filed with the rest, without a request (a message from a `consulting` or `collaborate` link is always looked at). A new conversation that starts past 5 messages in 10 minutes is not sent to Claude. And at most 100 messages a day (UTC) are sorted — `INBOX_DAILY_LIMIT` in the hosting settings, 0 = no limit. A message these two limits leave unsorted comes marked «📥 New», as without a key — none is lost — and the bot says once a day that the day's limit is used up.
+
 **Reminder.** A message unanswered for over a day is one line in the same daily 🟠 message as the unanswered comments. Each once.
 
 **The «📥 Inbox» screen** (on the home screen once the bot is connected, and in ⚙️ Settings): what waits for an answer — urgent first, a number brings the card — and how much went to spam and service mail over 30 days.
@@ -65,7 +67,7 @@ To switch it off — ⚙️ → 📥 Inbox → «🔑 Change the bot token» →
 
 ## Steps: mail
 
-You need a working [mail worker](mail.en.md#for-the-advanced-your-own-cloudflare-worker) — the same one the security emails use.
+You need a working [mail worker](mail.en.md#for-the-advanced-your-own-cloudflare-worker) — the same one the security emails use. People's mail comes even while the «Security emails» check is switched off in ⚙️ Settings → 🩺 Checks: the switch is only about the security alerts.
 
 1. **A second address for the worker.** Cloudflare → your domain → Email → Email Routing → Routing rules → Create address, e.g. `inbox@your-domain` → Send to a Worker → the same worker.
 2. **Tell the worker this address:** Cloudflare → Workers & Pages → `socialbot-mail` → Settings → Variables and Secrets → the variable `INBOX_TO` = this address. Mail to it becomes inbox messages, not security mail.

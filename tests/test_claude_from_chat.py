@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import sqlite3
+from contextlib import closing
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -117,7 +118,7 @@ async def test_the_key_stays_out_of_the_backup(config, db, tmp_path):
     await connections.save(config, db, anthropic_api_key=KEY)
     path = str(tmp_path / "backup.db")
     await db.snapshot_without_secrets(path)
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         kept = dict(conn.execute("SELECT key, value FROM settings WHERE key LIKE 'conn_%'").fetchall())
     assert "conn_anthropic_api_key" not in kept
 

@@ -345,8 +345,9 @@ def card(review: dict, channel_title: str = "", first_message: bool = False) -> 
 # ── The review ──────────────────────────────────────────────────────────────
 
 async def _api_failed(bot: Bot, config: Config, db: Database, error: Exception) -> None:
-    fails = int(await db.get_setting(API_FAIL_KEY) or "0") + 1
-    await db.set_setting(API_FAIL_KEY, str(fails))
+    # One write, not read-then-write: two comments failing side by side are two
+    # failures, and the alert below goes out at the third exactly once.
+    fails = await db.bump_setting(API_FAIL_KEY)
     if fails == 1:
         await db.set_setting(API_FAIL_SINCE_KEY, utcnow().isoformat())
     if fails == API_FAIL_AFTER:

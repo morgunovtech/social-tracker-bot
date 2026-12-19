@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import timedelta
 
 import aiohttp
@@ -366,6 +367,6 @@ async def test_the_key_never_leaves_in_a_backup(db, tmp_path):
     await db.set_setting(leaks.EMAILS_KEY, "me@x.io")
     path = str(tmp_path / "copy.db")
     await db.snapshot_without_secrets(path)
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         keys = {row[0] for row in conn.execute("SELECT key FROM settings")}
     assert leaks.KEY not in keys and leaks.EMAILS_KEY in keys

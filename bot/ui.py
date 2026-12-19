@@ -283,19 +283,9 @@ def _picked(selected: bool, label: str) -> str:
     return f"{ON} {label}" if selected else label
 
 
-def _cap(text: str) -> str:
-    return text[:1].upper() + text[1:]
-
-
 def _days(n: int) -> str:
     """The unit after a number of days: 'дн.' in Russian, day/days in English."""
     return plural(n, "дн.", "дн.", "дн.")
-
-
-def _titled(report: str) -> str:
-    """A plain-text report with its first line as the bold title."""
-    title, _, body = report.partition("\n")
-    return f"<b>{esc(title)}</b>\n{esc(body)}" if body else f"<b>{esc(title)}</b>"
 
 
 def persistent_keyboard() -> ReplyKeyboardMarkup:

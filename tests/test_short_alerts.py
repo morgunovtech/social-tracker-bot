@@ -5,6 +5,7 @@ behind «ℹ️ Подробнее» that grows the same message in place; a �
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 from conftest import labels, press
@@ -108,7 +109,7 @@ async def test_the_whole_of_short_alerts_stays_out_of_the_backup(db, tmp_path):
     await db.save_alert_details("🟠 a\nполно")
     copy = tmp_path / "copy.db"
     await db.snapshot_without_secrets(str(copy))
-    with sqlite3.connect(copy) as conn:
+    with closing(sqlite3.connect(copy)) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM alert_details").fetchone() == (0,)
 
 

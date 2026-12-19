@@ -41,6 +41,8 @@ POLL_INTERVAL = timedelta(minutes=5)
 UNREACHABLE_AFTER = 6
 # When the worker last answered a poll: «🩺 Проверки» shows it.
 POLLED_KEY = "mail_polled_at"
+# How many events the worker hands out at once, the oldest first (mail-worker/src/index.js, BATCH).
+WORKER_BATCH = 50
 # restore_from excludes live %fail% settings, including the delivery state.
 WORKER_ALERTED = "mail_fail_alerted"
 SUBJECT_LEN = 150
@@ -607,11 +609,20 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
     return sent, handled
 
 
-async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession) -> int:
+async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession, *,
+                security: bool = True) -> int:
     """Fetch the mail-worker's new mail, alert on each, acknowledge what was
-    handled; returns alerts sent."""
+    handled; returns alerts sent.
+
+    security=False — «Письма безопасности» is switched off in 🩺 Проверки: the
+    worker is still asked, because people's mail for 📥 Входящие comes the same
+    way and is nobody's to switch off here (until 1.38.2 the switch stopped it
+    too, without a word). The security mail is then neither alerted nor
+    acknowledged — it waits in the worker, as it did — and the worker's
+    silence is not this monitor's alert."""
     events, error = await _fetch(session, config)
-    await _track_reachability(bot, config, db, None if events is not None else error or "?")
+    if security:
+        await _track_reachability(bot, config, db, None if events is not None else error or "?")
     if not events:
         return 0
     # Mail to the inbox address (INBOX_TO in the worker) is people, not a security notice: 📥 Входящие.
@@ -626,6 +637,16 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
     if taken:
         await _ack(session, config, taken)
     events = [e for e in events if not (isinstance(e, dict) and e.get("kind") == "inbox")]
+    if not security:
+        # The worker hands out its oldest WORKER_BATCH events: a batch full of
+        # security mail nobody takes would hold people's mail back until it
+        # expires there. Only then it is let go, unread: the owner switched its
+        # alerts off, and the originals are in the mailbox it was forwarded from.
+        if len(events) >= WORKER_BATCH:
+            logger.info("Security mail is switched off: %d waiting mails let go so that the inbox gets through",
+                        len(events))
+            await _ack(session, config, [str(e["id"]) for e in events if isinstance(e, dict) and e.get("id")])
+        return 0
     mails = []
     for raw in events:
         try:

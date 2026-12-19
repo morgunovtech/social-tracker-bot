@@ -47,6 +47,7 @@ os.environ.update({
 import asyncio  # noqa: E402
 import dataclasses  # noqa: E402
 import sqlite3  # noqa: E402
+from contextlib import closing  # noqa: E402
 from datetime import UTC, datetime, timedelta  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
@@ -245,7 +246,7 @@ async def mail_event(db, uid: str, subject: str, days_ago: int = 0) -> None:
     mail = Mail(id=uid, sender="no-reply@accounts.google.com", subject=subject, text="")
     await db.add_event(uid, "Google", "security_alert", humanize.dump(headline(mail)))
     if days_ago:
-        with sqlite3.connect(db._db_path) as conn:
+        with closing(sqlite3.connect(db._db_path)) as conn, conn:
             at = (utcnow() - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
             conn.execute("UPDATE security_events SET occurred_at = ? WHERE uid = ?", (at, uid))
 
@@ -311,7 +312,7 @@ def insert(db):
         platform: str, count: int, days_ago: int = 0, source: str = "api", now: datetime | None = None,
     ) -> None:
         ts = ((now or utcnow()).astimezone(UTC) - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
-        with sqlite3.connect(db._db_path) as conn:
+        with closing(sqlite3.connect(db._db_path)) as conn, conn:
             conn.execute(
                 "INSERT INTO followers (platform, count, source, collected_at) VALUES (?, ?, ?, ?)",
                 (platform, count, source, ts),

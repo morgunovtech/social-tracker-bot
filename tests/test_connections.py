@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -204,7 +205,7 @@ async def test_the_youtube_key_stays_out_of_the_backup(config, db, tmp_path):
     await connections.save(config, db, youtube_channel_id=YT_CHANNEL, youtube_api_key=YT_KEY)
     path = str(tmp_path / "backup.db")
     await db.snapshot_without_secrets(path)
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         kept = dict(conn.execute("SELECT key, value FROM settings WHERE key LIKE 'conn_%'").fetchall())
     assert kept == {"conn_youtube_channel_id": YT_CHANNEL}
     assert await Database(config.db_path).get_setting("conn_youtube_api_key") == YT_KEY

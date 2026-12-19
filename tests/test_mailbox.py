@@ -8,6 +8,7 @@ import dataclasses
 import imaplib
 import re
 import time
+from contextlib import closing
 from email.message import EmailMessage
 from unittest.mock import MagicMock
 
@@ -338,7 +339,7 @@ async def test_the_mailbox_password_stays_out_of_the_backup(config, db, tmp_path
     await connections.save(config, db, mailbox_address=ADDRESS, mailbox_password=PASSWORD)
     path = str(tmp_path / "backup.db")
     await db.snapshot_without_secrets(path)
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         kept = dict(conn.execute("SELECT key, value FROM settings WHERE key LIKE 'conn_%'").fetchall())
     assert kept == {"conn_mailbox_address": ADDRESS}
 
