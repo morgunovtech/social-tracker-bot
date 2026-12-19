@@ -2,6 +2,11 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.39.0 — 2026-12-19
+
+### Added
+- **The database copy for your own server.** Optional; nothing changes until you give the service a public domain (Railway: Settings → Networking → Generate Domain, then redeploy). Then «📦 Backup now» also sends an address from which a server can take the fresh database every night. It is the Sunday copy: no keys, tokens or messages from 📥 Inbox. The address is a key itself, so keep it private; a new bot token changes it. Without a domain there is no such address.
+
 ## 1.38.2 — 2026-12-19
 
 ### Fixed

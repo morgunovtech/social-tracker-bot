@@ -76,6 +76,12 @@ STRINGS: dict[str, str] = {
     "английский": "English",
     "🗣 Говорю по-английски, как твой Telegram. Перейти на русский — кнопка ниже.": "🗣 I speak English, as your Telegram does. To switch to Russian, use the button below.",
     "📦 Бэкап сейчас": "📦 Backup now",
+    "🖥 <b>Копия на твой сервер</b>\n\nПо этому адресу сервер может сам забирать свежую базу, например каждую ночь:\n"
+    "<code>{url}</code>\n\nКлючей и токенов в копии нет, но адрес сам как ключ: кто его знает, скачает базу. "
+    "Сменить его — выпустить новый токен бота в @BotFather.":
+        "🖥 <b>A copy for your server</b>\n\nA server can take the fresh database from this address by itself, every "
+        "night for example:\n<code>{url}</code>\n\nThe copy holds no keys or tokens, but the address is a key itself: "
+        "whoever has it can download the database. To change it, get a new bot token from @BotFather.",
     "<b>📅 Дни отчёта</b>\n\n"
     "Сейчас: {days}, в {time}\n\n"
     "Отметь дни, когда присылать отчёт. Данные собираются каждый день, "

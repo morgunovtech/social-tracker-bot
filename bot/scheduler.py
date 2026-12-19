@@ -4,10 +4,8 @@ import asyncio
 import json
 import logging
 import os
-import tempfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -19,7 +17,18 @@ from botkit.redact import redact, without_query
 from botkit.text import esc
 from telegram import Bot
 
-from bot import inbox, mailbox, monitors, notifier, platforms, reputation, summary, tofs_status, watchdog
+from bot import (
+    backup_link,
+    inbox,
+    mailbox,
+    monitors,
+    notifier,
+    platforms,
+    reputation,
+    summary,
+    tofs_status,
+    watchdog,
+)
 from bot.callbacks import CONNECTIONS, DYNAMICS, REPUTATION, SECURITY, STATUS, WATCHDOG
 from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
@@ -402,10 +411,7 @@ async def _send_backup(bot: Bot, config: Config, db: Database, today: date | Non
     bring them back.
     """
     try:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "backup.db")
-            await db.snapshot_without_secrets(path)
-            data = await asyncio.to_thread(Path(path).read_bytes)   # off the event loop
+        data = await backup_link.copy_bytes(db)
         await notifier.send_document(
             bot, config, db, data, f"followers-{(today or utcnow().date()).isoformat()}.db",
             t(

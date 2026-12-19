@@ -1550,6 +1550,15 @@ async def settings(db: Database, config: Config) -> Screen:
     return Screen(text, InlineKeyboardMarkup(rows))
 
 
+def backup_address(address: str) -> Screen:
+    """Under «📦 Бэкап сейчас» when the bot has a public domain: where a server takes the copy by itself."""
+    return Screen(t(
+        "🖥 <b>Копия на твой сервер</b>\n\nПо этому адресу сервер может сам забирать свежую базу, например каждую ночь:\n"
+        "<code>{url}</code>\n\nКлючей и токенов в копии нет, но адрес сам как ключ: кто его знает, скачает базу. "
+        "Сменить его — выпустить новый токен бота в @BotFather."
+    ).format(url=esc(address)), InlineKeyboardMarkup([_home()]))
+
+
 async def _outgoing_lines(db: Database, config: Config) -> list[str]:
     """📤 What the bot sends out by itself and when it last landed (BOT_PRINCIPLES §4)."""
     lines = []

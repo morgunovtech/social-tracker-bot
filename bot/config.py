@@ -8,7 +8,7 @@ from zoneinfo import available_timezones
 
 from dotenv import load_dotenv
 
-from bot import platforms
+from bot import backup_link, platforms
 from bot.classifier import DEFAULT_MODEL as DEFAULT_COMMENTS_MODEL
 from bot.i18n import LANGUAGES
 
@@ -302,7 +302,7 @@ class Config:
     def secrets(self) -> list[str]:
         """The values from .env that must never leave the bot in a text: a log
         line (bot/main.py) or the body of a watchdog's /fail (bot/scheduler.py)."""
-        return [self.bot_token, self.youtube_api_key or "", self.instagram_access_token or "",
+        return [self.bot_token, backup_link.token(self.bot_token), self.youtube_api_key or "", self.instagram_access_token or "",
                 self.linkedin_li_at or "", self.site_ingest_url or "", self.site_ingest_token or "",
                 self.healthcheck_url or "", self.github_token or "", self.security_mail_url or "",
                 self.security_mail_token or "", self.anthropic_api_key or "", self.mailbox_password or "",
