@@ -148,7 +148,7 @@ Right after the first network the bot offers the ⏱ Watchdog: it tells you if t
 
 **You should see:** on the home screen — your network's line with the follower count, «✅ Everything is fine» and ⏭ the time of the next report. That is your first statistics: the bot works and the network is connected. From now on it collects the data every day by itself and sends the report on the days you choose — Saturday at 08:00 by default.
 
-<p align="center"><img src="images/first-home.png" width="300" alt="A new bot's home screen with one network: «Social networks · 2 followers», «✅ Everything is fine», «Telegram — 2», the security line and the time of the next report"></p>
+<p align="center"><img src="images/first-home.png" width="300" alt="A new bot's home screen with one network: «Social networks · 2 followers», «✅ Everything is fine», «Telegram — 2», when the data was last collected, the time of the next report, and the buttons"></p>
 
 This is the home screen on the first day with one network — a test channel with two subscribers. As you add networks, each gets a line of its own, and anything that needs you shows on top, above the «✅».
 
