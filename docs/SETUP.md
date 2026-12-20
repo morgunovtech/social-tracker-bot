@@ -91,7 +91,7 @@ GitHub — сайт, где лежит код этого бота. Писать 
 Railway — хостинг: компьютер в интернете, на котором бот работает круглосуточно, даже когда ваш выключен. Шаблон уже настроен, заполнить нужно одно поле — токен.
 
 1. Откройте шаблон: **[railway.com/deploy/social-tracker-bot](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE)**. В ссылке мой реферальный код ([что это значит](#сколько-стоит)); без кода: <https://railway.com/deploy/social-tracker-bot>.
-2. Нажмите **Deploy SocialTracker**. Railway попросит войти — выберите **GitHub** (шаг 2) и, если GitHub спросит, разрешите Railway доступ.
+2. Нажмите **Deploy Now** (в узком окне и на телефоне эта кнопка называется **Deploy SocialTracker**). Railway попросит войти — выберите **GitHub** (шаг 2) и, если GitHub спросит, разрешите Railway доступ.
 3. У сервиса `social-tracker-bot` нажмите **Configure** — до этого кнопка **Deploy** серая, а под сервисом написано «1 variable value needed». В форме одно поле, `BOT_TOKEN`: вставьте токен из шага 1 и нажмите **Save Config**.
 
    ![Форма Configure на Railway: репозиторий, том /app/data и единственное поле BOT_TOKEN, ниже кнопки Save Config и Deploy](images/railway-configure.png)
