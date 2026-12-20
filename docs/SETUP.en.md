@@ -91,7 +91,7 @@ Already have a GitHub account? Go to step 3. If not, create one:
 Railway is the hosting: a computer on the internet where the bot runs around the clock, even when yours is off. The template is set up already; you fill in one field — the token.
 
 1. Open the template: **[railway.com/deploy/social-tracker-bot](https://railway.com/deploy/social-tracker-bot?referralCode=7hTMqE)**. The link carries my referral code ([what that means](#what-it-costs)); without the code: <https://railway.com/deploy/social-tracker-bot>.
-2. Press **Deploy SocialTracker**. Railway asks you to sign in — choose **GitHub** (step 2) and, if GitHub asks, let Railway access the account.
+2. Press **Deploy Now** (in a narrow window and on a phone the button reads **Deploy SocialTracker**). Railway asks you to sign in — choose **GitHub** (step 2) and, if GitHub asks, let Railway access the account.
 3. On the `social-tracker-bot` service, press **Configure** — until then the **Deploy** button stays grey, and the service says «1 variable value needed». The form has one field, `BOT_TOKEN`: paste the token from step 1 and press **Save Config**.
 
    ![Railway's Configure form: the repository, the /app/data volume and the only field, BOT_TOKEN, with the Save Config and Deploy buttons below](images/railway-configure.png)
