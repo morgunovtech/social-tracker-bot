@@ -2,6 +2,11 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.39.1 — 2026-12-20
+
+### Fixed
+- **«✅ Everything is fine» no longer stands above a security event in «🧾 Weekly summary».** The top line left the week's security events out, so a report could open with «fine» and say «🔴 password changed — was it you?» further down. With a 🔴 or 🟠 in the 🛡 section the report now opens with «See «🛡 Security» below», with the icon of the worst line, and «✅ Everything else is fine» under it. The home screen always showed them and has not changed.
+
 ## 1.39.0 — 2026-12-19
 
 ### Added
