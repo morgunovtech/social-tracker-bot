@@ -559,6 +559,7 @@ STRINGS: dict[str, str] = {
         "Watchdog — not connected: if I stop, nobody will say so",
     # 1.27.0: each thing said one way
     "{icon} Сейчас всё в порядке": "{icon} All is well now",
+    "{icon} Посмотри «🛡 Безопасность» ниже": "{icon} See «🛡 Security» below",
     "<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}": "<b>🔢 LinkedIn by hand</b>\n\nSend the follower count in one message, e.g. 4520.{current}",
     "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения {prev}. Возможно, это опечатка.": "<b>🔢 Check the number</b>\n\n{count} differs a lot from the previous value {prev}. It may be a typo.",
     "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:": "Without keys I check the address itself: whether it poses as a known service, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",

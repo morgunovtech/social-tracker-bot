@@ -353,16 +353,23 @@ async def build(db: Database, config: Config, now: datetime | None = None, expla
     # Whatever carries a date is of the title's days, local midnight to midnight.
     since = datetime.combine(week[0], datetime.min.time(), tz)
     until = datetime.combine(week[1] + timedelta(days=1), datetime.min.time(), tz)
-    problems = await _problems(db, config)
     blocks = [
-        problems,
+        await _problems(db, config),
         await _audience(db, config, audience, explain),
         await _channel(db, config, tz, since, until),
         await _reputation(db, config, week),
-        await _security(db, config, since, until),
+        security := await _security(db, config, since, until),
         await _bot(db, config),
     ]
     # «Всё в порядке» is about now; under it the week may say what was missed (until 1.27.0 the two read as a contradiction).
-    if blocks[0] == [esc(t("{icon} Всё в порядке").format(icon=OK))] and any(UNCHECKED in line for line in blocks[-1]):
-        blocks[0] = [esc(t("{icon} Сейчас всё в порядке").format(icon=OK))]
+    if blocks[0] == [esc(t("{icon} Всё в порядке").format(icon=OK))]:
+        gaps = any(UNCHECKED in line for line in blocks[-1])
+        # Nor over a 🔴 or 🟠 of the week's 🛡 section: the top points there (until 1.39.1 it said all was well above «пароль изменён — это ты?»).
+        worst = next((icon for icon in (CRITICAL, WARNING) if any(line.startswith(icon) for line in security)), None)
+        if worst:
+            blocks[0] = [esc(t("{icon} Посмотри «🛡 Безопасность» ниже").format(icon=worst))]
+            if not gaps:
+                blocks[0].append(esc(t("{icon} Остальное в порядке").format(icon=OK)))
+        elif gaps:
+            blocks[0] = [esc(t("{icon} Сейчас всё в порядке").format(icon=OK))]
     return "\n\n".join([title, *("\n".join(block) for block in blocks if block)])

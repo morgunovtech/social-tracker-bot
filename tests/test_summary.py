@@ -19,8 +19,8 @@ from datetime import timedelta
 
 from conftest import buttons, mail_event
 
+from bot import attention, handlers, humanize, notifier, reporter, reputation, scheduler, summary, ui
 from bot import callbacks as cb
-from bot import handlers, humanize, notifier, reporter, reputation, scheduler, summary, ui
 from bot.db import utcnow
 from bot.monitors import links, outgoing
 
@@ -73,7 +73,7 @@ async def test_a_busy_week_a_fact_a_line(db, config, insert):
     blocks = text.split("\n\n")
     start, end = summary.week_of(utcnow().date())
     assert blocks[0] == f"<b>🧾 Итоги недели</b> · {reporter.period(start, end)}"
-    assert blocks[1] == "✅ Всё в порядке"                                       # what needs the owner first
+    assert blocks[1] == "🟠 Посмотри «🛡 Безопасность» ниже\n✅ Остальное в порядке"   # what needs the owner first
     assert blocks[2].splitlines() == [
         "<b>👥 Аудитория</b>",
         f"LinkedIn — 5{NBSP}033 · +41 (+0,8%) 🎯",                             # the most grown first
@@ -220,6 +220,28 @@ async def test_security_events_put_a_hijack_first_and_count_the_same(db, config,
     lines = _section(await summary.build(db, config), "🛡 Безопасность")
     assert lines[-2].startswith("🔴 Google: пароль изменён — это ты?") and "…" not in lines[-2]
     assert lines[-1] == "🟠 Google: оповещение безопасности — 3 раза"
+
+
+async def test_the_top_never_says_all_is_well_over_a_security_event(db, config, insert):
+    """Until 1.39.1 «✅ Всё в порядке» stood above «🔴 пароль изменён — это ты?»."""
+    for day in range(8):
+        insert("telegram", 1000, day)
+    await mail_event(db, "mail:today", "Your password has changed")             # next week's: not in this report
+    assert (await summary.build(db, config)).split("\n\n")[1] == "✅ Всё в порядке"
+    await mail_event(db, "mail:1", "Security alert", days_ago=2)
+    assert (await summary.build(db, config)).split("\n\n")[1].startswith("🟠 Посмотри «🛡 Безопасность» ниже\n")
+    await mail_event(db, "mail:2", "Your password has changed", days_ago=3)     # the worst one sets the icon
+    await attention.mark_security_seen(db)                                      # opened the screen: the week still had it
+    assert (await summary.build(db, config)).split("\n\n")[1] == "🔴 Посмотри «🛡 Безопасность» ниже\n✅ Остальное в порядке"
+
+
+async def test_a_security_event_in_a_week_with_gaps_says_no_rest_is_well(db, config, insert):
+    for day in (0, 1, 2, 5, 6):                                                 # connected before, two days missed
+        insert("telegram", 1000, day)
+    await mail_event(db, "mail:1", "Your password has changed", days_ago=2)
+    text = await summary.build(db, config)
+    assert "⚠️" in _section(text, "🤖 Как я работал")[1]
+    assert text.split("\n\n")[1] == "🔴 Посмотри «🛡 Безопасность» ниже"
 
 
 async def test_a_broken_link_is_a_security_line_and_the_comments_are_the_channels(db, config, insert):
