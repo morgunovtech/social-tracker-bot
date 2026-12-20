@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from conftest import COOKIE, STRANGER_ID, actions, buttons, press
 from telegram.ext import ConversationHandler
 
+from bot import backup_link, handlers, main, monitors, notifier, scheduler, ui
 from bot import callbacks as cb
-from bot import handlers, main, monitors, notifier, scheduler, ui
 from bot.db import Database
 from bot.notifier import Priority, flush_queue, send
 from bot.scheduler import CollectOutcome, _scheduled_job, send_alerts
@@ -147,6 +147,16 @@ async def test_backup_now(make_update, make_context, bot, db):
     await db.upsert("telegram", 1000)
     query = await press(make_update, make_context, "backup")
     assert query.answers[0]["text"].startswith("📦") and bot.documents[0]["filename"].startswith("followers-")
+    assert bot.messages == []                       # no public domain, no address
+
+
+async def test_backup_now_names_the_address_when_there_is_a_domain(make_update, make_context, bot, config, monkeypatch):
+    monkeypatch.setenv("RAILWAY_PUBLIC_DOMAIN", "bot.up.railway.app")
+    await press(make_update, make_context, "backup")
+    address = f"https://bot.up.railway.app/backup/{backup_link.token(config.bot_token)}"
+    assert len(bot.documents) == 1 and address not in bot.documents[0]["caption"]
+    assert address in bot.messages[0] and config.bot_token not in bot.messages[0]
+    assert backup_link.token(config.bot_token) in config.secrets()      # masked in the log
 
 
 async def test_the_error_notice_carries_a_way_home(make_context, bot):

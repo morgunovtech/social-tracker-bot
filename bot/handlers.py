@@ -28,8 +28,8 @@ from telegram.ext import (
     filters,
 )
 
-from bot import callbacks as cb
 from bot import (
+    backup_link,
     classifier,
     connections,
     hijack,
@@ -44,6 +44,7 @@ from bot import (
     ui,
     watchdog,
 )
+from bot import callbacks as cb
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
 from bot.db import DETAILS_MAX, HELD_KEEP_DAYS, Database, utcnow
 from bot.i18n import LANGUAGES, set_language, t
@@ -1672,6 +1673,10 @@ async def _cb_backup(press: _Press, context, args: list[str]) -> None:
     config, db = _deps(context)
     await press.answer(t("📦 Отправляю бэкап…"))
     await _send_backup(context.bot, config, db, weekly=False)
+    # On its own, not in the file's caption: the file may be forwarded, the address is a key.
+    if address := backup_link.url(config.bot_token):
+        screen = ui.backup_address(address)
+        await context.bot.send_message(chat_id=config.admin_chat_id, text=screen.text, **_markup(screen))
 
 
 _ROUTES: dict[str, Route] = {

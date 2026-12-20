@@ -2,11 +2,12 @@
 python-telegram-bot polls, 200 {"status": "ok"} then; one route, nothing logged."""
 
 import asyncio
+import sqlite3
 from types import SimpleNamespace
 
 import aiohttp
 
-from bot import health
+from bot import backup_link, health
 
 
 def _app(polling: bool) -> SimpleNamespace:
@@ -51,3 +52,44 @@ async def test_a_polling_task_that_ended_is_not_healthy():
     assert health.polling(app)
     app.updater._Updater__polling_task.set_result(None)
     assert not health.polling(app)
+
+
+async def _get(app, path: str, method: str = "GET") -> tuple[int, bytes]:
+    runner = await health.start(app, "0")
+    port = next(a[1] for a in runner.addresses if len(a) == 2)
+    try:
+        async with aiohttp.ClientSession(f"http://127.0.0.1:{port}") as session, session.request(method, path) as resp:
+            return resp.status, await resp.read()
+    finally:
+        await runner.cleanup()
+
+
+async def test_the_copy_is_served_only_with_a_domain_and_the_token(config, db, monkeypatch, tmp_path, caplog):
+    await db.upsert("telegram", 1234)
+    await db.set_setting("instagram_token", "IGsecret-value")
+    app = _app(True)
+    app.bot_data = {"config": config, "db": db}
+    path = f"/backup/{backup_link.token(config.bot_token)}"
+    monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
+    assert (await _get(app, path))[0] == 404                      # no domain: no such route
+    monkeypatch.setenv("RAILWAY_PUBLIC_DOMAIN", "bot.up.railway.app")
+    for wrong in ("/backup/x", "/backup/%D1%8F", path[:-1]):
+        assert (await _get(app, wrong))[0] == 403
+    assert (await _get(app, path, "HEAD"))[0] == 405
+    status, data = await _get(app, path)
+    assert status == 200 and data.startswith(b"SQLite format 3") and b"IGsecret-value" not in data
+    copy = tmp_path / "copy.db"
+    copy.write_bytes(data)
+    con = sqlite3.connect(copy)
+    try:
+        assert con.execute("SELECT count FROM followers").fetchall() == [(1234,)]
+    finally:
+        con.close()
+    assert path not in caplog.text
+
+
+async def test_a_failed_copy_is_503(config, monkeypatch):
+    monkeypatch.setenv("RAILWAY_PUBLIC_DOMAIN", "bot.up.railway.app")
+    app = _app(True)
+    app.bot_data = {"config": config, "db": None}
+    assert (await _get(app, f"/backup/{backup_link.token(config.bot_token)}"))[0] == 503

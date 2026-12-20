@@ -127,7 +127,9 @@ Open the template, press **Deploy SocialTracker** and **Configure** — the Depl
 
 By hand: create a service from this repository, set the variables from `.env.example`, and **attach a volume at `/app/data`** — without one the database is lost on every deploy.
 
-**Healthcheck.** The bot serves `/health` only when `PORT` is set (Railway sets it): 503 while it starts, `{"status":"ok"}` once it polls Telegram; one route, nothing in the answer, nothing in the log. Set the service's healthcheck path to `/health` (Settings → Deploy); without a public domain on the service it is reachable only by Railway's healthcheck. On SIGTERM (a redeploy) the bot stops polling and closes.
+**Healthcheck.** The bot serves `/health` only when `PORT` is set (Railway sets it): 503 while it starts, `{"status":"ok"}` once it polls Telegram; one route, nothing in the answer, nothing in the log. Set the service's healthcheck path to `/health` (Settings → Deploy); without a public domain on the service it is reachable only by Railway's healthcheck. With a domain there is a second address, the database copy, below. On SIGTERM (a redeploy) the bot stops polling and closes.
+
+**A database copy for your own server (optional).** If you have a server that can download a file on a schedule, it can take the database by itself every night. On Railway: the service → Settings → Networking → Generate Domain, then redeploy; after that «📦 Backup now» sends the address `https://…/backup/…` along with the file. It is the same copy as on Sundays: no keys or tokens. The address is a key itself: whoever has it can download the database, so don't publish it; a new bot token changes the address too. Without a domain there is no such address.
 
 The database lives in `./data` (on Railway, in the volume at `/app/data`). The container starts as root only to hand that directory to the unprivileged `appuser`, then drops root for good.
 
