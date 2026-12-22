@@ -162,6 +162,13 @@ STRINGS: dict[str, str] = {
     "📎 файл": "📎 file",
     "🗑 Удалено": "🗑 Deleted",
     "🔨 Удалено, автор забанен": "🔨 Deleted, author banned",
+    "🔨 Автор забанен, сообщение осталось": "🔨 Author banned, the message is still there",
+    "Автор забанен, сообщение осталось. {reason}": "Author banned, the message is still there. {reason}",
+    "❌ Ошибка": "❌ Wrong",
+    "Telegram не отдал список админов группы — вдруг автор один из них.": (
+        "Telegram did not give the list of the group's admins — the author may be one of them."),
+    "Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные.": (
+        "Banned the author at once, without asking: switched on at 🛡 Check for dangerous ones."),
     "↩️ Бан снят, сообщение удалено": "↩️ Ban lifted, the message stays deleted",
     "🗑 Удалить": "🗑 Delete",
     "🔨 Удалить и забанить": "🔨 Delete and ban",

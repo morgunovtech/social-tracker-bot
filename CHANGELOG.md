@@ -9,7 +9,7 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 - **What a report to Telegram needs, on the card.** Bots cannot report a message to Telegram, so the card for such a comment names Telegram's address, stopCA@telegram.org, the author's id, the link to the message and, for a sticker, its set.
 
 ### Fixed
-- **Without the right to delete, 🗑 no longer says «Deleted».** Telegram's «message can't be deleted» was taken for «already gone»; now the bot asks for the right.
+- **Without the right to delete, 🗑 no longer says «Deleted».** Telegram's «message can't be deleted» was taken for «already gone»; now the bot asks for the right. 🔨 says so too when the author is banned but the message stayed, and keeps 🗑.
 
 ## 1.41.0 — 2026-12-22
 

@@ -440,6 +440,9 @@ async def test_comment_cards(db):
     english_only(text)
     text, _ = comments.card({**await db.get_review(1), "category": "csam"}, problem=comments.t("Автор неизвестен"))
     english_only(text)
+    for action in ("deleted", "banned_only"):
+        text, markup = comments.card({**await db.get_review(1), "category": "csam", "action": action, "label": "", "auto": 1})
+        english_only(text + " ".join(b.text for row in markup.inline_keyboard for b in row))
     await db.set_setting(comments.AUTO_KEY, "90")
     screen_english(await ui.comments_screen(db, with_key))
     text, _ = comments.card({**await db.get_review(1), "edited_at": "2026-11-24 10:00:00"})

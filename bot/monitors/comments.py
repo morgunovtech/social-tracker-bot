@@ -94,6 +94,7 @@ MEDIA_LABELS = {
 ACTIONS = {
     "deleted": "🗑 Удалено",
     "banned": "🔨 Удалено, автор забанен",
+    "banned_only": "🔨 Автор забанен, сообщение осталось",
     "unbanned": "↩️ Бан снят, сообщение удалено",
 }
 
@@ -319,15 +320,21 @@ def _buttons(review: dict) -> InlineKeyboardMarkup | None:
             ],
             [InlineKeyboardButton(t("✅ Всё в порядке"), callback_data=f"{CALLBACK}:ok:{rid}")],
         ])
-    if review["action"] == "banned" and review.get("auto") and not review["label"]:
-        return InlineKeyboardMarkup([[
+    banned = review["action"] in ("banned", "banned_only")
+    rows = []
+    if review["action"] == "banned_only":
+        rows.append([InlineKeyboardButton(t("🗑 Удалить"), callback_data=f"{CALLBACK}:del:{rid}")])
+    elif not banned:   # deleted or unbanned: the author can still be banned
+        rows.append([InlineKeyboardButton(t("🔨 Забанить автора"), callback_data=f"{CALLBACK}:ban:{rid}")])
+    if review.get("auto") and not review["label"]:   # done by the bot itself: was the model right?
+        rows.append([
             InlineKeyboardButton(t("✅ Верно"), callback_data=f"{CALLBACK}:yes:{rid}"),
-            InlineKeyboardButton(t("↩️ Ошибка, разбанить"), callback_data=f"{CALLBACK}:unban:{rid}"),
-        ]])
-    if review["action"] == "banned":
-        return InlineKeyboardMarkup([[InlineKeyboardButton(t("↩️ Разбанить"), callback_data=f"{CALLBACK}:unban:{rid}")]])
-    # deleted or unbanned: the author can still be banned
-    return InlineKeyboardMarkup([[InlineKeyboardButton(t("🔨 Забанить автора"), callback_data=f"{CALLBACK}:ban:{rid}")]])
+            InlineKeyboardButton(t("↩️ Ошибка, разбанить"), callback_data=f"{CALLBACK}:unban:{rid}") if banned
+            else InlineKeyboardButton(t("❌ Ошибка"), callback_data=f"{CALLBACK}:ok:{rid}"),
+        ])
+    elif banned:
+        rows.append([InlineKeyboardButton(t("↩️ Разбанить"), callback_data=f"{CALLBACK}:unban:{rid}")])
+    return InlineKeyboardMarkup(rows)
 
 
 def card(
@@ -362,6 +369,8 @@ def card(
         lines.append(t("Модель не стала оценивать это сообщение — обычно так бывает с самым тяжёлым контентом. Посмотри сам."))
     elif category == UNSURE:
         lines.append(t("Похоже на обычный комментарий, но уверенности мало. Удалить или забанить можно кнопкой."))
+    elif review.get("auto") and review["action"] == "banned_only":
+        lines.append(t("Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
     elif review.get("auto"):
         lines.append(t("Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
     elif dangerous:
@@ -488,7 +497,7 @@ async def review(
         return None
     before = await db.get_review_by_message(comment.chat_id, comment.message_id)
     if before is not None:
-        if not edited or before["action"] in ("deleted", "banned"):
+        if not edited or before["action"] in ("deleted", "banned", "banned_only"):
             return None   # Telegram re-delivered the update, or the comment is gone
         if comment.edited_at is not None and before["edited_at"] == utc_stamp(comment.edited_at):
             return None   # this very edit was looked at already: Telegram re-delivered it
@@ -538,6 +547,11 @@ async def record_and_report(
     text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")
     stored_text = " ".join(text.split())[:STORED_TEXT_LEN] if verdict.flagged else ""
     stored_name = comment.user_name if verdict.flagged else ""
+    threshold = await auto_threshold(db)
+    problem, remove = None, bool(verdict.category == AUTO_CATEGORY and threshold and verdict.confidence >= threshold)
+    if remove and comment.user_id is not None and watch.admins_at is None:
+        # An admin's message is never touched, and who is an admin is not known.
+        remove, problem = False, t("Telegram не отдал список админов группы — вдруг автор один из них.")
     if before is not None:
         review_id = before["id"]
         # An unsure ok never replaces a card about something worse that still waits for the owner:
@@ -545,7 +559,7 @@ async def record_and_report(
         # two edits can be classified side by side.
         if not verdict.flagged or not await db.rereview(
             review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
-            verdict.reason, comment.edited_at, keep_waiting=verdict.category == UNSURE,
+            verdict.reason, comment.edited_at, keep_waiting=verdict.category == UNSURE, auto=remove,
         ):
             await db.touch_review(review_id, comment.edited_at)
             return None
@@ -554,15 +568,14 @@ async def record_and_report(
         review_id = await db.add_review(
             comment.chat_id, comment.message_id, comment.user_id, stored_name, stored_text, comment.media,
             link, verdict.category, verdict.confidence, verdict.reason, sender_chat_id=comment.sender_chat_id,
+            auto=remove,
         )
         if review_id is not None and edited:
             # Posted before the bot looked: the card still says it was edited.
             await db.touch_review(review_id, comment.edited_at)
         if review_id is None or not verdict.flagged:
             return None
-    problem = None
-    threshold = await auto_threshold(db)
-    if verdict.category == AUTO_CATEGORY and threshold and verdict.confidence >= threshold:
+    if remove:
         problem = await _auto_remove(bot, db, await db.get_review(review_id))
     text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
     await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup, no_preview=True,
@@ -619,13 +632,17 @@ async def _ban(bot: Bot, review: dict) -> str | None:
 
 async def _auto_remove(bot: Bot, db: Database, review: dict) -> str | None:
     """Delete the comment and ban its author without asking; the reason when
-    either failed (the other is still done). The label stays empty: whether
-    the model was right is the owner's to say. A comment that could not be
-    deleted keeps its buttons."""
+    either failed (the other is still done, and recorded). The label stays
+    empty: whether the model was right is the owner's to say. The row is
+    marked auto when stored, so that an edit classified meanwhile cannot
+    replace it; the mark goes when nothing could be done."""
     not_deleted = await _delete(bot, review)
     not_banned = await _ban(bot, review)
     if not_deleted is None:
-        await db.update_review(review["id"], action="deleted" if not_banned else "banned", auto=True)
+        action = "deleted" if not_banned else "banned"
+    else:
+        action = "" if not_banned else "banned_only"
+    await db.update_review(review["id"], action=action, auto=bool(action))
     logger.info("Comment %s removed without asking: deleted=%s banned=%s", review["id"], not_deleted is None,
                 not_banned is None)
     return not_deleted or not_banned
@@ -647,15 +664,17 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         problem = await _delete(bot, review)
         if problem:
             return review, problem
-        await db.update_review(review_id, action="deleted", label="confirmed")
+        banned = review["action"] == "banned_only"
+        await db.update_review(review_id, action="banned" if banned else "deleted", label="confirmed")
         note = t("Удалено")
     elif action == "ban":
         problem = await _ban(bot, review)
         if problem:
             return review, problem
-        await _delete(bot, review)
-        await db.update_review(review_id, action="banned", label="confirmed")
-        note = t("Удалено, автор забанен")
+        problem = None if review["action"] == "deleted" else await _delete(bot, review)
+        await db.update_review(review_id, action="banned_only" if problem else "banned", label="confirmed")
+        note = t("Автор забанен, сообщение осталось. {reason}").format(reason=problem) if problem \
+            else t("Удалено, автор забанен")
     elif action == "unban":
         try:
             if review.get("sender_chat_id"):
@@ -666,7 +685,10 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
             return review, _rights_note(e)
         # Unbanning whom the bot banned by itself is the owner's word that the model was wrong.
         wrong = review.get("auto") and not review["label"]
-        await db.update_review(review_id, action="unbanned", label="false_positive" if wrong else None)
+        if review["action"] == "banned_only":   # the message is still there: back to a card nothing was done about
+            await db.update_review(review_id, action="", label="false_positive" if wrong else "", auto=False)
+        else:
+            await db.update_review(review_id, action="unbanned", label="false_positive" if wrong else None)
         note = t("Бан снят")
     else:
         return review, t("Эта карточка устарела")
