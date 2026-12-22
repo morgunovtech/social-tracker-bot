@@ -10,7 +10,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from conftest import COOKIE, STRANGER_ID, actions, buttons, press
-from telegram.error import TelegramError
+from telegram.error import Forbidden, TelegramError
 from telegram.ext import ConversationHandler
 
 from bot import backup_link, handlers, main, monitors, notifier, scheduler, ui
@@ -294,12 +294,46 @@ async def test_a_former_owner_loses_the_menu(bot, config, db, monkeypatch):
     assert cleared == [None, 777, None]
 
 
+async def test_what_telegram_did_not_take_is_due(bot, config, db, monkeypatch):
+    async def refused(*args, **kwargs):
+        raise TelegramError("timed out")
+
+    async def gone(*args, **kwargs):
+        raise Forbidden("bot was blocked")
+    await handlers.move_to_menu(bot, config, db)
+    assert not await handlers.menu_due(config, db)
+    config.set_lang("en")                                                        # the lines are in the old language
+    assert await handlers.menu_due(config, db)
+    config.set_lang("ru")
+    await db.set_setting(handlers.MENU_SETTING, "777")                           # a former owner's menu waits its turn
+    monkeypatch.setattr(bot, "delete_my_commands", refused)
+    await handlers.move_to_menu(bot, config, db)
+    assert bot.commands[1] == config.admin_chat_id and await handlers.menu_due(config, db)
+    assert await db.get_setting(handlers.MENU_SETTING) == f"{config.admin_chat_id},777"
+    monkeypatch.setattr(bot, "delete_my_commands", gone)                         # a refusal for good is the end of it
+    await handlers.move_to_menu(bot, config, db)
+    assert not await handlers.menu_due(config, db)
+    assert await db.get_setting(handlers.MENU_SETTING) == str(config.admin_chat_id)
+
+
+async def test_the_menu_waits_for_an_owner(bot, config, db):
+    config.set_owner(None)
+    await handlers.move_to_menu(bot, config, db)
+    assert not await handlers.menu_due(config, db)
+    config.set_owner(5)
+    assert await handlers.menu_due(config, db)
+
+
+def test_an_old_button_is_known_in_both_languages():
+    assert handlers._ABOUT_BUTTON.texts() == {"📖 Как я работаю", "📖 How I work"}
+
+
 async def test_a_bot_that_never_had_the_row_says_nothing(bot, config, db):
     assert not await handlers.take_keyboard_away(bot, config, db) and bot.messages == []
 
 
 async def test_the_menu_lines_open_the_two_screens(make_update, make_context, db):
-    for text, head in (("/menu", "<b>📊"), ("/how", "<b>📖 Как я работаю</b>")):
+    for text, head in (("/menu", "<b>📊"), ("/how", "<b>📖 Как я работаю</b>"), ("/HOW", "<b>📖 Как я работаю</b>")):
         update = make_update(text=text)
         await handlers.cmd_menu(update, make_context())
         assert len(update.message.replies) == 1 and update.message.replies[0].startswith(head)

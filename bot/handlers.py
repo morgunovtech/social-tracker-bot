@@ -27,7 +27,7 @@ from telegram import (
     Update,
 )
 from telegram.constants import ChatMemberStatus, ChatType, MessageOriginType, ParseMode
-from telegram.error import BadRequest, Conflict, NetworkError, TelegramError
+from telegram.error import BadRequest, Conflict, Forbidden, NetworkError, TelegramError
 from telegram.ext import (
     ApplicationHandlerStop,
     CallbackQueryHandler,
@@ -58,7 +58,7 @@ from bot import (
 from bot import callbacks as cb
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
 from bot.db import DETAILS_MAX, HELD_KEEP_DAYS, Database, utcnow
-from bot.i18n import LANGUAGES, set_language, t
+from bot.i18n import LANGUAGES, english, set_language, t
 from bot.monitors import NO_PREVIEW, channel, comments, leaks, replies
 from bot.monitors import github as github_news
 from bot.platforms import BY_ID, PLATFORM_IDS, github
@@ -135,15 +135,14 @@ ALLOWED_UPDATES = (
 
 class _ReplyButton(filters.MessageFilter):
     """A button of the row that sat under the input field until 1.40.0, by
-    its text: a phone may still show it, in either language. The set is built per message, after the
-    language is set."""
+    its text: a phone may still show it, in either language — whatever the bot speaks now."""
 
     def __init__(self, name: str, key: str):
         super().__init__(name=name)
         self._key = key
 
     def texts(self) -> set[str]:
-        return {self._key, t(self._key)}
+        return {self._key, english(self._key)}
 
     @property
     def pattern(self) -> re.Pattern[str]:
@@ -244,30 +243,54 @@ async def take_keyboard_away(bot, config: Config, db: Database) -> bool:
     return True
 
 
-# The chat that has the ☰ menu: a former owner's menu goes when the owner changes.
+# The chats that have the ☰ menu, comma-separated: the owner's, and a former
+# owner's until Telegram has taken it away.
 MENU_SETTING = "menu_chat_id"
+# «<owner>:<language>» of the menu that is out with nothing left to clear.
+MENU_DONE_SETTING = "menu_done"
+
+
+def _menu_wanted(config: Config) -> str:
+    return f"{config.admin_chat_id}:{config.lang}"
+
+
+async def menu_due(config: Config, db: Database) -> bool:
+    """Something of the ☰ menu or of the old row did not get through."""
+    return config.admin_chat_id is not None and (
+        await db.get_setting(MENU_DONE_SETTING) != _menu_wanted(config) or bool(await db.get_setting(KEYBOARD_SETTING)))
+
+
+async def _clear_menu(bot, scope) -> bool:
+    """False: Telegram did not answer — to be tried again."""
+    try:
+        await bot.delete_my_commands(scope=scope)
+    except (BadRequest, Forbidden):     # no such chat any more: nothing to clear
+        return True
+    except TelegramError as e:          # an old list left behind must not cost the owner the new one
+        logger.warning("Could not clear an old ☰ menu: %s", type(e).__name__)
+        return False
+    return True
 
 
 async def publish_menu(bot, config: Config, db: Database) -> None:
     """Telegram's ☰ menu, in the owner's chat alone — a stranger who finds the
     bot is offered nothing, nor is a former owner. Sent again when the
     language changes."""
-    before = await db.get_setting(MENU_SETTING)
-    stale = [BotCommandScopeDefault()]
-    if before and before != str(config.admin_chat_id):
-        stale.append(BotCommandScopeChat(int(before)))
-    for scope in stale:
-        try:
-            await bot.delete_my_commands(scope=scope)
-        except TelegramError as e:      # an old list left behind must not cost the owner the new one
-            logger.warning("Could not clear an old ☰ menu: %s", type(e).__name__)
+    await db.set_setting(MENU_DONE_SETTING, "")
+    owner = str(config.admin_chat_id)
+    former = [c for c in (await db.get_setting(MENU_SETTING) or "").split(",") if c and c != owner]
+    cleared = await _clear_menu(bot, BotCommandScopeDefault())
+    left = [c for c in former if not await _clear_menu(bot, BotCommandScopeChat(int(c)))]
     if config.admin_chat_id is None:
+        await db.set_setting(MENU_SETTING, ",".join(left))
         return
+    await db.set_setting(MENU_SETTING, ",".join([owner, *left]))
     await bot.set_my_commands(
         [BotCommand("menu", t(ui.HOME_BUTTON_TEXT)), BotCommand("how", t(ui.ABOUT_BUTTON_TEXT))],
         scope=BotCommandScopeChat(config.admin_chat_id))
     await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
-    await db.set_setting(MENU_SETTING, str(config.admin_chat_id))
+    if cleared and not left:
+        await db.set_setting(MENU_DONE_SETTING, _menu_wanted(config))
 
 
 async def try_publish_menu(bot, config: Config, db: Database) -> bool:
@@ -281,7 +304,7 @@ async def try_publish_menu(bot, config: Config, db: Database) -> bool:
 
 
 async def move_to_menu(bot, config: Config, db: Database) -> bool:
-    """At startup: the ☰ menu, and only then the old row of buttons goes —
+    """At startup, and while menu_due(): the ☰ menu, and only then the old row of buttons goes —
     its note sends the owner to that menu. False: to be tried again."""
     if not await try_publish_menu(bot, config, db):
         return False
@@ -688,7 +711,7 @@ async def _reply_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 @_admin_only
 async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """/menu and /how — the two lines of the ☰ menu."""
-    how = (update.message.text or "").startswith("/how")
+    how = (update.message.text or "").lower().startswith("/how")
     await _reply_screen(update, context, cb.ABOUT if how else cb.HOME)
 
 

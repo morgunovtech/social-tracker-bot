@@ -13,6 +13,7 @@ from bot.db import Database, known_secrets
 from bot.handlers import (
     ALLOWED_UPDATES,
     collect_lock,
+    menu_due,
     move_to_menu,
     register_handlers,
     restore_language,
@@ -88,11 +89,12 @@ async def _post_init(app: Application) -> None:
     # The two constant doors are in the ☰ menu (BOT_PRINCIPLES §2); the row of
     # buttons earlier versions kept under the input field goes, once.
     async def menu() -> None:
-        if await move_to_menu(app.bot, config, db) and scheduler.get_job("menu"):
-            scheduler.remove_job("menu")
+        if await menu_due(config, db):
+            await move_to_menu(app.bot, config, db)
 
-    scheduler.add_job(menu, "interval", minutes=10, id="menu")      # until Telegram has taken it
-    await _step("menu", menu())
+    # What Telegram did not take — now, at the first /start or at a change of language.
+    scheduler.add_job(menu, "interval", minutes=10, id="menu")
+    await _step("menu", move_to_menu(app.bot, config, db))
 
     # «🔄 Бот обновился» after a deploy, and what the update moved in how the
     # bot behaves (bot/behavior.py); neither may block the start. The second
