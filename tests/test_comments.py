@@ -109,6 +109,11 @@ def test_sample_content_carries_facts_text_and_a_known_image():
     unknown = classifier.build_content(Sample("x", "", False, False, media="document", image=b"%PDF-1.4"))
     assert [c["type"] for c in unknown] == ["text"]                    # not an image the API takes
 
+    assert "Answers to" not in body
+    answer = classifier.build_content(Sample("беру", "", False, False, answers_to="Пост  о\nданных " + "я" * 5000))[0]["text"]
+    assert "Answers to: Пост о данных я" in answer and answer.endswith("Comment text:\nберу")
+    assert len(answer) < classifier.CONTEXT_MAX_CHARS + 200
+
     huge = classifier.build_content(Sample("x", "", False, False, media="photo", image=b"\xff\xd8\xff" + b"\0" * classifier.IMAGE_MAX_BYTES))
     assert [c["type"] for c in huge] == ["text"]
 
@@ -127,6 +132,10 @@ def test_verdict_parsing():
     assert verdict == Verdict("fraud", 100, "раздача крипты") and verdict.flagged and verdict.dangerous
     ok = classifier.parse_verdict(_response({"category": "ok", "confidence": 95, "reason": "спор о политике"}))
     assert not ok.flagged and not ok.dangerous
+    edge = classifier.parse_verdict(_response({"category": "ok", "confidence": classifier.OK_CONFIDENCE, "reason": ""}))
+    assert not edge.flagged
+    unsure = classifier.parse_verdict(_response({"category": "ok", "confidence": 60, "reason": "предложение в личку"}))
+    assert unsure == Verdict(classifier.UNSURE, 60, "предложение в личку") and unsure.flagged and not unsure.dangerous
     refused = classifier.parse_verdict(_response(None, "refusal", "declined"))
     assert refused.category == classifier.REFUSED and refused.reason == "declined" and refused.flagged
     with pytest.raises(ValueError):
@@ -271,6 +280,71 @@ async def test_spam_and_low_confidence_are_quiet_cards(group_bot, config, db, ve
     await comments.review(group_bot, config, db, comments.Watch(), message("что-то мутное", message_id=2))
     assert [m[:1] for m in group_bot.messages] == ["🟠", "🟠"] and group_bot.silent == [True, True]
     assert "Группе это не грозит" in group_bot.messages[0]
+
+
+async def test_an_unsure_ok_is_a_quiet_card(group_bot, config, db, verdicts):
+    """The crypto bait of 2026-12-22: the model said «ok, 60%», and nobody heard about it."""
+    verdicts.queue.append(Verdict(classifier.UNSURE, 60, "предложение писать в личку"))
+    post = SimpleNamespace(text=None, caption="Шаблон на удаление данных, спасибо @helper_name")
+    bait = message("Нашёл старый материал по крипте, пишите в лс", reply_to=post)
+    review_id = await comments.review(group_bot, config, db, comments.Watch(), bait)
+    (text,) = group_bot.messages
+    assert text.startswith("🟠 Комментарии: не уверен, посмотри сам\n") and "60%" not in text
+    assert "уверенности мало" in text and group_bot.silent == [True]
+    assert f"cm:del:{review_id}" in buttons(group_bot.markups[0])
+    assert verdicts.samples[0].answers_to == "Шаблон на удаление данных, спасибо @…"
+    assert (await db.review_stats())["categories"][classifier.UNSURE]["flagged"] == 1
+    assert "не уверен, посмотри сам — 1" in (await ui.comments_screen(db, config)).text
+
+
+async def test_an_unsure_edit_never_replaces_a_dangerous_card(group_bot, config, db, verdicts):
+    verdicts.queue += [dangerous(), Verdict(classifier.UNSURE, 60, "непонятно")]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("Есть мефф"))
+    edit = message("привет, пишите", edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, edit, edited=True) is None
+    stored = await db.get_review(1)
+    assert (stored["category"], stored["text"]) == ("drugs", "Есть мефф") and len(group_bot.messages) == 1
+
+
+async def test_an_unsure_edit_that_finishes_late_keeps_the_dangerous_one(group_bot, config, db):
+    """Two edits classified side by side: both read the fine row, the dangerous verdict is stored first."""
+    await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 95, "")
+    fine = await db.get_review(1)
+    comment = comments.extract(message("Есть мефф"))
+    for verdict in (dangerous(), Verdict(classifier.UNSURE, 60, "")):
+        await comments.record_and_report(group_bot, config, db, comments.Watch(), comment, verdict, False, fine, True)
+    assert (await db.get_review(1))["category"] == "drugs" and len(group_bot.messages) == 1
+
+
+async def test_an_unsure_edit_after_a_false_alarm_is_a_new_card(group_bot, config, db, verdicts):
+    verdicts.queue += [dangerous(), Verdict(classifier.UNSURE, 60, "непонятно")]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("x"))
+    await comments.act(group_bot, db, 1, "ok")
+    edit = message("пишите в лс", edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, edit, edited=True) == 1 and len(group_bot.messages) == 2
+
+
+async def test_an_unsure_edit_of_a_fine_comment_is_a_card(group_bot, config, db, verdicts):
+    verdicts.queue += [Verdict("ok", 95, ""), Verdict(classifier.UNSURE, 60, "непонятно")]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("Спасибо"))
+    edit = message("пишите в лс", edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, edit, edited=True) == 1
+    assert (await db.get_review(1))["category"] == classifier.UNSURE
+
+
+async def test_unsure_cards_stay_out_of_the_accuracy(group_bot, config, db, verdicts):
+    verdicts.queue += [dangerous(), Verdict(classifier.UNSURE, 60, "")]
+    watch = comments.Watch()
+    for i in (1, 2):
+        await comments.review(group_bot, config, db, watch, message("x", message_id=i))
+    await db.update_review(1, label="confirmed")
+    await db.update_review(2, label="false_positive")
+    text = (await ui.comments_screen(db, config)).text
+    assert "100% (1 из 1)" in text and "не уверен, посмотри сам — 1 · 0 · 1" in text
+    assert "100%" in await ui._danger_line(db, config)
 
 
 async def test_the_daily_limit_stops_the_checks_and_is_said_once(group_bot, config, db, verdicts):

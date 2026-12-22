@@ -31,8 +31,8 @@ import anthropic
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from telegram.error import BadRequest, Forbidden, TelegramError
 
-from bot import callbacks, classifier, humanize, monitors, notifier
-from bot.classifier import REFUSED, Sample, Verdict
+from bot import callbacks, classifier, drafts, humanize, monitors, notifier
+from bot.classifier import REFUSED, UNSURE, Sample, Verdict
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import t
@@ -76,6 +76,7 @@ LABELS = {
     "fraud": "мошенничество",
     "spam": "спам или реклама",
     REFUSED: "модель отказалась оценивать",
+    UNSURE: "не уверен, посмотри сам",
 }
 MEDIA_LABELS = {
     "photo": "📷 фото", "video": "🎬 видео", "animation": "🎬 GIF", "sticker": "🩵 стикер",
@@ -123,6 +124,7 @@ class Comment:
     image_file_id: str | None
     edited_at: datetime | None = None   # Telegram's edit_date: when this version of the text was written
     sender_chat_id: int | None = None   # the channel that wrote it, when a channel did
+    answers_to: str = ""                # the text of the post or message it replies to, mentions masked
 
 
 # ── The group and its admins ────────────────────────────────────────────────
@@ -205,6 +207,14 @@ def _chat_name(chat) -> str:
     return f"📣 {name} (@{chat.username})" if chat.username else f"📣 {name}"
 
 
+def _answers_to(message: Message) -> str:
+    """What the comment replies to, for the model: the text alone, without who wrote it."""
+    parent = message.reply_to_message
+    if parent is None:
+        return ""
+    return drafts._masked(getattr(parent, "text", None) or getattr(parent, "caption", None) or "")
+
+
 def extract(message: Message, channel_id: int | None = None) -> Comment | None:
     """The parts of a group message the review needs; None for a message that
     is not a comment to review: the channel's own posts and its owner speaking
@@ -252,6 +262,7 @@ def extract(message: Message, channel_id: int | None = None) -> Comment | None:
         image_file_id=file_id,
         edited_at=getattr(message, "edit_date", None),
         sender_chat_id=sender_chat_id,
+        answers_to=_answers_to(message),
     )
 
 
@@ -309,7 +320,7 @@ def card(review: dict, channel_title: str = "", first_message: bool = False) -> 
     dangerous = category in classifier.DANGEROUS
     icon = CRITICAL if dangerous and confidence >= CRITICAL_CONFIDENCE else WARNING
     label = t(LABELS.get(category, category))
-    if category == REFUSED:
+    if category in (REFUSED, UNSURE):   # the number of an unsure ok says how harmless it is: misleading in a headline
         head = t("{icon} Комментарии: {label}").format(icon=icon, label=label)
     else:
         head = t("{icon} Комментарии: {label} — уверенность {confidence}%").format(
@@ -329,6 +340,8 @@ def card(review: dict, channel_title: str = "", first_message: bool = False) -> 
         lines.append(t("Почему: {reason}").format(reason=defang(review["reason"])))
     if category == REFUSED:
         lines.append(t("Модель не стала оценивать это сообщение — обычно так бывает с самым тяжёлым контентом. Посмотри сам."))
+    elif category == UNSURE:
+        lines.append(t("Похоже на обычный комментарий, но уверенности мало. Удалить или забанить можно кнопкой."))
     elif dangerous:
         lines.append(t("За такой контент Telegram блокирует всю группу. Я только сообщаю — удалить или забанить можно кнопкой."))
     else:
@@ -459,6 +472,7 @@ async def review(
         sample = Sample(
             text=comment.text, channel_title=watch.group_title, first_message=first_message,
             forwarded=comment.forwarded, media=comment.media, image=image,
+            answers_to=comment.answers_to,
         )
         try:
             verdict = await classifier.classify(
@@ -479,7 +493,7 @@ async def record_and_report(
 ) -> int | None:
     """Store the verdict and send the card of a flagged comment. before — the
     stored review of an edited comment: a flagged edit replaces it and gets a
-    card of its own; an edit the model calls fine leaves a flagged card as it
+    card of its own; an edit the model calls fine, surely or not, leaves a flagged card as it
     was (the owner still decides on what was posted). edited — the comment
     was edited, whether or not it was looked at when it was posted.
 
@@ -492,11 +506,15 @@ async def record_and_report(
     stored_name = comment.user_name if verdict.flagged else ""
     if before is not None:
         review_id = before["id"]
-        if not verdict.flagged:
+        # An unsure ok never replaces a card about something worse that still waits for the owner:
+        # that would erase what was posted. rereview checks the row as it is now, not `before` —
+        # two edits can be classified side by side.
+        if not verdict.flagged or not await db.rereview(
+            review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
+            verdict.reason, comment.edited_at, keep_waiting=verdict.category == UNSURE,
+        ):
             await db.touch_review(review_id, comment.edited_at)
             return None
-        await db.rereview(review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
-                          verdict.reason, comment.edited_at)
     else:
         link = message_link(comment.chat_id, comment.message_id, watch.group_username)
         review_id = await db.add_review(

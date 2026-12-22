@@ -154,6 +154,7 @@ STRINGS: dict[str, str] = {
     "мошенничество": "fraud",
     "спам или реклама": "spam or advertising",
     "модель отказалась оценивать": "the model declined to judge it",
+    "не уверен, посмотри сам": "not sure, have a look yourself",
     "📷 фото": "📷 photo",
     "🎬 видео": "🎬 video",
     "🎬 GIF": "🎬 GIF",
@@ -180,6 +181,9 @@ STRINGS: dict[str, str] = {
     ),
     "Группе это не грозит, но и не нужно. Удалить или забанить можно кнопкой.": (
         "No threat to the group, but unwanted. Delete or ban with a button."
+    ),
+    "Похоже на обычный комментарий, но уверенности мало. Удалить или забанить можно кнопкой.": (
+        "Looks like an ordinary comment, but the model is not sure. Delete or ban with a button."
     ),
     "✅ Отмечено: ложная тревога — учту в статистике": "✅ Marked: false alarm — counted in the statistics",
     "✅ Комментарии: проверка снова работает": "✅ Comments: the check works again",

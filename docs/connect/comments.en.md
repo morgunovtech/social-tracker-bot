@@ -18,13 +18,15 @@ You need an account at [console.anthropic.com](https://console.anthropic.com) wi
 4. **Rights in the group.** Add the bot to the channel's discussion group as an admin with the rights «Delete messages» and «Ban users» — otherwise 🗑 and 🔨 won't work.
 5. **The daily limit** is on the same screen: 100, 300 (the default), 1000 or no limit. When it is reached, the bot says so once and leaves the rest of the day's comments (UTC) unchecked.
 
+When the model takes a comment for an ordinary one but is less than 70 % sure, the bot does not stay silent: it sends a quiet card, «🟠 Comments: not sure, have a look yourself», with the same buttons.
+
 Comments of the group's admins and your own are never checked.
 
 🔨 deletes this comment and bans its author from the group. Their other messages stay: only the Telegram app can delete everything one member wrote at once, the bot cannot.
 
 ## What the bot sends and where
 
-Every new comment in the discussion group goes to the Claude API (`api.anthropic.com`): the text, the picture or a video / sticker thumbnail, the group's title, and whether it is the author's first message and whether it is a forward. The author's name, @username and id are not sent. At most three comments at a time and no more than the daily limit. Anthropic's API data retention applies to what is sent. The key is kept in the bot's database and never reaches the backup or the log.
+Every new comment in the discussion group goes to the Claude API (`api.anthropic.com`): the text, the picture or a video / sticker thumbnail, the group's title, whether it is the author's first message and whether it is a forward, and the text of the post or message the comment answers (the first 600 characters, @mentions in it replaced with `@…`). The authors' names, @usernames and ids are not sent. At most three comments at a time and no more than the daily limit. Anthropic's API data retention applies to what is sent. The key is kept in the bot's database and never reaches the backup or the log.
 
 ## How to switch it off and remove it
 
