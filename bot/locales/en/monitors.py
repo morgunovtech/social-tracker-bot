@@ -185,6 +185,16 @@ STRINGS: dict[str, str] = {
     "Похоже на обычный комментарий, но уверенности мало. Удалить или забанить можно кнопкой.": (
         "Looks like an ordinary comment, but the model is not sure. Delete or ban with a button."
     ),
+    "✅ Верно": "✅ Right",
+    "↩️ Ошибка, разбанить": "↩️ Wrong, unban",
+    "Отмечено: верно": "Marked: right",
+    "Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные.": (
+        "Removed at once, without asking: that is switched on at 🛡 Check for dangerous ones."
+    ),
+    "⚠️ Сам убрал не всё: {reason}": "⚠️ Could not remove everything myself: {reason}",
+    "Пожаловаться в Telegram бот не может. Напиши на {email}: id автора {author}, группа, ссылка на сообщение.": (
+        "A bot cannot report to Telegram. Write to {email}: the author's id {author}, the group, the link to the message."
+    ),
     "✅ Отмечено: ложная тревога — учту в статистике": "✅ Marked: false alarm — counted in the statistics",
     "✅ Комментарии: проверка снова работает": "✅ Comments: the check works again",
     "Нет прав: сделай бота админом группы с правом удалять сообщения и блокировать участников.": (

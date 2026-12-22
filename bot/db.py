@@ -119,7 +119,7 @@ PENDING_MAX = 100
 # (bot/monitors/comments.py): one row per message, the text excerpt kept only
 # when the message was flagged. action is what the owner did from the card
 # (deleted, banned, unbanned), label what they said about the verdict
-# (confirmed, false_positive) — the numbers the accuracy table is made of.
+# (confirmed, false_positive), auto that the bot removed it without asking — the numbers the accuracy table is made of.
 _CREATE_COMMENTS = """
 CREATE TABLE IF NOT EXISTS comment_reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS comment_reviews (
     reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     acted_at TIMESTAMP,
     edited_at TIMESTAMP,
+    auto INTEGER NOT NULL DEFAULT 0,
     UNIQUE (chat_id, message_id)
 );
 """
@@ -482,6 +483,8 @@ class Database:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN edited_at TIMESTAMP")
             if "sender_chat_id" not in reviews:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN sender_chat_id INTEGER")
+            if "auto" not in reviews:
+                await db.execute("ALTER TABLE comment_reviews ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
             await db.execute(_CREATE_CHANNEL_EVENTS)
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
@@ -1002,7 +1005,7 @@ class Database:
         await self._run(
             """
             UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                reason = ?, action = '', label = '', acted_at = NULL,
+                reason = ?, action = '', label = '', auto = 0, acted_at = NULL,
                 reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
             WHERE id = ?
             """,
@@ -1017,8 +1020,10 @@ class Database:
             (utc_stamp(edited_at or utcnow()), review_id),
         )
 
-    async def update_review(self, review_id: int, *, action: str | None = None, label: str | None = None) -> None:
-        """What the owner did with a card: the action, the label, or both."""
+    async def update_review(
+        self, review_id: int, *, action: str | None = None, label: str | None = None, auto: bool = False,
+    ) -> None:
+        """What the owner did with a card: the action, the label, or both. auto: the bot did it by itself."""
         sets, params = [], []
         if action is not None:
             sets += ["action = ?", "acted_at = CURRENT_TIMESTAMP"]
@@ -1026,6 +1031,8 @@ class Database:
         if label is not None:
             sets.append("label = ?")
             params.append(label)
+        if auto:
+            sets.append("auto = 1")
         if not sets:
             return
         await self._run(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))

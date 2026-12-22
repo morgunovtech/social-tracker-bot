@@ -505,6 +505,97 @@ async def test_a_missing_right_is_explained_and_changes_nothing(group_bot, confi
     assert note == "Удалено" and review["action"] == "deleted"                      # already gone counts as done
 
 
+async def test_no_right_to_delete_is_not_already_deleted(group_bot, config, db, verdicts):
+    rid = await flagged(group_bot, config, db, verdicts)
+    group_bot.fail_with = BadRequest("Message can't be deleted")
+    review, note = await comments.act(group_bot, db, rid, "del")
+    assert note.startswith("Нет прав") and review["action"] == ""
+
+
+# --- child sexualization removed without asking -------------------------------
+
+def child_abuse(confidence: int = 90) -> Verdict:
+    return Verdict("csam", confidence, "реклама запрещённого")
+
+
+def sticker():
+    msg = message("")
+    msg.sticker = SimpleNamespace(thumbnail=None, set_name="bad_pack")
+    return msg
+
+
+async def test_off_by_default_it_is_a_card_only(group_bot, config, db, verdicts):
+    verdicts.queue.append(child_abuse(99))
+    await comments.review(group_bot, config, db, comments.Watch(), sticker())
+    assert group_bot.deleted == [] and group_bot.banned == []
+    assert "Я только сообщаю" in group_bot.messages[0] and "cm:ban:1" in buttons(group_bot.markups[0])
+
+
+async def test_switched_on_it_deletes_bans_and_tells_at_once(group_bot, config, db, verdicts):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    verdicts.queue.append(child_abuse(90))                              # the threshold itself counts
+    await comments.review(group_bot, config, db, comments.Watch(), sticker())
+    assert group_bot.deleted == [(GROUP, 7)] and group_bot.banned == [(GROUP, 5)]
+    (text,) = group_bot.messages
+    assert text.startswith("🔴") and group_bot.silent == [False] and "Убрал сразу" in text
+    assert "Удалено, автор забанен" in text and "addstickers/bad_pack" in text
+    assert "stopCA@telegram.org" in text and "id автора 5" in text
+    assert buttons(group_bot.markups[0]) == {"cm:yes:1": "✅ Верно", "cm:unban:1": "↩️ Ошибка, разбанить"}
+    stored = await db.get_review(1)
+    assert stored["action"] == "banned" and stored["auto"] == 1 and stored["label"] == ""   # the owner judges
+
+    review, _ = await comments.act(group_bot, db, 1, "yes")
+    assert review["label"] == "confirmed" and buttons(comments.card(review)[1]) == {"cm:unban:1": "↩️ Разбанить"}
+
+
+async def test_unbanning_an_automatic_ban_is_a_false_alarm(group_bot, config, db, verdicts):
+    await db.set_setting(comments.AUTO_KEY, "80")
+    verdicts.queue.append(child_abuse(85))
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    review, _ = await comments.act(group_bot, db, 1, "unban")
+    assert review["label"] == "false_positive" and group_bot.unbanned == [(GROUP, 5)]
+
+
+async def test_what_is_never_removed_without_asking(group_bot, config, db, verdicts):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    verdicts.queue += [child_abuse(89), dangerous(100), Verdict(classifier.REFUSED, 0, "")]
+    watch = comments.Watch()
+    for i in range(3):
+        await comments.review(group_bot, config, db, watch, message("x", message_id=i))
+    await comments.review(group_bot, config, db, watch, message("x", user_id=ADMIN_OF_GROUP, message_id=9))
+    assert group_bot.deleted == [] and group_bot.banned == [] and len(group_bot.messages) == 3
+
+
+async def test_a_failed_removal_says_so_and_keeps_the_buttons(group_bot, config, db, verdicts):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    verdicts.queue.append(child_abuse(95))
+    group_bot.fail_with = BadRequest("Message can't be deleted")
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    (text,) = group_bot.messages
+    assert "Сам убрал не всё: Нет прав" in text and "Удалено" not in text
+    assert "cm:ban:1" in buttons(group_bot.markups[0]) and (await db.get_review(1))["action"] == ""
+
+
+async def test_deleted_but_not_banned_offers_the_ban(group_bot, config, db, verdicts, monkeypatch):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    verdicts.queue.append(child_abuse(95))
+
+    async def refuse(**kwargs):
+        raise Forbidden("bot was kicked")
+
+    monkeypatch.setattr(group_bot, "ban_chat_member", refuse)
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    text = group_bot.messages[0]
+    assert group_bot.deleted == [(GROUP, 7)] and "🗑 Удалено" in text and "Сам убрал не всё" in text
+    assert buttons(group_bot.markups[0]) == {"cm:ban:1": "🔨 Забанить автора"}
+
+
+async def test_the_switch_on_the_screen(make_update, make_context, db):
+    for data, kept in (("cm:auto:90", "90"), ("cm:auto:55", "90"), ("cm:auto:0", "0")):
+        await handlers.on_callback(make_update(callback=data), make_context())
+        assert await db.get_setting(comments.AUTO_KEY) == kept
+
+
 async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
     verdicts.queue += [dangerous(), Verdict("fraud", 80, ""), Verdict("spam", 70, ""), Verdict("ok", 95, "")]
     watch = comments.Watch()
@@ -513,12 +604,13 @@ async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
     await comments.act(group_bot, db, 1, "ban")
     await comments.act(group_bot, db, 2, "ok")
     screen = await ui.comments_screen(db, config)
-    assert "Режим: только сообщаю" in screen.text and "группа обсуждения канала @test_channel" in screen.text
+    assert "Режим: сообщаю" in screen.text and "группа обсуждения канала @test_channel" in screen.text
     assert "Проверено комментариев: 4" in screen.text
     assert "🔴 наркотики — 1 · 1 · 0" in screen.text and "🔴 мошенничество — 1 · 0 · 1" in screen.text
     assert "🟠 спам или реклама — 1 · 0 · 0" in screen.text
     assert "Точность по твоим отметкам: 50% (1 из 2)" in screen.text
     assert buttons(screen.keyboard) == {
+        "cm:auto:0": "✅ 🧒 не удалять", "cm:auto:90": "🧒 от 90%", "cm:auto:80": "🧒 от 80%",
         "cm:key": "✏️ Ключ Claude", "cm:lim:100": "100", "cm:lim:300": "✅ 300",
         "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "rp": "← Комментарии"}
 

@@ -1409,7 +1409,7 @@ async def _cb_monitors(press: _Press, context, args: list[str]) -> None:
 
 
 async def _cb_comments(press: _Press, context, args: list[str]) -> None:
-    """cm — the screen; cm:<del|ban|ok|unban>:<review id> — a card button.
+    """cm — the screen; cm:<del|ban|ok|unban|yes>:<review id> — a card button.
     The card is re-rendered in place from the record, so a second tap or an
     old card shows the current state."""
     config, db = _deps(context)
@@ -1421,6 +1421,13 @@ async def _cb_comments(press: _Press, context, args: list[str]) -> None:
             limit = int(args[1])
             await db.set_setting(comments.LIMIT_KEY, str(limit))
             await press.answer(t("Лимит: {n} в сутки").format(n=limit) if limit else t("Лимит снят"))
+            await _show(press.query, await ui.comments_screen(db, config))
+        return
+    if args[0] == "auto":                 # cm:auto:<n> — remove child sexualization without asking; 0 — never
+        if len(args) == 2 and args[1].isdigit() and int(args[1]) in comments.AUTO_CHOICES:
+            await db.set_setting(comments.AUTO_KEY, args[1])
+            await press.answer(t("Удаляю и баню сразу: от {n}%").format(n=args[1]) if int(args[1])
+                               else t("Только карточка, сам не удаляю"))
             await _show(press.query, await ui.comments_screen(db, config))
         return
     if len(args) != 2 or not args[1].isdigit():

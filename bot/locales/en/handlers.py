@@ -229,6 +229,8 @@ STRINGS: dict[str, str] = {
         "✅ The Claude key is accepted: the model {model} is available to it. I check comments from the next one on.",
     "Лимит: {n} в сутки":
         "Limit: {n} a day",
+    "Удаляю и баню сразу: от {n}%": "Deleting and banning at once: from {n}%",
+    "Только карточка, сам не удаляю": "A card only, I delete nothing myself",
     "Лимит снят":
         "Limit removed",
     "Ящик отключён":

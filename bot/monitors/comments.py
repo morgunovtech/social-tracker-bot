@@ -9,10 +9,12 @@ classifier (bot/classifier.py) what it is, and sends the owner a card for
 anything that is not plainly fine: what was written, by whom, why it was
 flagged, and three buttons — delete, delete and ban, «all fine».
 
-The bot only reports. Nothing is deleted or banned without a tap: the
-owner's taps are the labels (confirmed / false alarm) that the accuracy
-table in 💬 Комментарии is built from, and that table is what any automatic
-action would later be calibrated on. A category the group is blocked for
+The bot only reports, with one exception the owner switches on: sexualization
+of children at a chosen confidence is deleted and its author banned at once,
+and the card says so (auto_threshold; off by default). Nothing else is deleted
+or banned without a tap: the owner's taps are the labels (confirmed / false alarm) that the accuracy
+table in 💬 Комментарии is built from, and that table is what any other
+automatic action would later be calibrated on. A category the group is blocked for
 at high confidence rings (🔴); the rest is quiet (🟠) and waits for the
 digest at night. Spam is reported quietly too — Defensy handles it.
 
@@ -66,6 +68,12 @@ LIMIT_NOTIFIED_KEY = "comments_limit_notified"
 # The limit chosen with the buttons on 💬 Комментарии; it beats COMMENTS_DAILY_LIMIT.
 LIMIT_KEY = "comments_daily_limit"
 LIMIT_CHOICES = (100, 300, 1000, 0)   # 0 — no limit
+# From which confidence a comment sexualizing children is removed without asking; 0 — never.
+AUTO_CATEGORY = "csam"
+AUTO_KEY = "comments_csam_auto"
+AUTO_CHOICES = (0, 90, 80)
+# Where Telegram takes reports of child abuse; the Bot API has no way to report a message.
+ABUSE_EMAIL = "stopCA@telegram.org"
 
 # Category → what the card and the table call it (Russian key, t() at render).
 LABELS = {
@@ -124,6 +132,7 @@ class Comment:
     image_file_id: str | None
     edited_at: datetime | None = None   # Telegram's edit_date: when this version of the text was written
     sender_chat_id: int | None = None   # the channel that wrote it, when a channel did
+    sticker_set: str = ""               # the name of the sticker's set: what a report needs once the message is gone
     answers_to: str = ""                # the text of the post or message it replies to, mentions masked
 
 
@@ -235,7 +244,7 @@ def extract(message: Message, channel_id: int | None = None) -> Comment | None:
             return None
         user_id, sender_chat_id, name = user.id, None, _author(message)
     text = message.text or message.caption or ""
-    media, file_id = "", None
+    media, file_id, sticker_set = "", None, ""
     if message.photo:
         media = "photo"
         # The largest size the API accepts; sizes come smallest first.
@@ -248,6 +257,8 @@ def extract(message: Message, channel_id: int | None = None) -> Comment | None:
                 media = kind
                 thumbnail = getattr(attachment, "thumbnail", None)
                 file_id = thumbnail.file_id if thumbnail is not None else None
+                if kind == "sticker":
+                    sticker_set = getattr(attachment, "set_name", None) or ""
                 break
     if not text and not media:
         return None
@@ -262,6 +273,7 @@ def extract(message: Message, channel_id: int | None = None) -> Comment | None:
         image_file_id=file_id,
         edited_at=getattr(message, "edit_date", None),
         sender_chat_id=sender_chat_id,
+        sticker_set=sticker_set,
         answers_to=_answers_to(message),
     )
 
@@ -307,15 +319,23 @@ def _buttons(review: dict) -> InlineKeyboardMarkup | None:
             ],
             [InlineKeyboardButton(t("✅ Всё в порядке"), callback_data=f"{CALLBACK}:ok:{rid}")],
         ])
+    if review["action"] == "banned" and review.get("auto") and not review["label"]:
+        return InlineKeyboardMarkup([[
+            InlineKeyboardButton(t("✅ Верно"), callback_data=f"{CALLBACK}:yes:{rid}"),
+            InlineKeyboardButton(t("↩️ Ошибка, разбанить"), callback_data=f"{CALLBACK}:unban:{rid}"),
+        ]])
     if review["action"] == "banned":
         return InlineKeyboardMarkup([[InlineKeyboardButton(t("↩️ Разбанить"), callback_data=f"{CALLBACK}:unban:{rid}")]])
     # deleted or unbanned: the author can still be banned
     return InlineKeyboardMarkup([[InlineKeyboardButton(t("🔨 Забанить автора"), callback_data=f"{CALLBACK}:ban:{rid}")]])
 
 
-def card(review: dict, channel_title: str = "", first_message: bool = False) -> tuple[str, InlineKeyboardMarkup | None]:
+def card(
+    review: dict, channel_title: str = "", first_message: bool = False, problem: str | None = None,
+) -> tuple[str, InlineKeyboardMarkup | None]:
     """The owner's card for a flagged comment, plain text: headline, who and
-    where, the text, why, what it means, the link; then its buttons."""
+    where, the text, why, what it means, the link; then its buttons. problem —
+    what kept the bot from removing the comment by itself."""
     category, confidence = review["category"], review["confidence"]
     dangerous = category in classifier.DANGEROUS
     icon = CRITICAL if dangerous and confidence >= CRITICAL_CONFIDENCE else WARNING
@@ -342,14 +362,21 @@ def card(review: dict, channel_title: str = "", first_message: bool = False) -> 
         lines.append(t("Модель не стала оценивать это сообщение — обычно так бывает с самым тяжёлым контентом. Посмотри сам."))
     elif category == UNSURE:
         lines.append(t("Похоже на обычный комментарий, но уверенности мало. Удалить или забанить можно кнопкой."))
+    elif review.get("auto"):
+        lines.append(t("Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
     elif dangerous:
         lines.append(t("За такой контент Telegram блокирует всю группу. Я только сообщаю — удалить или забанить можно кнопкой."))
     else:
         lines.append(t("Группе это не грозит, но и не нужно. Удалить или забанить можно кнопкой."))
+    if problem:
+        lines.append(t("⚠️ Сам убрал не всё: {reason}").format(reason=problem))
     if review["action"]:
         lines.append(t(ACTIONS[review["action"]]))
     if review["label"] == "false_positive":
         lines.append(t("✅ Отмечено: ложная тревога — учту в статистике"))
+    if category == AUTO_CATEGORY and review["label"] != "false_positive":
+        lines.append(t("Пожаловаться в Telegram бот не может. Напиши на {email}: id автора {author}, группа, ссылка на "
+                       "сообщение.").format(email=ABUSE_EMAIL, author=review.get("sender_chat_id") or review.get("user_id")))
     if review["link"]:
         lines.append(review["link"])
     return "\n".join(lines), _buttons(review)
@@ -397,6 +424,12 @@ async def daily_limit(db: Database, config: Config) -> int:
     """Checks per UTC day: the buttons on 💬 Комментарии, else COMMENTS_DAILY_LIMIT; 0 — none."""
     raw = await db.get_setting(LIMIT_KEY)
     return int(raw) if raw and raw.isdigit() else config.comments_daily_limit
+
+
+async def auto_threshold(db: Database) -> int:
+    """The confidence from which a comment sexualizing children is removed without asking; 0 — never."""
+    raw = await db.get_setting(AUTO_KEY)
+    return int(raw) if raw and raw.isdigit() and int(raw) in AUTO_CHOICES else 0
 
 
 async def over_daily_limit(bot: Bot, config: Config, db: Database) -> bool:
@@ -502,7 +535,8 @@ async def record_and_report(
     be lost for good."""
     # Only a card needs the text and the name; a comment the model called fine
     # keeps its author's id alone (for «first message in the group»).
-    stored_text = " ".join(comment.text.split())[:STORED_TEXT_LEN] if verdict.flagged else ""
+    text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")
+    stored_text = " ".join(text.split())[:STORED_TEXT_LEN] if verdict.flagged else ""
     stored_name = comment.user_name if verdict.flagged else ""
     if before is not None:
         review_id = before["id"]
@@ -523,7 +557,11 @@ async def record_and_report(
             await db.touch_review(review_id, comment.edited_at)
         if review_id is None or not verdict.flagged:
             return None
-    text, markup = card(await db.get_review(review_id), watch.group_title, first_message)
+    problem = None
+    threshold = await auto_threshold(db)
+    if verdict.category == AUTO_CATEGORY and threshold and verdict.confidence >= threshold:
+        problem = await _auto_remove(bot, db, await db.get_review(review_id))
+    text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
     await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup, no_preview=True,
                         hold_on_error=True)
     return review_id
@@ -533,9 +571,10 @@ async def record_and_report(
 
 def _rights_note(error: TelegramError) -> str:
     reason = str(error).lower()
-    if "not enough rights" in reason or "have no rights" in reason or isinstance(error, Forbidden):
+    # «message can't be deleted» is Telegram's answer to an admin without the right to delete.
+    if any(s in reason for s in ("not enough rights", "have no rights", "message can't be deleted")) or isinstance(error, Forbidden):
         return t("Нет прав: сделай бота админом группы с правом удалять сообщения и блокировать участников.")
-    if "message to delete not found" in reason or "message can't be deleted" in reason:
+    if "message to delete not found" in reason:
         return t("Сообщение уже удалено.")
     if "user is an administrator" in reason or "can't remove chat owner" in reason:
         return t("Автор — админ группы, его нельзя забанить.")
@@ -549,7 +588,7 @@ async def _delete(bot: Bot, review: dict) -> str | None:
     try:
         await bot.delete_message(chat_id=review["chat_id"], message_id=review["message_id"])
     except BadRequest as e:
-        if "message to delete not found" in str(e).lower() or "message can't be deleted" in str(e).lower():
+        if "message to delete not found" in str(e).lower():
             return None
         return _rights_note(e)
     except TelegramError as e:
@@ -557,8 +596,40 @@ async def _delete(bot: Bot, review: dict) -> str | None:
     return None
 
 
+async def _ban(bot: Bot, review: dict) -> str | None:
+    """Ban the author; None when done, else the reason."""
+    try:
+        if review.get("sender_chat_id"):
+            # Written under a channel's name: the channel is banned from the group.
+            await bot.ban_chat_sender_chat(chat_id=review["chat_id"], sender_chat_id=review["sender_chat_id"])
+        elif review["user_id"] is None:
+            return t("Автор неизвестен")
+        else:
+            # Only the ban: a discussion group is a supergroup, where Telegram ignores
+            # revoke_messages, so the author's other messages stay — the Bot API has no
+            # «delete all from this user».
+            await bot.ban_chat_member(chat_id=review["chat_id"], user_id=review["user_id"])
+    except TelegramError as e:
+        return _rights_note(e)
+    return None
+
+
+async def _auto_remove(bot: Bot, db: Database, review: dict) -> str | None:
+    """Delete the comment and ban its author without asking; the reason when
+    either failed (the other is still done). The label stays empty: whether
+    the model was right is the owner's to say. A comment that could not be
+    deleted keeps its buttons."""
+    not_deleted = await _delete(bot, review)
+    not_banned = await _ban(bot, review)
+    if not_deleted is None:
+        await db.update_review(review["id"], action="deleted" if not_banned else "banned", auto=True)
+    logger.info("Comment %s removed without asking: deleted=%s banned=%s", review["id"], not_deleted is None,
+                not_banned is None)
+    return not_deleted or not_banned
+
+
 async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict | None, str]:
-    """A button press: del | ban | ok | unban. Returns the review as it is now
+    """A button press: del | ban | ok | unban | yes (the bot removed it by itself, rightly). Returns the review as it is now
     and a short note for the toast; the review is None when the id is unknown."""
     review = await db.get_review(review_id)
     if review is None:
@@ -566,6 +637,9 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
     if action == "ok":
         await db.update_review(review_id, label="false_positive")
         note = t("Отмечено как ложная тревога")
+    elif action == "yes":
+        await db.update_review(review_id, label="confirmed")
+        note = t("Отмечено: верно")
     elif action == "del":
         problem = await _delete(bot, review)
         if problem:
@@ -573,19 +647,9 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         await db.update_review(review_id, action="deleted", label="confirmed")
         note = t("Удалено")
     elif action == "ban":
-        try:
-            if review.get("sender_chat_id"):
-                # Written under a channel's name: the channel is banned from the group; the comment goes below.
-                await bot.ban_chat_sender_chat(chat_id=review["chat_id"], sender_chat_id=review["sender_chat_id"])
-            elif review["user_id"] is None:
-                return review, t("Автор неизвестен")
-            else:
-                # Only the ban: a discussion group is a supergroup, where Telegram ignores
-                # revoke_messages, so the author's other messages stay — the Bot API has no
-                # «delete all from this user»; the comment itself goes below.
-                await bot.ban_chat_member(chat_id=review["chat_id"], user_id=review["user_id"])
-        except TelegramError as e:
-            return review, _rights_note(e)
+        problem = await _ban(bot, review)
+        if problem:
+            return review, problem
         await _delete(bot, review)
         await db.update_review(review_id, action="banned", label="confirmed")
         note = t("Удалено, автор забанен")
@@ -597,7 +661,9 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
                 await bot.unban_chat_member(chat_id=review["chat_id"], user_id=review["user_id"], only_if_banned=True)
         except TelegramError as e:
             return review, _rights_note(e)
-        await db.update_review(review_id, action="unbanned")
+        # Unbanning whom the bot banned by itself is the owner's word that the model was wrong.
+        wrong = review.get("auto") and not review["label"]
+        await db.update_review(review_id, action="unbanned", label="false_positive" if wrong else None)
         note = t("Бан снят")
     else:
         return review, t("Эта карточка устарела")
