@@ -307,6 +307,16 @@ async def test_an_unsure_edit_never_replaces_a_dangerous_card(group_bot, config,
     assert (stored["category"], stored["text"]) == ("drugs", "Есть мефф") and len(group_bot.messages) == 1
 
 
+async def test_an_unsure_edit_that_finishes_late_keeps_the_dangerous_one(group_bot, config, db):
+    """Two edits classified side by side: both read the fine row, the dangerous verdict is stored first."""
+    await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 95, "")
+    fine = await db.get_review(1)
+    comment = comments.extract(message("Есть мефф"))
+    for verdict in (dangerous(), Verdict(classifier.UNSURE, 60, "")):
+        await comments.record_and_report(group_bot, config, db, comments.Watch(), comment, verdict, False, fine, True)
+    assert (await db.get_review(1))["category"] == "drugs" and len(group_bot.messages) == 1
+
+
 async def test_an_unsure_edit_after_a_false_alarm_is_a_new_card(group_bot, config, db, verdicts):
     verdicts.queue += [dangerous(), Verdict(classifier.UNSURE, 60, "непонятно")]
     watch = comments.Watch()
@@ -334,6 +344,7 @@ async def test_unsure_cards_stay_out_of_the_accuracy(group_bot, config, db, verd
     await db.update_review(2, label="false_positive")
     text = (await ui.comments_screen(db, config)).text
     assert "100% (1 из 1)" in text and "не уверен, посмотри сам — 1 · 0 · 1" in text
+    assert "100%" in await ui._danger_line(db, config)
 
 
 async def test_the_daily_limit_stops_the_checks_and_is_said_once(group_bot, config, db, verdicts):
@@ -555,6 +566,17 @@ async def test_switched_on_it_deletes_bans_and_tells_at_once(group_bot, config, 
 
     review, _ = await comments.act(group_bot, db, 1, "yes")
     assert review["label"] == "confirmed" and buttons(comments.card(review)[1]) == {"cm:unban:1": "↩️ Разбанить"}
+
+
+async def test_a_late_edit_does_not_replace_an_automatic_removal(group_bot, config, db):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 95, "")
+    fine = await db.get_review(1)
+    comment = comments.extract(message("x"))
+    for verdict in (child_abuse(95), Verdict("fraud", 95, "")):
+        await comments.record_and_report(group_bot, config, db, comments.Watch(), comment, verdict, False, fine, True)
+    stored = await db.get_review(1)
+    assert stored["category"] == "csam" and stored["action"] == "banned" and len(group_bot.messages) == 1
 
 
 async def test_unbanning_an_automatic_ban_is_a_false_alarm(group_bot, config, db, verdicts):

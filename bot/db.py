@@ -995,22 +995,28 @@ class Database:
 
     async def rereview(
         self, review_id: int, user_name: str, text: str, media: str, category: str, confidence: int, reason: str,
-        edited_at: datetime | None = None,
-    ) -> None:
+        edited_at: datetime | None = None, keep_waiting: bool = False,
+    ) -> bool:
         """An edited comment classified again: the new verdict replaces the
         old one, and the owner's action and label on the old text go with it —
         the card is about what the comment says now. reviewed_at moves, so the
         edit counts toward the daily limit. edited_at is Telegram's time of the
-        edit (now when unknown): the same edit delivered again is told by it."""
-        await self._run(
-            """
-            UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                reason = ?, action = '', label = '', auto = 0, acted_at = NULL,
-                reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
-            WHERE id = ?
-            """,
-            (user_name, text, media, category, confidence, reason, utc_stamp(edited_at or utcnow()), review_id),
-        )
+        edit (now when unknown): the same edit delivered again is told by it.
+        keep_waiting: a card about something worse the owner has not decided on
+        stays as it is, and the answer is False; so does one the bot has removed by itself."""
+        async with aiosqlite.connect(self._db_path) as db:
+            cursor = await db.execute(
+                """
+                UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
+                    reason = ?, action = '', label = '', auto = 0, acted_at = NULL,
+                    reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
+                WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure') OR action != '' OR label != '')
+                """,
+                (user_name, text, media, category, confidence, reason, utc_stamp(edited_at or utcnow()), review_id,
+                 keep_waiting),
+            )
+            await db.commit()
+            return cursor.rowcount == 1
 
     async def touch_review(self, review_id: int, edited_at: datetime | None = None) -> None:
         """An edit the model called fine still counts toward the daily limit,

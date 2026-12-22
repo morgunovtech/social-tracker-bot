@@ -1317,8 +1317,10 @@ async def _danger_line(db: Database, config: Config) -> str:
     stats = await db.review_stats(COMMENTS_STATS_DAYS)
     rows = stats["categories"].values()
     flagged = sum(row["flagged"] for row in rows)
-    confirmed = sum(row["confirmed"] or 0 for row in rows)
-    judged = confirmed + sum(row["false_positive"] or 0 for row in rows)
+    # An unsure ok is neither right nor wrong, as on 🛡.
+    rated = [row for category, row in stats["categories"].items() if category != comments.classifier.UNSURE]
+    confirmed = sum(row["confirmed"] or 0 for row in rated)
+    judged = confirmed + sum(row["false_positive"] or 0 for row in rated)
     line = t("Проверка на опасные (группа обсуждения канала): за {days} дн. проверено {checked}, отмечено {flagged}").format(
         days=COMMENTS_STATS_DAYS, checked=stats["checked"], flagged=flagged)
     if judged:
