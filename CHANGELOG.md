@@ -2,6 +2,13 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.40.0 — 2026-12-22
+
+### Changed
+- **No row of buttons under the input field.** «🏠 Home» and «📖 How I work» are in Telegram's ☰ menu, left of the input field; only the owner sees it. The old row goes at the first start after the update, with one quiet note; if a phone still shows it, its buttons work as before.
+- **«🏠 Home» under every message the bot sends by itself.** The home screen comes as a new message, the alert stays where it was. Comment and inbox cards keep only their own buttons.
+- Something the bot does not understand is answered with the home screen, not only a hint. Switching the language no longer sends an extra message.
+
 ## 1.39.1 — 2026-12-20
 
 ### Fixed

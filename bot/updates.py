@@ -35,6 +35,7 @@ from botkit.deps import is_dependabot, is_major_bump, short_bump
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot import __version__, monitors, notifier
+from bot.callbacks import with_home
 from bot.config import Config
 from bot.db import Database
 from bot.i18n import t
@@ -195,7 +196,7 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
                 "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
                 "Быстрый выход — откатить этот коммит в GitHub (Revert)."
             ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
-            reply_markup=InlineKeyboardMarkup(rows) if rows else None,
+            reply_markup=with_home(InlineKeyboardMarkup(rows)),
         )
     except Exception:
         logger.exception("Deploy alert send failed")

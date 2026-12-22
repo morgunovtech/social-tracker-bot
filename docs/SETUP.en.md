@@ -112,7 +112,7 @@ Railway is the hosting: a computer on the internet where the bot runs around the
 1. Open your bot — by the link `t.me/<username>` from BotFather's answer.
 2. Press «Start».
 
-**You should see:** the bot answers «✅ This bot is yours now: it answers only you.» and a greeting; if your Telegram isn't in Russian, a note that it speaks English, with a «🗣 Language» button; then a message that opens 🔌 Connections. Under the input field there are two buttons: «🏠 Home» and «📖 How I work».
+**You should see:** the bot answers «✅ This bot is yours now: it answers only you.» and a greeting; if your Telegram isn't in Russian, a note that it speaks English, with a «🗣 Language» button; then a message that opens 🔌 Connections. The ☰ menu left of the input field has «🏠 Home» and «📖 How I work».
 
 Do this right after step 3: the first person to press `/start` becomes the owner, and the bot answers nobody else.
 
@@ -143,7 +143,7 @@ Right after the first network the bot offers the ⏱ Watchdog: it tells you if t
 
 ## Step 6. The first report
 
-1. Press «🏠 Home» under the input field.
+1. Open «🏠 Home» in the ☰ menu, left of the input field.
 2. In the «Left to set up» block, press «🌍 Choose the time zone» and pick yours — so the report comes in your morning.
 
 **You should see:** on the home screen — your network's line with the follower count, «✅ Everything is fine» and ⏭ the time of the next report. That is your first statistics: the bot works and the network is connected. From now on it collects the data every day by itself and sends the report on the days you choose — Saturday at 08:00 by default.

@@ -304,7 +304,7 @@ async def test_the_report_is_offered_once_a_week_after_the_first_collection(bot,
     assert await reputation.offer_once(bot, config, db)
     (text,) = bot.messages
     assert text.startswith("🔎 Есть ещё репутация, и она пока не подключена. Раз в неделю в «🧾 Итоги недели»")
-    assert buttons(bot.markups[0]) == {"open:rep": "🔎 Репутация"}
+    assert buttons(bot.markups[0]) == {"open:rep": "🔎 Репутация", "open:home": "🏠 Главная"}
     assert await reputation.offer_once(bot, config, db) is False            # once
     assert len(bot.messages) == 1
 

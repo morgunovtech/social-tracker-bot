@@ -154,6 +154,10 @@ class FakeBot:
     async def delete_my_commands(self, **kwargs):
         self.calls = [*getattr(self, "calls", []), "delete_my_commands"]
 
+    async def set_my_commands(self, commands, scope=None, **kwargs):
+        self.calls = [*getattr(self, "calls", []), "set_my_commands"]
+        self.commands = ([(c.command, c.description) for c in commands], scope.chat_id if scope else None)
+
     async def set_chat_menu_button(self, **kwargs):
         self.calls = [*getattr(self, "calls", []), "set_chat_menu_button"]
 

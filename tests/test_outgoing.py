@@ -58,6 +58,7 @@ async def test_a_day_without_a_landed_push_is_one_warning_and_its_end_one_recove
     assert bot.silent == [True]
     assert actions(bot.markups[0]) == {
         "open:set": "⚙️ Настройки", "mute:8h": "🔕 Помолчать 8 ч", "mod:outgoing:off": "⚙️ Не присылать такие",
+        "open:home": "🏠 Главная",
     }
     await record(bot, config, db, SITE, "timeout", "s.example.com")
     assert len(bot.messages) == 1                               # once until it recovers

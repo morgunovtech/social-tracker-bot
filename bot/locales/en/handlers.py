@@ -115,7 +115,6 @@ STRINGS: dict[str, str] = {
     "Уже собираю данные — подожди несколько секунд": "Already collecting — give it a few seconds",
     "Для графика пока мало данных: нужно хотя бы два дня": "Not enough data for a chart yet: it needs at least two days",
     "График — ниже": "The chart is below",
-    "Язык: {lang}. Кнопки под полем ввода обновил.": "Language: {lang}. The buttons under the input field are updated.",
     "Сохранено": "Saved",
     "{label}: выключено. Включить снова — ⚙️ Настройки → 🩺 Проверки":
         "{label}: off. To switch it back on — ⚙️ Settings → 🩺 Checks",
@@ -159,9 +158,9 @@ STRINGS: dict[str, str] = {
     "файл повреждён": "the file is corrupted",
     "это не файл базы SQLite": "it is not an SQLite database file",
     "в файле нет таблиц бота": "the file has none of the bot's tables",
-    # The three buttons (BOT_PRINCIPLES §2): what is not understood, a stale button, the note after the update
-    "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»":
-        "This button is outdated — here is the home screen. It is always under the input field: «🏠 Home»",
+    # The ☰ menu (BOT_PRINCIPLES §2): what is not understood, a stale button, the note that takes the old row away
+    "Кнопка устарела — вот главная. Она всегда в меню ☰ слева от поля ввода.":
+        "This button is outdated — here is the home screen. It is always in the ☰ menu, left of the input field.",
     "Подробностей уже нет: я храню их для последних {n} тревог.":
         "The details are gone: I keep them for the last {n} alerts.",
     "Полного текста уже нет: я храню его {days} дн. после сводки.":
@@ -276,10 +275,10 @@ STRINGS: dict[str, str] = {
     "Сначала включи «Комментарии без ответа» в 🧩 Мониторингах": "First switch on «Unanswered comments» in 🧩 Monitors",
     "🔎 Собираю — до пары минут": "🔎 Collecting — up to a couple of minutes",
     "Отметил отвеченными: {n}.": "Marked as answered: {n}.",
-    "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю.":
-        "I didn't understand. Everything is on the buttons under the input field: 🏠 Home and 📖 How I work.",
-    "Под полем ввода теперь две кнопки: 🏠 Главная и 📖 Как я работаю — в нём и что звонит, и значки.":
-        "There are two buttons under the input field now: 🏠 Home and 📖 How I work — what rings and the icons are there too.",
+    "Не понял. Всё — кнопками на главном экране.":
+        "I didn't understand. Everything is on the buttons of the home screen.",
+    "Кнопок под полем ввода больше нет: всё — на главном экране. Открыть его можно из ☰ Меню слева от поля ввода или кнопкой «🏠 Главная» под моими сообщениями.":
+        "There are no buttons under the input field any more: everything is on the home screen. Open it from ☰ Menu, left of the input field, or with «🏠 Home» under my messages.",
     "Тихая неделя — одной строкой: включено":
         "A quiet week in one line: on",
     "Тихая неделя — одной строкой: выключено":

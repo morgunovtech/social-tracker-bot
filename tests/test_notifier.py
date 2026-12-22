@@ -176,8 +176,8 @@ async def test_the_digest_is_headlines_red_then_orange_with_a_button_each(bot, c
         "ℹ️ 2": f"dg:{held['🟠 Telegram: −50 подписчиков за день']}",
         "ℹ️ 3": f"dg:{held['🟠 Instagram: пришёл код входа']}",
     }
-    # Under the buttons, the digest's shared row: every screen its items lead to, «🔕».
-    shared = [b.callback_data for b in bot.markups[0].inline_keyboard[-1]]
+    # Under the buttons, the digest's shared row: every screen its items lead to, «🔕»; «🏠 Главная» last.
+    shared = [b.callback_data for b in bot.markups[0].inline_keyboard[-2]]
     assert shared == ["open:sec", "open:dyn", "mute:8h"]
     # The one-liner had nothing more: it is done with; the others wait for «ℹ️ N».
     assert len(held) == 3 and await db.peek_notifications() == []
@@ -201,7 +201,8 @@ async def test_info_n_sends_the_item_whole_with_its_own_buttons(bot, config, db,
     clock["now"] = DAY + timedelta(hours=3)
     text, markup, _ = await notifier.held_item(db, config, row_id)
     assert text == f"🕒 12:00\n{full}"                                     # when it happened, not when opened
-    assert [b.callback_data for row in markup.inline_keyboard for b in row] == ["open:dyn", "mute:8h", "mod:followers:off"]
+    assert [b.callback_data for row in markup.inline_keyboard for b in row] == [
+        "open:dyn", "mute:8h", "mod:followers:off", "open:home"]
     assert await notifier.held_item(db, config, row_id) is not None        # a second tap works the same
 
 

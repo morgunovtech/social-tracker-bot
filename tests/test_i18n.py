@@ -93,13 +93,13 @@ def test_config_lang(monkeypatch):
         Config.from_env()
 
 
-def test_keyboard_and_its_notes():
+def test_the_menu_and_its_notes():
     english_only(ui.welcome(claimed=True))
     english_only(t(handlers.NOT_UNDERSTOOD))
     english_only(t(handlers.STALE_BUTTON))
-    for row in ui.persistent_keyboard().keyboard:
-        for button in row:
-            english_only(button.text)
+    english_only(t(handlers.KEYBOARD_GONE))
+    english_only(t(ui.HOME_BUTTON_TEXT))
+    english_only(t(ui.ABOUT_BUTTON_TEXT))
 
 
 class _Channel(type(BY_ID["telegram"])):

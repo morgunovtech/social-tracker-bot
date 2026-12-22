@@ -28,4 +28,10 @@ def _english() -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
 
 register("en", _english)
 
-__all__ = ["LANGUAGES", "language", "plural", "set_language", "t"]
+
+def english(key: str) -> str:
+    """The English of a line, whatever language the bot speaks now."""
+    return _english()[0].get(key, key)
+
+
+__all__ = ["LANGUAGES", "english", "language", "plural", "set_language", "t"]

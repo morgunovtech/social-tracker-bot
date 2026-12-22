@@ -36,7 +36,7 @@ def test_an_orange_alert_has_a_short_form_and_a_red_one_has_none():
 async def test_a_short_alert_goes_with_details_last_and_the_tap_grows_it(bot, config, db, make_update, make_context):
     assert await notifier.send(bot, config, db, ORANGE, Priority.NORMAL, actions=("security",), monitor="mail")
     assert bot.messages[-1] == ORANGE.short
-    assert labels(bot.markups[-1])[-1] == "ℹ️ Подробнее"                # what to do comes first
+    assert labels(bot.markups[-1])[-2:] == ["ℹ️ Подробнее", "🏠 Главная"]   # what to do comes first
     data = _more(bot.markups[-1])
     update = make_update(callback=data)
     update.callback_query.message = Message(1, datetime.now(UTC), Chat(1, "private"), text=ORANGE.short,
@@ -97,12 +97,12 @@ async def test_the_short_form_and_the_button_speak_english(bot, config, db):
     i18n.set_language("en")
     orange = humanize.alert("🟠 YouTube: new sign-in", "profile_change", "x")
     assert await notifier.send(bot, config, db, orange, Priority.NORMAL, actions=("security",))
-    assert "What to do:" in bot.messages[-1] and labels(bot.markups[-1])[-1] == "ℹ️ Details"
+    assert "What to do:" in bot.messages[-1] and labels(bot.markups[-1])[-2:] == ["ℹ️ Details", "🏠 Home"]
 
 
 def test_the_button_fits_telegram():
     assert len(f"more:{10**9}:{notifier.details_tag('x')}".encode()) <= 64
-    assert actions_markup(()) is None
+    assert [b.callback_data for row in actions_markup(()).inline_keyboard for b in row] == ["open:home"]
 
 
 async def test_the_whole_of_short_alerts_stays_out_of_the_backup(db, tmp_path):

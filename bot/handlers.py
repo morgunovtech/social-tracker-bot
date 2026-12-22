@@ -14,9 +14,20 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 from botkit.text import esc
-from telegram import ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
+from telegram import (
+    BotCommand,
+    BotCommandScopeChat,
+    BotCommandScopeDefault,
+    ForceReply,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    MenuButtonCommands,
+    Message,
+    ReplyKeyboardRemove,
+    Update,
+)
 from telegram.constants import ChatMemberStatus, ChatType, MessageOriginType, ParseMode
-from telegram.error import BadRequest, Conflict, NetworkError, TelegramError
+from telegram.error import BadRequest, Conflict, Forbidden, NetworkError, TelegramError
 from telegram.ext import (
     ApplicationHandlerStop,
     CallbackQueryHandler,
@@ -47,7 +58,7 @@ from bot import (
 from bot import callbacks as cb
 from bot.config import DEFAULT_TZ, DOW_ORDER, Config, normalize_dow, normalize_tz
 from bot.db import DETAILS_MAX, HELD_KEEP_DAYS, Database, utcnow
-from bot.i18n import LANGUAGES, set_language, t
+from bot.i18n import LANGUAGES, english, set_language, t
 from bot.monitors import NO_PREVIEW, channel, comments, leaks, replies
 from bot.monitors import github as github_news
 from bot.platforms import BY_ID, PLATFORM_IDS, github
@@ -123,17 +134,15 @@ ALLOWED_UPDATES = (
 
 
 class _ReplyButton(filters.MessageFilter):
-    """A button of the persistent reply keyboard, by its text: the current
-    label and its translation — a user who switched BOT_LANG still has the
-    other keyboard on screen. The set is built per message, after the
-    language is set."""
+    """A button of the row that sat under the input field until 1.40.0, by
+    its text: a phone may still show it, in either language — whatever the bot speaks now."""
 
     def __init__(self, name: str, key: str):
         super().__init__(name=name)
         self._key = key
 
     def texts(self) -> set[str]:
-        return {self._key, t(self._key)}
+        return {self._key, english(self._key)}
 
     @property
     def pattern(self) -> re.Pattern[str]:
@@ -148,9 +157,11 @@ _HOME_BUTTON = _ReplyButton("home_button", ui.HOME_BUTTON_TEXT)
 _ABOUT_BUTTON = _ReplyButton("about_button", ui.ABOUT_BUTTON_TEXT)
 _OLD_BUTTONS = [_ReplyButton(f"old_button_{i}", text) for i, text in enumerate(ui.OLD_REPLY_TEXTS)]
 _REPLY_BUTTONS = _HOME_BUTTON | _ABOUT_BUTTON | _OLD_BUTTONS[0] | _OLD_BUTTONS[1]
+# The lines of Telegram's ☰ menu: «🏠 Главная» and «📖 Как я работаю».
+MENU_COMMANDS = ("menu", "how")
 # The answer to anything the bot does not understand, and to a stale button.
-NOT_UNDERSTOOD = "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."
-STALE_BUTTON = "Кнопка устарела — вот главная. Она всегда под полем ввода: «🏠 Главная»"
+NOT_UNDERSTOOD = "Не понял. Всё — кнопками на главном экране."
+STALE_BUTTON = "Кнопка устарела — вот главная. Она всегда в меню ☰ слева от поля ввода."
 
 
 def _deps(context: ContextTypes.DEFAULT_TYPE) -> tuple[Config, Database]:
@@ -216,24 +227,92 @@ def _is_admin(update: Update, config: Config) -> bool:
     return user is not None and config.admin_chat_id is not None and user.id == config.admin_chat_id
 
 
-# The reply keyboard the owner has on screen: bumped when its buttons change,
-# so the new one is brought by one note after the update (Telegram replaces a
-# keyboard only with a message).
+# Set by versions before 1.40.0: the chat still has a row of buttons under the
+# input field, and only a message can take it away.
 KEYBOARD_SETTING = "reply_keyboard"
-KEYBOARD_VERSION = "3"   # 1.35.0: 🏠 Главная · 📖 Как я работаю (1.5.0: and «📖 Что я умею» · «❓ Значки»)
+KEYBOARD_GONE = ("Кнопок под полем ввода больше нет: всё — на главном экране. Открыть его можно из ☰ Меню слева от "
+                 "поля ввода или кнопкой «🏠 Главная» под моими сообщениями.")
 
 
-async def show_keyboard_once(bot, config: Config, db: Database) -> bool:
-    """At startup: bring the current keyboard to an owner who still has an
-    older one, once. Nothing before the first /start — it brings the keyboard."""
-    if config.admin_chat_id is None or await db.get_setting(KEYBOARD_SETTING) == KEYBOARD_VERSION:
+async def take_keyboard_away(bot, config: Config, db: Database) -> bool:
+    """At startup, once: the old row goes, with one quiet note."""
+    if config.admin_chat_id is None or not await db.get_setting(KEYBOARD_SETTING):
         return False
-    await notifier.send_keyboard(
-        bot, config, db,
-        t("Под полем ввода теперь две кнопки: 🏠 Главная и 📖 Как я работаю — в нём и что звонит, и значки."),
-        ui.persistent_keyboard(),
-    )
-    await db.set_setting(KEYBOARD_SETTING, KEYBOARD_VERSION)
+    await notifier.remove_keyboard(bot, config, t(KEYBOARD_GONE))
+    await db.set_setting(KEYBOARD_SETTING, "")
+    return True
+
+
+# The chats that have the ☰ menu, comma-separated: the owner's, and a former
+# owner's until Telegram has taken it away.
+MENU_SETTING = "menu_chat_id"
+# «<owner>:<language>» of the menu that is out with nothing left to clear.
+MENU_DONE_SETTING = "menu_done"
+
+
+def _menu_wanted(config: Config) -> str:
+    return f"{config.admin_chat_id}:{config.lang}"
+
+
+async def menu_due(config: Config, db: Database) -> bool:
+    """Something of the ☰ menu or of the old row did not get through."""
+    return config.admin_chat_id is not None and (
+        await db.get_setting(MENU_DONE_SETTING) != _menu_wanted(config) or bool(await db.get_setting(KEYBOARD_SETTING)))
+
+
+async def _clear_menu(bot, scope) -> bool:
+    """False: Telegram did not answer — to be tried again."""
+    try:
+        await bot.delete_my_commands(scope=scope)
+    except (BadRequest, Forbidden):     # no such chat any more: nothing to clear
+        return True
+    except TelegramError as e:          # an old list left behind must not cost the owner the new one
+        logger.warning("Could not clear an old ☰ menu: %s", type(e).__name__)
+        return False
+    return True
+
+
+async def publish_menu(bot, config: Config, db: Database) -> None:
+    """Telegram's ☰ menu, in the owner's chat alone — a stranger who finds the
+    bot is offered nothing, nor is a former owner. Sent again when the
+    language changes."""
+    await db.set_setting(MENU_DONE_SETTING, "")
+    owner = str(config.admin_chat_id)
+    former = [c for c in (await db.get_setting(MENU_SETTING) or "").split(",") if c and c != owner]
+    cleared = await _clear_menu(bot, BotCommandScopeDefault())
+    left = [c for c in former if not await _clear_menu(bot, BotCommandScopeChat(int(c)))]
+    if config.admin_chat_id is None:
+        await db.set_setting(MENU_SETTING, ",".join(left))
+        return
+    await db.set_setting(MENU_SETTING, ",".join([owner, *left]))
+    await bot.set_my_commands(
+        [BotCommand("menu", t(ui.HOME_BUTTON_TEXT)), BotCommand("how", t(ui.ABOUT_BUTTON_TEXT))],
+        scope=BotCommandScopeChat(config.admin_chat_id))
+    await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+    if cleared and not left:
+        await db.set_setting(MENU_DONE_SETTING, _menu_wanted(config))
+
+
+async def try_publish_menu(bot, config: Config, db: Database) -> bool:
+    """The ☰ menu is a convenience: Telegram refusing it must not break a tap."""
+    try:
+        await publish_menu(bot, config, db)
+    except TelegramError as e:
+        logger.warning("Could not publish the ☰ menu: %s", type(e).__name__)
+        return False
+    return True
+
+
+async def move_to_menu(bot, config: Config, db: Database) -> bool:
+    """At startup, and while menu_due(): the ☰ menu, and only then the old row of buttons goes —
+    its note sends the owner to that menu. False: to be tried again."""
+    if not await try_publish_menu(bot, config, db):
+        return False
+    try:
+        await take_keyboard_away(bot, config, db)
+    except TelegramError as e:
+        logger.warning("Could not take the old buttons away: %s", type(e).__name__)
+        return False
     return True
 
 
@@ -593,12 +672,11 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_admin(update, config):
         await update.message.reply_text(t("Это личный бот: он отвечает только своему владельцу."))
         return
-    # Two messages: a message carries either the persistent keyboard or inline buttons.
+    await try_publish_menu(context.bot, config, db)
     # A bot without a network says where to start and opens 🔌 Подключения
     # instead of an empty report — also when ADMIN_CHAT_ID made the claim needless.
     fresh = not platforms.enabled(config)
-    await update.message.reply_text(ui.welcome(claimed, fresh), reply_markup=ui.persistent_keyboard())
-    await db.set_setting(KEYBOARD_SETTING, KEYBOARD_VERSION)
+    await update.message.reply_text(ui.welcome(claimed, fresh))
     if adopted:
         await _reply(update, ui.language_note())
     if fresh:
@@ -623,10 +701,18 @@ async def _unmute(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 @_admin_only
 async def _reply_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """One of the buttons at the bottom of the chat, the old ones included."""
+    """A button of the row that is gone: it answers as before, and goes."""
     text = update.message.text or ""
+    await update.message.reply_text(t(KEYBOARD_GONE), reply_markup=ReplyKeyboardRemove())
     screen_id = cb.HOME if text in _HOME_BUTTON.texts() else cb.ABOUT
     await _reply_screen(update, context, screen_id)
+
+
+@_admin_only
+async def cmd_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/menu and /how — the two lines of the ☰ menu."""
+    how = (update.message.text or "").lower().startswith("/how")
+    await _reply_screen(update, context, cb.ABOUT if how else cb.HOME)
 
 
 async def _store_cookie(update: Update, context: ContextTypes.DEFAULT_TYPE, cookie: str) -> None:
@@ -958,10 +1044,16 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     )
 
 
+async def _not_understood(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The hint, and the home screen it speaks of."""
+    await update.message.reply_text(t(NOT_UNDERSTOOD))
+    await _reply_screen(update, context, cb.HOME)
+
+
 @_admin_only
 async def on_unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Only /start and /restore are commands; the rest is buttons."""
-    await update.message.reply_text(t(NOT_UNDERSTOOD), reply_markup=ui.persistent_keyboard())
+    """Anything but /start, /restore and the two lines of the ☰ menu."""
+    await _not_understood(update, context)
 
 
 @_admin_only
@@ -974,8 +1066,7 @@ async def on_unknown_text(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     if update.message.text is None:     # a photo or a file without a link: nothing to say, as before
         return
-    # The persistent keyboard again: the user may have hidden or lost it.
-    await update.message.reply_text(t(NOT_UNDERSTOOD), reply_markup=ui.persistent_keyboard())
+    await _not_understood(update, context)
 
 
 # ---------------------------------------------------------------------------
@@ -1237,14 +1328,9 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
         if value == config.lang:                 # the language it already speaks: nothing to change
             screen = ui.language_screen(config)
         else:
-            # The three buttons under the input field keep their old words
-            # until a message brings new ones.
             await _switch_language(config, db, value)
+            await try_publish_menu(context.bot, config, db)     # its two lines speak the new language too
             await press.answer(t("Сохранено"))
-            await context.bot.send_message(
-                chat_id=config.admin_chat_id,
-                text=t("Язык: {lang}. Кнопки под полем ввода обновил.").format(lang=t(ui.LANG_NAMES[config.lang])),
-                reply_markup=ui.persistent_keyboard())
             screen = await ui.settings(db, config)
     elif action == "when" and len(args) == 1:
         screen = await ui.when_to_write(db, config)
@@ -1784,8 +1870,14 @@ async def li_conv_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 async def li_conv_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """A reply-keyboard button pressed mid-conversation — abandon the input and do what it says."""
+    """An old reply button pressed mid-conversation — abandon the input and do what it says."""
     await _reply_button(update, context)
+    return ConversationHandler.END
+
+
+async def li_conv_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """/menu or /how mid-conversation: the same."""
+    await cmd_menu(update, context)
     return ConversationHandler.END
 
 
@@ -2231,7 +2323,7 @@ def register_handlers(app, config: Config, db: Database) -> None:
                 CallbackQueryHandler(li_conv_cancel, pattern=f"^{re.escape(cb.LI_CANCEL)}$"),
             ],
         },
-        fallbacks=[CallbackQueryHandler(li_conv_other_button)],
+        fallbacks=[CommandHandler(MENU_COMMANDS, li_conv_command), CallbackQueryHandler(li_conv_other_button)],
         conversation_timeout=LI_CONV_TIMEOUT,
         allow_reentry=True,
     )
@@ -2247,7 +2339,7 @@ def register_handlers(app, config: Config, db: Database) -> None:
                 CallbackQueryHandler(input_conv_cancel, pattern=f"^{re.escape(cb.INPUT_CANCEL)}$"),
             ],
         },
-        fallbacks=[CallbackQueryHandler(li_conv_other_button)],
+        fallbacks=[CommandHandler(MENU_COMMANDS, li_conv_command), CallbackQueryHandler(li_conv_other_button)],
         conversation_timeout=LI_CONV_TIMEOUT,
         allow_reentry=True,
     )
@@ -2256,6 +2348,7 @@ def register_handlers(app, config: Config, db: Database) -> None:
     app.add_handler(input_conv)
 
     app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler(MENU_COMMANDS, cmd_menu))
     app.add_handler(CommandHandler("restore", cmd_restore))
     # A file sent with the caption /restore: CommandHandler only reads message text.
     app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/restore\b"), cmd_restore))

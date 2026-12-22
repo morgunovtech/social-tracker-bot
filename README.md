@@ -59,7 +59,7 @@ The bot is built to take things off your mind, not to add another feed.
 - **Only what can't wait rings.** The icons are the same everywhere: 🔴 act now — it rings, even at night; 🟠 act, but not today — silent; ⚠️ couldn't check — it tries again by itself.
 - **Quiet hours and mute.** What arrives at night or during a mute waits and comes as one digest of headlines; only 🔴 gets through.
 - **The home screen starts with what needs you**, at most three lines; when nothing does, it says «✅ Everything is fine».
-- **Everything is a button.** Two buttons under the input field, no command list to learn. The bot never posts, deletes or bans anything without your tap.
+- **Everything is a button.** The home screen is in the ☰ menu and under the bot's messages, no commands to learn. The bot never posts, deletes or bans anything without your tap.
 
 ## Privacy
 

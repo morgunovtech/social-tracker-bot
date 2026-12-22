@@ -10,6 +10,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from conftest import COOKIE, STRANGER_ID, actions, buttons, press
+from telegram.error import Forbidden, TelegramError
 from telegram.ext import ConversationHandler
 
 from bot import backup_link, handlers, main, monitors, notifier, scheduler, ui
@@ -35,13 +36,16 @@ async def test_action_rows_follow_the_priority(bot, config, db):
     await send(bot, config, db, "🟠 x", Priority.NORMAL, actions=(cb.SECURITY,), monitor="profile")
     assert buttons(bot.markups[0]) == {
         "open:sec": "🛡 Безопасность", "mute:8h": "🔕 Помолчать 8 ч", "mod:profile:off": "⚙️ Не присылать такие",
+        "open:home": "🏠 Главная",
     }
     await send(bot, config, db, "🔴 x", Priority.CRITICAL, actions=(cb.SECURITY,), monitor="profile")
-    assert buttons(bot.markups[1]) == {"open:sec": "🛡 Безопасность", "mute:8h": "🔕 Помолчать 8 ч"}   # no switch-off for a 🔴
+    # No switch-off for a 🔴.
+    assert buttons(bot.markups[1]) == {"open:sec": "🛡 Безопасность", "mute:8h": "🔕 Помолчать 8 ч", "open:home": "🏠 Главная"}
     await send(bot, config, db, "📊 report", Priority.DIGEST, actions=(cb.DYNAMICS, cb.CHANNEL))
-    assert buttons(bot.markups[2]) == {"open:dyn": "📈 За 30 дней", "open:ch": "📣 Канал"}            # nothing to mute
+    # Nothing to mute.
+    assert buttons(bot.markups[2]) == {"open:dyn": "📈 За 30 дней", "open:ch": "📣 Канал", "open:home": "🏠 Главная"}
     await send(bot, config, db, "plain")
-    assert buttons(bot.markups[3]) == {"mute:8h": "🔕 Помолчать 8 ч"}
+    assert buttons(bot.markups[3]) == {"mute:8h": "🔕 Помолчать 8 ч", "open:home": "🏠 Главная"}
 
 
 async def test_the_digest_gets_one_row_for_all_its_items(bot, config, db):
@@ -53,7 +57,8 @@ async def test_the_digest_gets_one_row_for_all_its_items(bot, config, db):
     assert await flush_queue(bot, config, db) == 3
     (digest,) = bot.messages
     assert "1. " in digest and "3. " in digest                              # still one message
-    shared = bot.markups[0].inline_keyboard[-1]
+    *_, shared, home = bot.markups[0].inline_keyboard
+    assert [b.callback_data for b in home] == ["open:home"]
     assert {b.callback_data: b.text for b in shared} == {
         "open:sec": "🛡 Безопасность", "open:dyn": "📈 За 30 дней", "mute:8h": "🔕 Помолчать 8 ч",
     }
@@ -73,6 +78,7 @@ async def test_info_n_under_a_digest_sends_the_item_below_it(make_update, make_c
     assert bot.messages[-1].startswith("🕒 ") and bot.messages[-1].endswith(full)
     assert buttons(bot.markups[-1]) == {
         "open:dyn": "📈 За 30 дней", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
+        "open:home": "🏠 Главная",
     }
     sent = len(bot.messages)
     query = await press(make_update, make_context, "dg:999")
@@ -89,7 +95,8 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, scheduler.AsyncIOScheduler(timezone=scheduler.UTC))
     # The report names the problems; «🩺 Проверки» shows the green ones too.
-    assert buttons(bot.markups[0]) == {"open:st": "🩺 Проверки", "open:dyn": "📈 За 30 дней", "open:sec": "🛡 Безопасность"}
+    assert buttons(bot.markups[0]) == {"open:st": "🩺 Проверки", "open:dyn": "📈 За 30 дней", "open:sec": "🛡 Безопасность",
+                                       "open:home": "🏠 Главная"}
 
     bot.messages.clear()
     bot.markups.clear()
@@ -98,6 +105,7 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     assert "ℹ️ Подробнее" in buttons(bot.markups[0]).values()                     # the 🟠 is short
     assert actions(bot.markups[0]) == {
         "open:dyn": "📈 За 30 дней", "mute:8h": "🔕 Помолчать 8 ч", "mod:followers:off": "⚙️ Не присылать такие",
+        "open:home": "🏠 Главная",
     }
     mixed = CollectOutcome(drops={"youtube": (100, 50)}, errors={"linkedin_cookie_expired": True})
     await send_alerts(bot, config, db, mixed)
@@ -105,6 +113,7 @@ async def test_the_report_and_the_alerts_carry_their_rows(bot, config, db, inser
     assert len(bot.messages) == 3 and bot.messages[1].startswith("🟠 LinkedIn cookie истёк")
     assert actions(bot.markups[1]) == {
         "open:conn": "🔌 Подключения", "mute:8h": "🔕 Помолчать 8 ч", "mod:collection:off": "⚙️ Не присылать такие",
+        "open:home": "🏠 Главная",
     }
     assert "mod:followers:off" in buttons(bot.markups[2])
 
@@ -173,27 +182,27 @@ async def test_the_error_notice_carries_a_way_home(make_context, bot):
     assert buttons(bot.markups[0]) == {"open:home": "🏠 Главная"}
 
 
-# --- the reply keyboard ---------------------------------------------------------
+# --- the ☰ menu and the old row of buttons ---------------------------------------------------------
 
-async def test_the_two_reply_buttons_act_and_the_old_ones_still_answer(make_update, make_context, db):
-    assert [b.text for row in ui.persistent_keyboard().keyboard for b in row] == ["🏠 Главная", "📖 Как я работаю"]
-
+async def test_the_buttons_of_the_old_row_answer_and_take_it_away(make_update, make_context, db):
     update = make_update(text="🏠 Главная")
     await handlers._reply_button(update, make_context())
-    assert update.message.replies[0].startswith("<b>📊")
-    assert {"now", "mute", "set"} <= set(buttons(update.message.markups[0]))       # refresh and silence: one tap
+    assert update.message.replies[0].startswith("Кнопок под полем ввода больше нет")     # and the row goes
+    assert update.message.markups[0].remove_keyboard
+    assert update.message.replies[1].startswith("<b>📊")
+    assert {"now", "mute", "set"} <= set(buttons(update.message.markups[1]))       # refresh and silence: one tap
 
     update = make_update(text="📖 Как я работаю")
     await handlers._reply_button(update, make_context())
-    text = update.message.replies[0]
-    assert text.startswith("<b>📖 Как я работаю</b>") and buttons(update.message.markups[0]) == {"home": "🏠 Главная"}
+    text = update.message.replies[1]
+    assert text.startswith("<b>📖 Как я работаю</b>") and buttons(update.message.markups[1]) == {"home": "🏠 Главная"}
     assert "/" not in text.replace("</b>", "")                                 # no commands: all by button
     assert "🔴 звонит сразу" in text and "🔴 нужно действие сейчас" in text and "🎯 — сеть перешагнула" in text
 
     for old in ("📖 Что я умею", "❓ Значки"):                                  # the keyboard of 1.5.0–1.34.0
         update = make_update(text=old)
         await handlers._reply_button(update, make_context())
-        assert update.message.replies[0].startswith("<b>📖 Как я работаю</b>")
+        assert update.message.replies[1].startswith("<b>📖 Как я работаю</b>")
 
 
 # --- the home screen ------------------------------------------------------------
@@ -243,19 +252,91 @@ async def test_connections_screen_states(config, db):
     assert {"li:cookie", "li:enter", "conn"} <= set(buttons((await ui.linkedin(db, config)).keyboard))
 
 
-async def test_no_command_list_and_the_new_keyboard_is_brought_once(bot, config, db, monkeypatch):
+async def test_two_doors_in_the_menu_and_the_old_row_goes_once(bot, config, db, monkeypatch):
     async def nothing(*args, **kwargs):
         return None
 
     monkeypatch.setattr(main, "report_startup_changes", nothing)
+    await db.set_setting(handlers.KEYBOARD_SETTING, "3")                         # as 1.35.0–1.39.1 left it
     app = SimpleNamespace(bot=bot, bot_data={"config": config, "db": db})
     await main._post_init(app)
     app.bot_data["scheduler"].shutdown(wait=False)
-    assert bot.calls == ["delete_my_commands", "set_chat_menu_button"]           # no ☰ list (§2)
-    assert len(bot.messages) == 1 and bot.messages[0].startswith("Под полем ввода теперь две кнопки")
-    assert [b.text for row in bot.markups[0].keyboard for b in row] == ["🏠 Главная", "📖 Как я работаю"]
-    assert bot.silent == [True]
-    assert not await handlers.show_keyboard_once(bot, config, db)                # once
+    assert bot.calls == ["delete_my_commands", "set_my_commands", "set_chat_menu_button"]
+    # In the owner's chat alone (BOT_PRINCIPLES §2).
+    assert bot.commands == ([("menu", "🏠 Главная"), ("how", "📖 Как я работаю")], config.admin_chat_id)
+    assert len(bot.messages) == 1 and bot.messages[0].startswith("Кнопок под полем ввода больше нет")
+    assert bot.markups[0].remove_keyboard and bot.silent == [True]
+    assert not await handlers.take_keyboard_away(bot, config, db)                # once
+
+
+async def test_the_old_row_stays_until_telegram_has_taken_the_menu(bot, config, db, monkeypatch):
+    await db.set_setting(handlers.KEYBOARD_SETTING, "3")
+
+    async def refused(*args, **kwargs):
+        raise TelegramError("timed out")
+    real = bot.set_my_commands
+    monkeypatch.setattr(bot, "set_my_commands", refused)
+    assert not await handlers.move_to_menu(bot, config, db) and bot.messages == []
+    monkeypatch.setattr(bot, "set_my_commands", real)
+    monkeypatch.setattr(bot, "delete_my_commands", refused)                     # an old list left: not the owner's loss
+    assert await handlers.move_to_menu(bot, config, db) and len(bot.messages) == 1
+
+
+async def test_a_former_owner_loses_the_menu(bot, config, db, monkeypatch):
+    cleared = []
+
+    async def delete(scope=None, **kwargs):
+        cleared.append(getattr(scope, "chat_id", None))
+    monkeypatch.setattr(bot, "delete_my_commands", delete)
+    await db.set_setting(handlers.MENU_SETTING, "777")
+    await handlers.publish_menu(bot, config, db)
+    await handlers.publish_menu(bot, config, db)
+    assert cleared == [None, 777, None]
+
+
+async def test_what_telegram_did_not_take_is_due(bot, config, db, monkeypatch):
+    async def refused(*args, **kwargs):
+        raise TelegramError("timed out")
+
+    async def gone(*args, **kwargs):
+        raise Forbidden("bot was blocked")
+    await handlers.move_to_menu(bot, config, db)
+    assert not await handlers.menu_due(config, db)
+    config.set_lang("en")                                                        # the lines are in the old language
+    assert await handlers.menu_due(config, db)
+    config.set_lang("ru")
+    await db.set_setting(handlers.MENU_SETTING, "777")                           # a former owner's menu waits its turn
+    monkeypatch.setattr(bot, "delete_my_commands", refused)
+    await handlers.move_to_menu(bot, config, db)
+    assert bot.commands[1] == config.admin_chat_id and await handlers.menu_due(config, db)
+    assert await db.get_setting(handlers.MENU_SETTING) == f"{config.admin_chat_id},777"
+    monkeypatch.setattr(bot, "delete_my_commands", gone)                         # a refusal for good is the end of it
+    await handlers.move_to_menu(bot, config, db)
+    assert not await handlers.menu_due(config, db)
+    assert await db.get_setting(handlers.MENU_SETTING) == str(config.admin_chat_id)
+
+
+async def test_the_menu_waits_for_an_owner(bot, config, db):
+    config.set_owner(None)
+    await handlers.move_to_menu(bot, config, db)
+    assert not await handlers.menu_due(config, db)
+    config.set_owner(5)
+    assert await handlers.menu_due(config, db)
+
+
+def test_an_old_button_is_known_in_both_languages():
+    assert handlers._ABOUT_BUTTON.texts() == {"📖 Как я работаю", "📖 How I work"}
+
+
+async def test_a_bot_that_never_had_the_row_says_nothing(bot, config, db):
+    assert not await handlers.take_keyboard_away(bot, config, db) and bot.messages == []
+
+
+async def test_the_menu_lines_open_the_two_screens(make_update, make_context, db):
+    for text, head in (("/menu", "<b>📊"), ("/how", "<b>📖 Как я работаю</b>"), ("/HOW", "<b>📖 Как я работаю</b>")):
+        update = make_update(text=text)
+        await handlers.cmd_menu(update, make_context())
+        assert len(update.message.replies) == 1 and update.message.replies[0].startswith(head)
 
 
 async def test_mute_picker_on_home(make_update, make_context, db):
