@@ -2,6 +2,15 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.42.0 — 2026-12-22
+
+### Added
+- **Sexualization of children can be removed at once, without asking.** New buttons on 🛡 Check for dangerous ones: «don't delete» (the default), «from 90%», «from 80%». Switched on, the bot deletes such a comment, bans its author and only then sends the ringing card, with «✅ Right» and «↩️ Wrong, unban». Everything else still waits for your tap, and so does a message the model declined to judge. The bot needs the rights to delete messages and ban members; if something could not be done, the card says what.
+- **What a report to Telegram needs, on the card.** Bots cannot report a message to Telegram, so the card for such a comment names Telegram's address, stopCA@telegram.org, the author's id, the link to the message and, for a sticker, its set.
+
+### Fixed
+- **Without the right to delete, 🗑 no longer says «Deleted».** Telegram's «message can't be deleted» was taken for «already gone»; now the bot asks for the right. 🔨 says so too when the author is banned but the message stayed, and keeps 🗑.
+
 ## 1.41.0 — 2026-12-22
 
 ### Fixed

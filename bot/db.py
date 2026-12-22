@@ -119,7 +119,7 @@ PENDING_MAX = 100
 # (bot/monitors/comments.py): one row per message, the text excerpt kept only
 # when the message was flagged. action is what the owner did from the card
 # (deleted, banned, unbanned), label what they said about the verdict
-# (confirmed, false_positive) — the numbers the accuracy table is made of.
+# (confirmed, false_positive), auto that the bot removed it without asking — the numbers the accuracy table is made of.
 _CREATE_COMMENTS = """
 CREATE TABLE IF NOT EXISTS comment_reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS comment_reviews (
     reviewed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     acted_at TIMESTAMP,
     edited_at TIMESTAMP,
+    auto INTEGER NOT NULL DEFAULT 0,
     UNIQUE (chat_id, message_id)
 );
 """
@@ -482,6 +483,8 @@ class Database:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN edited_at TIMESTAMP")
             if "sender_chat_id" not in reviews:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN sender_chat_id INTEGER")
+            if "auto" not in reviews:
+                await db.execute("ALTER TABLE comment_reviews ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
             await db.execute(_CREATE_CHANNEL_EVENTS)
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
@@ -963,21 +966,22 @@ class Database:
 
     async def add_review(
         self, chat_id: int, message_id: int, user_id: int | None, user_name: str, text: str, media: str,
-        link: str, category: str, confidence: int, reason: str, sender_chat_id: int | None = None,
+        link: str, category: str, confidence: int, reason: str, sender_chat_id: int | None = None, auto: bool = False,
     ) -> int | None:
         """Record a classified comment; None when this message is already recorded
         (Telegram re-delivered the update). sender_chat_id: the channel the
-        comment was written as, instead of a user_id."""
+        comment was written as, instead of a user_id. auto: the bot is about to
+        remove it by itself."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 INSERT OR IGNORE INTO comment_reviews
                     (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
-                     confidence, reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     confidence, reason, auto)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
-                 confidence, reason),
+                 confidence, reason, int(auto)),
             )
             await db.commit()
             return cursor.lastrowid if cursor.rowcount == 1 else None
@@ -992,7 +996,7 @@ class Database:
 
     async def rereview(
         self, review_id: int, user_name: str, text: str, media: str, category: str, confidence: int, reason: str,
-        edited_at: datetime | None = None, keep_waiting: bool = False,
+        edited_at: datetime | None = None, keep_waiting: bool = False, auto: bool = False,
     ) -> bool:
         """An edited comment classified again: the new verdict replaces the
         old one, and the owner's action and label on the old text go with it —
@@ -1000,17 +1004,17 @@ class Database:
         edit counts toward the daily limit. edited_at is Telegram's time of the
         edit (now when unknown): the same edit delivered again is told by it.
         keep_waiting: a card about something worse the owner has not decided on
-        stays as it is, and the answer is False."""
+        stays as it is, and the answer is False; so does one the bot has removed by itself."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                    reason = ?, action = '', label = '', acted_at = NULL,
+                    reason = ?, action = '', label = '', auto = ?, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
-                WHERE id = ? AND (NOT ? OR category IN ('ok', 'unsure') OR action != '' OR label != '')
+                WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure') OR action != '' OR label != '')
                 """,
-                (user_name, text, media, category, confidence, reason, utc_stamp(edited_at or utcnow()), review_id,
-                 keep_waiting),
+                (user_name, text, media, category, confidence, reason, int(auto), utc_stamp(edited_at or utcnow()),
+                 review_id, keep_waiting),
             )
             await db.commit()
             return cursor.rowcount == 1
@@ -1023,8 +1027,10 @@ class Database:
             (utc_stamp(edited_at or utcnow()), review_id),
         )
 
-    async def update_review(self, review_id: int, *, action: str | None = None, label: str | None = None) -> None:
-        """What the owner did with a card: the action, the label, or both."""
+    async def update_review(
+        self, review_id: int, *, action: str | None = None, label: str | None = None, auto: bool | None = None,
+    ) -> None:
+        """What the owner did with a card: the action, the label, or both. auto: whether the bot did it by itself."""
         sets, params = [], []
         if action is not None:
             sets += ["action = ?", "acted_at = CURRENT_TIMESTAMP"]
@@ -1032,6 +1038,9 @@ class Database:
         if label is not None:
             sets.append("label = ?")
             params.append(label)
+        if auto is not None:
+            sets.append("auto = ?")
+            params.append(int(auto))
         if not sets:
             return
         await self._run(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))

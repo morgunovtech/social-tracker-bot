@@ -162,6 +162,13 @@ STRINGS: dict[str, str] = {
     "📎 файл": "📎 file",
     "🗑 Удалено": "🗑 Deleted",
     "🔨 Удалено, автор забанен": "🔨 Deleted, author banned",
+    "🔨 Автор забанен, сообщение осталось": "🔨 Author banned, the message is still there",
+    "Автор забанен, сообщение осталось. {reason}": "Author banned, the message is still there. {reason}",
+    "❌ Ошибка": "❌ Wrong",
+    "Telegram не отдал список админов группы — вдруг автор один из них.": (
+        "Telegram did not give the list of the group's admins — the author may be one of them."),
+    "Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные.": (
+        "Banned the author at once, without asking: switched on at 🛡 Check for dangerous ones."),
     "↩️ Бан снят, сообщение удалено": "↩️ Ban lifted, the message stays deleted",
     "🗑 Удалить": "🗑 Delete",
     "🔨 Удалить и забанить": "🔨 Delete and ban",
@@ -184,6 +191,16 @@ STRINGS: dict[str, str] = {
     ),
     "Похоже на обычный комментарий, но уверенности мало. Удалить или забанить можно кнопкой.": (
         "Looks like an ordinary comment, but the model is not sure. Delete or ban with a button."
+    ),
+    "✅ Верно": "✅ Right",
+    "↩️ Ошибка, разбанить": "↩️ Wrong, unban",
+    "Отмечено: верно": "Marked: right",
+    "Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные.": (
+        "Removed at once, without asking: that is switched on at 🛡 Check for dangerous ones."
+    ),
+    "⚠️ Сам убрал не всё: {reason}": "⚠️ Could not remove everything myself: {reason}",
+    "Пожаловаться в Telegram бот не может. Напиши на {email}: id автора {author}, группа, ссылка на сообщение.": (
+        "A bot cannot report to Telegram. Write to {email}: the author's id {author}, the group, the link to the message."
     ),
     "✅ Отмечено: ложная тревога — учту в статистике": "✅ Marked: false alarm — counted in the statistics",
     "✅ Комментарии: проверка снова работает": "✅ Comments: the check works again",

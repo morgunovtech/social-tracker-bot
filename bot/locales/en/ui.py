@@ -188,11 +188,23 @@ STRINGS: dict[str, str] = {
         "Not connected — needed: {needs}. Then I will look at every comment in the discussion group "
         "and send a card with buttons for prohibited content."
     ),
-    "Режим: только сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
-    "приходит карточка, а удалить или забанить — кнопкой под ней. Сам я ничего не удаляю.": (
-        "Mode: report only. A model looks at every comment in the discussion group; prohibited content "
-        "becomes a card, and deleting or banning is a button under it. I delete nothing myself."
+    "Режим: сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
+    "приходит карточка, а удалить или забанить — кнопкой под ней.": (
+        "Mode: reporting. A model looks at every comment in the discussion group; prohibited content "
+        "becomes a card, and deleting or banning is a button under it."
     ),
+    "🧒 Сексуализация детей с уверенностью от {n}%: удаляю и баню автора сразу, без вопросов, и "
+    "присылаю карточку. Остальное сам не удаляю.": (
+        "🧒 Sexualization of minors at {n}% confidence or more: I delete it and ban the author at once, without asking, "
+        "and send a card. I delete nothing else myself."
+    ),
+    "🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление и бан сразу, "
+    "без вопросов, — кнопками ниже.": (
+        "🧒 I delete nothing myself. For sexualization of minors you can switch on deleting and banning at once, "
+        "without asking, with the buttons below."
+    ),
+    "🧒 от {n}%": "🧒 from {n}%",
+    "🧒 не удалять": "🧒 don't delete",
     "Группа: группа обсуждения канала {channel}, бот должен быть в ней админом с правом удалять "
     "сообщения и блокировать участников.": (
         "Group: the discussion group of {channel}; the bot must be its admin with the rights to delete "
@@ -688,8 +700,8 @@ STRINGS: dict[str, str] = {
         "<b>Comments and reputation</b>",
     "• 💬 Комментарии — те, что ждут твоего ответа: раз в день напоминаю о тех, что ждут дольше 8 ч, и по кнопке пишу черновики ответов.":
         "• 💬 Comments — the ones waiting for your reply: once a day I remind you of those waiting over 8 h, and on a button I draft the replies.",
-    "• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам ничего не удаляю.":
-        "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself.",
+    "• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам ничего не удаляю; сразу убирать сексуализацию детей можно включить.":
+        "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself; removing sexualization of minors at once can be switched on.",
     "• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали твои страницы.":
         "• 🔎 Reputation — how many times people searched for you on Google and Yandex, and how many times AI assistants opened your pages.",
     "• ⏱ Сторож скажет, если я остановлюсь. По воскресеньям — бэкап базы. После обновления — «🔄 Бот обновился».":

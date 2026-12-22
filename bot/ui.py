@@ -45,6 +45,7 @@ from bot.callbacks import (
     CHART,
     CLAUDE_KEY,
     COMMENTS,
+    COMMENTS_AUTO,
     COMMENTS_LIMIT,
     CONN_ADD,
     CONNECTIONS,
@@ -1179,9 +1180,21 @@ async def comments_screen(db: Database, config: Config) -> Screen:
     if configured:
         on = await monitors.is_switched_on(db, comments.MONITOR_ID)
         lines.append(
-            t("Режим: только сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
-              "приходит карточка, а удалить или забанить — кнопкой под ней. Сам я ничего не удаляю.")
+            t("Режим: сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
+              "приходит карточка, а удалить или забанить — кнопкой под ней.")
         )
+        auto = await comments.auto_threshold(db)
+        if auto:
+            lines.append(t("🧒 Сексуализация детей с уверенностью от {n}%: удаляю и баню автора сразу, без вопросов, и "
+                           "присылаю карточку. Остальное сам не удаляю.").format(n=auto))
+        else:
+            lines.append(t("🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление и бан сразу, "
+                           "без вопросов, — кнопками ниже."))
+        rows.append([
+            _button(_picked(choice == auto, t("🧒 от {n}%").format(n=choice) if choice else t("🧒 не удалять")),
+                    f"{COMMENTS_AUTO}:{choice}")
+            for choice in comments.AUTO_CHOICES
+        ])
         if config.comments_chat_id is None:
             lines.append(t("Группа: группа обсуждения канала {channel}, бот должен быть в ней админом с правом удалять "
                            "сообщения и блокировать участников.").format(channel=esc(config.telegram_channel_id)))
@@ -2090,7 +2103,7 @@ def how_screen() -> Screen:
         t("• 💬 Комментарии — те, что ждут твоего ответа: раз в день напоминаю о тех, что ждут дольше 8 ч, и по "
           "кнопке пишу черновики ответов."),
         t("• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам "
-          "ничего не удаляю."),
+          "ничего не удаляю; сразу убирать сексуализацию детей можно включить."),
         t("• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали "
           "твои страницы."),
         "",

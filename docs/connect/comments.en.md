@@ -2,7 +2,7 @@
 
 🇷🇺 [По-русски](comments.md) · [All connections](../SETUP.en.md#the-other-connections)
 
-Telegram blocks a whole discussion group for drug sales, pornography, sexualization of minors, extremism and fraud in its comments. The bot looks at every new comment with a Claude model and sends you a card for such content with the buttons 🗑 delete, 🔨 delete and ban, ✅ all fine. **It never deletes or bans anything by itself** — only when you tap.
+Telegram blocks a whole discussion group for drug sales, pornography, sexualization of minors, extremism and fraud in its comments. The bot looks at every new comment with a Claude model and sends you a card for such content with the buttons 🗑 delete, 🔨 delete and ban, ✅ all fine. **It never deletes or bans anything by itself** — only when you tap; one exception can be [switched on](#child-sexualization-remove-at-once).
 
 ## What it costs and what you need
 
@@ -23,6 +23,12 @@ When the model takes a comment for an ordinary one but is less than 70 % sure, t
 Comments of the group's admins and your own are never checked.
 
 🔨 deletes this comment and bans its author from the group. Their other messages stay: only the Telegram app can delete everything one member wrote at once, the bot cannot.
+
+## Child sexualization: remove at once
+
+By default such a comment is a card too. On «🛡 Check for dangerous ones» you can pick «🧒 from 90%» or «🧒 from 80%»: then the bot deletes the comment and bans its author at once, without asking, and sends a ringing card afterwards, with «✅ Right» and «↩️ Wrong, unban». A deleted message cannot be restored, so at 80 % more may be removed by mistake. When the model declined to judge a message, the bot leaves it to you.
+
+The bot cannot report to Telegram: bots have no such function. The card has what an email to stopCA@telegram.org needs: the author's id, the link to the message and, for a sticker, its set.
 
 ## What the bot sends and where
 
