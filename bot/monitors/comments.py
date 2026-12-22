@@ -493,7 +493,7 @@ async def record_and_report(
 ) -> int | None:
     """Store the verdict and send the card of a flagged comment. before — the
     stored review of an edited comment: a flagged edit replaces it and gets a
-    card of its own; an edit the model calls fine leaves a flagged card as it
+    card of its own; an edit the model calls fine, surely or not, leaves a flagged card as it
     was (the owner still decides on what was posted). edited — the comment
     was edited, whether or not it was looked at when it was posted.
 
@@ -506,7 +506,8 @@ async def record_and_report(
     stored_name = comment.user_name if verdict.flagged else ""
     if before is not None:
         review_id = before["id"]
-        if not verdict.flagged:
+        # An unsure ok never replaces a card about something worse: that would erase what was posted.
+        if not verdict.flagged or (verdict.category == UNSURE and before["category"] not in ("ok", UNSURE)):
             await db.touch_review(review_id, comment.edited_at)
             return None
         await db.rereview(review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,

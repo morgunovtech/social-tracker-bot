@@ -297,6 +297,36 @@ async def test_an_unsure_ok_is_a_quiet_card(group_bot, config, db, verdicts):
     assert "не уверен, посмотри сам — 1" in (await ui.comments_screen(db, config)).text
 
 
+async def test_an_unsure_edit_never_replaces_a_dangerous_card(group_bot, config, db, verdicts):
+    verdicts.queue += [dangerous(), Verdict(classifier.UNSURE, 60, "непонятно")]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("Есть мефф"))
+    edit = message("привет, пишите", edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, edit, edited=True) is None
+    stored = await db.get_review(1)
+    assert (stored["category"], stored["text"]) == ("drugs", "Есть мефф") and len(group_bot.messages) == 1
+
+
+async def test_an_unsure_edit_of_a_fine_comment_is_a_card(group_bot, config, db, verdicts):
+    verdicts.queue += [Verdict("ok", 95, ""), Verdict(classifier.UNSURE, 60, "непонятно")]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("Спасибо"))
+    edit = message("пишите в лс", edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, edit, edited=True) == 1
+    assert (await db.get_review(1))["category"] == classifier.UNSURE
+
+
+async def test_unsure_cards_stay_out_of_the_accuracy(group_bot, config, db, verdicts):
+    verdicts.queue += [dangerous(), Verdict(classifier.UNSURE, 60, "")]
+    watch = comments.Watch()
+    for i in (1, 2):
+        await comments.review(group_bot, config, db, watch, message("x", message_id=i))
+    await db.update_review(1, label="confirmed")
+    await db.update_review(2, label="false_positive")
+    text = (await ui.comments_screen(db, config)).text
+    assert "100% (1 из 1)" in text and "не уверен, посмотри сам — 1 · 0 · 1" in text
+
+
 async def test_the_daily_limit_stops_the_checks_and_is_said_once(group_bot, config, db, verdicts):
     limited = dataclasses.replace(config, comments_daily_limit=2)
     verdicts.queue += [Verdict("ok", 90, ""), Verdict("ok", 90, "")]

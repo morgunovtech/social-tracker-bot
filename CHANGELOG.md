@@ -5,7 +5,7 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 ## 1.41.0 — 2026-12-22
 
 ### Fixed
-- **A comment the model is not sure about is no longer dropped in silence.** «Fine, 60 % sure» used to count as fine, and nobody heard of it. Below 70 % the bot now sends a quiet card, «🟠 Comments: not sure, have a look yourself», with the usual buttons. These cards have their own line in the accuracy table on 🛡 Check for dangerous ones.
+- **A comment the model is not sure about is no longer dropped in silence.** «Fine, 60 % sure» used to count as fine, and nobody heard of it. Below 70 % the bot now sends a quiet card, «🟠 Comments: not sure, have a look yourself», with the usual buttons. These cards have their own line in the table on 🛡 Check for dangerous ones and do not count toward the accuracy.
 
 ### Changed
 - **The check knows the «free crypto material, write to me in private» bait.** Such a comment has no link and no price, because the scam starts in the private chat; one of these got past the check.

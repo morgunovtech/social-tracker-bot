@@ -1226,6 +1226,8 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                 icon = "🔴" if category in comments.classifier.DANGEROUS else "🟠"
                 label = esc(t(comments.LABELS.get(category, category)))
                 lines.append(f"{icon} {label} — {row['flagged']} · {row['confirmed'] or 0} · {row['false_positive'] or 0}")
+                if category == comments.classifier.UNSURE:
+                    continue   # the model said «ok, not sure»: neither mark says it was right or wrong
                 confirmed += row["confirmed"] or 0
                 false_positive += row["false_positive"] or 0
             judged = confirmed + false_positive
