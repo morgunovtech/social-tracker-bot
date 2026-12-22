@@ -14,12 +14,13 @@ import re
 
 # What such accounts sell, as it stands in the names met in the group's history of 2022–2026.
 _PROMO_NAME = re.compile(
-    r"продвин|продвиж|раскрут|накрут|\bклиент(?:ы|ов)\b|\bв топ\b|лидоген|\bsmm\b|\bсмм\b"
-    r"|трейд|крипт|форекс|заработ|пассивн\w* доход|казино|\bставк[иа]\b|\bvpn\b|\bвпн\b"
+    r"продвин(?:у|ем|уть)\b|продвиж|раскрут|накрут|\bклиент(?:ы|ов)\b|\bв топ\b|лидоген|\bsmm\b|\bсмм\b"
+    r"|\bтрейд(?:ер|инг)|\bкрипт(?!ограф|олог|он)|форекс|заработ|пассивн\w* доход|казино|\bставк[иа]\b|\bvpn\b|\bвпн\b"
     r"|интернет.магазин|\btrad(?:er|ing)\b|\bcrypto|\bforex\b|\bcasino\b|\bbetting\b|\bpromo(?:tion)?\b"
     r"|милф|интим|эскорт|18\+|\bescort\b|\bonlyfans\b",
     re.IGNORECASE,
 )
+_USERNAME = re.compile(r"\s*\(@\w+\)$")   # as comments._author adds it: a login is not what a reader sees as the name
 # The praise that fits under any post.
 _STOCK = re.compile(
     r"\b(?:здорово|круто|крут(?:ой|ая|ые)|классн\w+|отличн\w+|интересн\w+|супер|спасибо|благодар\w+|шикарн\w+"
@@ -34,5 +35,6 @@ def is_promo(name: str, text: str) -> bool:
     """A promotional name over a stock phrase. A comment without text is not judged."""
     text = " ".join(text.split())
     return bool(
-        0 < len(text) <= STOCK_MAX_CHARS and _PROMO_NAME.search(name) and _STOCK.search(text[:STOCK_START])
+        0 < len(text) <= STOCK_MAX_CHARS and _PROMO_NAME.search(_USERNAME.sub("", name))
+        and _STOCK.search(text[:STOCK_START])
     )

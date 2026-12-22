@@ -122,6 +122,7 @@ class Watch:
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(CONCURRENCY))
     # The comment review and the unanswered list read the group side by side: one lookup, both wait for it.
     group_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    promo_lock: asyncio.Lock = field(default_factory=asyncio.Lock)   # two comments at once: one card per author
     replies_seen: str = ""          # the connection whose group the unanswered list heard from this run
 
 
@@ -536,9 +537,12 @@ async def review(
             return None
     await _api_recovered(bot, config, db)
     # An edit is left to the model: a card of this kind is about who writes, and that was looked at the first time.
-    if verdict.category == "ok" and before is None and promo.is_promo(comment.user_name, comment.text) \
-            and not await db.author_has_card(comment.chat_id, comment.user_id, comment.sender_chat_id, PROMO_NAME):
-        verdict = Verdict(PROMO_NAME, 0, "")
+    if verdict.category == "ok" and before is None and promo.is_promo(comment.user_name, comment.text):
+        async with watch.promo_lock:
+            if not await db.promo_settled(comment.chat_id, comment.user_id, comment.sender_chat_id):
+                verdict = Verdict(PROMO_NAME, 0, "")
+            return await record_and_report(
+                bot, config, db, watch, comment, verdict, first_message, before, edited)
     return await record_and_report(bot, config, db, watch, comment, verdict, first_message, before, edited)
 
 
@@ -709,4 +713,6 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         note = t("Бан снят")
     else:
         return review, t("Эта карточка устарела")
+    if review["category"] == PROMO_NAME and action in ("ok", "del", "ban"):
+        await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], action == "ok")
     return await db.get_review(review_id), note

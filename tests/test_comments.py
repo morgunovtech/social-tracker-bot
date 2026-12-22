@@ -355,6 +355,12 @@ async def test_unsure_cards_stay_out_of_the_accuracy(group_bot, config, db, verd
     ("Милфочка", "Здорово! 🔥", True),
     ("Иван", "Круто, спасибо! 🎁", False),                                    # an ordinary reader
     ("Продакт из Голландии | Марина", "Интересно, спасибо!", False),          # a title is not an advertisement
+    ("Иван (@crypto_ivan)", "Спасибо!", False),                               # a login is not the name
+    ("Скриптонит", "Спасибо!", False),
+    ("Иван | Python-скрипты", "Спасибо!", False),
+    ("Криптограф Пётр", "Спасибо!", False),
+    ("Продвинутый Excel", "Спасибо!", False),
+    ("📣 Крипто-сигналы (@signals)", "Спасибо!", True),
     ("Быстрый VPN", "Spotify", False),                                        # an answer to the question
     ("Быстрый VPN", "", False),
     ("Быстрый VPN", "Спасибо! " + "Своя длинная мысль о посте. " * 8, False),
@@ -386,6 +392,26 @@ async def test_an_advertising_name_is_a_quiet_card_once_per_author(group_bot, co
     assert await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Интересно!", 4)) is None
     screen = (await ui.comments_screen(db, config)).text
     assert "похоже на рекламный аккаунт — 2 · 1 · 1" in screen and "Точность" not in screen
+
+
+async def test_all_fine_about_an_author_outlives_the_card(group_bot, config, db, verdicts):
+    verdicts.queue += [Verdict("ok", 95, ""), Verdict("spam", 80, "реклама"), Verdict("ok", 95, "")]
+    watch = comments.Watch()
+    review_id = await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Круто!", 1))
+    await comments.act(group_bot, db, review_id, "ok")
+    edit = _named("Продвину канал", "Заходите ко мне", 1, edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    await comments.review(group_bot, config, db, watch, edit, edited=True)    # the row is about something else now
+    await db.prune(datetime.now(UTC) + timedelta(days=400))                   # and then it is gone
+    assert await db.get_review(review_id) is None
+    assert await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Супер!", 2)) is None
+
+
+async def test_two_comments_at_once_are_one_card(group_bot, config, db, verdicts):
+    verdicts.queue += [Verdict("ok", 95, "")] * 2
+    watch = comments.Watch()
+    await asyncio.gather(*(
+        comments.review(group_bot, config, db, watch, _named("Продвину канал", "Круто!", i)) for i in (1, 2)))
+    assert len(group_bot.messages) == 1
 
 
 async def test_the_models_word_beats_the_name_and_an_edit_is_left_to_the_model(group_bot, config, db, verdicts):

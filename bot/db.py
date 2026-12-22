@@ -203,6 +203,15 @@ DETAILS_MAX = 500
 # Comments waiting for the owner's answer (bot/monitors/replies.py): one row
 # per comment in every network. After closure only the identity, status and
 # closure time remain, so a rescan cannot bring the comment back.
+# Authors with an advertising name the owner called fine: ids only.
+_CREATE_PROMO_TRUSTED = """
+CREATE TABLE IF NOT EXISTS promo_trusted (
+    chat_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, author_id)
+);
+"""
+
 _CREATE_AWAITING = """
 CREATE TABLE IF NOT EXISTS awaiting_replies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -488,6 +497,7 @@ class Database:
             await db.execute(_CREATE_CHANNEL_EVENTS)
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
+            await db.execute(_CREATE_PROMO_TRUSTED)
             await db.execute(_CREATE_AWAITING)
             await db.execute(_CREATE_DETAILS)
             await db.execute(_CREATE_INBOX)
@@ -1304,17 +1314,27 @@ class Database:
         column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
         return await self._value(f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ?", (chat_id, author))
 
-    async def author_has_card(
-        self, chat_id: int, user_id: int | None, sender_chat_id: int | None, category: str,
-    ) -> bool:
-        """Whether a card of this category about the author still waits for the
-        owner or was called a false alarm: either way, not another one. A
-        confirmed one does not count — the author was not banned and writes on."""
+    async def promo_settled(self, chat_id: int, user_id: int | None, sender_chat_id: int | None) -> bool:
+        """Whether an advertising-name card about this author still waits for
+        the owner, or he has said the author is fine: either way, not another one."""
         column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
         return bool(await self._value(
-            f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ? AND category = ? "
-            "AND label != 'confirmed'", (chat_id, author, category),
+            f"SELECT EXISTS (SELECT 1 FROM comment_reviews WHERE chat_id = ? AND {column} = ? "
+            "AND category = 'promo_name' AND label = '') "
+            "OR EXISTS (SELECT 1 FROM promo_trusted WHERE chat_id = ? AND author_id = ?)",
+            (chat_id, author, chat_id, author),
         ))
+
+    async def set_promo_trusted(
+        self, chat_id: int, user_id: int | None, sender_chat_id: int | None, trusted: bool,
+    ) -> None:
+        """The owner's word about an author with an advertising name. Kept apart
+        from the review: an edit rewrites that row, and prune() drops it."""
+        author = sender_chat_id if user_id is None else user_id
+        await self._run(
+            "INSERT OR IGNORE INTO promo_trusted (chat_id, author_id) VALUES (?, ?)" if trusted
+            else "DELETE FROM promo_trusted WHERE chat_id = ? AND author_id = ?", (chat_id, author),
+        )
 
     # --- life of the channel (bot/monitors/channel.py) ----------------------
 
