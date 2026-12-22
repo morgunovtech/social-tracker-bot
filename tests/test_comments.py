@@ -677,6 +677,27 @@ async def test_nothing_is_removed_while_the_admins_are_unknown(group_bot, config
     assert "cm:ban:1" in buttons(group_bot.markups[0])
 
 
+async def test_an_admin_known_only_while_the_model_thinks_is_not_removed(group_bot, config, db, verdicts, monkeypatch):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    watch, answers = comments.Watch(), [TimedOut(), group_bot.admins]
+
+    async def flaky(chat_id):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def thinking(*args, **kwargs):
+        await comments.admin_ids(group_bot, watch)          # another comment brings the list meanwhile
+        return child_abuse(99)
+
+    monkeypatch.setattr(group_bot, "get_chat_administrators", flaky)
+    monkeypatch.setattr(classifier, "classify", thinking)
+    await comments.review(group_bot, config, db, watch, message("x", user_id=ADMIN_OF_GROUP))
+    assert answers == [] and group_bot.deleted == [] and group_bot.banned == []
+    assert "Автор — админ группы" in group_bot.messages[0]
+
+
 async def test_the_switch_on_the_screen(make_update, make_context, db):
     for data, kept in (("cm:auto:90", "90"), ("cm:auto:55", "90"), ("cm:auto:0", "0")):
         await handlers.on_callback(make_update(callback=data), make_context())

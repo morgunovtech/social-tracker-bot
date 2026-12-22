@@ -549,9 +549,13 @@ async def record_and_report(
     stored_name = comment.user_name if verdict.flagged else ""
     threshold = await auto_threshold(db)
     problem, remove = None, bool(verdict.category == AUTO_CATEGORY and threshold and verdict.confidence >= threshold)
-    if remove and comment.user_id is not None and watch.admins_at is None:
-        # An admin's message is never touched, and who is an admin is not known.
-        remove, problem = False, t("Telegram не отдал список админов группы — вдруг автор один из них.")
+    if remove and comment.user_id is not None:
+        # An admin's message is never touched. Checked again here: review() may have had no list
+        # to check against, and one may have come while the model was thinking.
+        if watch.admins_at is None:
+            remove, problem = False, t("Telegram не отдал список админов группы — вдруг автор один из них.")
+        elif comment.user_id in watch.admins:
+            remove, problem = False, t("Автор — админ группы, его нельзя забанить.")
     if before is not None:
         review_id = before["id"]
         # An unsure ok never replaces a card about something worse that still waits for the owner:
@@ -686,7 +690,7 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         # Unbanning whom the bot banned by itself is the owner's word that the model was wrong.
         wrong = review.get("auto") and not review["label"]
         if review["action"] == "banned_only":   # the message is still there: back to a card nothing was done about
-            await db.update_review(review_id, action="", label="false_positive" if wrong else "", auto=False)
+            await db.update_review(review_id, action="", label="false_positive" if wrong else None, auto=False)
         else:
             await db.update_review(review_id, action="unbanned", label="false_positive" if wrong else None)
         note = t("Бан снят")
