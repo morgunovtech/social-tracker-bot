@@ -184,7 +184,6 @@ async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
     # The two marks of «🧾 Итоги недели» are taught before the first report has them.
     assert f"🎯 — сеть, которая за неделю перешагнула круглое число (1{NBSP}000, 5{NBSP}000, 10{NBSP}000…)" in greeting
     assert "↳ — подробности строки над ней" in greeting
-    assert [b.text for b in update.message.markups[0].keyboard[0]] == ["🏠 Главная", "📖 Как я работаю"]
     assert "📖 Как я работаю" in greeting
     assert home.startswith("<b>📊 Соцсети")
 
@@ -192,12 +191,12 @@ async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
 async def test_unknown_text_and_commands_get_a_hint(make_update, make_context):
     update = make_update(text="привет")
     await handlers.on_unknown_text(update, make_context())
-    assert update.message.replies[0] == "Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."
-    assert update.message.markups[0].keyboard
+    assert update.message.replies[0] == "Не понял. Всё — кнопками на главном экране."
+    assert update.message.replies[1].startswith("<b>📊")                       # and the screen it speaks of
 
     update = make_update(text="/foo")
     await handlers.on_unknown_command(update, make_context())
-    assert update.message.replies == ["Не понял. Всё — кнопками под полем ввода: 🏠 Главная и 📖 Как я работаю."]
+    assert update.message.replies[0] == "Не понял. Всё — кнопками на главном экране." and len(update.message.replies) == 2
 
 
 # --- followers ---------------------------------------------------------------
@@ -789,7 +788,7 @@ async def test_the_language_button_is_a_choice_not_a_switch(make_update, make_co
     query = await press(make_update, make_context, "set:lang:en")
     assert i18n.language() == "en" and await db.get_setting(handlers.LANG_SETTING) == "en"
     assert "🗣 Language: English" in query.edits[0]
-    assert bot.messages[-1] == "Language: English. The buttons under the input field are updated."
+    assert len(bot.messages) == sent and bot.commands[0] == [("menu", "🏠 Home"), ("how", "📖 How I work")]
     query = await press(make_update, make_context, "set:lang")
     assert buttons(query.markups[0])["set:lang:ru"] == "Русский"              # each language by its own name
     assert buttons(query.markups[0])["set:lang:en"] == "✅ English"

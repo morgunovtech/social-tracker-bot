@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, available_timezones
 
 from botkit.text import esc
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot import (
     __version__,
@@ -112,16 +112,13 @@ from bot.scheduler import get_report_schedule, get_report_tz, is_quiet_mode, zon
 # for the handlers (ui.HOME …); the two monitors name theirs the same way.
 assert COMMENTS == comments.CALLBACK and CHANNEL == channel.CALLBACK
 
-# The persistent reply keyboard (BOT_PRINCIPLES §2): tapping a button sends
-# its text back. Two doors under the input field since 1.35.0, one tap from
-# anywhere in a chat full of alerts — the dashboard, and what rings, what the
-# bot does and what the icons mean. No ☰ command list: these are the way in, and a refresh
-# and a mute are one tap away on the home screen. Russian is the key; the
-# keyboard shows t(…).
+# The two constant doors (BOT_PRINCIPLES §2), one tap from anywhere: they are
+# in Telegram's ☰ menu, as /menu and /how, since 1.40.0 — there is no row of
+# buttons under the input field. Russian is the key; the menu shows t(…).
 HOME_BUTTON_TEXT = "🏠 Главная"
 ABOUT_BUTTON_TEXT = "📖 Как я работаю"
-# The bottom buttons of 1.5.0–1.34.0: still on screen until the note that
-# brings the new keyboard, both open «📖 Как я работаю».
+# The two above and these were buttons under the input field until 1.40.0; a
+# phone may still show them. These two open «📖 Как я работаю».
 OLD_REPLY_TEXTS = ("📖 Что я умею", "❓ Значки")
 # The labels every screen shares (§2): the way home, the way out of a step.
 HOME_LABEL, CANCEL_LABEL = "🏠 Главная", "✖️ Отмена"
@@ -220,8 +217,8 @@ def welcome(claimed: bool = False, fresh: bool = False) -> str:
         "или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». "
         "В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), "
         "а ↳ — подробности строки над ней.\n\n"
-        "Под полем ввода — две кнопки: «{home}» — главный экран, «{about}» — что звонит, что я делаю "
-        "и что значат значки."
+        "Главный экран — «{home}» под моими сообщениями и в меню ☰ слева от поля ввода; там же «{about}» — "
+        "что звонит, что я делаю и что значат значки."
     ).format(home=t(HOME_BUTTON_TEXT), about=t(ABOUT_BUTTON_TEXT),
              examples=round_examples())
     if fresh:
@@ -286,15 +283,6 @@ def _picked(selected: bool, label: str) -> str:
 def _days(n: int) -> str:
     """The unit after a number of days: 'дн.' in Russian, day/days in English."""
     return plural(n, "дн.", "дн.", "дн.")
-
-
-def persistent_keyboard() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        [[KeyboardButton(t(HOME_BUTTON_TEXT)), KeyboardButton(t(ABOUT_BUTTON_TEXT))]],
-        resize_keyboard=True,
-        is_persistent=True,
-        input_field_placeholder=t("Всё — кнопками ниже"),
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -540,7 +528,7 @@ async def home(db: Database, config: Config) -> Screen:
         rows.append([_button(t("📥 Входящие · {n}").format(n=waiting) if waiting else t("📥 Входящие"), INBOX)])
     rows += [[_button(label, callback)] for callback, _, label in todo]
     # A refresh is the first row; silence and the settings the last — one tap
-    # from the dashboard, as the bottom buttons of 1.4.0 were.
+    # from the dashboard, as the buttons under the input field of 1.4.0 were.
     if await notifier.mute_until(db) is not None:
         silence_button = _button(t("🔔 Снова писать"), f"{MUTE_OFF}:{HOME}")
     else:
@@ -2058,7 +2046,7 @@ def icon_legend() -> list[str]:
 
 
 def how_screen() -> Screen:
-    """«📖 Как я работаю» (a button under the input field): what rings and
+    """«📖 Как я работаю» (in the ☰ menu): what rings and
     what waits, what the bot does by itself, and the icons."""
     text = "\n".join([
         t("<b>📖 Как я работаю</b>"),

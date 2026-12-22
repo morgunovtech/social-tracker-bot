@@ -297,11 +297,10 @@ STRINGS: dict[str, str] = {
     "🔌 Подключения": "🔌 Connections",
     "⚙️ Не присылать такие": "⚙️ Stop sending these",
     "ℹ️ Подробнее": "ℹ️ Details",
-    # The three buttons under the input field (BOT_PRINCIPLES §2) and the greeting
+    # The ☰ menu, the old buttons under the input field (BOT_PRINCIPLES §2) and the greeting
     "📖 Что я умею": "📖 What I do",
     "❓ Значки": "❓ Icons",
     "✖️ Отмена": "✖️ Cancel",
-    "Всё — кнопками ниже": "Everything is on the buttons below",
     "Это не похоже на число. Пришли только цифры, например 4520, или нажми «✖️ Отмена».":
         "That does not look like a number. Send digits only, e.g. 4520, or press «✖️ Cancel».",
     # «🔕 Помолчать…» on the home screen
@@ -699,8 +698,8 @@ STRINGS: dict[str, str] = {
         "• 🩺 Checks — every check, when it last ran, and its switch.",
     "<b>Значки</b>":
         "<b>Icons</b>",
-    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nПод полем ввода — две кнопки: «{home}» — главный экран, «{about}» — что звонит, что я делаю и что значат значки.":
-        "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nTwo buttons under the input field: «{home}» — the home screen, «{about}» — what rings, what I do and what the icons mean.",
+    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nГлавный экран — «{home}» под моими сообщениями и в меню ☰ слева от поля ввода; там же «{about}» — что звонит, что я делаю и что значат значки.":
+        "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nThe home screen is «{home}» under my messages and in the ☰ menu, left of the input field; «{about}» is there too — what rings, what I do and what the icons mean.",
     "Сети и ключи, к которым я подключён. Включить или выключить проверку — ⚙️ Настройки → 🩺 Проверки.":
         "The networks and keys I am connected to. To switch a check on or off — ⚙️ Settings → 🩺 Checks.",
     "✉️ Письма":

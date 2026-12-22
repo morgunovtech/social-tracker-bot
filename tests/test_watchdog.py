@@ -174,7 +174,7 @@ async def test_the_watchdog_is_offered_once_after_the_first_collection(bot, conf
     first = CollectOutcome(collected={"telegram": (1000, "api")})
     await send_alerts(bot, config, db, first)
     assert len(bot.messages) == 1 and bot.messages[0].startswith("⏱ Ещё один шаг — сторож")
-    assert buttons(bot.markups[0]) == {"open:wd": "⏱ Сторож"}
+    assert buttons(bot.markups[0]) == {"open:wd": "⏱ Сторож", "open:home": "🏠 Главная"}
     await send_alerts(bot, config, db, first)
     assert len(bot.messages) == 1                                               # once
 

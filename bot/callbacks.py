@@ -118,21 +118,24 @@ def more_button(details_id: int, tag: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(t("ℹ️ Подробнее"), callback_data=f"{MORE}:{details_id}:{tag}")
 
 
+# «🏠 Главная» under a message the bot sent by itself: the home screen below it.
+HOME_BELOW = f"{OPEN}:{HOME}"
 # The most buttons one row under a message holds.
 PER_ROW = 3
 
 
 def actions_markup(
     screens: Iterable[str] = (), *, mute: bool = False, monitor: str | None = None, mine: int | None = None
-) -> InlineKeyboardMarkup | None:
-    """The row under an alert: the screens it leads to, «🔕 Помолчать 8 ч» for one
+) -> InlineKeyboardMarkup:
+    """The rows under a message the bot sent by itself, «🏠 Главная» last (it opens below,
+    the message stays): the screens it leads to, «🔕 Помолчать 8 ч» for one
     that may wait, and «⚙️ Не присылать такие» for the monitor that sent it;
     «✅ Это я» first, on a row of its own, under a security 🔴 (mine: the sign's id).
     More than three buttons go two a row: four in one are cut on a phone."""
     row = [
         InlineKeyboardButton(t(SCREEN_LABELS[screen]), callback_data=f"{OPEN}:{screen}")
         for screen in screens
-        if screen in SCREEN_LABELS
+        if screen in SCREEN_LABELS and screen != HOME
     ]
     if mute:
         row.append(InlineKeyboardButton(t("🔕 Помолчать 8 ч"), callback_data=MUTE_QUICK))
@@ -141,4 +144,5 @@ def actions_markup(
         rows.insert(0, [InlineKeyboardButton(t("✅ Это я"), callback_data=f"{MINE}:{mine}")])
     if monitor:
         rows.append([InlineKeyboardButton(t("⚙️ Не присылать такие"), callback_data=f"{MONITORS}:{monitor}:off")])
-    return InlineKeyboardMarkup(rows) if rows else None
+    rows.append([InlineKeyboardButton(t(SCREEN_LABELS[HOME]), callback_data=HOME_BELOW)])
+    return InlineKeyboardMarkup(rows)

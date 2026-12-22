@@ -296,7 +296,7 @@ async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
     # The FakeBot refuses tags without a parse mode: the report went as HTML.
     (text,) = bot.messages
     assert text.startswith("<b>🧾 Итоги недели</b> · ") and bot.silent == [True]
-    assert set(buttons(bot.markups[0])) == {"open:st", "open:dyn", "open:sec"}   # the scheduled report's row
+    assert set(buttons(bot.markups[0])) == {"open:st", "open:dyn", "open:sec", "open:home"}   # the scheduled report's row
     assert len(bot.photos) == 1                                  # and its chart: the same report, asked for
 
 
@@ -312,13 +312,13 @@ async def test_the_report_with_reputation_leads_to_its_details(bot, config, db, 
     await scheduler.send_report(bot, config, db)
     assert "<b>🔎 Репутация</b>" in bot.messages[0]
     rows = [[b.callback_data for b in row] for row in bot.markups[0].inline_keyboard]
-    assert rows == [["open:st", "open:dyn"], ["open:sec", "open:rep"]]
+    assert rows == [["open:st", "open:dyn"], ["open:sec", "open:rep"], ["open:home"]]
     # All zero: no section, and no button to it.
     await db.set_setting(reputation.LAST_KEY, json.dumps({**json.loads(_ai_week()), "totals": {"rep_ai": 0}}))
     await scheduler.send_report(bot, config, db)
     assert "🔎" not in bot.messages[1]
     assert [[b.callback_data for b in row] for row in bot.markups[1].inline_keyboard] == [
-        ["open:st", "open:dyn", "open:sec"]]
+        ["open:st", "open:dyn", "open:sec"], ["open:home"]]
 
 
 async def test_a_held_report_comes_back_as_html(bot, config, db, insert):

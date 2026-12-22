@@ -44,8 +44,8 @@ which priority:
 Replies to the owner's own actions (a tap, a command, the error notice after
 one) are not notifications: they answer right away, whatever the hour.
 
-Files (the chart, the backup) and the note that brings a new reply keyboard
-are sent silently and never deferred: a digest cannot hold them. The scheduler skips the chart while the report itself is
+Files (the chart, the backup) and the note that takes the old reply
+keyboard away are sent silently and never deferred: a digest cannot hold them. The scheduler skips the chart while the report itself is
 held; the «🖼 График» button has it any time.
 
 send() returns True when the message was delivered or queued and lets a
@@ -68,7 +68,7 @@ HELD_KEEP_DAYS (bot/db.py) — a row with nothing behind its headline is
 deleted at once. Everything lives in the DB, so a restart changes nothing.
 
 Action rows (`actions`, `monitor`): the screens an alert leads to, «🔕 Тихо
-8 ч» under what may wait, «⚙️ Не присылать такие» under a 🟠 one. They are
+8 ч» under what may wait, «⚙️ Не присылать такие» under a 🟠 one, «🏠 Главная» last. They are
 built by bot/callbacks.py and, unlike a card's buttons, do not take a message
 out of the digest: the digest gets one row for all its items, and «ℹ️ N»
 brings back the item's own row, switch-off included.
@@ -89,12 +89,12 @@ from zoneinfo import ZoneInfo
 from botkit.notify import Priority, held, in_hours
 from botkit.notify import parse_duration as parse_duration  # re-exported for /mute and its tests
 from botkit.notify import parse_hour_range as parse_quiet_hours
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove
 from telegram.constants import ParseMode
 
 from bot import humanize
 from bot.callbacks import DIGEST as DIGEST_CALLBACK
-from bot.callbacks import actions_markup, more_button
+from bot.callbacks import HOME_BELOW, actions_markup, more_button
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
@@ -280,11 +280,11 @@ async def send(
     short = text.short if isinstance(text, humanize.Brief) and priority is not Priority.CRITICAL else None
     text = str(text)
     spec = _actions(priority, actions, monitor, html, mine)
-    if reply_markup is None and (spec["actions"] or spec["mute"] or spec["monitor"] or html or mine is not None):
+    if reply_markup is None:
         stored = json.dumps(spec)
         markup = actions_markup(spec["actions"], mute=spec["mute"], monitor=spec["monitor"], mine=mine)
     else:
-        stored = reply_markup.to_json() if reply_markup else None
+        stored = reply_markup.to_json()
         markup = reply_markup
     if not asked and await deferred(db, config, priority):
         await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
@@ -318,8 +318,7 @@ def details_tag(text: str) -> str:
 async def _short(
     db: Database, full: str, short: str, markup: InlineKeyboardMarkup | None
 ) -> tuple[str, InlineKeyboardMarkup | None]:
-    """The short form with «ℹ️ Подробнее» last under it — what to do comes
-    first —, or the whole when the database cannot keep it: a long alert
+    """The short form with «ℹ️ Подробнее» under it — after what to do, above «🏠 Главная» —, or the whole when the database cannot keep it: a long alert
     beats a lost one."""
     try:
         details_id = await db.save_alert_details(full)
@@ -327,7 +326,9 @@ async def _short(
         logger.warning("Could not keep the whole of an alert — sending it whole: %s", e)
         return full, markup
     rows = [list(row) for row in markup.inline_keyboard] if markup else []
-    return short, InlineKeyboardMarkup([*rows, [more_button(details_id, details_tag(full))]])
+    home = [row for row in rows if row[0].callback_data == HOME_BELOW]
+    rows = [row for row in rows if row not in home]
+    return short, InlineKeyboardMarkup([*rows, [more_button(details_id, details_tag(full))], *home])
 
 
 async def send_photo(
@@ -342,12 +343,13 @@ async def send_photo(
     )
 
 
-async def send_keyboard(bot: Bot, config: Config, db: Database, text: str, keyboard: ReplyKeyboardMarkup) -> None:
-    """A message that brings the reply keyboard (Telegram shows a new one only
-    with a message): silent and never deferred — a digest cannot carry it."""
+async def remove_keyboard(bot: Bot, config: Config, text: str) -> None:
+    """A message that takes the old row of buttons from under the input field
+    away (only a message can): silent and never deferred — a digest cannot carry it."""
     if config.admin_chat_id is None:
         return
-    await bot.send_message(chat_id=config.admin_chat_id, text=text, reply_markup=keyboard, disable_notification=True)
+    await bot.send_message(chat_id=config.admin_chat_id, text=text, reply_markup=ReplyKeyboardRemove(),
+                           disable_notification=True)
 
 
 async def send_document(
@@ -392,7 +394,7 @@ def _stored(raw: str | None) -> tuple[InlineKeyboardMarkup | None, dict | None]:
         return None, None
 
 
-def _union(specs: list[dict]) -> InlineKeyboardMarkup | None:
+def _union(specs: list[dict]) -> InlineKeyboardMarkup:
     """One action row for a batch: every screen its items lead to, «🔕» if any
     of them may wait; no switch-off, which belongs to a single message."""
     screens: list[str] = []

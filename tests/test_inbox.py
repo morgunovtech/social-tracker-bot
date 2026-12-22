@@ -237,7 +237,7 @@ async def test_a_blocked_visitor_an_off_bot_and_mail_are_said_so(bot, config, db
 async def test_a_reply_to_anything_else_is_not_taken(bot, config, db, make_update, make_context):
     update = reply_update(make_update, "просто текст", 999)
     await handlers.on_unknown_text(update, make_context())
-    assert update.message.replies == [handlers.t(handlers.NOT_UNDERSTOOD)]
+    assert update.message.replies[0] == handlers.t(handlers.NOT_UNDERSTOOD)
 
 
 async def test_the_visitor_writing_again_after_an_answer_reopens_the_card(bot, config, db):

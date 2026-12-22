@@ -532,7 +532,7 @@ async def test_text_without_a_link_is_still_not_understood(make_update, make_con
     update = make_update(text="привет")
     update.message = LinkMessage("привет")
     await handlers.on_unknown_text(update, make_context())
-    assert update.message.replies == [handlers.t(handlers.NOT_UNDERSTOOD)]
+    assert update.message.replies[0] == handlers.t(handlers.NOT_UNDERSTOOD)
 
 
 async def test_a_stranger_gets_no_check(make_update, make_context, no_network):

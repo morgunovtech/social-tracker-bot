@@ -16,7 +16,8 @@ from bot.handlers import (
     register_handlers,
     restore_language,
     restore_owner,
-    show_keyboard_once,
+    take_keyboard_away,
+    try_publish_menu,
 )
 from bot.i18n import set_language
 from bot.monitors import outgoing
@@ -85,12 +86,10 @@ async def _post_init(app: Application) -> None:
     scheduler.start()
     app.bot_data["scheduler"] = scheduler
 
-    # No ☰ command list (BOT_PRINCIPLES §2): the three buttons under the input
-    # field are the way in, and since 1.26.0 the only typed commands are /start
-    # and /restore. Removes the list earlier versions published.
-    await _step("delete_my_commands", app.bot.delete_my_commands())
-    await _step("set_chat_menu_button", app.bot.set_chat_menu_button())
-    await _step("bottom buttons", show_keyboard_once(app.bot, config, db))
+    # The two constant doors are in the ☰ menu (BOT_PRINCIPLES §2); the row of
+    # buttons earlier versions kept under the input field goes, once.
+    await try_publish_menu(app.bot, config)
+    await _step("old bottom buttons", take_keyboard_away(app.bot, config, db))
 
     # «🔄 Бот обновился» after a deploy, and what the update moved in how the
     # bot behaves (bot/behavior.py); neither may block the start. The second
