@@ -13,11 +13,10 @@ from bot.db import Database, known_secrets
 from bot.handlers import (
     ALLOWED_UPDATES,
     collect_lock,
+    move_to_menu,
     register_handlers,
     restore_language,
     restore_owner,
-    take_keyboard_away,
-    try_publish_menu,
 )
 from bot.i18n import set_language
 from bot.monitors import outgoing
@@ -88,8 +87,12 @@ async def _post_init(app: Application) -> None:
 
     # The two constant doors are in the ☰ menu (BOT_PRINCIPLES §2); the row of
     # buttons earlier versions kept under the input field goes, once.
-    await try_publish_menu(app.bot, config)
-    await _step("old bottom buttons", take_keyboard_away(app.bot, config, db))
+    async def menu() -> None:
+        if await move_to_menu(app.bot, config, db) and scheduler.get_job("menu"):
+            scheduler.remove_job("menu")
+
+    scheduler.add_job(menu, "interval", minutes=10, id="menu")      # until Telegram has taken it
+    await _step("menu", menu())
 
     # «🔄 Бот обновился» after a deploy, and what the update moved in how the
     # bot behaves (bot/behavior.py); neither may block the start. The second

@@ -338,7 +338,7 @@ async def send_photo(
     if config.admin_chat_id is None:
         return
     await bot.send_photo(
-        chat_id=config.admin_chat_id, photo=photo, caption=caption,
+        chat_id=config.admin_chat_id, photo=photo, caption=caption, reply_markup=actions_markup(()),
         disable_notification=priority is not Priority.CRITICAL,
     )
 
@@ -361,6 +361,7 @@ async def send_document(
         return
     await bot.send_document(
         chat_id=config.admin_chat_id, document=document, filename=filename, caption=caption,
+        reply_markup=actions_markup(()),
         disable_notification=priority is not Priority.CRITICAL,
     )
 

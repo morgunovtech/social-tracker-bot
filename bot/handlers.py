@@ -17,6 +17,7 @@ from botkit.text import esc
 from telegram import (
     BotCommand,
     BotCommandScopeChat,
+    BotCommandScopeDefault,
     ForceReply,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -243,24 +244,53 @@ async def take_keyboard_away(bot, config: Config, db: Database) -> bool:
     return True
 
 
-async def publish_menu(bot, config: Config) -> None:
+# The chat that has the ☰ menu: a former owner's menu goes when the owner changes.
+MENU_SETTING = "menu_chat_id"
+
+
+async def publish_menu(bot, config: Config, db: Database) -> None:
     """Telegram's ☰ menu, in the owner's chat alone — a stranger who finds the
-    bot is offered nothing. Sent again when the language changes."""
-    await bot.delete_my_commands()
+    bot is offered nothing, nor is a former owner. Sent again when the
+    language changes."""
+    before = await db.get_setting(MENU_SETTING)
+    stale = [BotCommandScopeDefault()]
+    if before and before != str(config.admin_chat_id):
+        stale.append(BotCommandScopeChat(int(before)))
+    for scope in stale:
+        try:
+            await bot.delete_my_commands(scope=scope)
+        except TelegramError as e:      # an old list left behind must not cost the owner the new one
+            logger.warning("Could not clear an old ☰ menu: %s", type(e).__name__)
     if config.admin_chat_id is None:
         return
     await bot.set_my_commands(
         [BotCommand("menu", t(ui.HOME_BUTTON_TEXT)), BotCommand("how", t(ui.ABOUT_BUTTON_TEXT))],
         scope=BotCommandScopeChat(config.admin_chat_id))
     await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+    await db.set_setting(MENU_SETTING, str(config.admin_chat_id))
 
 
-async def try_publish_menu(bot, config: Config) -> None:
+async def try_publish_menu(bot, config: Config, db: Database) -> bool:
     """The ☰ menu is a convenience: Telegram refusing it must not break a tap."""
     try:
-        await publish_menu(bot, config)
+        await publish_menu(bot, config, db)
     except TelegramError as e:
         logger.warning("Could not publish the ☰ menu: %s", type(e).__name__)
+        return False
+    return True
+
+
+async def move_to_menu(bot, config: Config, db: Database) -> bool:
+    """At startup: the ☰ menu, and only then the old row of buttons goes —
+    its note sends the owner to that menu. False: to be tried again."""
+    if not await try_publish_menu(bot, config, db):
+        return False
+    try:
+        await take_keyboard_away(bot, config, db)
+    except TelegramError as e:
+        logger.warning("Could not take the old buttons away: %s", type(e).__name__)
+        return False
+    return True
 
 
 async def restore_owner(config: Config, db: Database) -> None:
@@ -619,7 +649,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_admin(update, config):
         await update.message.reply_text(t("Это личный бот: он отвечает только своему владельцу."))
         return
-    await try_publish_menu(context.bot, config)
+    await try_publish_menu(context.bot, config, db)
     # A bot without a network says where to start and opens 🔌 Подключения
     # instead of an empty report — also when ADMIN_CHAT_ID made the claim needless.
     fresh = not platforms.enabled(config)
@@ -1276,7 +1306,7 @@ async def _cb_settings(press: _Press, context, args: list[str]) -> None:
             screen = ui.language_screen(config)
         else:
             await _switch_language(config, db, value)
-            await try_publish_menu(context.bot, config)     # its two lines speak the new language too
+            await try_publish_menu(context.bot, config, db)     # its two lines speak the new language too
             await press.answer(t("Сохранено"))
             screen = await ui.settings(db, config)
     elif action == "when" and len(args) == 1:

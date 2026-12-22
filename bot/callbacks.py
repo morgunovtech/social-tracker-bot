@@ -124,6 +124,12 @@ HOME_BELOW = f"{OPEN}:{HOME}"
 PER_ROW = 3
 
 
+def with_home(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
+    """The message's own buttons, with «🏠 Главная» under them."""
+    return InlineKeyboardMarkup([*markup.inline_keyboard,
+                                 [InlineKeyboardButton(t(SCREEN_LABELS[HOME]), callback_data=HOME_BELOW)]])
+
+
 def actions_markup(
     screens: Iterable[str] = (), *, mute: bool = False, monitor: str | None = None, mine: int | None = None
 ) -> InlineKeyboardMarkup:

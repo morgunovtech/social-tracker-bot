@@ -166,6 +166,7 @@ async def test_failed_deploy_is_alerted_once_per_commit(bot, watch_config, db, g
     await run_deploy_watch(bot, watch_config, db)
     assert len(bot.messages) == 1
     assert "Новая версия бота не запустилась" in bot.messages[0] and "bbbbbbb" in bot.messages[0]
+    assert bot.markups[0].inline_keyboard[-1][0].text == "🏠 Главная"
     assert await db.get_setting(DEPLOY_ALERTED_KEY) == "bbbbbbb"
 
 

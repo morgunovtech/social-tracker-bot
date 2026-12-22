@@ -10,6 +10,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from conftest import COOKIE, STRANGER_ID, actions, buttons, press
+from telegram.error import TelegramError
 from telegram.ext import ConversationHandler
 
 from bot import backup_link, handlers, main, monitors, notifier, scheduler, ui
@@ -266,6 +267,31 @@ async def test_two_doors_in_the_menu_and_the_old_row_goes_once(bot, config, db, 
     assert len(bot.messages) == 1 and bot.messages[0].startswith("Кнопок под полем ввода больше нет")
     assert bot.markups[0].remove_keyboard and bot.silent == [True]
     assert not await handlers.take_keyboard_away(bot, config, db)                # once
+
+
+async def test_the_old_row_stays_until_telegram_has_taken_the_menu(bot, config, db, monkeypatch):
+    await db.set_setting(handlers.KEYBOARD_SETTING, "3")
+
+    async def refused(*args, **kwargs):
+        raise TelegramError("timed out")
+    real = bot.set_my_commands
+    monkeypatch.setattr(bot, "set_my_commands", refused)
+    assert not await handlers.move_to_menu(bot, config, db) and bot.messages == []
+    monkeypatch.setattr(bot, "set_my_commands", real)
+    monkeypatch.setattr(bot, "delete_my_commands", refused)                     # an old list left: not the owner's loss
+    assert await handlers.move_to_menu(bot, config, db) and len(bot.messages) == 1
+
+
+async def test_a_former_owner_loses_the_menu(bot, config, db, monkeypatch):
+    cleared = []
+
+    async def delete(scope=None, **kwargs):
+        cleared.append(getattr(scope, "chat_id", None))
+    monkeypatch.setattr(bot, "delete_my_commands", delete)
+    await db.set_setting(handlers.MENU_SETTING, "777")
+    await handlers.publish_menu(bot, config, db)
+    await handlers.publish_menu(bot, config, db)
+    assert cleared == [None, 777, None]
 
 
 async def test_a_bot_that_never_had_the_row_says_nothing(bot, config, db):

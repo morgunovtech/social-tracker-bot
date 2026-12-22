@@ -136,7 +136,7 @@ The database lives in `./data` (on Railway, in the volume at `/app/data`). The c
 
 ## Menu
 
-Everything is a button away. The ☰ menu left of the input field has two lines: «🏠 Home» brings you home, «📖 How I work» says what the bot does, what rings and what waits, and what the icons mean; «🏠 Home» is also under every message the bot sends by itself: the screen comes as a new message, the alert stays where it was. The row of buttons versions before 1.40.0 kept under the input field is taken away once, at the first start after the update; if a phone still shows it, its buttons work as before.
+Everything is a button away. The ☰ menu left of the input field has two lines: «🏠 Home» brings you home, «📖 How I work» says what the bot does, what rings and what waits, and what the icons mean; «🏠 Home» is also under every message the bot sends by itself, except comment and inbox cards (theirs are the reply buttons): the screen comes as a new message, the alert stays where it was. The row of buttons versions before 1.40.0 kept under the input field is taken away once, at the first start after the update; if a phone still shows it, its buttons work as before.
 
 ```
 🏠 Home — what needs you (🔴, 🟠, ⚠️ of every check), the networks a line each, the channel, reputation, security, 🕒 the last collection, ⏭ the next report; on a fresh install «🧭 Left to set up»
