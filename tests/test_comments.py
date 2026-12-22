@@ -16,7 +16,7 @@ from conftest import ADMIN_ID, buttons, whole
 from telegram.error import BadRequest, Forbidden, TimedOut
 from telegram.ext import ApplicationHandlerStop
 
-from bot import classifier, handlers, monitors, ui
+from bot import classifier, handlers, monitors, promo, ui
 from bot.classifier import Sample, Verdict
 from bot.config import Config
 from bot.monitors import comments
@@ -345,6 +345,95 @@ async def test_unsure_cards_stay_out_of_the_accuracy(group_bot, config, db, verd
     text = (await ui.comments_screen(db, config)).text
     assert "100% (1 из 1)" in text and "не уверен, посмотри сам — 1 · 0 · 1" in text
     assert "100%" in await ui._danger_line(db, config)
+
+
+@pytest.mark.parametrize(("name", "text", "expected"), [
+    ("Продвину канал в космос", "Круто, что делишься опытом! 💪 Надеюсь, это поможет!", True),
+    ("AI для интернет-магазина", "Круто, спасибо! 🎁", True),
+    ("Анна | Клиенты из ТГ", "Отличное наблюдение, хитро придумали с этим акцептом", True),
+    ("Лида | TG Быстро в ТОП", "Классный жест, спасибо за подборку", True),
+    ("Милфочка", "Здорово! 🔥", True),
+    ("Иван", "Круто, спасибо! 🎁", False),                                    # an ordinary reader
+    ("Продакт из Голландии | Марина", "Интересно, спасибо!", False),          # a title is not an advertisement
+    ("Иван (@crypto_ivan)", "Спасибо!", False),                               # a login is not the name
+    ("Криптоновости", "Спасибо!", True),
+    ("Копитрейдинг", "Спасибо!", True),
+    ("I'll promote your channel", "Cool, thanks!", True),                     # the example in the docs
+    ("Скриптонит", "Спасибо!", False),
+    ("Иван | Python-скрипты", "Спасибо!", False),
+    ("Криптограф Пётр", "Спасибо!", False),
+    ("Продвинутый Excel", "Спасибо!", False),
+    ("📣 Крипто-сигналы (@signals)", "Спасибо!", True),
+    ("Быстрый VPN", "Spotify", False),                                        # an answer to the question
+    ("Быстрый VPN", "", False),
+    ("Быстрый VPN", "Спасибо! " + "Своя длинная мысль о посте. " * 8, False),
+])
+def test_a_promotional_name_needs_a_stock_phrase(name, text, expected):
+    assert promo.is_promo(name, text) is expected
+
+
+def _named(name: str, text: str, message_id: int = 7, **kwargs):
+    comment = message(text, message_id=message_id, **kwargs)
+    comment.from_user.full_name = name
+    return comment
+
+
+async def test_an_advertising_name_is_a_quiet_card_once_per_author(group_bot, config, db, verdicts):
+    verdicts.queue += [Verdict("ok", 95, "")] * 4
+    watch = comments.Watch()
+    first = await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Круто, спасибо!", 1))
+    (text,) = group_bot.messages
+    assert text.startswith("🟠 Комментарии: похоже на рекламный аккаунт\n") and "0%" not in text
+    assert "в имени автора реклама" in text and "Продвину канал" in text and group_bot.silent == [True]
+    assert "Продвину" not in repr(verdicts.samples)                           # the name never goes to the model
+    assert await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Отлично!", 2)) is None
+    assert (await db.get_review_by_message(GROUP, 2))["category"] == "ok"     # one card waits: no second
+    await comments.act(group_bot, db, first, "del")                           # deleted, not banned: writes on
+    second = await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Супер!", 3))
+    assert second is not None and len(group_bot.messages) == 2
+    await comments.act(group_bot, db, second, "ok")                           # «all fine» settles it for good
+    assert await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Интересно!", 4)) is None
+    screen = (await ui.comments_screen(db, config)).text
+    assert "похоже на рекламный аккаунт — 2 · 1 · 1" in screen and "Точность" not in screen
+
+
+async def test_all_fine_about_an_author_outlives_the_card(group_bot, config, db, verdicts):
+    verdicts.queue += [Verdict("ok", 95, ""), Verdict("spam", 80, "реклама"), Verdict("ok", 95, "")]
+    watch = comments.Watch()
+    review_id = await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Круто!", 1))
+    await comments.act(group_bot, db, review_id, "ok")
+    edit = _named("Продвину канал", "Заходите ко мне", 1, edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    await comments.review(group_bot, config, db, watch, edit, edited=True)    # the row is about something else now
+    await db.prune(datetime.now(UTC) + timedelta(days=400))                   # and then it is gone
+    assert await db.get_review(review_id) is None
+    assert await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Супер!", 2)) is None
+
+
+async def test_two_comments_at_once_are_one_card(group_bot, config, db, verdicts):
+    verdicts.queue += [Verdict("ok", 95, "")] * 2
+    watch = comments.Watch()
+    await asyncio.gather(*(
+        comments.review(group_bot, config, db, watch, _named("Продвину канал", "Круто!", i)) for i in (1, 2)))
+    assert len(group_bot.messages) == 1
+
+
+async def test_the_models_word_beats_the_name_and_an_edit_is_left_to_the_model(group_bot, config, db, verdicts):
+    verdicts.queue += [dangerous(), Verdict("ok", 95, ""), Verdict("ok", 95, "")]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, _named("Продвину канал", "Круто!", 1))
+    assert (await db.get_review(1))["category"] == "drugs"
+    await comments.review(group_bot, config, db, watch, message("Привет", message_id=2, user_id=6))
+    edit = _named("Продвину канал", "Круто!", 2, user_id=6, edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, edit, edited=True) is None
+    verdicts.queue.append(Verdict("ok", 95, ""))                              # posted while the monitor was off
+    unseen = _named("Продвину канал", "Круто!", 3, user_id=6, edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, unseen, edited=True) is None
+
+
+async def test_a_channel_with_an_advertising_name_is_a_card_too(group_bot, config, db, verdicts):
+    verdicts.queue.append(Verdict("ok", 95, ""))
+    spam = message("Круто, спасибо!", sender_chat=SPAM_CHANNEL)
+    assert await comments.review(group_bot, config, db, comments.Watch(), spam) is not None
 
 
 async def test_the_daily_limit_stops_the_checks_and_is_said_once(group_bot, config, db, verdicts):

@@ -268,3 +268,13 @@ async def test_a_counter_in_settings_counts_every_bump(db):
     # A day's counter starts again on another day.
     assert await db.bump_setting("sorted", "2026-12-18") == 1 and await db.bump_setting("sorted", "2026-12-18") == 2
     assert await db.counter("sorted", "2026-12-19") == 0 and await db.bump_setting("sorted", "2026-12-19") == 1
+
+
+async def test_a_restore_brings_back_the_authors_called_fine(db, tmp_path):
+    await db.set_promo_trusted(-100, 5, None, True)
+    backup = str(tmp_path / "copy.db")
+    await db.snapshot_without_secrets(backup)
+    fresh = Database(str(tmp_path / "fresh.db"))
+    await fresh.init()
+    await fresh.restore_from(backup)
+    assert await fresh.promo_settled(-100, 5, None) and not await fresh.promo_settled(-100, 6, None)

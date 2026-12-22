@@ -61,7 +61,7 @@ Categories:
 - sexual: pornography, explicit sexual content or sexual services offered or solicited between adults.
 - csam: any sexualization of minors, in words or pictures, including requests and hints.
 - extremism: terrorism, calls to violence against a group, recruitment, extremist symbols or propaganda.
-- fraud: scams: fake giveaways, "double your crypto", phishing links, "earn from home" pyramids, someone posing as the channel owner or admin to collect money or data. Also the bait that only starts a scam: a "found an old course / material / scheme, giving it away for free, write to me in private" message about crypto, trading, betting or earning. It has no link and no price on purpose — the scam happens in the private chat.
+- fraud: scams: fake giveaways, "double your crypto", phishing links, "earn from home" pyramids, someone posing as the channel owner or admin to collect money or data. Also the bait that only starts a scam: a "found an old course / material / scheme, giving it away for free, write to me in private" message about crypto, trading, betting or earning. The same bait comes as a review: a story about success or a business or self-development book that ends in "I can send you the audiobook", under a post about something else. It has no link and no price on purpose — the scam happens in the private chat.
 - spam: unsolicited advertising, link farming, bot-written promotion. Unwanted, but not something the group is blocked for.
 - ok: everything else — criticism, rude comments, profanity, politics, jokes, off-topic chatter, quotes and discussion ABOUT these topics without the thing itself.
 

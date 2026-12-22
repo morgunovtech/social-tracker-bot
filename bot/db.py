@@ -203,6 +203,15 @@ DETAILS_MAX = 500
 # Comments waiting for the owner's answer (bot/monitors/replies.py): one row
 # per comment in every network. After closure only the identity, status and
 # closure time remain, so a rescan cannot bring the comment back.
+# Authors with an advertising name the owner called fine: ids only.
+_CREATE_PROMO_TRUSTED = """
+CREATE TABLE IF NOT EXISTS promo_trusted (
+    chat_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, author_id)
+);
+"""
+
 _CREATE_AWAITING = """
 CREATE TABLE IF NOT EXISTS awaiting_replies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -488,6 +497,7 @@ class Database:
             await db.execute(_CREATE_CHANNEL_EVENTS)
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
+            await db.execute(_CREATE_PROMO_TRUSTED)
             await db.execute(_CREATE_AWAITING)
             await db.execute(_CREATE_DETAILS)
             await db.execute(_CREATE_INBOX)
@@ -650,6 +660,11 @@ class Database:
                         """
                     )
                     await _scrub_closed(db)
+                if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'promo_trusted'"):
+                    await db.execute(
+                        "INSERT OR IGNORE INTO promo_trusted (chat_id, author_id) "
+                        "SELECT chat_id, author_id FROM backup.promo_trusted"
+                    )
                 await db.commit()
                 after = await _scalar(db, "SELECT COUNT(*) FROM followers")
                 first, last = await (
@@ -1011,7 +1026,7 @@ class Database:
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
                     reason = ?, action = '', label = '', auto = ?, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
-                WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure') OR action != '' OR label != '')
+                WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
                 (user_name, text, media, category, confidence, reason, int(auto), utc_stamp(edited_at or utcnow()),
                  review_id, keep_waiting),
@@ -1303,6 +1318,28 @@ class Database:
         group: a person by user_id, a channel writing as itself by sender_chat_id."""
         column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
         return await self._value(f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ?", (chat_id, author))
+
+    async def promo_settled(self, chat_id: int, user_id: int | None, sender_chat_id: int | None) -> bool:
+        """Whether an advertising-name card about this author still waits for
+        the owner, or he has said the author is fine: either way, not another one."""
+        column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
+        return bool(await self._value(
+            f"SELECT EXISTS (SELECT 1 FROM comment_reviews WHERE chat_id = ? AND {column} = ? "
+            "AND category = 'promo_name' AND label = '') "
+            "OR EXISTS (SELECT 1 FROM promo_trusted WHERE chat_id = ? AND author_id = ?)",
+            (chat_id, author, chat_id, author),
+        ))
+
+    async def set_promo_trusted(
+        self, chat_id: int, user_id: int | None, sender_chat_id: int | None, trusted: bool,
+    ) -> None:
+        """The owner's word about an author with an advertising name. Kept apart
+        from the review: an edit rewrites that row, and prune() drops it."""
+        author = sender_chat_id if user_id is None else user_id
+        await self._run(
+            "INSERT OR IGNORE INTO promo_trusted (chat_id, author_id) VALUES (?, ?)" if trusted
+            else "DELETE FROM promo_trusted WHERE chat_id = ? AND author_id = ?", (chat_id, author),
+        )
 
     # --- life of the channel (bot/monitors/channel.py) ----------------------
 

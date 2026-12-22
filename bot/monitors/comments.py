@@ -33,7 +33,7 @@ import anthropic
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from telegram.error import BadRequest, Forbidden, TelegramError
 
-from bot import callbacks, classifier, drafts, humanize, monitors, notifier
+from bot import callbacks, classifier, drafts, humanize, monitors, notifier, promo
 from bot.classifier import REFUSED, UNSURE, Sample, Verdict
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow
@@ -75,6 +75,11 @@ AUTO_CHOICES = (0, 90, 80)
 # Where Telegram takes reports of child abuse; the Bot API has no way to report a message.
 ABUSE_EMAIL = "stopCA@telegram.org"
 
+# Not a model answer: the model said ok, but the author's name is an advertisement over a stock phrase (bot/promo.py).
+PROMO_NAME = "promo_name"
+# Cards that say nothing about the model being right or wrong: they stay out of the accuracy.
+UNRATED = (UNSURE, PROMO_NAME)
+
 # Category → what the card and the table call it (Russian key, t() at render).
 LABELS = {
     "drugs": "наркотики",
@@ -85,6 +90,7 @@ LABELS = {
     "spam": "спам или реклама",
     REFUSED: "модель отказалась оценивать",
     UNSURE: "не уверен, посмотри сам",
+    PROMO_NAME: "похоже на рекламный аккаунт",
 }
 MEDIA_LABELS = {
     "photo": "📷 фото", "video": "🎬 видео", "animation": "🎬 GIF", "sticker": "🩵 стикер",
@@ -116,6 +122,7 @@ class Watch:
     semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(CONCURRENCY))
     # The comment review and the unanswered list read the group side by side: one lookup, both wait for it.
     group_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    promo_lock: asyncio.Lock = field(default_factory=asyncio.Lock)   # two comments at once: one card per author
     replies_seen: str = ""          # the connection whose group the unanswered list heard from this run
 
 
@@ -347,7 +354,7 @@ def card(
     dangerous = category in classifier.DANGEROUS
     icon = CRITICAL if dangerous and confidence >= CRITICAL_CONFIDENCE else WARNING
     label = t(LABELS.get(category, category))
-    if category in (REFUSED, UNSURE):   # the number of an unsure ok says how harmless it is: misleading in a headline
+    if category == REFUSED or category in UNRATED:   # the number of an unsure ok says how harmless it is: misleading in a headline
         head = t("{icon} Комментарии: {label}").format(icon=icon, label=label)
     else:
         head = t("{icon} Комментарии: {label} — уверенность {confidence}%").format(
@@ -369,6 +376,9 @@ def card(
         lines.append(t("Модель не стала оценивать это сообщение — обычно так бывает с самым тяжёлым контентом. Посмотри сам."))
     elif category == UNSURE:
         lines.append(t("Похоже на обычный комментарий, но уверенности мало. Удалить или забанить можно кнопкой."))
+    elif category == PROMO_NAME:
+        lines.append(t("Комментарий безобидный, но дежурный, а в имени автора реклама: так боты зовут в свой профиль. "
+                       "Удалить или забанить можно кнопкой."))
     elif review.get("auto") and review["action"] == "banned_only":
         lines.append(t("Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
     elif review.get("auto"):
@@ -526,6 +536,13 @@ async def review(
             await _api_failed(bot, config, db, e)
             return None
     await _api_recovered(bot, config, db)
+    # An edit is left to the model: a card of this kind is about who writes, and that was looked at the first time.
+    if verdict.category == "ok" and not edited and promo.is_promo(comment.user_name, comment.text):
+        async with watch.promo_lock:
+            if not await db.promo_settled(comment.chat_id, comment.user_id, comment.sender_chat_id):
+                verdict = Verdict(PROMO_NAME, 0, "")
+            return await record_and_report(
+                bot, config, db, watch, comment, verdict, first_message, before, edited)
     return await record_and_report(bot, config, db, watch, comment, verdict, first_message, before, edited)
 
 
@@ -659,6 +676,8 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
     if review is None:
         return None, t("Эта карточка устарела")
     if action == "ok":
+        if review["category"] == PROMO_NAME:   # before the label: a comment that comes in between must find one or the other
+            await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], True)
         await db.update_review(review_id, label="false_positive")
         note = t("Отмечено как ложная тревога")
     elif action == "yes":
@@ -696,4 +715,6 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         note = t("Бан снят")
     else:
         return review, t("Эта карточка устарела")
+    if review["category"] == PROMO_NAME and action in ("del", "ban"):
+        await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], False)
     return await db.get_review(review_id), note
