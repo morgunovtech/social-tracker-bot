@@ -20,6 +20,8 @@ You need an account at [console.anthropic.com](https://console.anthropic.com) wi
 
 When the model takes a comment for an ordinary one but is less than 70 % sure, the bot does not stay silent: it sends a quiet card, «🟠 Comments: not sure, have a look yourself», with the same buttons.
 
+One more quiet card is «🟠 Comments: looks like an advertising account»: the author's name is an advertisement («I'll promote your channel») and the comment is a stock phrase («Cool, thanks!»). The bot checks the name itself and does not send it to Claude. Tap «✅ All fine», and there will be no more such cards about that author.
+
 Comments of the group's admins and your own are never checked.
 
 🔨 deletes this comment and bans its author from the group. Their other messages stay: only the Telegram app can delete everything one member wrote at once, the bot cannot.

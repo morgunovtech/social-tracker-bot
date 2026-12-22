@@ -2,6 +2,14 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.43.0 — 2026-12-22
+
+### Added
+- **A card for accounts that advertise with their name.** «I'll promote your channel» under a stock «Cool, thanks! 🔥»: the comment is harmless, so the model calls it fine. When the author's name is an advertisement and the comment is a stock phrase, the bot now sends a quiet card, «🟠 Comments: looks like an advertising account», with the usual buttons. The bot checks the name itself; names still never go to the Claude API. A name alone is not enough. «✅ All fine» settles it for that author. These cards have their own line in the table on 🛡 Check for dangerous ones and do not count toward the accuracy.
+
+### Changed
+- **The check knows the «read a great book, can send you the audiobook» bait.** Praise of a business or self-development book under a post about something else, ending in an offer to send it, is now fraud with more confidence.
+
 ## 1.42.0 — 2026-12-22
 
 ### Added

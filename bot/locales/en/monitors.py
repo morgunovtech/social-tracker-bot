@@ -155,6 +155,11 @@ STRINGS: dict[str, str] = {
     "спам или реклама": "spam or advertising",
     "модель отказалась оценивать": "the model declined to judge it",
     "не уверен, посмотри сам": "not sure, have a look yourself",
+    "похоже на рекламный аккаунт": "looks like an advertising account",
+    "Комментарий безобидный, но дежурный, а в имени автора реклама: так боты зовут в свой профиль. "
+    "Удалить или забанить можно кнопкой.": (
+        "The comment is harmless but a stock phrase, and the author's name is an advertisement: this is how bots lure "
+        "people to their profile. You can delete or ban with a button."),
     "📷 фото": "📷 photo",
     "🎬 видео": "🎬 video",
     "🎬 GIF": "🎬 GIF",

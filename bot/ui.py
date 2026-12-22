@@ -1239,8 +1239,8 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                 icon = "🔴" if category in comments.classifier.DANGEROUS else "🟠"
                 label = esc(t(comments.LABELS.get(category, category)))
                 lines.append(f"{icon} {label} — {row['flagged']} · {row['confirmed'] or 0} · {row['false_positive'] or 0}")
-                if category == comments.classifier.UNSURE:
-                    continue   # the model said «ok, not sure»: neither mark says it was right or wrong
+                if category in comments.UNRATED:
+                    continue   # «ok, not sure» or an advertising name: neither mark says the model was right or wrong
                 confirmed += row["confirmed"] or 0
                 false_positive += row["false_positive"] or 0
             judged = confirmed + false_positive
@@ -1317,8 +1317,8 @@ async def _danger_line(db: Database, config: Config) -> str:
     stats = await db.review_stats(COMMENTS_STATS_DAYS)
     rows = stats["categories"].values()
     flagged = sum(row["flagged"] for row in rows)
-    # An unsure ok is neither right nor wrong, as on 🛡.
-    rated = [row for category, row in stats["categories"].items() if category != comments.classifier.UNSURE]
+    # An unsure ok and an advertising name say nothing about the model, as on 🛡.
+    rated = [row for category, row in stats["categories"].items() if category not in comments.UNRATED]
     confirmed = sum(row["confirmed"] or 0 for row in rated)
     judged = confirmed + sum(row["false_positive"] or 0 for row in rated)
     line = t("Проверка на опасные (группа обсуждения канала): за {days} дн. проверено {checked}, отмечено {flagged}").format(

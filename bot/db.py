@@ -1011,7 +1011,7 @@ class Database:
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
                     reason = ?, action = '', label = '', auto = ?, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
-                WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure') OR action != '' OR label != '')
+                WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
                 (user_name, text, media, category, confidence, reason, int(auto), utc_stamp(edited_at or utcnow()),
                  review_id, keep_waiting),
@@ -1303,6 +1303,18 @@ class Database:
         group: a person by user_id, a channel writing as itself by sender_chat_id."""
         column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
         return await self._value(f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ?", (chat_id, author))
+
+    async def author_has_card(
+        self, chat_id: int, user_id: int | None, sender_chat_id: int | None, category: str,
+    ) -> bool:
+        """Whether a card of this category about the author still waits for the
+        owner or was called a false alarm: either way, not another one. A
+        confirmed one does not count — the author was not banned and writes on."""
+        column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
+        return bool(await self._value(
+            f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ? AND category = ? "
+            "AND label != 'confirmed'", (chat_id, author, category),
+        ))
 
     # --- life of the channel (bot/monitors/channel.py) ----------------------
 
