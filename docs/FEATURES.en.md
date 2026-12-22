@@ -151,7 +151,7 @@ Everything is a button away. The ☰ menu left of the input field has two lines:
 ├── 📣 Channel (only with Telegram) · 💬 Comments (with a connected network) · 🩺 Checks
 │   ├── 🩺 → every network, check and delivery with the green ones, and when it last ran; under them a switch per check, two a row, and a button to where a line that is not green is looked into
 │   ├── 💬 → how many wait for your reply and the comments themselves, where the bot reads them, a line on the check for dangerous ones; «✍️ Reply drafts», «✅ All answered», «🔎 Collect past ones»
-│   │   └── 🛡 Check for dangerous ones — the mode, «🔑 Send the Claude key» / «✏️ Claude key», what the week cost, the limit
+│   │   └── 🛡 Check for dangerous ones — the mode, «🔑 Send the Claude key» / «✏️ Claude key», what the week cost, whether child sexualization is removed at once (no · from 90% · from 80%), the limit
 │   │          100 · 300 · 1000 · no limit, how many were checked, the accuracy
 │   └── ⚙️ → 🔌 Connections → one grid, two a row, the state on each button: ➖ not connected, the button connects it; ✅, 🟠, ⏳ connected, the button changes or removes it
 │           📸 Instagram — «🔑 Send the token» · «✏️ Change account»

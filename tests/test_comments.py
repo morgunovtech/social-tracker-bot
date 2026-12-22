@@ -307,6 +307,15 @@ async def test_an_unsure_edit_never_replaces_a_dangerous_card(group_bot, config,
     assert (stored["category"], stored["text"]) == ("drugs", "Есть мефф") and len(group_bot.messages) == 1
 
 
+async def test_an_unsure_edit_after_a_false_alarm_is_a_new_card(group_bot, config, db, verdicts):
+    verdicts.queue += [dangerous(), Verdict(classifier.UNSURE, 60, "непонятно")]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("x"))
+    await comments.act(group_bot, db, 1, "ok")
+    edit = message("пишите в лс", edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, edit, edited=True) == 1 and len(group_bot.messages) == 2
+
+
 async def test_an_unsure_edit_of_a_fine_comment_is_a_card(group_bot, config, db, verdicts):
     verdicts.queue += [Verdict("ok", 95, ""), Verdict(classifier.UNSURE, 60, "непонятно")]
     watch = comments.Watch()

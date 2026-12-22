@@ -540,8 +540,10 @@ async def record_and_report(
     stored_name = comment.user_name if verdict.flagged else ""
     if before is not None:
         review_id = before["id"]
-        # An unsure ok never replaces a card about something worse: that would erase what was posted.
-        if not verdict.flagged or (verdict.category == UNSURE and before["category"] not in ("ok", UNSURE)):
+        # An unsure ok never replaces a card about something worse that still waits for the
+        # owner: that would erase what was posted. A card already decided on does not wait.
+        waiting = before["category"] not in ("ok", UNSURE) and not before["label"] and not before["action"]
+        if not verdict.flagged or (verdict.category == UNSURE and waiting):
             await db.touch_review(review_id, comment.edited_at)
             return None
         await db.rereview(review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
