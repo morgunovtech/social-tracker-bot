@@ -2,6 +2,15 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.41.0 — 2026-12-22
+
+### Fixed
+- **A comment the model is not sure about is no longer dropped in silence.** «Fine, 60 % sure» used to count as fine, and nobody heard of it. Below 70 % the bot now sends a quiet card, «🟠 Comments: not sure, have a look yourself», with the usual buttons. These cards have their own line in the accuracy table on 🛡 Check for dangerous ones.
+
+### Changed
+- **The check knows the «free crypto material, write to me in private» bait.** Such a comment has no link and no price, because the scam starts in the private chat; one of these got past the check.
+- **The model sees what a comment answers.** The text of the post or message it replies to goes to the Claude API with it (the first 600 characters, @mentions masked, without who wrote it): an offer to write in private that has nothing to do with the post looks different from an answer to a question.
+
 ## 1.40.0 — 2026-12-22
 
 ### Changed

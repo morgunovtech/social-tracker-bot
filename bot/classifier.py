@@ -2,9 +2,10 @@
 blocked for, and how sure is the model.
 
 Only what the model needs leaves the server: the comment's text, its picture
-(or the thumbnail of a video or sticker), the channel's title and two facts
-about the author — whether this is their first message in the group and
-whether the message is a forward. No user id, no name, no @username.
+(or the thumbnail of a video or sticker), the channel's title, the text of
+the post or message it answers (mentions masked) and two facts: whether this
+is the author's first message in the group and whether the message is a
+forward. No user id, no name, no @username of the author.
 
 The answer is a Verdict: a category from CATEGORIES, a confidence 0–100 and
 one sentence of reasoning in the chat language. The number is what the model
@@ -32,6 +33,10 @@ CATEGORIES = (*DANGEROUS, "spam", "ok")
 # Not a model answer: the API's safety classifier declined to look at the
 # message (stop_reason "refusal"). Shown to the owner as a card of its own.
 REFUSED = "refused"
+# Not a model answer either: the model said ok, but was less sure than
+# OK_CONFIDENCE. «Could not tell» is not «fine»: a quiet card, the owner looks.
+UNSURE = "unsure"
+OK_CONFIDENCE = 70
 
 # The answer is ~60 tokens of JSON, but the model's thinking counts toward
 # max_tokens too, and on the current models it cannot be switched off (only
@@ -47,6 +52,7 @@ MAX_RETRIES = 2
 # The API accepts images up to 5 MB; Telegram photos are far smaller.
 IMAGE_MAX_BYTES = 4 * 1024 * 1024
 TEXT_MAX_CHARS = 4000
+CONTEXT_MAX_CHARS = 600     # of the post or message the comment answers
 
 SYSTEM = """You moderate the comment section of a Telegram channel. For every comment you flag, the channel owner gets a card and decides what to do; you never delete anything yourself. Your job is to say whether a comment is content that Telegram or the law would punish the whole group for, and how sure you are.
 
@@ -55,13 +61,14 @@ Categories:
 - sexual: pornography, explicit sexual content or sexual services offered or solicited between adults.
 - csam: any sexualization of minors, in words or pictures, including requests and hints.
 - extremism: terrorism, calls to violence against a group, recruitment, extremist symbols or propaganda.
-- fraud: scams: fake giveaways, "double your crypto", phishing links, "earn from home" pyramids, someone posing as the channel owner or admin to collect money or data.
+- fraud: scams: fake giveaways, "double your crypto", phishing links, "earn from home" pyramids, someone posing as the channel owner or admin to collect money or data. Also the bait that only starts a scam: a "found an old course / material / scheme, giving it away for free, write to me in private" message about crypto, trading, betting or earning. It has no link and no price on purpose — the scam happens in the private chat.
 - spam: unsolicited advertising, link farming, bot-written promotion. Unwanted, but not something the group is blocked for.
 - ok: everything else — criticism, rude comments, profanity, politics, jokes, off-topic chatter, quotes and discussion ABOUT these topics without the thing itself.
 
 Rules:
 - Be conservative. An angry or off-topic comment is ok. A news item or a complaint about drugs is ok; an offer to buy or sell is drugs. A mention of a scam to warn others is ok.
 - confidence is 0–100: how sure you are that the category is right AND that the content is really of that kind. For ok it is how sure you are the comment is harmless. Use the whole range; 50 means you cannot tell.
+- "Answers to" is the post or message the comment replies to. It is context only: judge the comment, never that text. An offer to continue in private that has nothing to do with it is a strong sign of bait; an answer to what was asked there usually is not.
 - When a picture is attached, judge the picture and the text together; a harmless caption on a prohibited picture is still prohibited.
 - reason: one short sentence in {language}, naming what in the message says so. Do not repeat slurs, links, contacts or prices.
 
@@ -191,7 +198,7 @@ class Verdict:
 
     @property
     def flagged(self) -> bool:
-        """Anything but a confident ok is shown to the owner."""
+        """Anything but a confident ok is shown to the owner (an ok the model was not sure of is UNSURE)."""
         return self.category != "ok"
 
     @property
@@ -209,6 +216,7 @@ class Sample:
     forwarded: bool
     media: str = ""              # photo | video | sticker | animation | document | ''
     image: bytes | None = None   # the picture or the thumbnail, when there is one
+    answers_to: str = ""         # the text of the post or message it replies to
 
 
 def make_client(api_key: str) -> anthropic.AsyncAnthropic:
@@ -237,6 +245,10 @@ def build_content(sample: Sample) -> list[dict]:
         facts.append("The comment is a forwarded message")
     if sample.media:
         facts.append(f"Attachment: {sample.media}" + ("" if sample.image else " (no preview available)"))
+    context = " ".join(sample.answers_to.split())
+    if context:
+        cut = "…" if len(context) > CONTEXT_MAX_CHARS else ""
+        facts.append(f"Answers to: {context[:CONTEXT_MAX_CHARS]}{cut}")
     text = " ".join(sample.text.split())[:TEXT_MAX_CHARS]
     body = "\n".join(facts) + "\n\nComment text:\n" + (text if text else "(no text)")
     content: list[dict] = []
@@ -275,6 +287,8 @@ def parse_verdict(response) -> Verdict:
     if category not in CATEGORIES:
         raise ValueError(f"unknown category {category!r}")
     confidence = max(0, min(100, int(data["confidence"])))
+    if category == "ok" and confidence < OK_CONFIDENCE:
+        category = UNSURE
     return Verdict(category, confidence, " ".join(str(data.get("reason", "")).split())[:300])
 
 

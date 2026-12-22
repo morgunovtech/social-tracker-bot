@@ -186,7 +186,7 @@ Good to know beforehand:
 
 - **LinkedIn** offers no official way to read a personal profile's follower count. So by default you type the number in yourself, once a week or whenever it suits you. Automatic collection with a cookie is possible, but LinkedIn's User Agreement prohibits automated access: the account may be restricted — that is at your own risk.
 - **Instagram** is the longest connection: it needs an app in Meta's dashboard. Meta's token can expire; the bot warns you a week ahead but cannot renew it by itself.
-- **Comments** go to the Claude API for the check — the text and the picture, without the author's name or id. The bot deletes nothing by itself: it only sends a card with buttons.
+- **Comments** go to the Claude API for the check — the text, the picture and the text of the post or message it answers, without the authors' names or ids. The bot deletes nothing by itself: it only sends a card with buttons.
 - **Networks change their APIs.** If a connection stops working, the bot tells you — but only a new version of the bot can fix it, and I can't promise when one comes out.
 
 ## If something went wrong
