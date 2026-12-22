@@ -356,6 +356,9 @@ async def test_unsure_cards_stay_out_of_the_accuracy(group_bot, config, db, verd
     ("Иван", "Круто, спасибо! 🎁", False),                                    # an ordinary reader
     ("Продакт из Голландии | Марина", "Интересно, спасибо!", False),          # a title is not an advertisement
     ("Иван (@crypto_ivan)", "Спасибо!", False),                               # a login is not the name
+    ("Криптоновости", "Спасибо!", True),
+    ("Копитрейдинг", "Спасибо!", True),
+    ("I'll promote your channel", "Cool, thanks!", True),                     # the example in the docs
     ("Скриптонит", "Спасибо!", False),
     ("Иван | Python-скрипты", "Спасибо!", False),
     ("Криптограф Пётр", "Спасибо!", False),
@@ -422,6 +425,9 @@ async def test_the_models_word_beats_the_name_and_an_edit_is_left_to_the_model(g
     await comments.review(group_bot, config, db, watch, message("Привет", message_id=2, user_id=6))
     edit = _named("Продвину канал", "Круто!", 2, user_id=6, edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
     assert await comments.review(group_bot, config, db, watch, edit, edited=True) is None
+    verdicts.queue.append(Verdict("ok", 95, ""))                              # posted while the monitor was off
+    unseen = _named("Продвину канал", "Круто!", 3, user_id=6, edit_date=datetime(2026, 12, 22, 10, 0, tzinfo=UTC))
+    assert await comments.review(group_bot, config, db, watch, unseen, edited=True) is None
 
 
 async def test_a_channel_with_an_advertising_name_is_a_card_too(group_bot, config, db, verdicts):

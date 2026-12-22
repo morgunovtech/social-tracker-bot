@@ -660,6 +660,11 @@ class Database:
                         """
                     )
                     await _scrub_closed(db)
+                if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'promo_trusted'"):
+                    await db.execute(
+                        "INSERT OR IGNORE INTO promo_trusted (chat_id, author_id) "
+                        "SELECT chat_id, author_id FROM backup.promo_trusted"
+                    )
                 await db.commit()
                 after = await _scalar(db, "SELECT COUNT(*) FROM followers")
                 first, last = await (

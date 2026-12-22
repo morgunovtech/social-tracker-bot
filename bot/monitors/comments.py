@@ -537,7 +537,7 @@ async def review(
             return None
     await _api_recovered(bot, config, db)
     # An edit is left to the model: a card of this kind is about who writes, and that was looked at the first time.
-    if verdict.category == "ok" and before is None and promo.is_promo(comment.user_name, comment.text):
+    if verdict.category == "ok" and not edited and promo.is_promo(comment.user_name, comment.text):
         async with watch.promo_lock:
             if not await db.promo_settled(comment.chat_id, comment.user_id, comment.sender_chat_id):
                 verdict = Verdict(PROMO_NAME, 0, "")
@@ -676,6 +676,8 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
     if review is None:
         return None, t("Эта карточка устарела")
     if action == "ok":
+        if review["category"] == PROMO_NAME:   # before the label: a comment that comes in between must find one or the other
+            await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], True)
         await db.update_review(review_id, label="false_positive")
         note = t("Отмечено как ложная тревога")
     elif action == "yes":
@@ -713,6 +715,6 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         note = t("Бан снят")
     else:
         return review, t("Эта карточка устарела")
-    if review["category"] == PROMO_NAME and action in ("ok", "del", "ban"):
-        await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], action == "ok")
+    if review["category"] == PROMO_NAME and action in ("del", "ban"):
+        await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], False)
     return await db.get_review(review_id), note
