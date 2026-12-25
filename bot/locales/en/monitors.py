@@ -167,7 +167,7 @@ STRINGS: dict[str, str] = {
     "📎 файл": "📎 file",
     "🗑 Удалено": "🗑 Deleted",
     "🔨 Удалено, автор забанен": "🔨 Deleted, author banned",
-    "🔨 Автор забанен, сообщение осталось": "🔨 Author banned, the message is still there",
+    "🔨 Автор забанен, но удаление сообщения не подтвердилось": "🔨 Author banned, but the deletion of the message is not confirmed",
     "Автор забанен, сообщение осталось. {reason}": "Author banned, the message is still there. {reason}",
     "❌ Ошибка": "❌ Wrong",
     "Telegram не отдал список админов группы — вдруг автор один из них.": (

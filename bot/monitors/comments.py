@@ -102,7 +102,7 @@ MEDIA_LABELS = {
 ACTIONS = {
     "deleted": "🗑 Удалено",
     "banned": "🔨 Удалено, автор забанен",
-    "banned_only": "🔨 Автор забанен, сообщение осталось",
+    "banned_only": "🔨 Автор забанен, но удаление сообщения не подтвердилось",
     "unbanned": "↩️ Бан снят, сообщение удалено",
 }
 
@@ -598,13 +598,14 @@ async def record_and_report(
             remove, problem = False, _not_removed(t("Автор — админ группы, его комментарии я не трогаю."))
     if before is not None:
         review_id = before["id"]
+        if verdict.flagged:
+            await _settle_debt(bot, config, db, review_id, watch.group_title)
         # An unsure ok never replaces a card about something worse that still waits for the owner:
         # that would erase what was posted. rereview checks the row as it is now, not `before` —
         # two edits can be classified side by side.
         if not verdict.flagged or not await db.rereview(
             review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
             verdict.reason, comment.edited_at, keep_waiting=verdict.category == UNSURE, auto=remove,
-            interrupted_before=utcnow() - INTERRUPTED_AFTER,
         ):
             await db.touch_review(review_id, comment.edited_at)
             return None
@@ -644,23 +645,40 @@ async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: In
         return False
 
 
+async def _report_removal(bot: Bot, config: Config, db: Database, review: dict, title: str = "") -> bool:
+    """The card of a removal the owner has not got, from the row; False when Telegram did not take it."""
+    problem = None
+    if not review["action"]:
+        # From here it is an ordinary card: a later edit may replace it.
+        await db.update_review(review["id"], auto=False)
+        review["auto"] = 0
+        problem = t("⚠️ Начал удалять, но не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑.")
+    text, markup = card(review, title, problem=problem)
+    if not await _deliver(bot, config, db, text, markup):
+        return False
+    await db.review_reported(review["id"])
+    return True
+
+
+async def _settle_debt(bot: Bot, config: Config, db: Database, review_id: int, title: str) -> None:
+    """Before an edit replaces the row: the card about what stood there and was
+    being removed goes out first, or the owner would never hear of it. A
+    removal that may still be at work is left alone, as rereview leaves it."""
+    review = await db.get_review(review_id)
+    if review is None or not review["unreported_since"]:
+        return
+    if review["auto"] and parse_utc(review["unreported_since"]) >= utcnow() - INTERRUPTED_AFTER:
+        return
+    await _report_removal(bot, config, db, review, title)
+
+
 async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
     """The cards of removals the owner has not got (a restart, a crash,
     Telegram did not take the card); how many went out. Nothing is deleted here: when it is not known
     whether the comment is gone, the card says so and the owner decides."""
     count = 0
     for review in await db.unreported_reviews(utcnow() - INTERRUPTED_AFTER):
-        problem = None
-        if not review["action"]:
-            # From here it is an ordinary card: a later edit may replace it.
-            await db.update_review(review["id"], auto=False)
-            review["auto"] = 0
-            problem = t("⚠️ Начал удалять, но не знаю, удалён ли комментарий. "
-                        "Открой ссылку или нажми 🗑.")
-        text, markup = card(review, problem=problem)
-        if await _deliver(bot, config, db, text, markup):
-            await db.review_reported(review["id"])
-            count += 1
+        count += await _report_removal(bot, config, db, review)
     return count
 
 
@@ -743,6 +761,8 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
     review = await db.get_review(review_id)
     if review is None:
         return None, t("Эта карточка устарела")
+    if review.get("unreported_since"):
+        await db.review_reported(review_id)   # a press proves the card came, even if Telegram's answer to it did not
     if action == "ok":
         if review["category"] == PROMO_NAME:   # before the label: a comment that comes in between must find one or the other
             await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], True)

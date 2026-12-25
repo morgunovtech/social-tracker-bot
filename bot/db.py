@@ -1019,7 +1019,6 @@ class Database:
     async def rereview(
         self, review_id: int, user_name: str, text: str, media: str, category: str, confidence: int, reason: str,
         edited_at: datetime | None = None, keep_waiting: bool = False, auto: bool = False,
-        interrupted_before: datetime | None = None,
     ) -> bool:
         """An edited comment classified again: the new verdict replaces the
         old one, and the owner's action and label on the old text go with it —
@@ -1027,9 +1026,7 @@ class Database:
         edit counts toward the daily limit. edited_at is Telegram's time of the
         edit (now when unknown): the same edit delivered again is told by it.
         keep_waiting: a card about something worse the owner has not decided on
-        stays as it is, and the answer is False; so does one the bot has removed by itself.
-        interrupted_before: a removal begun before it and never finished no longer counts
-        as one — the comment is there, it was just edited."""
+        stays as it is, and the answer is False; so does one the bot has removed by itself."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
                 """
@@ -1037,11 +1034,10 @@ class Database:
                     reason = ?, action = '', label = '', auto = ?,
                     unreported_since = CASE WHEN ? THEN CURRENT_TIMESTAMP END, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
-                WHERE id = ? AND (auto = 0 OR (action = '' AND unreported_since < ?)) AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
+                WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
                 (user_name, text, media, category, confidence, reason, int(auto), int(auto),
-                 utc_stamp(edited_at or utcnow()), review_id,
-                 interrupted_before and interrupted_before.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S"), keep_waiting),
+                 utc_stamp(edited_at or utcnow()), review_id, keep_waiting),
             )
             await db.commit()
             return cursor.rowcount == 1

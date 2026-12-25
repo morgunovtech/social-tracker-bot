@@ -755,6 +755,24 @@ async def test_no_answer_to_a_deletion_is_not_a_refusal(group_bot, config, db, v
     assert "не знаю, удалён ли" in text and "Сам не удалил" not in text and "cm:del:1" in buttons(group_bot.markups[0])
     review, note = await comments.act(group_bot, db, 1, "del")
     assert "не знаю, удалён ли" in note and review["action"] == ""
+    review, note = await comments.act(group_bot, db, 1, "ban")
+    assert "не знаю, удалён ли" in note and "осталось" not in note + comments.card(review)[0]
+
+
+async def test_a_press_settles_a_card_whose_delivery_was_not_confirmed(group_bot, config, db, verdicts, monkeypatch):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    verdicts.queue.append(child_abuse(95))
+    send = group_bot.send_message
+
+    async def came_but_silent(**kwargs):
+        await send(**kwargs)
+        raise TimedOut()
+
+    monkeypatch.setattr(group_bot, "send_message", came_but_silent)
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    await comments.act(group_bot, db, 1, "ok")
+    await db._run("UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 hour')")
+    assert await db.unreported_reviews(datetime.now(UTC) + timedelta(hours=1)) == []
 
 
 async def test_the_card_of_a_removal_is_sent_until_telegram_takes_it(group_bot, config, db, verdicts, monkeypatch):
@@ -784,7 +802,7 @@ def cannot_delete(group_bot, monkeypatch):
 
 async def test_an_older_ban_without_a_deletion_can_be_undone(group_bot, db):
     text, markup = comments.card(await banned_by_an_older_version(db, "banned_only"))
-    assert "Забанил автора сразу" in text and "сообщение осталось" in text and "Удалено" not in text
+    assert "Забанил автора сразу" in text and "не подтвердилось" in text and "Удалено" not in text
     assert buttons(markup) == {"cm:del:1": "🗑 Удалить", "cm:yes:1": "✅ Верно", "cm:unban:1": "↩️ Ошибка, разбанить"}
     review, _ = await comments.act(group_bot, db, 1, "unban")
     assert (review["action"], review["label"], review["auto"]) == ("", "false_positive", 0) and group_bot.unbanned
@@ -884,7 +902,9 @@ async def test_a_flagged_edit_after_a_removal_cut_off_is_looked_at(group_bot, co
     verdicts.queue.append(child_abuse(97))
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
     await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
-    assert group_bot.deleted == [(GROUP, 7)] and "«y»" in group_bot.messages[0]
+    first, second = group_bot.messages                                          # what stood there is not lost
+    assert first.startswith("🔴") and "«x»" in first and "не знаю, удалён ли" in first and "«y»" in second
+    assert group_bot.deleted == [(GROUP, 7)]
     assert await comments.report_interrupted(group_bot, config, db) == 0
 
 
