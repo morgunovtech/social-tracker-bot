@@ -1049,7 +1049,7 @@ class Database:
         """An edit the model called fine still counts toward the daily limit,
         and is remembered by its time like a flagged one (see rereview)."""
         await self._run(
-            "UPDATE comment_reviews SET reviewed_at = CURRENT_TIMESTAMP, edited_at = ? WHERE id = ?",
+            "UPDATE comment_reviews SET reviewed_at = CURRENT_TIMESTAMP, edited_at = MAX(COALESCE(edited_at, ''), ?) WHERE id = ?",
             (utc_stamp(edited_at or utcnow()), review_id),
         )
 
