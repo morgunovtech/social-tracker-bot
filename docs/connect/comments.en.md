@@ -30,7 +30,7 @@ Comments of the group's admins and your own are never checked.
 
 By default such a comment is a card too. On «🛡 Check for dangerous ones» you can pick «🧒 from 90%» or «🧒 from 80%»: then the bot deletes the comment at once, without asking, and sends a ringing card afterwards, with «🔨 Ban the author», «✅ Right» and «❌ Wrong». It never bans by itself: that stays your tap. A deleted message cannot be restored, so at 80 % more may be removed by mistake. When the model declined to judge a message, the bot leaves it to you.
 
-Before deleting, the bot asks Telegram who the group's admins are now. When the author is one of them, or Telegram does not answer, it deletes nothing and sends the card, which says why. When a restart cuts a removal off halfway, the card comes within some ten minutes and says that the bot does not know whether the comment is gone; it does not try to delete it a second time.
+Before deleting, the bot asks Telegram who the group's admins are now. When the author is one of them, or Telegram does not answer, it deletes nothing and sends the card, which says why. Nor does it delete a comment written under a channel's name: Telegram does not say who is behind it, and it can be an admin. When a restart cuts a removal off halfway, the card comes within some ten minutes and says that the bot does not know whether the comment is gone; it does not try to delete it a second time. When Telegram does not take the card, the bot sends it again every few minutes until it does.
 
 The bot cannot report to Telegram: bots have no such function. The card has what an email to stopCA@telegram.org needs: the author's id, the link to the message and, for a sticker, its set.
 

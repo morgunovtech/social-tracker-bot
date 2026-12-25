@@ -8,8 +8,9 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 - **Removing sexualization of children at once no longer bans the author.** With «from 90%» or «from 80%» on 🛡 Check for dangerous ones the bot now only deletes the comment; «🔨 Ban the author» is a button on the card. Your choice on that screen stays as it was, and cards from before the update keep their «↩️ Wrong, unban».
 
 ### Fixed
-- **An outdated list of admins no longer decides a removal.** The bot kept the group's admins for half an hour, and longer when Telegram did not answer, so the comment of a fresh admin could be deleted. Now it asks Telegram right before deleting; without an answer it deletes nothing, and the card says why.
-- **A removal cut off by a restart no longer disappears.** The comment could stay, or be deleted, with no card about it, and a later edit was not looked at. Now the card comes within some ten minutes and says what is known; the bot does not delete a second time. Removals left hanging by 1.42.0 and 1.43.0 get their card after the update.
+- **An outdated list of admins no longer decides a removal.** The bot kept the group's admins for half an hour, and longer when Telegram did not answer, so the comment of a fresh admin could be deleted. Now it asks Telegram right before deleting; without an answer it deletes nothing, and the card says why. A comment under a channel's name is left to you too: Telegram does not say who wrote it.
+- **A removal cut off by a restart no longer disappears.** The comment could stay, or be deleted, with no card about it, and a later edit was not looked at. Now the card comes within some ten minutes and says what is known; the bot does not delete a second time. Removals left hanging by 1.42.0 and 1.43.0 get their card after the update. A card Telegram did not take is sent again until it does.
+- **No answer from Telegram is no longer called a refusal.** After a timeout the comment may be gone all the same, and the card and the 🗑 button now say so.
 
 ## 1.43.0 — 2026-12-22
 

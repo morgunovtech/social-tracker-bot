@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 
 import anthropic
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from telegram.error import BadRequest, Forbidden, TelegramError
+from telegram.error import BadRequest, Forbidden, NetworkError, TelegramError
 
 from bot import callbacks, classifier, drafts, humanize, monitors, notifier, promo
 from bot.classifier import REFUSED, UNSURE, Sample, Verdict
@@ -397,7 +397,7 @@ def card(
         lines.append(t("Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
     elif review.get("auto"):
         lines.append(t("Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
-        if review["action"] == "deleted":
+        if review["action"] == "deleted" and review["label"] != "false_positive":   # the button is there
             lines.append(t("Автора сам не баню — это кнопкой ниже."))
     elif dangerous:
         lines.append(t("За такой контент Telegram блокирует всю группу. Я только сообщаю — удалить или забанить можно кнопкой."))
@@ -574,7 +574,9 @@ async def record_and_report(
 
     The card is held in the queue when Telegram does not take it (a flood
     limit in a spam wave): the update is not sent again, so a lost card would
-    be lost for good."""
+    be lost for good. The card of a removal does not wait there, because a
+    full queue drops its oldest: until Telegram takes it the row stays
+    unreported, and report_interrupted sends it again."""
     # Only a card needs the text and the name; a comment the model called fine
     # keeps its author's id alone (for «first message in the group»).
     text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")
@@ -582,7 +584,11 @@ async def record_and_report(
     stored_name = comment.user_name if verdict.flagged else ""
     threshold = await auto_threshold(db)
     problem, remove = None, bool(verdict.category == AUTO_CATEGORY and threshold and verdict.confidence >= threshold)
-    if remove and comment.user_id is not None:
+    if remove and comment.user_id is None:
+        # Written under a channel's name: Telegram does not say who is behind it, and it can be an admin.
+        remove, problem = False, _not_removed(
+            t("Комментарий от имени канала — не могу проверить, не админ ли его написал."))
+    elif remove:
         # An admin's message is never touched. review() asked too, but its list may be old or missing.
         admin = await _is_admin(bot, comment.chat_id, comment.user_id)
         if admin is None:
@@ -598,6 +604,7 @@ async def record_and_report(
         if not verdict.flagged or not await db.rereview(
             review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
             verdict.reason, comment.edited_at, keep_waiting=verdict.category == UNSURE, auto=remove,
+            interrupted_before=utcnow() - INTERRUPTED_AFTER,
         ):
             await db.touch_review(review_id, comment.edited_at)
             return None
@@ -613,19 +620,33 @@ async def record_and_report(
             await db.touch_review(review_id, comment.edited_at)
         if review_id is None or not verdict.flagged:
             return None
+    untouched = True   # the comment is surely still there: the card can wait like any other
     if remove:
-        problem = await _auto_remove(bot, db, await db.get_review(review_id))
+        problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id))
     text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
-    sent = await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                               no_preview=True, hold_on_error=True)
-    if remove and sent:
+    if untouched:
+        await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                            no_preview=True, hold_on_error=True)
+    elif not await _deliver(bot, config, db, text, markup):
+        return review_id
+    if remove:
         await db.review_reported(review_id)
     return review_id
 
 
+async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: InlineKeyboardMarkup | None) -> bool:
+    """The card of a removal, to Telegram and not to the queue; False when it was not taken."""
+    try:
+        return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                                        no_preview=True))
+    except TelegramError as e:
+        logger.warning("The card of a removal was not taken, it goes out again later: %s", type(e).__name__)
+        return False
+
+
 async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
-    """The cards of removals that were cut off before the card (a restart, a
-    crash); how many went out. Nothing is deleted here: when it is not known
+    """The cards of removals the owner has not got (a restart, a crash,
+    Telegram did not take the card); how many went out. Nothing is deleted here: when it is not known
     whether the comment is gone, the card says so and the owner decides."""
     count = 0
     for review in await db.unreported_reviews(utcnow() - INTERRUPTED_AFTER):
@@ -634,11 +655,10 @@ async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
             # From here it is an ordinary card: a later edit may replace it.
             await db.update_review(review["id"], auto=False)
             review["auto"] = 0
-            problem = t("⚠️ Удаление прервалось на середине: не знаю, удалён ли комментарий. "
+            problem = t("⚠️ Начал удалять, но не знаю, удалён ли комментарий. "
                         "Открой ссылку или нажми 🗑.")
         text, markup = card(review, problem=problem)
-        if await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                               no_preview=True, hold_on_error=True):
+        if await _deliver(bot, config, db, text, markup):
             await db.review_reported(review["id"])
             count += 1
     return count
@@ -660,17 +680,25 @@ def _rights_note(error: TelegramError) -> str:
     return t("Telegram ответил ошибкой: {error}").format(error=type(error).__name__)
 
 
-async def _delete(bot: Bot, review: dict) -> str | None:
-    """Delete the comment; None when it is gone (now or already), else the reason."""
+def _no_answer(error: TelegramError) -> bool:
+    """A timeout or a broken connection: Telegram may have done it all the same."""
+    return isinstance(error, NetworkError) and not isinstance(error, BadRequest)
+
+
+async def _delete(bot: Bot, review: dict) -> tuple[str | None, bool]:
+    """Delete the comment. The reason, None when it is gone (now or already);
+    and whether that is known: without an answer the comment may be gone too."""
     try:
         await bot.delete_message(chat_id=review["chat_id"], message_id=review["message_id"])
     except BadRequest as e:
         if "message to delete not found" in str(e).lower():
-            return None
-        return _rights_note(e)
+            return None, True
+        return _rights_note(e), True
     except TelegramError as e:
-        return _rights_note(e)
-    return None
+        if _no_answer(e):
+            return t("Telegram не ответил: не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑."), False
+        return _rights_note(e), True
+    return None, True
 
 
 async def _ban(bot: Bot, review: dict) -> str | None:
@@ -694,16 +722,19 @@ def _not_removed(reason: str) -> str:
     return t("⚠️ Сам не удалил: {reason}").format(reason=reason)
 
 
-async def _auto_remove(bot: Bot, db: Database, review: dict) -> str | None:
-    """Delete the comment without asking; the card's line when it failed. The
+async def _auto_remove(bot: Bot, db: Database, review: dict) -> tuple[str | None, bool]:
+    """Delete the comment without asking; the card's line when it failed, and
+    whether the comment is surely untouched (Telegram refused). The
     author is not banned: that stays the owner's tap. The label stays
     empty: whether the model was right is the owner's to say. The row is
     marked auto when stored, so that an edit classified meanwhile cannot
     replace it; the mark goes when nothing could be done."""
-    reason = await _delete(bot, review)
+    reason, known = await _delete(bot, review)
     await db.update_review(review["id"], action="" if reason else "deleted", auto=not reason)
-    logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None)
-    return _not_removed(reason) if reason else None
+    logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None if known else "unknown")
+    if reason is None:
+        return None, False
+    return (_not_removed(reason), True) if known else (f"⚠️ {reason}", False)
 
 
 async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict | None, str]:
@@ -721,7 +752,7 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         await db.update_review(review_id, label="confirmed")
         note = t("Отмечено: верно")
     elif action == "del":
-        problem = await _delete(bot, review)
+        problem, _ = await _delete(bot, review)
         if problem:
             return review, problem
         banned = review["action"] == "banned_only"
@@ -731,10 +762,13 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         problem = await _ban(bot, review)
         if problem:
             return review, problem
-        problem = None if review["action"] == "deleted" else await _delete(bot, review)
+        problem, known = (None, True) if review["action"] == "deleted" else await _delete(bot, review)
         await db.update_review(review_id, action="banned_only" if problem else "banned", label="confirmed")
-        note = t("Автор забанен, сообщение осталось. {reason}").format(reason=problem) if problem \
-            else t("Удалено, автор забанен")
+        if problem:
+            note = (t("Автор забанен, сообщение осталось. {reason}") if known
+                    else t("Автор забанен. {reason}")).format(reason=problem)
+        else:
+            note = t("Удалено, автор забанен")
     elif action == "unban":
         try:
             if review.get("sender_chat_id"):
