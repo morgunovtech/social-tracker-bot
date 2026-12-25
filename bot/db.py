@@ -1068,9 +1068,11 @@ class Database:
             return
         await self._run(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))
 
-    async def review_reported(self, review_id: int) -> None:
-        """The owner has the card about a removal the bot began by itself."""
-        await self._run("UPDATE comment_reviews SET unreported_since = NULL WHERE id = ?", (review_id,))
+    async def review_reported(self, review: dict) -> None:
+        """The owner has the card about the removal this row, as read, stands
+        for; one begun since then (an edit) still owes its own."""
+        await self._run("UPDATE comment_reviews SET unreported_since = NULL WHERE id = ? AND unreported_since = ?",
+                        (review["id"], review["unreported_since"]))
 
     async def unreported_reviews(self, before: datetime) -> list[dict]:
         """Removals the bot began by itself before the moment and sent no card about."""

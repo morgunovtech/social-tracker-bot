@@ -4,6 +4,7 @@ buttons do — with a fake classifier and a fake Telegram."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import json
 import re
@@ -692,7 +693,7 @@ async def banned_by_an_older_version(db, action: str, message_id: int = 7) -> di
     """1.42.0–1.43.0 banned the author by themselves too; the buttons of those cards still work."""
     rid = await db.add_review(GROUP, message_id, 5, "Иван", "x", "", "", "csam", 95, "", auto=True)
     await db.update_review(rid, action=action)
-    await db.review_reported(rid)
+    await db.review_reported(await db.get_review(rid))
     return await db.get_review(rid)
 
 
@@ -759,20 +760,31 @@ async def test_no_answer_to_a_deletion_is_not_a_refusal(group_bot, config, db, v
     assert "не знаю, удалён ли" in note and "осталось" not in note + comments.card(review)[0]
 
 
-async def test_a_press_settles_a_card_whose_delivery_was_not_confirmed(group_bot, config, db, verdicts, monkeypatch):
-    await db.set_setting(comments.AUTO_KEY, "90")
-    verdicts.queue.append(child_abuse(95))
-    send = group_bot.send_message
+async def test_a_press_settles_a_card_whose_delivery_was_not_confirmed(
+        group_bot, config, db, make_update, make_context):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "csam", 95, "", auto=True)
+    await db.update_review(rid, action="deleted")
+    context, later = make_context(), datetime.now(UTC) + timedelta(hours=1)
+    refused = make_update(callback=f"cm:yes:{rid}")
 
-    async def came_but_silent(**kwargs):
-        await send(**kwargs)
-        raise TimedOut()
+    async def flood(*args, **kwargs):
+        raise RetryAfter(30)
 
-    monkeypatch.setattr(group_bot, "send_message", came_but_silent)
-    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
-    await comments.act(group_bot, db, 1, "ok")
-    await db._run("UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 hour')")
-    assert await db.unreported_reviews(datetime.now(UTC) + timedelta(hours=1)) == []
+    refused.callback_query.edit_message_text = flood
+    with contextlib.suppress(RetryAfter):
+        await handlers.on_callback(refused, context)
+    assert len(await db.unreported_reviews(later)) == 1                         # an older card, not brought up to date
+    await handlers.on_callback(make_update(callback=f"cm:yes:{rid}"), context)
+    assert await db.unreported_reviews(later) == []
+
+
+async def test_a_late_answer_does_not_settle_a_newer_removal(db):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "csam", 95, "", auto=True)
+    await db._run("UPDATE comment_reviews SET auto = 0, unreported_since = datetime('now', '-6 minutes')")
+    read = await db.get_review(rid)
+    assert await db.rereview(rid, "Иван", "y", "", "csam", 97, "", auto=True)
+    await db.review_reported(read)
+    assert (await db.get_review(rid))["unreported_since"]
 
 
 async def test_the_card_of_a_removal_is_sent_until_telegram_takes_it(group_bot, config, db, verdicts, monkeypatch):
@@ -906,6 +918,20 @@ async def test_a_flagged_edit_after_a_removal_cut_off_is_looked_at(group_bot, co
     assert first.startswith("🔴") and "«x»" in first and "не знаю, удалён ли" in first and "«y»" in second
     assert group_bot.deleted == [(GROUP, 7)]
     assert await comments.report_interrupted(group_bot, config, db) == 0
+
+
+async def test_an_edit_keeps_the_debt_when_telegram_refuses_the_card(group_bot, config, db, verdicts, monkeypatch):
+    await cut_off(group_bot, config, db, verdicts, monkeypatch, "delete_message")
+    verdicts.queue.append(Verdict("spam", 90, ""))
+
+    async def flood(**kwargs):
+        raise RetryAfter(30)
+
+    monkeypatch.setattr(group_bot, "send_message", flood)
+    edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
+    await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
+    waiting = [row["text"] for row in await db._rows("SELECT text FROM pending_notifications ORDER BY id")]
+    assert len(waiting) == 2 and "«x»" in waiting[0] and "не знаю, удалён ли" in waiting[0] and "«y»" in waiting[1]
 
 
 async def test_a_finished_removal_without_its_card_is_reported(group_bot, config, db, verdicts, monkeypatch):
