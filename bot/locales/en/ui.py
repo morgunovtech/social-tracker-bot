@@ -193,14 +193,14 @@ STRINGS: dict[str, str] = {
         "Mode: reporting. A model looks at every comment in the discussion group; prohibited content "
         "becomes a card, and deleting or banning is a button under it."
     ),
-    "🧒 Сексуализация детей с уверенностью от {n}%: удаляю и баню автора сразу, без вопросов, и "
-    "присылаю карточку. Остальное сам не удаляю.": (
-        "🧒 Sexualization of minors at {n}% confidence or more: I delete it and ban the author at once, without asking, "
-        "and send a card. I delete nothing else myself."
+    "🧒 Сексуализация детей с уверенностью от {n}%: удаляю комментарий сразу, без вопросов, и "
+    "присылаю карточку. Остальное сам не удаляю и никого сам не баню.": (
+        "🧒 Sexualization of minors at {n}% confidence or more: I delete the comment at once, without asking, "
+        "and send a card. I delete nothing else and ban nobody myself."
     ),
-    "🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление и бан сразу, "
+    "🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление сразу, "
     "без вопросов, — кнопками ниже.": (
-        "🧒 I delete nothing myself. For sexualization of minors you can switch on deleting and banning at once, "
+        "🧒 I delete nothing myself. For sexualization of minors you can switch on deleting at once, "
         "without asking, with the buttons below."
     ),
     "🧒 от {n}%": "🧒 from {n}%",

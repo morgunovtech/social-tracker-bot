@@ -1426,7 +1426,7 @@ async def _cb_comments(press: _Press, context, args: list[str]) -> None:
     if args[0] == "auto":                 # cm:auto:<n> — remove child sexualization without asking; 0 — never
         if len(args) == 2 and args[1].isdigit() and int(args[1]) in comments.AUTO_CHOICES:
             await db.set_setting(comments.AUTO_KEY, args[1])
-            await press.answer(t("Удаляю и баню сразу: от {n}%").format(n=args[1]) if int(args[1])
+            await press.answer(t("Удаляю сразу: от {n}%").format(n=args[1]) if int(args[1])
                                else t("Только карточка, сам не удаляю"))
             await _show(press.query, await ui.comments_screen(db, config))
         return

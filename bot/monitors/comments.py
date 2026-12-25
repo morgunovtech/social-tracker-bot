@@ -10,9 +10,9 @@ anything that is not plainly fine: what was written, by whom, why it was
 flagged, and three buttons — delete, delete and ban, «all fine».
 
 The bot only reports, with one exception the owner switches on: sexualization
-of children at a chosen confidence is deleted and its author banned at once,
-and the card says so (auto_threshold; off by default). Nothing else is deleted
-or banned without a tap: the owner's taps are the labels (confirmed / false alarm) that the accuracy
+of children at a chosen confidence is deleted at once, and the card says so
+(auto_threshold; off by default). Nothing else is deleted without a tap, and
+nobody is banned without one: the owner's taps are the labels (confirmed / false alarm) that the accuracy
 table in 💬 Комментарии is built from, and that table is what any other
 automatic action would later be calibrated on. A category the group is blocked for
 at high confidence rings (🔴); the rest is quiet (🟠) and waits for the
@@ -72,6 +72,8 @@ LIMIT_CHOICES = (100, 300, 1000, 0)   # 0 — no limit
 AUTO_CATEGORY = "csam"
 AUTO_KEY = "comments_csam_auto"
 AUTO_CHOICES = (0, 90, 80)
+# A removal that sent no card for this long was cut off (a restart, a crash): report_interrupted.
+INTERRUPTED_AFTER = timedelta(minutes=5)
 # Where Telegram takes reports of child abuse; the Bot API has no way to report a message.
 ABUSE_EMAIL = "stopCA@telegram.org"
 
@@ -209,6 +211,17 @@ async def admin_ids(bot: Bot, watch: Watch) -> set[int]:
     if watch.group_id == group:
         watch.admins, watch.admins_at = found, now
     return found
+
+
+async def _is_admin(bot: Bot, chat_id: int, user_id: int) -> bool | None:
+    """Whether they are an admin right now, asked past the cache: what decides a
+    deletion may not rest on a list that is half an hour old. None — Telegram did not say."""
+    try:
+        members = await bot.get_chat_administrators(chat_id=chat_id)
+    except TelegramError:
+        logger.warning("Group admin list fetch failed", exc_info=True)
+        return None
+    return user_id in {m.user.id for m in members}
 
 
 # ── From a Telegram message to a sample ─────────────────────────────────────
@@ -349,7 +362,7 @@ def card(
 ) -> tuple[str, InlineKeyboardMarkup | None]:
     """The owner's card for a flagged comment, plain text: headline, who and
     where, the text, why, what it means, the link; then its buttons. problem —
-    what kept the bot from removing the comment by itself."""
+    the line about what kept the bot from removing the comment by itself."""
     category, confidence = review["category"], review["confidence"]
     dangerous = category in classifier.DANGEROUS
     icon = CRITICAL if dangerous and confidence >= CRITICAL_CONFIDENCE else WARNING
@@ -380,15 +393,18 @@ def card(
         lines.append(t("Комментарий безобидный, но дежурный, а в имени автора реклама: так боты зовут в свой профиль. "
                        "Удалить или забанить можно кнопкой."))
     elif review.get("auto") and review["action"] == "banned_only":
+        # Recorded by 1.42.0–1.43.0, which banned by themselves too.
         lines.append(t("Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
     elif review.get("auto"):
         lines.append(t("Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
+        if review["action"] == "deleted":
+            lines.append(t("Автора сам не баню — это кнопкой ниже."))
     elif dangerous:
         lines.append(t("За такой контент Telegram блокирует всю группу. Я только сообщаю — удалить или забанить можно кнопкой."))
     else:
         lines.append(t("Группе это не грозит, но и не нужно. Удалить или забанить можно кнопкой."))
     if problem:
-        lines.append(t("⚠️ Сам убрал не всё: {reason}").format(reason=problem))
+        lines.append(problem)
     if review["action"]:
         lines.append(t(ACTIONS[review["action"]]))
     if review["label"] == "false_positive":
@@ -567,12 +583,13 @@ async def record_and_report(
     threshold = await auto_threshold(db)
     problem, remove = None, bool(verdict.category == AUTO_CATEGORY and threshold and verdict.confidence >= threshold)
     if remove and comment.user_id is not None:
-        # An admin's message is never touched. Checked again here: review() may have had no list
-        # to check against, and one may have come while the model was thinking.
-        if watch.admins_at is None:
-            remove, problem = False, t("Telegram не отдал список админов группы — вдруг автор один из них.")
-        elif comment.user_id in watch.admins:
-            remove, problem = False, t("Автор — админ группы, его нельзя забанить.")
+        # An admin's message is never touched. review() asked too, but its list may be old or missing.
+        admin = await _is_admin(bot, comment.chat_id, comment.user_id)
+        if admin is None:
+            remove, problem = False, _not_removed(
+                t("Telegram не отдал список админов группы — вдруг автор один из них."))
+        elif admin:
+            remove, problem = False, _not_removed(t("Автор — админ группы, его комментарии я не трогаю."))
     if before is not None:
         review_id = before["id"]
         # An unsure ok never replaces a card about something worse that still waits for the owner:
@@ -599,9 +616,32 @@ async def record_and_report(
     if remove:
         problem = await _auto_remove(bot, db, await db.get_review(review_id))
     text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
-    await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup, no_preview=True,
-                        hold_on_error=True)
+    sent = await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                               no_preview=True, hold_on_error=True)
+    if remove and sent:
+        await db.review_reported(review_id)
     return review_id
+
+
+async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
+    """The cards of removals that were cut off before the card (a restart, a
+    crash); how many went out. Nothing is deleted here: when it is not known
+    whether the comment is gone, the card says so and the owner decides."""
+    count = 0
+    for review in await db.unreported_reviews(utcnow() - INTERRUPTED_AFTER):
+        problem = None
+        if not review["action"]:
+            # From here it is an ordinary card: a later edit may replace it.
+            await db.update_review(review["id"], auto=False)
+            review["auto"] = 0
+            problem = t("⚠️ Удаление прервалось на середине: не знаю, удалён ли комментарий. "
+                        "Открой ссылку или нажми 🗑.")
+        text, markup = card(review, problem=problem)
+        if await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                               no_preview=True, hold_on_error=True):
+            await db.review_reported(review["id"])
+            count += 1
+    return count
 
 
 # ── The buttons ─────────────────────────────────────────────────────────────
@@ -642,31 +682,28 @@ async def _ban(bot: Bot, review: dict) -> str | None:
         elif review["user_id"] is None:
             return t("Автор неизвестен")
         else:
-            # Only the ban: a discussion group is a supergroup, where Telegram ignores
-            # revoke_messages, so the author's other messages stay — the Bot API has no
-            # «delete all from this user».
+            # Only the ban. revoke_messages (always True in a supergroup) is about what the banned
+            # user still sees of the group, by the Bot API's text; it has no «delete all from this user».
             await bot.ban_chat_member(chat_id=review["chat_id"], user_id=review["user_id"])
     except TelegramError as e:
         return _rights_note(e)
     return None
 
 
+def _not_removed(reason: str) -> str:
+    return t("⚠️ Сам не удалил: {reason}").format(reason=reason)
+
+
 async def _auto_remove(bot: Bot, db: Database, review: dict) -> str | None:
-    """Delete the comment and ban its author without asking; the reason when
-    either failed (the other is still done, and recorded). The label stays
+    """Delete the comment without asking; the card's line when it failed. The
+    author is not banned: that stays the owner's tap. The label stays
     empty: whether the model was right is the owner's to say. The row is
     marked auto when stored, so that an edit classified meanwhile cannot
     replace it; the mark goes when nothing could be done."""
-    not_deleted = await _delete(bot, review)
-    not_banned = await _ban(bot, review)
-    if not_deleted is None:
-        action = "deleted" if not_banned else "banned"
-    else:
-        action = "" if not_banned else "banned_only"
-    await db.update_review(review["id"], action=action, auto=bool(action))
-    logger.info("Comment %s removed without asking: deleted=%s banned=%s", review["id"], not_deleted is None,
-                not_banned is None)
-    return not_deleted or not_banned
+    reason = await _delete(bot, review)
+    await db.update_review(review["id"], action="" if reason else "deleted", auto=not reason)
+    logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None)
+    return _not_removed(reason) if reason else None
 
 
 async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict | None, str]:

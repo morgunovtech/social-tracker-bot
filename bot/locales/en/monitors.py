@@ -203,7 +203,11 @@ STRINGS: dict[str, str] = {
     "Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные.": (
         "Removed at once, without asking: that is switched on at 🛡 Check for dangerous ones."
     ),
-    "⚠️ Сам убрал не всё: {reason}": "⚠️ Could not remove everything myself: {reason}",
+    "⚠️ Сам не удалил: {reason}": "⚠️ Not deleted by me: {reason}",
+    "Автор — админ группы, его комментарии я не трогаю.": "The author is a group admin; I leave their comments alone.",
+    "Автора сам не баню — это кнопкой ниже.": "I do not ban the author myself: that is the button below.",
+    "⚠️ Удаление прервалось на середине: не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑.": (
+        "⚠️ The removal was cut off halfway: I do not know whether the comment is gone. Open the link or press 🗑."),
     "Пожаловаться в Telegram бот не может. Напиши на {email}: id автора {author}, группа, ссылка на сообщение.": (
         "A bot cannot report to Telegram. Write to {email}: the author's id {author}, the group, the link to the message."
     ),
