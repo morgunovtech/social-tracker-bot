@@ -778,20 +778,22 @@ async def test_a_press_settles_a_card_whose_delivery_was_not_confirmed(
     assert await db.unreported_reviews(later) == []
 
 
+@pytest.mark.parametrize("auto", [True, False])                                 # at work or cut off; a timeout
 @pytest.mark.parametrize("press", ["ok", "del"])
 async def test_a_press_does_not_settle_a_removal_whose_end_is_unknown(
-        bot, db, make_update, make_context, monkeypatch, press):
+        bot, db, make_update, make_context, monkeypatch, press, auto):
     """An older card of the same comment is pressed while the bot removes its edited text."""
     rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "csam", 95, "", auto=True)
 
     async def refuse(**kwargs):
         raise BadRequest("Message can't be deleted")
 
+    await db.update_review(rid, auto=auto)
     monkeypatch.setattr(bot, "delete_message", refuse, raising=False)
     await handlers.on_callback(make_update(callback=f"cm:{press}:{rid}"), make_context())
     assert len(await db.unreported_reviews(datetime.now(UTC) + timedelta(hours=1))) == 1
     text, _ = comments.card(await db.get_review(rid))
-    assert "Убрал сразу" not in text and "не знаю, удалён ли" in text
+    assert "Убрал сразу" not in text and "только сообщаю" not in text and "🗑" not in text and "не знаю, удалён ли" in text
 
 
 async def test_an_edit_during_the_card_does_not_double_it(group_bot, config, db, verdicts, monkeypatch):

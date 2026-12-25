@@ -106,7 +106,7 @@ ACTIONS = {
     "unbanned": "↩️ Бан снят, сообщение удалено",
 }
 # A removal the bot began by itself and does not know the end of.
-UNFINISHED = "⚠️ Начал удалять, но не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑."
+UNFINISHED = "⚠️ Начал удалять, но не знаю, удалён ли комментарий. Проверь по ссылке."
 
 
 @dataclass
@@ -397,7 +397,7 @@ def card(
     elif review.get("auto") and review["action"] == "banned_only":
         # Recorded by 1.42.0–1.43.0, which banned by themselves too.
         lines.append(t("Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
-    elif review.get("auto") and not review["action"]:
+    elif not review["action"] and problem is None and (review.get("auto") or review.get("unreported_since")):
         lines.append(t(UNFINISHED))
     elif review.get("auto"):
         lines.append(t("Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
@@ -679,13 +679,11 @@ async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int
         review = await db.get_review(review_id)
         if not _owed(review):
             return False
-        problem = None
         if not review["action"]:
-            # From here it is an ordinary card: a later edit may replace it.
+            # From here a later edit may replace it.
             await db.update_review(review_id, auto=False)
             review["auto"] = 0
-            problem = t(UNFINISHED)
-        text, markup = card(review, title, problem=problem)
+        text, markup = card(review, title)
         if not await _deliver(bot, config, db, text, markup, hold):
             return False
         await db.review_reported(review)

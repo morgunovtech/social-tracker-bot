@@ -206,8 +206,8 @@ STRINGS: dict[str, str] = {
     "⚠️ Сам не удалил: {reason}": "⚠️ Not deleted by me: {reason}",
     "Автор — админ группы, его комментарии я не трогаю.": "The author is a group admin; I leave their comments alone.",
     "Автора сам не баню — это кнопкой ниже.": "I do not ban the author myself: that is the button below.",
-    "⚠️ Начал удалять, но не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑.": (
-        "⚠️ I began to delete it, but do not know whether the comment is gone. Open the link or press 🗑."),
+    "⚠️ Начал удалять, но не знаю, удалён ли комментарий. Проверь по ссылке.": (
+        "⚠️ I began to delete it, but do not know whether the comment is gone. Check by the link."),
     "Telegram не ответил: не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑.": (
         "Telegram did not answer: I do not know whether the comment is gone. Open the link or press 🗑."),
     "Комментарий от имени канала — не могу проверить, не админ ли его написал.": (
