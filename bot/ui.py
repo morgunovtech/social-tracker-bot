@@ -1190,10 +1190,10 @@ async def comments_screen(db: Database, config: Config) -> Screen:
         else:
             lines.append(t("🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление сразу, "
                            "без вопросов, — кнопками ниже."))
+        rows.append([_button(_picked(not auto, t("🧒 не удалять")), f"{COMMENTS_AUTO}:0")])
         rows.append([
-            _button(_picked(choice == auto, t("🧒 от {n}%").format(n=choice) if choice else t("🧒 не удалять")),
-                    f"{COMMENTS_AUTO}:{choice}")
-            for choice in comments.AUTO_CHOICES
+            _button(_picked(choice == auto, t("🧒 от {n}%").format(n=choice)), f"{COMMENTS_AUTO}:{choice}")
+            for choice in comments.AUTO_CHOICES if choice
         ])
         if config.comments_chat_id is None:
             lines.append(t("Группа: группа обсуждения канала {channel}, бот должен быть в ней админом с правом удалять "

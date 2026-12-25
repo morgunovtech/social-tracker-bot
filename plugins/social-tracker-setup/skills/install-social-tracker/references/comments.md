@@ -9,4 +9,4 @@ Say first: every comment is a paid Claude API request on the user's own key — 
 3. In the bot: «⚙️ Настройки» → «🔌 Подключения» → «💬 Комментарии» → «🔑 Прислать ключ Claude» (EN «⚙️ Settings» → «🔌 Connections» → «💬 Comments» → «🔑 Send the Claude key»). Prefer that the user pastes it; the bot deletes the message and checks the key for free.
 4. Telegram: add the bot to the channel's discussion group as an admin with «Delete messages» and «Ban users».
 5. On the same screen pick the daily limit: 100 · 300 · 1000 · no limit.
-6. Optional, only the user decides: «🧒 от 90%» / «🧒 от 80%» (EN «🧒 from 90%» / «🧒 from 80%») deletes child sexualization at once, without asking; banning the author stays a button on the card. The default is «🧒 не удалять» («🧒 don't delete»).
+6. Optional, only the user decides: «🧒 от 90%» / «🧒 от 85%» / «🧒 от 80%» (EN «🧒 from 90%» / «🧒 from 85%» / «🧒 from 80%») deletes child sexualization at once, without asking; banning the author stays a button on the card. The default is «🧒 не удалять» («🧒 don't delete»).

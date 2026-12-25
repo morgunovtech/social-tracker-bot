@@ -2,6 +2,14 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.45.0 — 2026-12-25
+
+### Added
+- **«From 85%» for removing sexualization of children at once.** A step between 90% and 80% on 🛡 Check for dangerous ones. Your choice stays as it was, and the default is still «don't delete».
+
+### Fixed
+- **Two quick edits of one comment no longer lose the second.** While the bot was removing the first edit, the second was dropped without a card; if Telegram then refused the removal, the card showed an older text than the group did.
+
 ## 1.44.0 — 2026-12-25
 
 ### Changed

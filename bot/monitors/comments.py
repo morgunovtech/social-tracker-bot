@@ -25,6 +25,7 @@ owner hears once, and once more when it is back.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -71,7 +72,7 @@ LIMIT_CHOICES = (100, 300, 1000, 0)   # 0 — no limit
 # From which confidence a comment sexualizing children is removed without asking; 0 — never.
 AUTO_CATEGORY = "csam"
 AUTO_KEY = "comments_csam_auto"
-AUTO_CHOICES = (0, 90, 80)
+AUTO_CHOICES = (0, 90, 85, 80)
 # A removal that sent no card for this long was cut off (a restart, a crash): report_interrupted.
 INTERRUPTED_AFTER = timedelta(minutes=5)
 # Where Telegram takes reports of child abuse; the Bot API has no way to report a message.
@@ -592,10 +593,11 @@ async def record_and_report(
         # Written under a channel's name: Telegram does not say who is behind it, and it can be an admin.
         remove, problem = False, _not_removed(
             t("Комментарий от имени канала — не могу проверить, не админ ли его написал."))
-    if before is not None:
-        review_id = before["id"]
-        # An edit waits for a removal at work: what comes of it decides whether the row may be replaced.
-        async with _REPORTING:
+    # An edit waits for a removal at work: what comes of it decides whether the row may be replaced. A removal
+    # holds the lock from its row on, so no edit slips in between; any other new comment waits for nothing.
+    async with _REPORTING if remove or before is not None else contextlib.nullcontext():
+        if before is not None:
+            review_id = before["id"]
             if verdict.flagged:
                 # What stood there and was being removed is told first: the edit replaces the row, so this
                 # card cannot be sent again later and may wait in the queue.
@@ -609,21 +611,21 @@ async def record_and_report(
             ):
                 await db.touch_review(review_id, comment.edited_at)
                 return None
-    else:
-        link = message_link(comment.chat_id, comment.message_id, watch.group_username)
-        review_id = await db.add_review(
-            comment.chat_id, comment.message_id, comment.user_id, stored_name, stored_text, comment.media,
-            link, verdict.category, verdict.confidence, verdict.reason, sender_chat_id=comment.sender_chat_id,
-            auto=remove,
-        )
-        if review_id is not None and edited:
-            # Posted before the bot looked: the card still says it was edited.
-            await db.touch_review(review_id, comment.edited_at)
-        if review_id is None or not verdict.flagged:
-            return None
-    if remove:
-        await _remove_and_tell(bot, config, db, review_id, watch.group_title, first_message)
-        return review_id
+        else:
+            link = message_link(comment.chat_id, comment.message_id, watch.group_username)
+            review_id = await db.add_review(
+                comment.chat_id, comment.message_id, comment.user_id, stored_name, stored_text, comment.media,
+                link, verdict.category, verdict.confidence, verdict.reason, sender_chat_id=comment.sender_chat_id,
+                auto=remove,
+            )
+            if review_id is not None and edited:
+                # Posted before the bot looked: the card still says it was edited.
+                await db.touch_review(review_id, comment.edited_at)
+            if review_id is None or not verdict.flagged:
+                return None
+        if remove:
+            await _remove_and_tell(bot, config, db, review_id, watch.group_title, first_message)
+            return review_id
     text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
     await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
                         no_preview=True, hold_on_error=True)
@@ -636,14 +638,13 @@ _REPORTING = asyncio.Lock()
 
 async def _remove_and_tell(bot: Bot, config: Config, db: Database, review_id: int, title: str,
                            first_message: bool) -> None:
-    """Delete the comment of this row by itself and send the card."""
-    async with _REPORTING:
-        problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id))
-        review = await db.get_review(review_id)
-        text, markup = card(review, title, first_message, problem)
-        # Telegram refused: the comment is there, and the card can wait in the queue like any other.
-        if await _deliver(bot, config, db, text, markup, hold=untouched):
-            await db.review_reported(review)
+    """Delete the comment of this row by itself and send the card. The caller holds _REPORTING."""
+    problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id))
+    review = await db.get_review(review_id)
+    text, markup = card(review, title, first_message, problem)
+    # Telegram refused: the comment is there, and the card can wait in the queue like any other.
+    if await _deliver(bot, config, db, text, markup, hold=untouched):
+        await db.review_reported(review)
 
 
 async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: InlineKeyboardMarkup | None,
