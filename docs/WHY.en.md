@@ -33,7 +33,7 @@ The bot itself is free. It has to run around the clock somewhere: on Railway tha
 
 ## What it does not do
 
-- It never writes or publishes posts, and never deletes or bans anything without your tap — except child sexualization, if you switched that on.
+- It never writes or publishes posts, and never bans or deletes anything without your tap — except deleting comments with child sexualization, if you switched that on.
 - It does not see views, forwards or citations — Telegram does not give those to bots.
 - LinkedIn offers no official way to read a personal profile's follower count, so by default its number is typed in by hand.
 - It is not a supported service but my personal tool, shared as is: I use it every day. You set it up yourself — there is a step-by-step guide and a Claude skill that walks you through it in the browser. If enough people need it, I'll build a hosted version with nothing to install.

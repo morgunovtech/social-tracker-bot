@@ -34,7 +34,7 @@ from bot.chart import render_chart
 from bot.config import DOW_ORDER, Config, normalize_tz
 from bot.db import Database, known_secrets, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import collection, followers, leaks, links, mail, outgoing, profile, replies
+from bot.monitors import collection, comments, followers, leaks, links, mail, outgoing, profile, replies
 from bot.monitors import github as github_news
 from bot.notifier import Priority
 from bot.platforms import LABELS, PLATFORM_IDS
@@ -838,6 +838,16 @@ async def setup_scheduler(
         trigger=IntervalTrigger(minutes=1, timezone=UTC),
         args=[bot, config, db],
         id="flush_queue",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+    # A comment removed without asking whose card a restart cut off.
+    scheduler.add_job(
+        comments.report_interrupted,
+        trigger=IntervalTrigger(minutes=5, timezone=UTC),
+        args=[bot, config, db],
+        id="comments_interrupted",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

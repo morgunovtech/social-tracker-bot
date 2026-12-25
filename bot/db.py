@@ -120,6 +120,8 @@ PENDING_MAX = 100
 # when the message was flagged. action is what the owner did from the card
 # (deleted, banned, unbanned), label what they said about the verdict
 # (confirmed, false_positive), auto that the bot removed it without asking — the numbers the accuracy table is made of.
+# unreported_since: when the bot set out to remove it by itself, until the owner has got the card.
+# A time of its own: reviewed_at moves with every edit.
 _CREATE_COMMENTS = """
 CREATE TABLE IF NOT EXISTS comment_reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -140,6 +142,7 @@ CREATE TABLE IF NOT EXISTS comment_reviews (
     acted_at TIMESTAMP,
     edited_at TIMESTAMP,
     auto INTEGER NOT NULL DEFAULT 0,
+    unreported_since TIMESTAMP,
     UNIQUE (chat_id, message_id)
 );
 """
@@ -494,6 +497,13 @@ class Database:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN sender_chat_id INTEGER")
             if "auto" not in reviews:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
+            if "unreported_since" not in reviews:
+                # Both or neither: with the column alone the next start would not look for them again.
+                await db.execute("BEGIN")
+                await db.execute("ALTER TABLE comment_reviews ADD COLUMN unreported_since TIMESTAMP")
+                # A removal 1.42.0–1.43.0 began and never finished: no action recorded, no card sent.
+                await db.execute("UPDATE comment_reviews SET unreported_since = reviewed_at WHERE auto = 1 AND action = ''")
+                await db.commit()
             await db.execute(_CREATE_CHANNEL_EVENTS)
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
@@ -986,17 +996,17 @@ class Database:
         """Record a classified comment; None when this message is already recorded
         (Telegram re-delivered the update). sender_chat_id: the channel the
         comment was written as, instead of a user_id. auto: the bot is about to
-        remove it by itself."""
+        remove it by itself, and owes the owner a card about it (unreported_since)."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 INSERT OR IGNORE INTO comment_reviews
                     (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
-                     confidence, reason, auto)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     confidence, reason, auto, unreported_since)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END)
                 """,
                 (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
-                 confidence, reason, int(auto)),
+                 confidence, reason, int(auto), int(auto)),
             )
             await db.commit()
             return cursor.lastrowid if cursor.rowcount == 1 else None
@@ -1024,12 +1034,13 @@ class Database:
             cursor = await db.execute(
                 """
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                    reason = ?, action = '', label = '', auto = ?, acted_at = NULL,
+                    reason = ?, action = '', label = '', auto = ?,
+                    unreported_since = CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
                 WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
-                (user_name, text, media, category, confidence, reason, int(auto), utc_stamp(edited_at or utcnow()),
-                 review_id, keep_waiting),
+                (user_name, text, media, category, confidence, reason, int(auto), int(auto),
+                 utc_stamp(edited_at or utcnow()), review_id, keep_waiting),
             )
             await db.commit()
             return cursor.rowcount == 1
@@ -1059,6 +1070,19 @@ class Database:
         if not sets:
             return
         await self._run(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))
+
+    async def review_reported(self, review: dict) -> None:
+        """The owner has the card about the removal this row, as read, stands
+        for; one begun since then (an edit) still owes its own: the time, to the
+        millisecond, tells them apart."""
+        await self._run("UPDATE comment_reviews SET unreported_since = NULL WHERE id = ? AND unreported_since = ?",
+                        (review["id"], review["unreported_since"]))
+
+    async def unreported_reviews(self, before: datetime) -> list[dict]:
+        """Removals the bot began by itself before the moment and sent no card about."""
+        stamp = before.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        return await self._rows(
+            "SELECT * FROM comment_reviews WHERE unreported_since < ? ORDER BY id", (stamp,))
 
     async def count_reviews_since(self, since: datetime) -> int:
         """How many comments were classified since the moment (the daily limit)."""

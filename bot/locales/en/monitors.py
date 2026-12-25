@@ -167,7 +167,7 @@ STRINGS: dict[str, str] = {
     "📎 файл": "📎 file",
     "🗑 Удалено": "🗑 Deleted",
     "🔨 Удалено, автор забанен": "🔨 Deleted, author banned",
-    "🔨 Автор забанен, сообщение осталось": "🔨 Author banned, the message is still there",
+    "🔨 Автор забанен, но удаление сообщения не подтвердилось": "🔨 Author banned, but the deletion of the message is not confirmed",
     "Автор забанен, сообщение осталось. {reason}": "Author banned, the message is still there. {reason}",
     "❌ Ошибка": "❌ Wrong",
     "Telegram не отдал список админов группы — вдруг автор один из них.": (
@@ -203,7 +203,16 @@ STRINGS: dict[str, str] = {
     "Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные.": (
         "Removed at once, without asking: that is switched on at 🛡 Check for dangerous ones."
     ),
-    "⚠️ Сам убрал не всё: {reason}": "⚠️ Could not remove everything myself: {reason}",
+    "⚠️ Сам не удалил: {reason}": "⚠️ Not deleted by me: {reason}",
+    "Автор — админ группы, его комментарии я не трогаю.": "The author is a group admin; I leave their comments alone.",
+    "Автора сам не баню — это кнопкой ниже.": "I do not ban the author myself: that is the button below.",
+    "⚠️ Начал удалять, но не знаю, удалён ли комментарий. Проверь по ссылке.": (
+        "⚠️ I began to delete it, but do not know whether the comment is gone. Check by the link."),
+    "Telegram не ответил: не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑.": (
+        "Telegram did not answer: I do not know whether the comment is gone. Open the link or press 🗑."),
+    "Комментарий от имени канала — не могу проверить, не админ ли его написал.": (
+        "The comment is written under a channel's name — I cannot check whether an admin wrote it."),
+    "Автор забанен. {reason}": "Author banned. {reason}",
     "Пожаловаться в Telegram бот не может. Напиши на {email}: id автора {author}, группа, ссылка на сообщение.": (
         "A bot cannot report to Telegram. Write to {email}: the author's id {author}, the group, the link to the message."
     ),
