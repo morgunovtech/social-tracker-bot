@@ -778,6 +778,44 @@ async def test_a_press_settles_a_card_whose_delivery_was_not_confirmed(
     assert await db.unreported_reviews(later) == []
 
 
+@pytest.mark.parametrize("press", ["ok", "del"])
+async def test_a_press_does_not_settle_a_removal_whose_end_is_unknown(
+        bot, db, make_update, make_context, monkeypatch, press):
+    """An older card of the same comment is pressed while the bot removes its edited text."""
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "csam", 95, "", auto=True)
+
+    async def refuse(**kwargs):
+        raise BadRequest("Message can't be deleted")
+
+    monkeypatch.setattr(bot, "delete_message", refuse, raising=False)
+    await handlers.on_callback(make_update(callback=f"cm:{press}:{rid}"), make_context())
+    assert len(await db.unreported_reviews(datetime.now(UTC) + timedelta(hours=1))) == 1
+    text, _ = comments.card(await db.get_review(rid))
+    assert "Убрал сразу" not in text and "не знаю, удалён ли" in text
+
+
+async def test_an_edit_during_the_card_does_not_double_it(group_bot, config, db, verdicts, monkeypatch):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    verdicts.queue += [child_abuse(95), Verdict("spam", 90, "")]
+    watch, send, edits = comments.Watch(), group_bot.send_message, []
+
+    async def silent(**kwargs):
+        raise TimedOut()
+
+    async def slow(**kwargs):
+        if not edits:
+            edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
+            edits.append(asyncio.create_task(comments.review(group_bot, config, db, watch, edit, edited=True)))
+            await asyncio.sleep(0.2)
+        return await send(**kwargs)
+
+    monkeypatch.setattr(group_bot, "delete_message", silent)
+    monkeypatch.setattr(group_bot, "send_message", slow)
+    await comments.review(group_bot, config, db, watch, message("x"))
+    await edits[0]
+    assert ["«x»" in text for text in group_bot.messages] == [True, False]
+
+
 async def test_a_late_answer_does_not_settle_a_newer_removal(db):
     rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "csam", 95, "", auto=True)
     await db._run("UPDATE comment_reviews SET auto = 0, unreported_since = datetime('now', '-6 minutes')")

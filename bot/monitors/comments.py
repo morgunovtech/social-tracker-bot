@@ -105,6 +105,8 @@ ACTIONS = {
     "banned_only": "🔨 Автор забанен, но удаление сообщения не подтвердилось",
     "unbanned": "↩️ Бан снят, сообщение удалено",
 }
+# A removal the bot began by itself and does not know the end of.
+UNFINISHED = "⚠️ Начал удалять, но не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑."
 
 
 @dataclass
@@ -395,6 +397,8 @@ def card(
     elif review.get("auto") and review["action"] == "banned_only":
         # Recorded by 1.42.0–1.43.0, which banned by themselves too.
         lines.append(t("Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
+    elif review.get("auto") and not review["action"]:
+        lines.append(t(UNFINISHED))
     elif review.get("auto"):
         lines.append(t("Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
         if review["action"] == "deleted" and review["label"] != "false_positive":   # the button is there
@@ -623,19 +627,29 @@ async def record_and_report(
             await db.touch_review(review_id, comment.edited_at)
         if review_id is None or not verdict.flagged:
             return None
-    untouched = True   # the comment is surely still there: the card can wait like any other
     if remove:
-        problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id))
-    review = await db.get_review(review_id)
-    text, markup = card(review, watch.group_title, first_message, problem)
-    if untouched:
-        await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                            no_preview=True, hold_on_error=True)
-    elif not await _deliver(bot, config, db, text, markup):
+        await _remove_and_tell(bot, config, db, review_id, watch.group_title, first_message)
         return review_id
-    if remove:
-        await db.review_reported(review)
+    text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
+    await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                        no_preview=True, hold_on_error=True)
     return review_id
+
+
+# One card per removal: the removal itself, the five-minute job and an edit can come to the same row together.
+_REPORTING = asyncio.Lock()
+
+
+async def _remove_and_tell(bot: Bot, config: Config, db: Database, review_id: int, title: str,
+                           first_message: bool) -> None:
+    """Delete the comment of this row by itself and send the card."""
+    async with _REPORTING:
+        problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id))
+        review = await db.get_review(review_id)
+        text, markup = card(review, title, first_message, problem)
+        # Telegram refused: the comment is there, and the card can wait in the queue like any other.
+        if await _deliver(bot, config, db, text, markup, hold=untouched):
+            await db.review_reported(review)
 
 
 async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: InlineKeyboardMarkup | None,
@@ -649,26 +663,28 @@ async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: In
         return False
 
 
-# One card per removal: the five-minute job and an edit can come to the same row together.
-_REPORTING = asyncio.Lock()
+def _owed(review: dict | None) -> bool:
+    """Is there a removal to tell about that is not at work any more?"""
+    return bool(review and review["unreported_since"]) and not (
+        review["auto"] and parse_utc(review["unreported_since"]) >= utcnow() - INTERRUPTED_AFTER)
 
 
 async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int, title: str = "",
                           hold: bool = False) -> bool:
     """The card of a removal the owner has not got, from the row; False when
     Telegram did not take it. hold: then it waits in the queue."""
+    if not _owed(await db.get_review(review_id)):
+        return False   # an edit does not wait for a removal at work
     async with _REPORTING:
         review = await db.get_review(review_id)
-        if review is None or not review["unreported_since"]:
+        if not _owed(review):
             return False
-        if review["auto"] and parse_utc(review["unreported_since"]) >= utcnow() - INTERRUPTED_AFTER:
-            return False   # it may still be at work
         problem = None
         if not review["action"]:
             # From here it is an ordinary card: a later edit may replace it.
             await db.update_review(review_id, auto=False)
             review["auto"] = 0
-            problem = t("⚠️ Начал удалять, но не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑.")
+            problem = t(UNFINISHED)
         text, markup = card(review, title, problem=problem)
         if not await _deliver(bot, config, db, text, markup, hold):
             return False

@@ -1439,8 +1439,8 @@ async def _cb_comments(press: _Press, context, args: list[str]) -> None:
     await press.answer(note)
     text, markup = comments.card(review, _watch(context).group_title)
     await _safe_edit(press.query, text, reply_markup=markup, link_preview_options=NO_PREVIEW)
-    if review["unreported_since"]:
-        await db.review_reported(review)      # the card now says it all, whether or not its first copy came
+    if review["unreported_since"] and (review["action"] or not review["auto"]):
+        await db.review_reported(review)      # the card now says how the removal ended, whether or not its first copy came
 
 
 async def _cb_connections(press: _Press, context, args: list[str]) -> None:
