@@ -2,6 +2,14 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.45.0 — 2026-12-25
+
+### Added
+- **«From 85%» for removing sexualization of children at once.** A step between 90% and 80% on 🛡 Check for dangerous ones. Your choice stays as it was, and the default is still «don't delete».
+
+### Fixed
+- **Versions of one comment edited quickly are told apart by their time.** Answers of the model can come out of order. The bot could drop the last edit without a card, or act on a text the author had already replaced. Now the newest text decides, and an older one is never a reason to delete; if it was worse, you still get a card.
+
 ## 1.44.0 — 2026-12-25
 
 ### Changed

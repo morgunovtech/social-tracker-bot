@@ -170,6 +170,7 @@ STRINGS: dict[str, str] = {
     "🔨 Автор забанен, но удаление сообщения не подтвердилось": "🔨 Author banned, but the deletion of the message is not confirmed",
     "Автор забанен, сообщение осталось. {reason}": "Author banned, the message is still there. {reason}",
     "❌ Ошибка": "❌ Wrong",
+    "Автор уже изменил этот текст.": "The author has already changed this text.",
     "Telegram не отдал список админов группы — вдруг автор один из них.": (
         "Telegram did not give the list of the group's admins — the author may be one of them."),
     "Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные.": (

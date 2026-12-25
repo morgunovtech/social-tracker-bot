@@ -721,6 +721,76 @@ async def test_an_edit_during_an_uncertain_removal_does_not_erase_it(group_bot, 
     assert "«x»" in about_x and "не знаю, удалён ли" in about_x and "«y»" in about_y
 
 
+def _edited(text: str, second: int):
+    return comments.extract(message(text, edit_date=datetime(2026, 12, 25, 10, 0, second, tzinfo=UTC)))
+
+
+@pytest.mark.parametrize("known", [True, False])      # the comment had a row before its edits, or had not
+async def test_the_second_of_two_waiting_edits_is_not_lost(group_bot, config, db, known):
+    """Both wait for the lock; the removal of the first one is refused, so the second one is what stands there."""
+    await db.set_setting(comments.AUTO_KEY, "85")
+    if known:
+        await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 95, "")
+    before, watch, edits = await db.get_review(1), comments.Watch(group_id=GROUP), []
+
+    async def refuse(**kwargs):
+        raise BadRequest("Message can't be deleted")
+
+    group_bot.delete_message = refuse
+    async with comments._REPORTING:
+        for second, text in enumerate(("y", "z")):
+            edits.append(asyncio.create_task(comments.record_and_report(
+                group_bot, config, db, watch, _edited(text, second), child_abuse(85), False, before, True)))
+            await asyncio.sleep(0.1)      # it is in the queue for the lock before the next one comes
+    await asyncio.gather(*edits)
+    assert ["«y»" in text for text in group_bot.messages] == [True, False] and "«z»" in group_bot.messages[1]
+    assert (await db.get_review(1))["text"] == "z"
+
+
+async def test_an_older_text_judged_late_deletes_nothing(group_bot, config, db):
+    """y was edited into a fine z, and the answer about z came first."""
+    await db.set_setting(comments.AUTO_KEY, "85")
+    watch = comments.Watch(group_id=GROUP)
+    await comments.record_and_report(group_bot, config, db, watch, _edited("z", 2), Verdict("ok", 95, ""), False, None, True)
+    await comments.record_and_report(group_bot, config, db, watch, _edited("y", 1), child_abuse(95), False, None, True)
+    stored = await db.get_review(1)
+    assert group_bot.deleted == [] and "«y»" in group_bot.messages[0] and "уже изменил" in group_bot.messages[0]
+    assert stored["edited_at"] == "2026-12-25 10:00:02" and not stored["auto"] and stored["unreported_since"] is None
+    # The text as first posted is older still, and not worse: nothing more to say.
+    await comments.record_and_report(group_bot, config, db, watch, comments.extract(message("x")), Verdict("spam", 95, ""), False)
+    assert len(group_bot.messages) == 1
+
+
+async def test_a_version_delivered_twice_side_by_side_is_one_card(group_bot, config, db):
+    watch = comments.Watch(group_id=GROUP)
+    for _ in range(2):
+        await comments.record_and_report(group_bot, config, db, watch, comments.extract(message("x")), dangerous(), False)
+    assert len(group_bot.messages) == 1
+    for _ in range(2):
+        await comments.record_and_report(group_bot, config, db, watch, _edited("y", 1), dangerous(), False, None, True)
+    assert len(group_bot.messages) == 2
+
+
+async def test_an_edit_that_comes_while_a_new_comment_waits_does_not_cancel_its_removal(group_bot, config, db):
+    await db.set_setting(comments.AUTO_KEY, "85")
+    watch, tasks = comments.Watch(group_id=GROUP), []
+    async with comments._REPORTING:
+        for args in ((comments.extract(message("x")), child_abuse(95), False),
+                     (_edited("fine", 1), Verdict("ok", 95, ""), False, None, True)):
+            tasks.append(asyncio.create_task(comments.record_and_report(group_bot, config, db, watch, *args)))
+            await asyncio.sleep(0.1)
+    await asyncio.gather(*tasks)
+    assert group_bot.deleted == [(GROUP, 7)] and len(group_bot.messages) == 1
+
+
+@pytest.mark.parametrize(("confidence", "deleted"), [(84, []), (85, [(GROUP, 7)])])
+async def test_removal_from_85(group_bot, config, db, verdicts, confidence, deleted):
+    await db.set_setting(comments.AUTO_KEY, "85")
+    verdicts.queue.append(child_abuse(confidence))
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    assert group_bot.deleted == deleted and len(group_bot.messages) == 1
+
+
 async def test_someone_made_an_admin_while_the_removal_waited_is_not_touched(group_bot, config, db, monkeypatch):
     await db.set_setting(comments.AUTO_KEY, "90")
     asked = []
@@ -1061,7 +1131,7 @@ async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
     assert "🟠 спам или реклама — 1 · 0 · 0" in screen.text
     assert "Точность по твоим отметкам: 50% (1 из 2)" in screen.text
     assert buttons(screen.keyboard) == {
-        "cm:auto:0": "✅ 🧒 не удалять", "cm:auto:90": "🧒 от 90%", "cm:auto:80": "🧒 от 80%",
+        "cm:auto:0": "✅ 🧒 не удалять", "cm:auto:90": "🧒 от 90%", "cm:auto:85": "🧒 от 85%", "cm:auto:80": "🧒 от 80%",
         "cm:key": "✏️ Ключ Claude", "cm:lim:100": "100", "cm:lim:300": "✅ 300",
         "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "rp": "← Комментарии"}
 
