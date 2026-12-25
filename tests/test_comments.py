@@ -35,6 +35,12 @@ def config(tmp_path) -> Config:
     return dataclasses.replace(Config.from_env(), db_path=str(tmp_path / "followers.db"), anthropic_api_key="sk-test")
 
 
+@pytest.fixture(autouse=True)
+def _own_lock(monkeypatch):
+    """A lock two tasks waited for belongs to the event loop of that test."""
+    monkeypatch.setattr(comments, "_REPORTING", asyncio.Lock())
+
+
 @pytest.fixture
 def group_bot(bot):
     bot.chats[CHANNEL] = SimpleNamespace(linked_chat_id=GROUP)
@@ -677,16 +683,58 @@ async def test_a_late_edit_does_not_replace_an_automatic_removal(group_bot, conf
     await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 95, "")
     fine = await db.get_review(1)
     comment, watch = comments.extract(message("x")), comments.Watch(group_id=GROUP)
-    delete = group_bot.delete_message
+    delete, others = group_bot.delete_message, []
 
     async def meanwhile(**kwargs):      # the other edit's verdict arrives before the deletion is through
-        await comments.record_and_report(group_bot, config, db, watch, comment, Verdict("fraud", 95, ""), False, fine, True)
+        others.append(asyncio.create_task(comments.record_and_report(
+            group_bot, config, db, watch, comment, Verdict("fraud", 95, ""), False, fine, True)))
+        await asyncio.sleep(0.1)
         await delete(**kwargs)
 
     group_bot.delete_message = meanwhile
     await comments.record_and_report(group_bot, config, db, watch, comment, child_abuse(95), False, fine, True)
+    await others[0]
     stored = await db.get_review(1)
     assert stored["category"] == "csam" and stored["action"] == "deleted" and len(group_bot.messages) == 1
+
+
+async def test_an_edit_during_an_uncertain_removal_does_not_erase_it(group_bot, config, db):
+    """The deletion times out while the edit waits, and Telegram takes no card about it either."""
+    await db.set_setting(comments.AUTO_KEY, "90")
+    watch, send, others = comments.Watch(group_id=GROUP), group_bot.send_message, []
+    first, edit = comments.extract(message("x")), comments.extract(message("y"))
+
+    async def lost(**kwargs):
+        others.append(asyncio.create_task(comments.record_and_report(
+            group_bot, config, db, watch, edit, Verdict("fraud", 95, ""), False, await db.get_review(1), True)))
+        await asyncio.sleep(0.1)
+        raise TimedOut()
+
+    async def down_once(**kwargs):
+        group_bot.send_message = send
+        raise TimedOut()
+
+    group_bot.delete_message, group_bot.send_message = lost, down_once
+    await comments.record_and_report(group_bot, config, db, watch, first, child_abuse(95), False)
+    await others[0]
+    about_x, about_y = group_bot.messages
+    assert "«x»" in about_x and "не знаю, удалён ли" in about_x and "«y»" in about_y
+
+
+async def test_someone_made_an_admin_while_the_removal_waited_is_not_touched(group_bot, config, db, monkeypatch):
+    await db.set_setting(comments.AUTO_KEY, "90")
+    asked = []
+
+    async def admin_by_now(bot, chat_id, user_id):
+        asked.append(comments._REPORTING.locked())
+        return comments._REPORTING.locked()
+
+    monkeypatch.setattr(comments, "_is_admin", admin_by_now)
+    await comments.record_and_report(
+        group_bot, config, db, comments.Watch(group_id=GROUP), comments.extract(message("x")), child_abuse(95), False)
+    stored = await db.get_review(1)
+    assert asked == [True] and group_bot.deleted == [] and "админ группы" in group_bot.messages[0]
+    assert (stored["auto"], stored["action"], stored["unreported_since"]) == (0, "", None)
 
 
 async def banned_by_an_older_version(db, action: str, message_id: int = 7) -> dict:

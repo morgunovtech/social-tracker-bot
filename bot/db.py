@@ -498,9 +498,12 @@ class Database:
             if "auto" not in reviews:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
             if "unreported_since" not in reviews:
+                # Both or neither: with the column alone the next start would not look for them again.
+                await db.execute("BEGIN")
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN unreported_since TIMESTAMP")
                 # A removal 1.42.0–1.43.0 began and never finished: no action recorded, no card sent.
                 await db.execute("UPDATE comment_reviews SET unreported_since = reviewed_at WHERE auto = 1 AND action = ''")
+                await db.commit()
             await db.execute(_CREATE_CHANNEL_EVENTS)
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
@@ -1000,7 +1003,7 @@ class Database:
                 INSERT OR IGNORE INTO comment_reviews
                     (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
                      confidence, reason, auto, unreported_since)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN CURRENT_TIMESTAMP END)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END)
                 """,
                 (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
                  confidence, reason, int(auto), int(auto)),
@@ -1032,7 +1035,7 @@ class Database:
                 """
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
                     reason = ?, action = '', label = '', auto = ?,
-                    unreported_since = CASE WHEN ? THEN CURRENT_TIMESTAMP END, acted_at = NULL,
+                    unreported_since = CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
                 WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
@@ -1070,7 +1073,8 @@ class Database:
 
     async def review_reported(self, review: dict) -> None:
         """The owner has the card about the removal this row, as read, stands
-        for; one begun since then (an edit) still owes its own."""
+        for; one begun since then (an edit) still owes its own: the time, to the
+        millisecond, tells them apart."""
         await self._run("UPDATE comment_reviews SET unreported_since = NULL WHERE id = ? AND unreported_since = ?",
                         (review["id"], review["unreported_since"]))
 

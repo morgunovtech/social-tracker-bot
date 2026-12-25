@@ -592,29 +592,23 @@ async def record_and_report(
         # Written under a channel's name: Telegram does not say who is behind it, and it can be an admin.
         remove, problem = False, _not_removed(
             t("Комментарий от имени канала — не могу проверить, не админ ли его написал."))
-    elif remove:
-        # An admin's message is never touched. review() asked too, but its list may be old or missing.
-        admin = await _is_admin(bot, comment.chat_id, comment.user_id)
-        if admin is None:
-            remove, problem = False, _not_removed(
-                t("Telegram не отдал список админов группы — вдруг автор один из них."))
-        elif admin:
-            remove, problem = False, _not_removed(t("Автор — админ группы, его комментарии я не трогаю."))
     if before is not None:
         review_id = before["id"]
-        if verdict.flagged:
-            # What stood there and was being removed is told first: the edit replaces the row, so this
-            # card cannot be sent again later and may wait in the queue.
-            await _report_removal(bot, config, db, review_id, watch.group_title, hold=True)
-        # An unsure ok never replaces a card about something worse that still waits for the owner:
-        # that would erase what was posted. rereview checks the row as it is now, not `before` —
-        # two edits can be classified side by side.
-        if not verdict.flagged or not await db.rereview(
-            review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
-            verdict.reason, comment.edited_at, keep_waiting=verdict.category == UNSURE, auto=remove,
-        ):
-            await db.touch_review(review_id, comment.edited_at)
-            return None
+        # An edit waits for a removal at work: what comes of it decides whether the row may be replaced.
+        async with _REPORTING:
+            if verdict.flagged:
+                # What stood there and was being removed is told first: the edit replaces the row, so this
+                # card cannot be sent again later and may wait in the queue.
+                await _report_removal(bot, config, db, review_id, watch.group_title, hold=True)
+            # An unsure ok never replaces a card about something worse that still waits for the owner:
+            # that would erase what was posted. rereview checks the row as it is now, not `before` —
+            # two edits can be classified side by side.
+            if not verdict.flagged or not await db.rereview(
+                review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
+                verdict.reason, comment.edited_at, keep_waiting=verdict.category == UNSURE, auto=remove,
+            ):
+                await db.touch_review(review_id, comment.edited_at)
+                return None
     else:
         link = message_link(comment.chat_id, comment.message_id, watch.group_username)
         review_id = await db.add_review(
@@ -672,22 +666,19 @@ def _owed(review: dict | None) -> bool:
 async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int, title: str = "",
                           hold: bool = False) -> bool:
     """The card of a removal the owner has not got, from the row; False when
-    Telegram did not take it. hold: then it waits in the queue."""
-    if not _owed(await db.get_review(review_id)):
-        return False   # an edit does not wait for a removal at work
-    async with _REPORTING:
-        review = await db.get_review(review_id)
-        if not _owed(review):
-            return False
-        if not review["action"]:
-            # From here a later edit may replace it.
-            await db.update_review(review_id, auto=False)
-            review["auto"] = 0
-        text, markup = card(review, title)
-        if not await _deliver(bot, config, db, text, markup, hold):
-            return False
-        await db.review_reported(review)
-        return True
+    Telegram did not take it. hold: then it waits in the queue. The caller holds _REPORTING."""
+    review = await db.get_review(review_id)
+    if not _owed(review):
+        return False
+    if not review["action"]:
+        # From here a later edit may replace it.
+        await db.update_review(review_id, auto=False)
+        review["auto"] = 0
+    text, markup = card(review, title)
+    if not await _deliver(bot, config, db, text, markup, hold):
+        return False
+    await db.review_reported(review)
+    return True
 
 
 async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
@@ -696,7 +687,8 @@ async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
     whether the comment is gone, the card says so and the owner decides."""
     count = 0
     for review in await db.unreported_reviews(utcnow() - INTERRUPTED_AFTER):
-        count += await _report_removal(bot, config, db, review["id"])
+        async with _REPORTING:
+            count += await _report_removal(bot, config, db, review["id"])
     return count
 
 
@@ -760,12 +752,19 @@ def _not_removed(reason: str) -> str:
 
 async def _auto_remove(bot: Bot, db: Database, review: dict) -> tuple[str | None, bool]:
     """Delete the comment without asking; the card's line when it failed, and
-    whether the comment is surely untouched (Telegram refused). The
+    whether the comment is surely untouched (an admin's, or Telegram refused). The
     author is not banned: that stays the owner's tap. The label stays
     empty: whether the model was right is the owner's to say. The row is
     marked auto when stored, so that an edit classified meanwhile cannot
     replace it; the mark goes when nothing could be done."""
-    reason, known = await _delete(bot, review)
+    # An admin's message is never touched. review() asked too, but its list may be old or missing.
+    admin = await _is_admin(bot, review["chat_id"], review["user_id"])
+    if admin is None:
+        reason, known = t("Telegram не отдал список админов группы — вдруг автор один из них."), True
+    elif admin:
+        reason, known = t("Автор — админ группы, его комментарии я не трогаю."), True
+    else:
+        reason, known = await _delete(bot, review)
     await db.update_review(review["id"], action="" if reason else "deleted", auto=not reason)
     logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None if known else "unknown")
     if reason is None:
