@@ -1,13 +1,13 @@
 # SocialTracker
 
-> A free, open-source Telegram bot for people who want to run their social media without getting stuck in it: it tracks your audience on Telegram, YouTube, Instagram, LinkedIn and GitHub, spots signs of a hijack and your email in data breaches, checks comments and suspicious links, and shows how people and AI find you. Quiet while all is well.
+> Keep track of your audience, account security and comments in one Telegram bot, without opening every social network every day. It follows Telegram, YouTube, Instagram, LinkedIn and GitHub, points out signs of a hijack and your email in known breaches, checks comments and suspicious links, and stays quiet while all is well. Free and open source.
 
 It takes over what isn't the content but needs regular attention. The posts stay yours: the bot never writes or publishes anything. Its principles are those of [TofsDevOps](https://github.com/morgunovtech/Tofs_DevOps_bot): free, self-hosted, open source, privacy first and attention last.
 
 ## 🇬🇧 Get started · 🇷🇺 Начать пользоваться
 
-- 🇬🇧 **[Setup guide in English →](docs/SETUP.en.md)** About 15 minutes in the browser, no terminal.
-- 🇷🇺 **[Инструкция по-русски →](docs/SETUP.md)** Около 15 минут в браузере, без терминала. [Описание по-русски](README.ru.md).
+- 🇬🇧 **[Setup guide in English →](docs/SETUP.en.md)** In the browser, no terminal. Allow about 15 minutes, more if Railway asks you to verify your account.
+- 🇷🇺 **[Инструкция по-русски →](docs/SETUP.md)** В браузере, без терминала. Около 15 минут, дольше — если Railway попросит подтвердить аккаунт. [Описание по-русски](README.ru.md).
 
 Reading these pages needs no GitHub account. The bot itself speaks English or Russian — it takes the language from your Telegram.
 
@@ -71,6 +71,7 @@ The bot is built to take things off your mind, not to add another feed.
 
 ## Limits
 
+- **What was checked before this text.** On 2026-12-25 (versions 1.44.0 and 1.45.0), in a container with a stand-in for Telegram: a clean install by the script below, connecting a public GitHub account, the update, and restoring a backup into an empty bot. The rest is covered by automated tests. Not checked that day: the setup on Railway from start to finish, the other networks with real keys, and the deletion of a comment in a live group.
 - **No promise of safety.** The bot notices the usual signs of a hijack and forwards security emails; it does not make an account impossible to take over, and it sees only what the networks show it.
 - **Not everything is automatic.** LinkedIn has no official API for a personal profile's follower count, so by default you type the number in; collecting it with a cookie is against LinkedIn's User Agreement and at your own risk. Telegram gives bots no views, forwards or citations. The YouTube and Instagram APIs do not show your likes on comments: a like as an answer is marked by hand. Instagram's token can expire and needs a new one by hand.
 - **Outside services can change or stop.** Railway, Telegram, Meta, Google, Yandex, LinkedIn, GitHub, Cloudflare, Anthropic, Have I Been Pwned, URLhaus and VirusTotal set their own terms and APIs; a connection can break until a new version of the bot fixes it.
