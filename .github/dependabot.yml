@@ -25,8 +25,8 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 30
-    # Patch and minor only: the auto-merge workflow merges a PR by its
-    # highest update type, so one major bump in the group would hold every
+    # Patch and minor only: the auto-merge workflow merges a PR whose every
+    # bump is patch or minor, so one major bump in the group would hold every
     # patch in it back, week after week. A major one comes alone and waits
     # for a human; the rest keeps merging.
     groups:

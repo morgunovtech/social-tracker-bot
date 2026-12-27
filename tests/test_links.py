@@ -12,7 +12,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import whole
 
-from bot import monitors, scheduler
+from bot import monitors, net, scheduler
 from bot.db import utcnow
 from bot.monitors import links
 from bot.monitors.links import BROKEN, OK, REDIRECT, TECHNICAL, UNCHECKED, extract
@@ -97,7 +97,8 @@ async def test_follow_names_what_it_found(web_hosts):
 
 async def test_internal_addresses_are_never_requested():
     async with aiohttp.ClientSession() as session:
-        for url in ("http://127.0.0.1:1/x", "http://169.254.169.254/latest/meta-data", "http://10.0.0.1/"):
+        for url in ("http://127.0.0.1:1/x", "http://169.254.169.254/latest/meta-data", "http://10.0.0.1/",
+                    "http://224.0.0.1/", "http://[::ffff:127.0.0.1]/", "http://[64:ff9b::7f00:1]/"):
             assert (await links.follow(session, url)) == links.Result(UNCHECKED, tech="private address")
 
 
@@ -153,7 +154,8 @@ async def test_a_site_that_refuses_robots_changes_nothing(bot, config, db, web_h
 async def test_run_is_weekly_and_follows_the_switch(bot, config, db, monkeypatch):
     calls = []
 
-    async def check(*args, **kwargs):
+    async def check(bot, config, db, session):
+        assert isinstance(session.connector, net.GuardedConnector)          # no way inside at the connection
         calls.append(1)
         return 0
 
