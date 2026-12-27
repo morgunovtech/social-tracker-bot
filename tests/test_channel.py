@@ -297,4 +297,4 @@ async def test_restore_merges_the_channel_history(config, db, tmp_path):
 
 
 def test_names_on_the_screen_are_escaped_and_defanged():
-    assert channel.esc("<b>buy</b> at evil.com") == "&lt;b&gt;buy&lt;/b&gt; at evil[.]com"
+    assert channel.esc_defanged("<b>buy</b> at evil.com") == "&lt;b&gt;buy&lt;/b&gt; at evil[.]com"

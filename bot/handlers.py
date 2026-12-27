@@ -13,7 +13,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import aiohttp
-from botkit.text import esc
+from botkit.text import chunks, esc
 from telegram import (
     BotCommand,
     BotCommandScopeChat,
@@ -1681,19 +1681,8 @@ async def _cb_more(press: _Press, context, args: list[str]) -> None:
         except BadRequest:
             pass                # no longer editable: below it
     # Gone, too old (InaccessibleMessage) or longer than one message: below it, in parts that fit.
-    for part in _parts(text, notifier.TELEGRAM_LIMIT):
+    for part in chunks(text, notifier.TELEGRAM_LIMIT):
         await context.bot.send_message(chat_id=config.admin_chat_id, text=part, link_preview_options=NO_PREVIEW)
-
-
-def _parts(text: str, limit: int) -> list[str]:
-    """The text in pieces of at most limit characters, cut at a line end where there is one."""
-    parts = []
-    while len(text) > limit:
-        cut = text.rfind("\n", 0, limit)
-        cut = cut if cut > 0 else limit
-        parts.append(text[:cut])
-        text = text[cut:].lstrip("\n")
-    return [*parts, text] if text else parts
 
 
 async def _cb_mine(press: _Press, context, args: list[str]) -> None:

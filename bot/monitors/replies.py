@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 import aiohttp
+from botkit.text import esc
 from telegram import Bot, Message, MessageReactionUpdated
 
 from bot import callbacks, classifier, drafts, monitors, notifier
@@ -724,17 +725,12 @@ def overdue(rows: list[dict], now: datetime | None = None) -> list[dict]:
     return [row for row in rows if parse_utc(row["created_at"]) <= cutoff]
 
 
-def _esc(value: object) -> str:
-    """As ui.esc: Telegram HTML, invisible characters out (ui imports this module)."""
-    return html.escape(monitors.clean(value), quote=False)
-
-
 def row_line(row: dict) -> str:
     """One comment as a line of Telegram HTML: the network, where, who, what,
     the link. Someone else's words are defanged: a link in them is not clickable."""
-    where = f" · {_esc(monitors.defang(_flat(row['context'], 60)))}" if row["context"] else ""
-    who = f" · {_esc(monitors.defang(row['author']))}" if row["author"] else ""
-    text = _esc(monitors.defang(_flat(shown_text(row), EXCERPT_LEN)))
+    where = f" · {esc(monitors.defang(_flat(row['context'], 60)))}" if row["context"] else ""
+    who = f" · {esc(monitors.defang(row['author']))}" if row["author"] else ""
+    text = esc(monitors.defang(_flat(shown_text(row), EXCERPT_LEN)))
     link = f' <a href="{html.escape(row["link"])}">{t("открыть")}</a>' if row["link"].startswith("https://") else ""
     return f"• <b>{LABELS[row['network']]}</b>{where}{who}: «{text}»{link}"
 

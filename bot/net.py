@@ -2,8 +2,8 @@
 
 A link in a profile's description is someone else's text, and so is every
 redirect behind it: it may lead only to the public internet, never to the
-bot's own server, its network or a cloud's metadata address. The same
-judgement as in TofsDevOps (utils/net.py there)."""
+bot's own server, its network or a cloud's metadata address. The
+judgement of TofsDevOps (utils/net.py there), and fec0::/10 refused too."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ def is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         inner = ip.ipv4_mapped or ip.sixtofour or (ip.teredo[1] if ip.teredo else None)
         if inner is not None:
             return is_public_ip(inner)
+        if ip.is_site_local:     # fec0::/10: retired, private, and yet is_global
+            return False
     return ip.is_global and not ip.is_reserved and not ip.is_multicast
 
 

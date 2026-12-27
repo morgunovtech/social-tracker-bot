@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from botkit.text import esc
 from telegram import ChatMember, ChatMemberUpdated, Message, MessageReactionCountUpdated, Update
 from telegram.constants import ChatMemberStatus
 
@@ -178,10 +179,10 @@ async def record(db: Database, config: Config, update: Update) -> str | None:
 
 # ── What the owner reads ────────────────────────────────────────────────────
 
-def esc(value: object) -> str:
-    """Names and link titles are other people's text: HTML-escaped, like
-    bot.ui.esc, and a domain in them is defanged so it is not a link."""
-    return html.escape(defang(str(value)), quote=False)
+def esc_defanged(value: object) -> str:
+    """Names and link titles are other people's text: a domain in them is
+    defanged so it is not a link, then the text is escaped for HTML."""
+    return esc(defang(value))
 
 
 def _signed(joins: int, leaves: int) -> str:
@@ -286,9 +287,9 @@ async def week_lines(db: Database, config: Config, tz: ZoneInfo, since: datetime
         return []
     counts = await db.channel_counts(since, until)
     if not counts["posts"] and not counts["reactions"]:
-        return [esc(t("Постов не было"))]
+        return [esc_defanged(t("Постов не было"))]
     posts = _posts(counts["posts"]) + (f" · {_reactions(counts['reactions'])}" if counts["reactions"] else "")
-    lines = [esc(posts)]
+    lines = [esc_defanged(posts)]
     # Of the week's posts only: one from before the bot watched has no date,
     # and its reactions are not in the sum above.
     top = [p for p in await db.channel_top_posts(since, WEEK_TOP_POOL, until) if p["posted_at"]]
@@ -296,7 +297,7 @@ async def week_lines(db: Database, config: Config, tz: ZoneInfo, since: datetime
         post = top[0]
         day = day_month(parse_utc(post["posted_at"]).astimezone(tz).date())
         link = html.escape(post_link(config, post["chat_id"], post["message_id"]))
-        lines.append(f'<a href="{link}">{esc(t("Лучший пост"))}</a> {day} — {esc(_reactions(post["reactions"]))}')
+        lines.append(f'<a href="{link}">{esc_defanged(t("Лучший пост"))}</a> {day} — {esc_defanged(_reactions(post["reactions"]))}')
     return lines
 
 
@@ -323,7 +324,7 @@ async def overview(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
     sources = await db.channel_sources(since)
     if sources:
         lines += ["", t("<b>Откуда приходят</b> · {days} дней").format(days=STATS_DAYS)]
-        lines += [f"• {esc(via_label(via))} — {n}" for via, n in sources]
+        lines += [f"• {esc_defanged(via_label(via))} — {n}" for via, n in sources]
     top = await db.channel_top_posts(since, TOP_POSTS)
     if top:
         lines += ["", t("<b>Больше всего реакций</b> · {days} дней").format(days=STATS_DAYS)]
@@ -333,15 +334,15 @@ async def overview(db: Database, config: Config, tz: ZoneInfo) -> list[str]:
             link = post_link(config, post["chat_id"], post["message_id"])
             # A post from before the bot watched has no date: it is here by its
             # reactions of these days, and the weekly report (dated posts only) skips it.
-            lines.append(f"• {esc(label)} — <a href=\"{link}\">{when or t('старый пост')}</a>")
+            lines.append(f"• {esc_defanged(label)} — <a href=\"{link}\">{when or t('старый пост')}</a>")
     recent = await db.channel_recent_events(RECENT_EVENTS)
     if recent:
         lines += ["", t("<b>Последние</b>")]
         for event in recent:
             at = stamp(parse_utc(event["occurred_at"]).astimezone(tz))
             sign = "+" if event["kind"] == "join" else "−"
-            line = f"• {at} {sign} {esc(event['user_name'])}"
+            line = f"• {at} {sign} {esc_defanged(event['user_name'])}"
             if event["kind"] == "join" and event["via"] != VIA_DIRECT:
-                line += f" — {esc(via_label(event['via']))}"
+                line += f" — {esc_defanged(via_label(event['via']))}"
             lines.append(line)
     return lines

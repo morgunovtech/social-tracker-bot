@@ -27,7 +27,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from bot.i18n import t
+from botkit import i18n
+
+from bot.i18n import language, t
 from bot.reporter import stamp
 
 
@@ -323,16 +325,9 @@ def load(raw: str | None) -> Phrase | None:
 # ── Durations and recoveries ───────────────────────────────────────────────
 
 def fmt_duration(minutes: float) -> str:
-    """The one duration formatter: «12 мин» · «3 ч 5 мин» · «2 дн. 3 ч»."""
-    m = max(1, round(minutes))
-    if m < 60:
-        return t("{m} мин").format(m=m)
-    if m < 24 * 60:
-        h, rest = divmod(m, 60)
-        return t("{h} ч {m} мин").format(h=h, m=rest) if rest else t("{h} ч").format(h=h)
-    d, rest = divmod(m, 24 * 60)
-    h = rest // 60
-    return t("{d} дн. {h} ч").format(d=d, h=h) if h else t("{d} дн.").format(d=d)
+    """The one duration formatter: «12 мин» · «3 ч 5 мин» · «2 дн. 3 ч». botkit's,
+    with the full stop of «дн.» and never less than a minute."""
+    return i18n.fmt_duration(max(1, minutes), ("мин", "ч", "дн.") if language() == "ru" else None)
 
 
 def _clock(at: datetime, tz: ZoneInfo, long: bool) -> str:

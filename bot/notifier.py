@@ -89,6 +89,7 @@ from zoneinfo import ZoneInfo
 from botkit.notify import Priority, held, in_hours
 from botkit.notify import parse_duration as parse_duration  # re-exported for /mute and its tests
 from botkit.notify import parse_hour_range as parse_quiet_hours
+from botkit.text import TG_MESSAGE_LIMIT as TELEGRAM_LIMIT
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove
 from telegram.constants import ParseMode
 
@@ -109,7 +110,6 @@ MUTE_UNTIL_KEY = "mute_until"        # ISO UTC deadline
 QUIET_PRESETS = ("23-8", "0-9")
 # Telegram's limit is 4096; the digest keeps a margin for the header and numbering.
 SAFE_LIMIT = 4000
-TELEGRAM_LIMIT = 4096
 # The digest: one line per held message, at most this long; «ℹ️ N» buttons
 # under one message — two rows of four, as in TofsDevOps — and a longer
 # backlog continues in the next message.
