@@ -2,6 +2,11 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.45.2 — 2026-12-27
+
+### Changed
+- **The rule «a link leads only to the public internet» is now one for both bots.** It moved from this repository to the shared library (botkit 0.5.0), so a fix reaches SocialTracker and TofsDevOps together. What the weekly link check refuses is the same as in 1.45.1.
+
 ## 1.45.1 — 2026-12-27
 
 ### Fixed
