@@ -25,10 +25,13 @@ owner hears once, and once more when it is back.
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import hashlib
 import logging
-from dataclasses import dataclass, field
+from collections import Counter, OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from weakref import WeakValueDictionary
 
 import anthropic
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -37,7 +40,7 @@ from telegram.error import BadRequest, Forbidden, NetworkError, TelegramError
 from bot import callbacks, classifier, drafts, humanize, monitors, notifier, promo
 from bot.classifier import REFUSED, UNSURE, Sample, Verdict
 from bot.config import Config
-from bot.db import Database, parse_utc, utc_stamp, utcnow
+from bot.db import Database, parse_utc, utc_stamp, utcnow, version_stamp
 from bot.i18n import t
 from bot.monitors import CRITICAL, WARNING, clean, defang
 from bot.notifier import Priority
@@ -77,6 +80,8 @@ AUTO_CHOICES = (0, 90, 85, 80)
 GONE = ("deleted", "banned", "banned_only")
 # A removal that sent no card for this long was cut off (a restart, a crash): report_interrupted.
 INTERRUPTED_AFTER = timedelta(minutes=5)
+# Of how many edited comments the versions are remembered, and how many of each (Watch.versions).
+VERSIONS_KEPT, VERSIONS_EACH = 500, 50
 # Where Telegram takes reports of child abuse; the Bot API has no way to report a message.
 ABUSE_EMAIL = "stopCA@telegram.org"
 
@@ -101,6 +106,7 @@ MEDIA_LABELS = {
     "photo": "📷 фото", "video": "🎬 видео", "animation": "🎬 GIF", "sticker": "🩵 стикер",
     "document": "📎 файл",
 }
+ATTACHMENTS = ("video", "animation", "sticker", "document")
 # What the owner did, as the card shows it afterwards.
 ACTIONS = {
     "deleted": "🗑 Удалено",
@@ -130,6 +136,10 @@ class Watch:
     # The comment review and the unanswered list read the group side by side: one lookup, both wait for it.
     group_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     promo_lock: asyncio.Lock = field(default_factory=asyncio.Lock)   # two comments at once: one card per author
+    # The versions of a comment that came, by message and second: Telegram's edit time has no finer step.
+    versions: OrderedDict[tuple[int, int], list[tuple[datetime, str]]] = field(default_factory=OrderedDict)
+    # The comments being looked at now, by how many versions: what is known of theirs is not forgotten.
+    active: Counter[tuple[int, int]] = field(default_factory=Counter)
     replies_seen: str = ""          # the connection whose group the unanswered list heard from this run
 
 
@@ -149,6 +159,42 @@ class Comment:
     sender_chat_id: int | None = None   # the channel that wrote it, when a channel did
     sticker_set: str = ""               # the name of the sticker's set: what a report needs once the message is gone
     answers_to: str = ""                # the text of the post or message it replies to, mentions masked
+
+
+def arrived(watch: Watch, message: Message) -> datetime | None:
+    """Note this version of the message, before anything is awaited, and give it a time of its own: a second
+    text of the same second is a millisecond later. The last text again (Telegram re-delivered it) keeps its
+    time; an older text again is a new version: the author put it back. None — a message not edited, or Telegram did not say when."""
+    at = getattr(message, "edit_date", None)
+    if at is None:
+        return None
+    media = message.photo[-1] if message.photo else next(
+        (m for kind in ATTACHMENTS if (m := getattr(message, kind, None)) is not None), None)
+    media_id = getattr(media, "file_unique_id", "")
+    text = hashlib.sha256(f"{message.text or message.caption or ''}\0{media_id}".encode()).hexdigest()
+    key = (message.chat.id, message.message_id)
+    known = watch.versions.setdefault(key, [])
+    watch.versions.move_to_end(key)
+    spare = len(watch.versions) - VERSIONS_KEPT
+    if spare > 0:   # never of a comment being looked at: its older version would pass for the last one
+        for old in [k for k in watch.versions if k != key and not watch.active[k]][:spare]:
+            del watch.versions[old]
+    same_second = [version for version in known if version[0].replace(microsecond=0) == at.replace(microsecond=0)]
+    moment = at.replace(microsecond=0)
+    if same_second:
+        last, digest = same_second[-1]
+        if digest == text:
+            return last
+        moment = last + timedelta(milliseconds=1)
+    known.append((moment, text))
+    del known[:-VERSIONS_EACH]
+    return moment
+
+
+def _outdated(watch: Watch, comment: Comment) -> bool:
+    """Has a newer version of this comment come already, judged or still with the model?"""
+    known = watch.versions.get((comment.chat_id, comment.message_id), ())
+    return any(comment.edited_at is None or moment > comment.edited_at for moment, _ in known)
 
 
 # ── The group and its admins ────────────────────────────────────────────────
@@ -277,7 +323,7 @@ def extract(message: Message, channel_id: int | None = None) -> Comment | None:
         fitting = [p for p in message.photo if (p.file_size or 0) <= classifier.IMAGE_MAX_BYTES]
         file_id = (fitting[-1] if fitting else message.photo[0]).file_id
     else:
-        for kind in ("video", "animation", "sticker", "document"):
+        for kind in ATTACHMENTS:
             attachment = getattr(message, kind, None)
             if attachment is not None:
                 media = kind
@@ -369,6 +415,8 @@ def card(
     where, the text, why, what it means, the link; then its buttons. problem —
     the line about what kept the bot from removing the comment by itself."""
     category, confidence = review["category"], review["confidence"]
+    uncertain = not review["action"] and problem is None and bool(
+        review.get("auto") or review.get("unreported_since") or review.get("unsure_gone"))
     dangerous = category in classifier.DANGEROUS
     icon = CRITICAL if dangerous and confidence >= CRITICAL_CONFIDENCE else WARNING
     label = t(LABELS.get(category, category))
@@ -400,7 +448,7 @@ def card(
     elif review.get("auto") and review["action"] == "banned_only":
         # Recorded by 1.42.0–1.43.0, which banned by themselves too.
         lines.append(t("Забанил автора сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
-    elif not review["action"] and problem is None and (review.get("auto") or review.get("unreported_since")):
+    elif uncertain:
         lines.append(t(UNFINISHED))
     elif review.get("auto"):
         lines.append(t("Убрал сразу, без вопросов: так включено на экране 🛡 Проверка на опасные."))
@@ -410,6 +458,8 @@ def card(
         lines.append(t("За такой контент Telegram блокирует всю группу. Я только сообщаю — удалить или забанить можно кнопкой."))
     else:
         lines.append(t("Группе это не грозит, но и не нужно. Удалить или забанить можно кнопкой."))
+    if uncertain and (category == REFUSED or category in UNRATED):
+        lines.append(t(UNFINISHED))
     if problem:
         lines.append(problem)
     if review["action"]:
@@ -509,6 +559,18 @@ def _client(config: Config, watch: Watch) -> anthropic.AsyncAnthropic:
 async def review(
     bot: Bot, config: Config, db: Database, watch: Watch, message: Message, edited: bool = False,
 ) -> int | None:
+    """Look at one group message (_review), its versions remembered until that is over."""
+    key = (message.chat.id, message.message_id)
+    watch.active[key] += 1
+    try:
+        return await _review(bot, config, db, watch, message, edited)
+    finally:
+        watch.active[key] -= 1
+        if not watch.active[key]:
+            del watch.active[key]
+
+
+async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message: Message, edited: bool) -> int | None:
     """Look at one group message; returns the review id when a card was sent.
 
     Skips what is not a comment (see extract), a group other than the channel's
@@ -516,6 +578,7 @@ async def review(
     flagged one becomes a card. edited — Telegram's edited_message: a comment
     that was fine when posted and is a drug shop after an edit is looked at
     again; one the owner already deleted or banned is not."""
+    version = arrived(watch, message)
     if not await monitors.is_on(db, config, MONITOR_ID):
         return None
     group = await group_id(bot, config, watch)
@@ -524,6 +587,7 @@ async def review(
     comment = extract(message, watch.channel_id)
     if comment is None:
         return None
+    comment = replace(comment, edited_at=version)
     if comment.user_id is not None and (
         comment.user_id == config.admin_chat_id or comment.user_id in await admin_ids(bot, watch)
     ):
@@ -532,7 +596,7 @@ async def review(
     if before is not None:
         if not edited or before["action"] in GONE:
             return None   # Telegram re-delivered the update, or the comment is gone
-        if comment.edited_at is not None and before["edited_at"] == utc_stamp(comment.edited_at):
+        if comment.edited_at is not None and before["edited_at"] == version_stamp(comment.edited_at):
             return None   # this very edit was looked at already: Telegram re-delivered it
     if await over_daily_limit(bot, config, db):
         return None
@@ -581,9 +645,9 @@ async def record_and_report(
 
     The card is held in the queue when Telegram does not take it (a flood
     limit in a spam wave): the update is not sent again, so a lost card would
-    be lost for good. The card of a removal does not wait there, because a
-    full queue drops its oldest: until Telegram takes it the row stays
-    unreported, and report_interrupted sends it again."""
+    be lost for good. The card of a removal waits in its row instead: it stays
+    unreported, and report_interrupted sends it again. When an edit replaces the
+    row, the card goes to the queue as one that is never dropped."""
     # Only a card needs the text and the name; a comment the model called fine
     # keeps its author's id alone (for «first message in the group»).
     text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")
@@ -596,9 +660,9 @@ async def record_and_report(
         remove, problem = False, _not_removed(
             t("Комментарий от имени канала — не могу проверить, не админ ли его написал."))
     link = message_link(comment.chat_id, comment.message_id, watch.group_username)
-    # An edit waits for a removal at work: what comes of it decides whether the row may be replaced. The lock
-    # is held from the row to the end of the removal, so no other version slips in between.
-    async with _REPORTING if verdict.flagged or edited else contextlib.nullcontext():
+    # An edit waits for the removal of its comment: what comes of it decides whether the row may be replaced. The
+    # lock is held from the row to the end of the removal, so no other version slips in between.
+    async with _at_work(comment.chat_id, comment.message_id):
         review_id = await db.add_review(
             comment.chat_id, comment.message_id, comment.user_id, stored_name, stored_text, comment.media,
             link, verdict.category, verdict.confidence, verdict.reason, sender_chat_id=comment.sender_chat_id,
@@ -627,10 +691,10 @@ async def record_and_report(
                     return None
                 edited_at = parse_utc(now["edited_at"])
                 if remove:
-                    remove, problem = False, _not_removed(t("Автор уже изменил этот текст."))
+                    remove, problem = False, _not_removed(t("Автор уже изменил этот текст. Открой ссылку и посмотри, что там сейчас."))
             if verdict.flagged:
-                # What stood there and was being removed is told first: the edit replaces the row, so this
-                # card cannot be sent again later and may wait in the queue.
+                # What stood there and was being removed is told first: the edit replaces the row, so
+                # from here its card lives in the queue.
                 await _report_removal(bot, config, db, review_id, watch.group_title, hold=True)
             # An unsure ok never replaces a card about something worse that still waits for the owner:
             # that would erase what was posted.
@@ -641,7 +705,8 @@ async def record_and_report(
                 await db.touch_review(review_id, edited_at)
                 return None
         if remove:
-            await _remove_and_tell(bot, config, db, review_id, watch.group_title, first_message)
+            await _remove_and_tell(bot, config, db, review_id, watch.group_title, first_message,
+                                   outdated=lambda: _outdated(watch, comment))
             return review_id
     text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
     await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
@@ -656,7 +721,7 @@ def _version_order(now: dict, comment: Comment, edited: bool) -> int:
         return -1 if stored else 0
     if comment.edited_at is None:
         return 1   # Telegram did not say when: taken as just now
-    this = utc_stamp(comment.edited_at)
+    this = version_stamp(comment.edited_at)
     return (this > stored) - (this < stored)
 
 
@@ -665,14 +730,24 @@ def _worse(category: str, than: str) -> bool:
     return (category not in harmless and than in harmless) or (category == AUTO_CATEGORY != than)
 
 
-# One card per removal: the removal itself, the five-minute job and an edit can come to the same row together.
-_REPORTING = asyncio.Lock()
+# One card per removal: the removal itself, the five-minute job and an edit can come to the same comment
+# together. A lock for each comment: one that waited for the removal of another would not be stored yet, and a
+# restart would lose it. A lock lives as long as somebody holds it or waits for it.
+_LOCKS: WeakValueDictionary[tuple[int, int], asyncio.Lock] = WeakValueDictionary()
+
+
+def _at_work(chat_id: int, message_id: int) -> asyncio.Lock:
+    key = (chat_id, message_id)
+    lock = _LOCKS.get(key)
+    if lock is None:
+        lock = _LOCKS[key] = asyncio.Lock()
+    return lock
 
 
 async def _remove_and_tell(bot: Bot, config: Config, db: Database, review_id: int, title: str,
-                           first_message: bool) -> None:
-    """Delete the comment of this row by itself and send the card. The caller holds _REPORTING."""
-    problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id))
+                           first_message: bool, outdated: Callable[[], bool]) -> None:
+    """Delete the comment of this row by itself and send the card. The caller holds the comment's lock."""
+    problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id), outdated)
     review = await db.get_review(review_id)
     text, markup = card(review, title, first_message, problem)
     # Telegram refused: the comment is there, and the card can wait in the queue like any other.
@@ -685,29 +760,33 @@ async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: In
     """The card of a removal, to Telegram and, unless hold, not to the queue; False when it was not taken."""
     try:
         return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                                        no_preview=True, hold_on_error=hold))
+                                        no_preview=True, hold_on_error=hold, keep=True))
     except TelegramError as e:
         logger.warning("The card of a removal was not taken, it goes out again later: %s", type(e).__name__)
         return False
 
 
-def _owed(review: dict | None) -> bool:
-    """Is there a removal to tell about that is not at work any more?"""
+def _owed(review: dict | None, replaced: bool) -> bool:
+    """Is there a removal to tell about that is not at work any more? replaced: an edit is about to take the
+    row, and the comment's lock is held: a removal without its card was cut off, however fresh it is."""
     return bool(review and review["unreported_since"]) and not (
-        review["auto"] and parse_utc(review["unreported_since"]) >= utcnow() - INTERRUPTED_AFTER)
+        not replaced and review["auto"] and parse_utc(review["unreported_since"]) >= utcnow() - INTERRUPTED_AFTER)
 
 
 async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int, title: str = "",
                           hold: bool = False) -> bool:
     """The card of a removal the owner has not got, from the row; False when
-    Telegram did not take it. hold: then it waits in the queue. The caller holds _REPORTING."""
+    Telegram did not take it. hold: then it waits in the queue, which never
+    drops it. The caller holds the comment's lock."""
     review = await db.get_review(review_id)
-    if not _owed(review):
+    if not _owed(review, replaced=hold):
         return False
     if not review["action"]:
         # From here a later edit may replace it.
-        await db.update_review(review_id, auto=False)
-        review["auto"] = 0
+        # The time of the try when it was noted; one that was cut off left only the time of its row.
+        tried = max(review["unsure_gone"], review["unreported_since"])
+        await db.update_review(review_id, auto=False, unsure_gone=tried)
+        review["auto"], review["unsure_gone"] = 0, tried
     text, markup = card(review, title)
     if not await _deliver(bot, config, db, text, markup, hold):
         return False
@@ -721,7 +800,7 @@ async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
     whether the comment is gone, the card says so and the owner decides."""
     count = 0
     for review in await db.unreported_reviews(utcnow() - INTERRUPTED_AFTER):
-        async with _REPORTING:
+        async with _at_work(review["chat_id"], review["message_id"]):
             count += await _report_removal(bot, config, db, review["id"])
     return count
 
@@ -784,7 +863,7 @@ def _not_removed(reason: str) -> str:
     return t("⚠️ Сам не удалил: {reason}").format(reason=reason)
 
 
-async def _auto_remove(bot: Bot, db: Database, review: dict) -> tuple[str | None, bool]:
+async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[[], bool]) -> tuple[str | None, bool]:
     """Delete the comment without asking; the card's line when it failed, and
     whether the comment is surely untouched (an admin's, or Telegram refused). The
     author is not banned: that stays the owner's tap. The label stays
@@ -797,9 +876,14 @@ async def _auto_remove(bot: Bot, db: Database, review: dict) -> tuple[str | None
         reason, known = t("Telegram не отдал список админов группы — вдруг автор один из них."), True
     elif admin:
         reason, known = t("Автор — админ группы, его комментарии я не трогаю."), True
+    elif outdated():
+        # Asked last, with nothing awaited before the deletion. Another text stands there now; its own check may
+        # still fail (the daily limit, the API), so the card sends the owner to look.
+        reason, known = t("Автор уже изменил этот текст. Открой ссылку и посмотри, что там сейчас."), True
     else:
         reason, known = await _delete(bot, review)
-    await db.update_review(review["id"], action="" if reason else "deleted", auto=not reason)
+    await db.update_review(review["id"], action="" if reason else "deleted", auto=not reason,
+                           unsure_gone=utc_stamp(utcnow()) if not known else None if reason else "")
     logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None if known else "unknown")
     if reason is None:
         return None, False
@@ -821,18 +905,21 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         await db.update_review(review_id, label="confirmed")
         note = t("Отмечено: верно")
     elif action == "del":
-        problem, _ = await _delete(bot, review)
+        problem, known = await _delete(bot, review)
         if problem:
-            return review, problem
+            if not known:   # a refusal says nothing about how an earlier try ended
+                await db.update_review(review_id, unsure_gone=utc_stamp(utcnow()))
+            return await db.get_review(review_id), problem
         banned = review["action"] == "banned_only"
-        await db.update_review(review_id, action="banned" if banned else "deleted", label="confirmed")
+        await db.update_review(review_id, action="banned" if banned else "deleted", label="confirmed", unsure_gone="")
         note = t("Удалено")
     elif action == "ban":
         problem = await _ban(bot, review)
         if problem:
             return review, problem
         problem, known = (None, True) if review["action"] == "deleted" else await _delete(bot, review)
-        await db.update_review(review_id, action="banned_only" if problem else "banned", label="confirmed")
+        await db.update_review(review_id, action="banned_only" if problem else "banned", label="confirmed",
+                               unsure_gone=utc_stamp(utcnow()) if not known else None if problem else "")
         if problem:
             note = (t("Автор забанен, сообщение осталось. {reason}") if known
                     else t("Автор забанен. {reason}")).format(reason=problem)

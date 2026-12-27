@@ -10,6 +10,7 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from weakref import WeakValueDictionary
 
 import anthropic
 import pytest
@@ -38,7 +39,7 @@ def config(tmp_path) -> Config:
 @pytest.fixture(autouse=True)
 def _own_lock(monkeypatch):
     """A lock two tasks waited for belongs to the event loop of that test."""
-    monkeypatch.setattr(comments, "_REPORTING", asyncio.Lock())
+    monkeypatch.setattr(comments, "_LOCKS", WeakValueDictionary())
 
 
 @pytest.fixture
@@ -737,7 +738,7 @@ async def test_the_second_of_two_waiting_edits_is_not_lost(group_bot, config, db
         raise BadRequest("Message can't be deleted")
 
     group_bot.delete_message = refuse
-    async with comments._REPORTING:
+    async with comments._at_work(GROUP, 7):
         for second, text in enumerate(("y", "z")):
             edits.append(asyncio.create_task(comments.record_and_report(
                 group_bot, config, db, watch, _edited(text, second), child_abuse(85), False, before, True)))
@@ -774,7 +775,7 @@ async def test_a_version_delivered_twice_side_by_side_is_one_card(group_bot, con
 async def test_an_edit_that_comes_while_a_new_comment_waits_does_not_cancel_its_removal(group_bot, config, db):
     await db.set_setting(comments.AUTO_KEY, "85")
     watch, tasks = comments.Watch(group_id=GROUP), []
-    async with comments._REPORTING:
+    async with comments._at_work(GROUP, 7):
         for args in ((comments.extract(message("x")), child_abuse(95), False),
                      (_edited("fine", 1), Verdict("ok", 95, ""), False, None, True)):
             tasks.append(asyncio.create_task(comments.record_and_report(group_bot, config, db, watch, *args)))
@@ -796,8 +797,8 @@ async def test_someone_made_an_admin_while_the_removal_waited_is_not_touched(gro
     asked = []
 
     async def admin_by_now(bot, chat_id, user_id):
-        asked.append(comments._REPORTING.locked())
-        return comments._REPORTING.locked()
+        asked.append(comments._at_work(GROUP, 7).locked())
+        return comments._at_work(GROUP, 7).locked()
 
     monkeypatch.setattr(comments, "_is_admin", admin_by_now)
     await comments.record_and_report(
@@ -1090,6 +1091,187 @@ async def test_an_edit_keeps_the_debt_when_telegram_refuses_the_card(group_bot, 
     await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
     waiting = [row["text"] for row in await db._rows("SELECT text FROM pending_notifications ORDER BY id")]
     assert len(waiting) == 2 and "«x»" in waiting[0] and "не знаю, удалён ли" in waiting[0] and "«y»" in waiting[1]
+
+
+async def test_the_card_of_a_removal_is_not_pushed_out_of_the_queue(group_bot, config, db, verdicts, monkeypatch):
+    """The edit has replaced the row: the queue is the only place that still knows about «x»."""
+    await cut_off(group_bot, config, db, verdicts, monkeypatch, "delete_message")
+    verdicts.queue.append(Verdict("spam", 90, ""))
+    monkeypatch.setattr("bot.db.PENDING_MAX", 3)
+
+    async def flood(**kwargs):
+        raise RetryAfter(30)
+
+    monkeypatch.setattr(group_bot, "send_message", flood)
+    edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
+    await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
+    for i in range(5):
+        await db.queue_notification(f"m{i}")
+    waiting = [row["text"] for row in await db._rows("SELECT text FROM pending_notifications ORDER BY id")]
+    assert "«x»" in waiting[0] and waiting[1:] == ["m2", "m3", "m4"]
+
+
+async def test_the_queue_of_an_older_version_gets_the_mark(db):
+    await db._run("ALTER TABLE pending_notifications DROP COLUMN keep")
+    await db._run("ALTER TABLE comment_reviews DROP COLUMN unsure_gone")
+    await db.init()
+    await db.queue_notification("kept", keep=True)
+    assert await db._value("SELECT keep FROM pending_notifications") == 1
+
+
+@pytest.mark.parametrize("error", [BadRequest("Message can't be deleted"), RetryAfter(30), TimedOut()])
+async def test_a_failed_press_keeps_the_warning_of_a_delivered_card(
+        group_bot, config, db, verdicts, monkeypatch, make_update, make_context, error):
+    await cut_off(group_bot, config, db, verdicts, monkeypatch, "delete_message")
+    assert await comments.report_interrupted(group_bot, config, db) == 1
+    delete = group_bot.delete_message
+
+    async def fail(**kwargs):
+        raise error
+
+    monkeypatch.setattr(group_bot, "delete_message", fail)
+    review, note = await comments.act(group_bot, db, 1, "del")
+    assert note and "не знаю, удалён ли" in comments.card(review)[0]
+    monkeypatch.setattr(group_bot, "delete_message", delete)
+    review, _ = await comments.act(group_bot, db, 1, "del")                    # now it is known
+    assert review["unsure_gone"] == "" and "не знаю" not in comments.card(review)[0]
+
+
+@pytest.mark.parametrize("second", [5, 6])                                      # edited twice in one second, or not
+async def test_a_text_is_not_removed_when_a_newer_one_is_still_with_the_model(
+        group_bot, config, db, monkeypatch, second):
+    await db.set_setting(comments.AUTO_KEY, "85")
+    watch, answers = comments.Watch(), {"y": asyncio.Event(), "z": asyncio.Event()}
+
+    async def classify(client, model, sample, lang="ru", **kwargs):
+        await answers[sample.text].wait()
+        return child_abuse(95) if sample.text == "y" else Verdict("ok", 95, "")
+
+    monkeypatch.setattr(classifier, "classify", classify)
+    monkeypatch.setattr(classifier, "make_client", lambda key: object())
+    tasks = [asyncio.create_task(comments.review(
+        group_bot, config, db, watch, message(text, edit_date=datetime(2026, 12, 25, 10, 0, at, tzinfo=UTC)), edited=True))
+        for text, at in (("y", 5), ("z", second))]
+    await asyncio.sleep(0.05)
+    answers["y"].set()
+    await tasks[0]
+    assert group_bot.deleted == [] and "«y»" in group_bot.messages[0] and "уже изменил" in group_bot.messages[0]
+    answers["z"].set()
+    await tasks[1]
+    assert group_bot.deleted == [] and len(group_bot.messages) == 1
+
+
+async def test_two_edits_of_one_second_are_both_looked_at(group_bot, config, db, verdicts):
+    watch, at = comments.Watch(), datetime(2026, 12, 25, 10, 0, 5, tzinfo=UTC)
+    verdicts.queue += [Verdict("ok", 95, ""), dangerous()]
+    for text in ("y", "z", "z"):                                                # the last one is a re-delivery
+        await comments.review(group_bot, config, db, watch, message(text, edit_date=at), edited=True)
+    assert len(verdicts.samples) == 2 and len(group_bot.messages) == 1 and "«z»" in group_bot.messages[0]
+
+
+def test_a_changed_attachment_is_another_version_and_the_memory_is_bounded(monkeypatch):
+    watch, at = comments.Watch(), datetime(2026, 12, 25, 10, 0, 5, tzinfo=UTC)
+    assert comments.arrived(watch, message("x")) is None
+    first = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="a"), edit_date=at))
+    other = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="b"), edit_date=at))
+    again = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="b"), edit_date=at))
+    back = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="a"), edit_date=at))
+    assert first == at and other == again > first and back > other               # put back: what stands there now
+    monkeypatch.setattr(comments, "VERSIONS_KEPT", 2)
+    for message_id in (8, 9):
+        comments.arrived(watch, message("x", message_id=message_id, edit_date=at))
+    assert [key[1] for key in watch.versions] == [8, 9]
+
+
+async def test_an_edit_right_after_a_removal_was_cut_off_gets_its_card(group_bot, config, db, verdicts, monkeypatch):
+    """Within the five minutes in which another process could still be at work on the removal."""
+    await cut_off(group_bot, config, db, verdicts, monkeypatch, "delete_message")
+    await db._run("UPDATE comment_reviews SET unreported_since = datetime('now')")
+    verdicts.queue.append(child_abuse(97))
+    edit = message("y", edit_date=datetime.now(UTC) + timedelta(seconds=5))
+    await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
+    first, second = group_bot.messages
+    assert "«x»" in first and "не знаю, удалён ли" in first and "«y»" in second and "🗑 Удалено" in second
+    assert group_bot.deleted == [(GROUP, 7)]
+
+
+@pytest.mark.parametrize(("later", "warned"), [(-60, True), (60, False)])
+async def test_only_an_edit_made_after_the_try_settles_whether_the_comment_is_there(group_bot, db, monkeypatch, later, warned):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "spam", 90, "")
+
+    async def silent(**kwargs):
+        raise TimedOut()
+
+    monkeypatch.setattr(group_bot, "delete_message", silent)
+    await comments.act(group_bot, db, rid, "del")
+    assert await db.rereview(rid, "Иван", "y", "", "spam", 90, "", datetime.now(UTC) + timedelta(seconds=later))
+    assert ("не знаю, удалён ли" in comments.card(await db.get_review(rid))[0]) is warned
+
+
+@pytest.mark.parametrize(("edit", "warned"), [("10:00:04", True), ("10:00:05.001", True), ("10:00:06", False)])
+@pytest.mark.parametrize("fine", [True, False])
+async def test_within_the_second_of_the_try_nothing_is_settled(db, edit, warned, fine):
+    """10:00:05.001 is the second text of 10:00:05, not a time after the try."""
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "spam", 90, "")
+    await db.update_review(rid, unsure_gone="2026-12-25 10:00:05")
+    at = datetime.fromisoformat(f"2026-12-25 {edit}+00:00")
+    if fine:                                                                    # the card about «x» stays
+        await db.touch_review(rid, at)
+    else:
+        assert await db.rereview(rid, "Иван", "y", "", "spam", 90, "", at)
+    review = await db.get_review(rid)
+    assert bool(review["unsure_gone"]) is warned and review["text"] == ("x" if fine else "y")
+
+
+async def test_the_report_of_a_removal_keeps_the_time_of_the_try(group_bot, config, db):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", comments.AUTO_CATEGORY, 95, "", auto=True)
+    await db._run("UPDATE comment_reviews SET unreported_since = '2026-12-25 10:00:00.500', unsure_gone = '2026-12-25 10:00:04'")
+    assert await comments.report_interrupted(group_bot, config, db) == 1
+    assert (await db.get_review(rid))["unsure_gone"] == "2026-12-25 10:00:04"
+
+
+async def test_the_versions_of_a_comment_being_looked_at_are_not_forgotten(group_bot, config, db, monkeypatch):
+    """A flood of edits elsewhere while «y» is with the model: «z» is remembered, so «y» deletes nothing."""
+    await db.set_setting(comments.AUTO_KEY, "85")
+    monkeypatch.setattr(comments, "VERSIONS_KEPT", 2)
+    watch, answer, at = comments.Watch(), asyncio.Event(), datetime(2026, 12, 25, 10, 0, 5, tzinfo=UTC)
+
+    async def classify(client, model, sample, lang="ru", **kwargs):
+        await answer.wait()
+        return child_abuse(95)
+
+    monkeypatch.setattr(classifier, "classify", classify)
+    monkeypatch.setattr(classifier, "make_client", lambda key: object())
+    task = asyncio.create_task(comments.review(group_bot, config, db, watch, message("y", edit_date=at), edited=True))
+    await asyncio.sleep(0.05)
+    comments.arrived(watch, message("z", edit_date=at))
+    for message_id in range(8, 14):
+        comments.arrived(watch, message("x", message_id=message_id, edit_date=at))
+    assert [key[1] for key in watch.versions] == [7, 13]
+    answer.set()
+    await task
+    assert group_bot.deleted == [] and "уже изменил" in group_bot.messages[0] and not watch.active
+
+
+@pytest.mark.parametrize("category", [comments.PROMO_NAME, classifier.UNSURE, classifier.REFUSED])
+async def test_every_kind_of_card_says_the_end_is_unknown(group_bot, db, monkeypatch, category):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", category, 0, "")
+
+    async def silent(**kwargs):
+        raise TimedOut()
+
+    monkeypatch.setattr(group_bot, "delete_message", silent)
+    review, _ = await comments.act(group_bot, db, rid, "del")
+    assert comments.card(review)[0].count("не знаю, удалён ли") == 1
+
+
+async def test_a_removal_is_stored_while_another_one_is_at_work(group_bot, config, db):
+    """A restart at that moment would leave no trace of a comment that only waited."""
+    await db.set_setting(comments.AUTO_KEY, "85")
+    async with comments._at_work(GROUP, 8):
+        await asyncio.wait_for(comments.record_and_report(
+            group_bot, config, db, comments.Watch(group_id=GROUP), comments.extract(message("x")), child_abuse(95), False), 5)
+    assert group_bot.deleted == [(GROUP, 7)] and (await db.get_review(1))["action"] == "deleted"
 
 
 async def test_a_finished_removal_without_its_card_is_reported(group_bot, config, db, verdicts, monkeypatch):

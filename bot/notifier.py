@@ -252,6 +252,7 @@ async def send(
     actions: Iterable[str] = (),
     monitor: str | None = None,
     hold_on_error: bool = False,
+    keep: bool = False,
     asked: bool = False,
     html: bool = False,
     mine: int | None = None,
@@ -260,6 +261,7 @@ async def send(
     asked: the owner's own press asked for it («🧾 Итоги недели») — an answer,
     not a notification, so it never waits for quiet hours or /mute. html:
     the text is Telegram HTML (the weekly report); everything else is plain.
+    keep: once queued, the message is never dropped to make room for newer ones.
     True when delivered or queued; a Telegram error propagates — unless
     hold_on_error: then the message waits in the queue and goes out with the
     next flush, with the time it happened above it (a comment card has no
@@ -287,7 +289,7 @@ async def send(
         stored = reply_markup.to_json()
         markup = reply_markup
     if not asked and await deferred(db, config, priority):
-        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
+        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep)
         logger.info("Queued (quiet hours / mute)")
         return True
     shown, markup = await _short(db, text, short, markup) if short and short.strip() != text.strip() else (text, markup)
@@ -304,7 +306,7 @@ async def send(
         if not hold_on_error:
             raise
         logger.warning("Telegram did not take the message — held for the next flush")
-        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"))
+        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep)
     return True
 
 
