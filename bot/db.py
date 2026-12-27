@@ -24,6 +24,15 @@ def utc_stamp(dt: datetime) -> str:
     return dt.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def version_stamp(edited_at: datetime | None) -> str:
+    """When a version of a comment was written (now when unknown), with milliseconds only when they tell it
+    from another text of the same second: «…:05» sorts before «…:05.001», and old rows compare as they are."""
+    if edited_at is None:
+        return utc_stamp(utcnow())
+    ms = edited_at.microsecond // 1000
+    return utc_stamp(edited_at) + (f".{ms:03d}" if ms else "")
+
+
 def parse_utc(ts: str) -> datetime:
     """Parse an ISO/SQLite timestamp; naive values are assumed to be UTC."""
     dt = datetime.fromisoformat(ts)
@@ -108,11 +117,13 @@ CREATE TABLE IF NOT EXISTS pending_notifications (
     text TEXT NOT NULL,
     markup TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    shown_at TIMESTAMP
+    shown_at TIMESTAMP,
+    keep INTEGER NOT NULL DEFAULT 0
 );
 """
 # The queue keeps the newest this many waiting rows: a long silence must not
-# turn into a hundred-message morning.
+# turn into a hundred-message morning. A row with keep (the card of a comment
+# the bot removed by itself) is never dropped and does not count.
 PENDING_MAX = 100
 
 # Comments of the channel's discussion group that the classifier looked at
@@ -122,6 +133,7 @@ PENDING_MAX = 100
 # (confirmed, false_positive), auto that the bot removed it without asking — the numbers the accuracy table is made of.
 # unreported_since: when the bot set out to remove it by itself, until the owner has got the card.
 # A time of its own: reviewed_at moves with every edit.
+# unsure_gone: a deletion was begun and nobody knows whether the comment is gone; until something settles it.
 _CREATE_COMMENTS = """
 CREATE TABLE IF NOT EXISTS comment_reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -143,6 +155,7 @@ CREATE TABLE IF NOT EXISTS comment_reviews (
     edited_at TIMESTAMP,
     auto INTEGER NOT NULL DEFAULT 0,
     unreported_since TIMESTAMP,
+    unsure_gone INTEGER NOT NULL DEFAULT 0,
     UNIQUE (chat_id, message_id)
 );
 """
@@ -489,6 +502,8 @@ class Database:
             pending = {row[1] for row in await (await db.execute("PRAGMA table_info(pending_notifications)")).fetchall()}
             if "shown_at" not in pending:
                 await db.execute("ALTER TABLE pending_notifications ADD COLUMN shown_at TIMESTAMP")
+            if "keep" not in pending:
+                await db.execute("ALTER TABLE pending_notifications ADD COLUMN keep INTEGER NOT NULL DEFAULT 0")
             await db.execute(_CREATE_COMMENTS)
             reviews = {row[1] for row in await (await db.execute("PRAGMA table_info(comment_reviews)")).fetchall()}
             if "edited_at" not in reviews:
@@ -497,6 +512,8 @@ class Database:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN sender_chat_id INTEGER")
             if "auto" not in reviews:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
+            if "unsure_gone" not in reviews:
+                await db.execute("ALTER TABLE comment_reviews ADD COLUMN unsure_gone INTEGER NOT NULL DEFAULT 0")
             if "unreported_since" not in reviews:
                 # Both or neither: with the column alone the next start would not look for them again.
                 await db.execute("BEGIN")
@@ -923,19 +940,21 @@ class Database:
 
     # --- the quiet queue (bot/notifier.py) ---------------------------------
 
-    async def queue_notification(self, text: str, markup: str | None = None, created_at: str | None = None) -> None:
+    async def queue_notification(
+        self, text: str, markup: str | None = None, created_at: str | None = None, keep: bool = False,
+    ) -> None:
         """Hold a message for the digest, stamped with when it happened; the
-        oldest waiting rows beyond PENDING_MAX are dropped."""
+        oldest waiting rows beyond PENDING_MAX are dropped, but never one with keep."""
         created_at = created_at or utcnow().strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             await db.execute(
-                "INSERT INTO pending_notifications (text, markup, created_at) VALUES (?, ?, ?)",
-                (text, markup, created_at),
+                "INSERT INTO pending_notifications (text, markup, created_at, keep) VALUES (?, ?, ?, ?)",
+                (text, markup, created_at, int(keep)),
             )
             await db.execute(
                 """
-                DELETE FROM pending_notifications WHERE shown_at IS NULL AND id NOT IN (
-                    SELECT id FROM pending_notifications WHERE shown_at IS NULL ORDER BY id DESC LIMIT ?
+                DELETE FROM pending_notifications WHERE shown_at IS NULL AND keep = 0 AND id NOT IN (
+                    SELECT id FROM pending_notifications WHERE shown_at IS NULL AND keep = 0 ORDER BY id DESC LIMIT ?
                 )
                 """,
                 (PENDING_MAX,),
@@ -1034,13 +1053,13 @@ class Database:
             cursor = await db.execute(
                 """
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                    reason = ?, action = '', label = '', auto = ?,
+                    reason = ?, action = '', label = '', unsure_gone = 0, auto = ?,
                     unreported_since = CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
                 WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
                 (user_name, text, media, category, confidence, reason, int(auto), int(auto),
-                 utc_stamp(edited_at or utcnow()), review_id, keep_waiting),
+                 version_stamp(edited_at), review_id, keep_waiting),
             )
             await db.commit()
             return cursor.rowcount == 1
@@ -1050,13 +1069,15 @@ class Database:
         and is remembered by its time like a flagged one (see rereview)."""
         await self._run(
             "UPDATE comment_reviews SET reviewed_at = CURRENT_TIMESTAMP, edited_at = MAX(COALESCE(edited_at, ''), ?) WHERE id = ?",
-            (utc_stamp(edited_at or utcnow()), review_id),
+            (version_stamp(edited_at), review_id),
         )
 
     async def update_review(
         self, review_id: int, *, action: str | None = None, label: str | None = None, auto: bool | None = None,
+        unsure_gone: bool | None = None,
     ) -> None:
-        """What the owner did with a card: the action, the label, or both. auto: whether the bot did it by itself."""
+        """What the owner did with a card: the action, the label, or both. auto: whether the bot did it by itself.
+        unsure_gone: a deletion was begun and its end is not known (True), or is known now (False)."""
         sets, params = [], []
         if action is not None:
             sets += ["action = ?", "acted_at = CURRENT_TIMESTAMP"]
@@ -1067,6 +1088,9 @@ class Database:
         if auto is not None:
             sets.append("auto = ?")
             params.append(int(auto))
+        if unsure_gone is not None:
+            sets.append("unsure_gone = ?")
+            params.append(int(unsure_gone))
         if not sets:
             return
         await self._run(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))

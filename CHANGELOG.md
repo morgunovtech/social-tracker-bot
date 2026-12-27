@@ -2,6 +2,14 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.45.3 — 2026-12-27
+
+### Fixed
+- **The bot no longer deletes a text the author has replaced while the newer one is still being checked.** Removing sexualization of children at once looked only at answers it already had. Now an edit counts from the moment it arrives: the older text is not deleted, you get its card, and the newer text gets a check of its own.
+- **Two edits within one second are told apart.** Telegram gives the time of an edit in whole seconds, so the second one could be dropped without a check.
+- **A card about a removal can no longer be lost.** When Telegram did not take the card and the comment was edited meanwhile, the card waited in a queue that drops the oldest beyond a hundred; now it stays until Telegram takes it. And a comment to be removed no longer waits for the removal of another one before it is written down, so a restart leaves a trace of each.
+- **«I don't know whether the comment is gone» stays on the card until it is known.** Pressing 🗑 without success used to take the warning away.
+
 ## 1.45.2 — 2026-12-27
 
 ### Changed
