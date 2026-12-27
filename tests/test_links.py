@@ -12,7 +12,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import whole
 
-from bot import monitors, net, scheduler
+from bot import monitors, scheduler
 from bot.db import utcnow
 from bot.monitors import links
 from bot.monitors.links import BROKEN, OK, REDIRECT, TECHNICAL, UNCHECKED, extract
@@ -155,7 +155,7 @@ async def test_run_is_weekly_and_follows_the_switch(bot, config, db, monkeypatch
     calls = []
 
     async def check(bot, config, db, session):
-        assert isinstance(session.connector, net.GuardedConnector)          # no way inside at the connection
+        assert isinstance(session.connector, links.GuardedConnector)          # no way inside at the connection
         calls.append(1)
         return 0
 

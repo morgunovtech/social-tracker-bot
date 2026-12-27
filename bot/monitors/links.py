@@ -25,7 +25,7 @@ A description is someone else's text — after a hijack, a stranger's. Every
 hop is checked before it is requested: http(s) only, a public address only,
 at most MAX_HOPS redirects, the body never read. The bot must not be sent to
 its own server's internal addresses: the address is judged once more at the
-connection itself (net.GuardedConnector, in run()), because a name may answer
+connection itself (GuardedConnector, in run()), because a name may answer
 differently the second time it is asked.
 """
 
@@ -42,9 +42,10 @@ from datetime import datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
+from botkit import net
 from telegram import Bot
 
-from bot import callbacks, humanize, monitors, net, notifier, platforms
+from bot import callbacks, humanize, monitors, notifier, platforms
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
@@ -140,6 +141,12 @@ def _bare_host(host: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+class GuardedConnector(net.PublicOnly, aiohttp.TCPConnector):
+    """Connects only to public addresses (botkit.net): the ones the connection
+    is about to use, for every new connection. tests/test_net.py fails when an
+    upgrade of aiohttp stops asking it."""
+
+
 async def _public(host: str, port: int) -> bool:
     """Does the host resolve, and only to public addresses? Raises OSError
     (socket.gaierror) when it does not resolve."""
@@ -148,7 +155,7 @@ async def _public(host: str, port: int) -> bool:
     except ValueError:
         pass
     infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    return net.all_public([info[4][0] for info in infos])
+    return bool(infos) and all(net.is_public(info[4][0]) for info in infos)
 
 
 async def follow(session: aiohttp.ClientSession, url: str) -> Result:
@@ -324,5 +331,5 @@ async def run(bot: Bot, config: Config, db: Database) -> int:
     """The weekly check, from the daily job: when it is due and switched on."""
     if not await monitors.is_on(db, config, MONITOR_ID) or not await due(db):
         return 0
-    async with aiohttp.ClientSession(connector=net.GuardedConnector()) as session:
+    async with aiohttp.ClientSession(connector=GuardedConnector()) as session:
         return await check(bot, config, db, session)
