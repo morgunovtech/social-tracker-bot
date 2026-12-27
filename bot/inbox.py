@@ -37,12 +37,12 @@ Unsorted is never lost: it comes as a card, as without a key.
 from __future__ import annotations
 
 import asyncio
-import html
 import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from botkit.text import esc
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
@@ -199,10 +199,6 @@ async def classify(config: Config, db: Database, text: str, label: str) -> Sorte
 
 # ── What the owner sees ─────────────────────────────────────────────────────
 
-def _esc(value: object) -> str:
-    return html.escape(monitors.clean(value), quote=False)
-
-
 def _flat(text: str, limit: int) -> str:
     text = " ".join((text or "").split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -249,23 +245,23 @@ def _joined(old: str, new: str) -> str:
 
 def card(item: dict, owner_id: int | None = None, has_key: bool = False) -> tuple[str, InlineKeyboardMarkup | None]:
     """The card: what it is, the visitor's words, who — and the buttons, or how it ended."""
-    lines = [f"<b>{_esc(headline(item))}</b>"]
+    lines = [f"<b>{esc(headline(item))}</b>"]
     if item["subject"]:
-        lines.append(_esc(t("Тема: {subject}").format(subject=monitors.defang(item["subject"][:SUBJECT_LEN]))))
-    lines += ["", f"«{_esc(monitors.defang(_tail(item['text'])))}»", ""]
-    whom = _esc(monitors.defang(who(item)))
+        lines.append(esc(t("Тема: {subject}").format(subject=monitors.defang(item["subject"][:SUBJECT_LEN]))))
+    lines += ["", f"«{esc(monitors.defang(_tail(item['text'])))}»", ""]
+    whom = esc(monitors.defang(who(item)))
     if item["source"] == MAIL:
-        whom = f"<code>{_esc(item['sender'])}</code>"
+        whom = f"<code>{esc(item['sender'])}</code>"
     elif owner_id is not None and item["sender"] == str(owner_id):
-        whom += " " + _esc(t("(это ты — проверка)"))
+        whom += " " + esc(t("(это ты — проверка)"))
     lines.append(whom)
     if item["status"] != WAITING:
-        lines += ["", _esc(t(STATUS_LABELS.get(item["status"], item["status"])))]
+        lines += ["", esc(t(STATUS_LABELS.get(item["status"], item["status"])))]
         return "\n".join(lines), None
     if item["source"] == MAIL:
-        lines.append(_esc(t("Ответь из почты, потом нажми «✅ Ответил».")))
+        lines.append(esc(t("Ответь из почты, потом нажми «✅ Ответил».")))
     else:
-        lines.append(_esc(t("Ответь на эту карточку (свайп влево) — ответ уйдёт человеку от бота.")))
+        lines.append(esc(t("Ответь на эту карточку (свайп влево) — ответ уйдёт человеку от бота.")))
     return "\n".join(lines), buttons(item, has_key)
 
 
@@ -295,8 +291,8 @@ def buttons(item: dict, has_key: bool) -> InlineKeyboardMarkup:
 
 def row_line(item: dict) -> str:
     """One item as a line of Telegram HTML for a list."""
-    text = _esc(monitors.defang(_flat(item["text"], EXCERPT_LEN)))
-    return f"• <b>{_esc(headline(item))}</b> · {_esc(monitors.defang(_flat(who(item), 40)))}: «{text}»"
+    text = esc(monitors.defang(_flat(item["text"], EXCERPT_LEN)))
+    return f"• <b>{esc(headline(item))}</b> · {esc(monitors.defang(_flat(who(item), 40)))}: «{text}»"
 
 
 # ── Taking a message in ─────────────────────────────────────────────────────
@@ -411,7 +407,7 @@ async def redraw(bot: Bot, config: Config, item: dict) -> None:
 async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: str) -> None:
     """The visitor wrote again while the card waits: their words under the card, a reply to it."""
     line = t("↪️ {who} дописал(а):").format(who=who(item))
-    body = f"{_esc(line)}\n«{_esc(monitors.defang(text[:TEXT_LEN]))}»"
+    body = f"{esc(line)}\n«{esc(monitors.defang(text[:TEXT_LEN]))}»"
     try:
         sent = await bot.send_message(config.admin_chat_id, body, parse_mode=ParseMode.HTML,
                                       reply_to_message_id=item["card_id"], allow_sending_without_reply=True,

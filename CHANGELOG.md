@@ -2,6 +2,11 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.45.1 — 2026-12-27
+
+### Fixed
+- **A link in a profile can no longer lead the bot into its own server's network by changing its answer.** The weekly link check looked a name up, saw a public address, and then the connection looked the name up again and could get an internal one. Now the address is judged at the connection itself, on every redirect. Multicast and reserved addresses, and internal IPv4 addresses wrapped into IPv6 (NAT64, 6to4, Teredo), are refused too. Such a link is still «could not check»: no message.
+
 ## 1.45.0 — 2026-12-25
 
 ### Added

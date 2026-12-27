@@ -412,8 +412,6 @@ STRINGS: dict[str, str] = {
     "{m} мин": "{m} min",
     "{h} ч {m} мин": "{h} h {m} min",
     "{h} ч": "{h} h",
-    "{d} дн. {h} ч": "{d} d {h} h",
-    "{d} дн.": "{d} d",
     "не меньше {span}; когда именно наладилось — не знаю: с {from_} до {to} я не проверял":
         "at least {span}; when exactly it came back I do not know: I did not check from {from_} to {to}",
     "{verb} {how_long}.": "{verb} {how_long}.",
