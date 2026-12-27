@@ -135,6 +135,31 @@ test("a value with quotes and line breaks is hidden as wrangler prints it, and l
   assert.doesNotMatch(output, /abc-def|ghi-jkl|mno-pqr/);
 });
 
+test("the comparison of the settings is cut out, a value the snapshot does not know included", () => {
+  const variables = [
+    "▲ [WARNING] The local configuration being used (generated from your local configuration file) differs from the remote configuration of your Worker set via the Cloudflare Dashboard:",
+    '  -    ALLOWED_SENDERS: "changed-meanwhile@example.com"',
+    "  Uploading the Worker will override the remote configuration with your local one.",
+    "Worker Startup Time: 1 ms",
+    "",
+  ].join("\n");
+  const { code, output } = run(["--deploy"], { variables });
+  assert.equal(code, 0, output);
+  assert.doesNotMatch(output, /changed-meanwhile/);
+  assert.match(output, /compares the settings here; not shown/);
+  assert.match(output, /Worker Startup Time: 1 ms/);
+  assert.match(output, /workers\.dev\/events answers 401/);
+});
+
+test("a name put in place of a value is not searched again", () => {
+  const extra = [0, 1, 2, 3, 4].map((n) => ({ name: `ALARM_A_${n}`, type: "plain_text", text: "A" }));
+  const before = version({ extra });
+  const { code, output } = run(["--deploy"], { before, after: before, variables: "value (A) [x] $&\n" });
+  assert.equal(code, 0, output);
+  assert.match(output, /value \(<ALARM_A_0>\) \[x\] \$&/);
+  assert.ok(output.length < 5000, `${output.length} characters`);
+});
+
 test("with a JSON variable the output of wrangler is not shown, and the update goes on", () => {
   const before = version({ extra: [{ name: "LIMITS", type: "json", json: { door: "abc-def" } }] });
   const { code, output } = run(["--deploy"], { before, after: before, variables: '  -  "door": "abc-def"\n' });

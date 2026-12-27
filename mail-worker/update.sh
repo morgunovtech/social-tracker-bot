@@ -146,28 +146,41 @@ EVENTS_ID="$EVENTS_ID" node -e '
   fs.writeFileSync("wrangler.toml", out.join("\n"));
 ' || die "Could not prepare the temporary wrangler.toml."
 
-# wrangler lists the bindings it uploads and, before it uploads, the variables
-# Cloudflare has and the config does not, values and all. Names go in their place: of a value as it is, as
-# wrangler quotes it, and of its parts. A JSON variable can be laid out in any way, so then nothing is shown.
+# wrangler lists the bindings it uploads and, before it uploads, the variables Cloudflare has and the config
+# does not, values and all. That comparison is cut out: a value changed since the snapshot would be in it too.
+# In the rest, names go in place of the values the snapshot knows: as they are, as wrangler quotes them, and
+# their parts. A JSON variable can be laid out in any way, so then nothing is shown.
 # shellcheck disable=SC2016 # the ${} are JavaScript's
 masked() {
   node -e '
     const fs = require("fs");
     const [settings, log] = process.argv.slice(1);
-    const hide = [];
+    const hide = new Map();
+    const add = (value, name) => value && !hide.has(value) && hide.set(value, name);
     for (const b of JSON.parse(fs.readFileSync(settings, "utf8")).resources?.bindings || []) {
-      if (b.type === "kv_namespace") hide.push([b.namespace_id, `<${b.name} id>`]);
+      if (b.type === "kv_namespace") add(b.namespace_id, `<${b.name} id>`);
       if (b.type === "json") process.exit(1);
       if (b.type !== "plain_text") continue;
       const value = b.text || "";
       for (const one of [value, ...value.split(/[,\r\n]/).map((part) => part.trim())]) {
-        hide.push([one, `<${b.name}>`], [JSON.stringify(one).slice(1, -1), `<${b.name}>`]);
+        add(one, `<${b.name}>`);
+        add(JSON.stringify(one).slice(1, -1), `<${b.name}>`);
       }
     }
-    hide.sort((a, b) => (b[0] || "").length - (a[0] || "").length);
-    let text = fs.readFileSync(log, "utf8");
-    for (const [value, name] of hide) if (value) text = text.replaceAll(value, () => name);
-    process.stdout.write(text);
+    let cut = false;
+    const lines = [];
+    for (const line of fs.readFileSync(log, "utf8").split("\n")) {
+      if (!cut && /differs from the remote configuration/.test(line)) {
+        cut = true;
+        lines.push("(wrangler compares the settings here; not shown, it prints their values)");
+      }
+      if (!cut) lines.push(line);
+      if (/will override the remote configuration/.test(line)) cut = false;
+    }
+    // One pass, longest first: a name put in is not searched again.
+    const values = [...hide.keys()].sort((a, b) => b.length - a.length);
+    const any = new RegExp(values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "(?!)", "g");
+    process.stdout.write(lines.join("\n").replace(any, (value) => hide.get(value)));
   ' "$TMP/before.json" "$1" || say "⚠️ The output of wrangler is not shown: it may hold values of variables that cannot be hidden."
 }
 
