@@ -12,14 +12,16 @@ const WORKER = join(dirname(fileURLToPath(import.meta.url)), "..");
 const KV_ID = "0123456789abcdef0123456789abcdef";
 const SENDERS = "owner@example.com, second@example.com";
 const INBOX = "inbox@example.com";
+const NOTE = '{"key":"abc-def"}\nline-two "quoted"';
 
-const version = ({ senders = SENDERS, events = KV_ID, token = true } = {}) =>
+const version = ({ senders = SENDERS, events = KV_ID, token = true, extra = [] } = {}) =>
   JSON.stringify({
     resources: {
       bindings: [
         { name: "ALLOWED_SENDERS", type: "plain_text", text: senders },
         { name: "INBOX_TO", type: "plain_text", text: INBOX },
         { name: "EVENTS", type: "kv_namespace", namespace_id: events },
+        ...extra,
         ...(token ? [{ name: "TOKEN", type: "secret_text" }] : []),
       ],
     },
@@ -46,6 +48,7 @@ case "$1 $2" in
       echo "  -    ALLOWED_SENDERS: \\"${SENDERS}\\""
       echo "  -    INBOX_TO: \\"${INBOX}\\""
       echo "  -    first of them: ${SENDERS.split(",")[0]}"
+      cat "$FAKE/variables"
       if [ -f "$FAKE/fails" ]; then exit 1; fi
       : >"$FAKE/deployed"
       echo "  https://socialbot-mail.example.workers.dev"
@@ -54,7 +57,7 @@ case "$1 $2" in
 esac
 `;
 
-function run(args, { before = version(), after = version(), http = "401", fails = false } = {}) {
+function run(args, { before = version(), after = version(), http = "401", fails = false, variables = "" } = {}) {
   const fake = mkdtempSync(join(tmpdir(), "update-test-"));
   const put = (name, text, mode) => {
     writeFileSync(join(fake, name), text);
@@ -66,6 +69,7 @@ function run(args, { before = version(), after = version(), http = "401", fails 
   put("status-before.json", status("v-old"));
   put("status-after.json", status("v-new"));
   if (fails) put("fails", "");
+  put("variables", variables);
   put("version-v-old.json", before);
   put("version-v-new.json", after);
   try {
@@ -119,6 +123,25 @@ test("a deploy that fails shows its output without the values", () => {
   const { code, output } = run(["--deploy"], { fails: true });
   assert.equal(code, 1);
   assert.match(output, /ALLOWED_SENDERS: "<ALLOWED_SENDERS>"[^]*The deploy failed/);
+  silent(output);
+});
+
+test("a value with quotes and line breaks is hidden as wrangler prints it, and line by line", () => {
+  const before = version({ extra: [{ name: "NOTE", type: "plain_text", text: NOTE }] });
+  const variables = `  -    NOTE: ${JSON.stringify(NOTE)}\n${NOTE}\n${NOTE.split("\n")[1]}\n`;
+  const { code, output } = run(["--deploy"], { before, after: before, variables });
+  assert.equal(code, 0, output);
+  assert.match(output, /NOTE: "<NOTE>"/);
+  assert.doesNotMatch(output, /abc-def|line-two|quoted/);
+});
+
+test("with a JSON variable the output of wrangler is not shown, and the update goes on", () => {
+  const before = version({ extra: [{ name: "LIMITS", type: "json", json: { door: "abc-def" } }] });
+  const { code, output } = run(["--deploy"], { before, after: before, variables: '  -  "door": "abc-def"\n' });
+  assert.equal(code, 0, output);
+  assert.match(output, /output of wrangler is not shown/);
+  assert.match(output, /version v-old → v-new/);
+  assert.ok(!output.includes("abc-def"));
   silent(output);
 });
 
