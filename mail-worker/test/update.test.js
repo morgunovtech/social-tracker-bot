@@ -10,13 +10,15 @@ import { fileURLToPath } from "node:url";
 
 const WORKER = join(dirname(fileURLToPath(import.meta.url)), "..");
 const KV_ID = "0123456789abcdef0123456789abcdef";
-const SENDERS = "owner@example.com";
+const SENDERS = "owner@example.com, second@example.com";
+const INBOX = "inbox@example.com";
 
 const version = ({ senders = SENDERS, events = KV_ID, token = true } = {}) =>
   JSON.stringify({
     resources: {
       bindings: [
         { name: "ALLOWED_SENDERS", type: "plain_text", text: senders },
+        { name: "INBOX_TO", type: "plain_text", text: INBOX },
         { name: "EVENTS", type: "kv_namespace", namespace_id: events },
         ...(token ? [{ name: "TOKEN", type: "secret_text" }] : []),
       ],
@@ -26,7 +28,8 @@ const version = ({ senders = SENDERS, events = KV_ID, token = true } = {}) =>
 const status = (id) => JSON.stringify({ versions: [{ version_id: id, percentage: 100 }] });
 
 // A fake npx / npm / curl first in PATH. `wrangler deploy` saves the config it
-// was given and, like the real one, prints the binding with its id.
+// was given and, like the real one, prints the binding with its id and, before
+// an upload, the variables the config leaves out.
 const NPX = `#!/bin/sh
 [ "$1" = "--yes" ] && shift
 [ "$1" = "wrangler" ] || exit 9
@@ -40,6 +43,10 @@ case "$1 $2" in
     cp wrangler.toml "$FAKE/config.toml"
     echo "env.EVENTS ($(sed -n 's/^id = "\\(.*\\)"$/\\1/p' wrangler.toml))  KV Namespace"
     if [ "\${3:-}" != "--dry-run" ]; then
+      echo "  -    ALLOWED_SENDERS: \\"${SENDERS}\\""
+      echo "  -    INBOX_TO: \\"${INBOX}\\""
+      echo "  -    first of them: ${SENDERS.split(",")[0]}"
+      if [ -f "$FAKE/fails" ]; then exit 1; fi
       : >"$FAKE/deployed"
       echo "  https://socialbot-mail.example.workers.dev"
     fi ;;
@@ -47,7 +54,7 @@ case "$1 $2" in
 esac
 `;
 
-function run(args, { before = version(), after = version(), http = "401" } = {}) {
+function run(args, { before = version(), after = version(), http = "401", fails = false } = {}) {
   const fake = mkdtempSync(join(tmpdir(), "update-test-"));
   const put = (name, text, mode) => {
     writeFileSync(join(fake, name), text);
@@ -58,6 +65,7 @@ function run(args, { before = version(), after = version(), http = "401" } = {})
   put("curl", `#!/bin/sh\nprintf '%s' "${http}"\n`, 0o755);
   put("status-before.json", status("v-old"));
   put("status-after.json", status("v-new"));
+  if (fails) put("fails", "");
   put("version-v-old.json", before);
   put("version-v-new.json", after);
   try {
@@ -77,6 +85,9 @@ function run(args, { before = version(), after = version(), http = "401" } = {})
   }
 }
 
+const silent = (output) => {
+  for (const value of [KV_ID, INBOX, ...SENDERS.split(", ")]) assert.ok(!output.includes(value), `${value} is in the output`);
+};
 const deploys = (calls) => calls.filter((c) => c.split(" ")[0] === "deploy");
 
 test("a dry run builds from the deployed worker's id, without [vars], and uploads nothing", () => {
@@ -87,7 +98,7 @@ test("a dry run builds from the deployed worker's id, without [vars], and upload
   assert.match(config, new RegExp(`^id = "${KV_ID}"$`, "m"));
   assert.doesNotMatch(config, /\[vars\]|ALLOWED_SENDERS\s*=|REPLACE_WITH/);
   assert.match(config, /^name = "socialbot-mail"$/m);
-  assert.ok(!output.includes(KV_ID) && !output.includes(SENDERS), "the id and the senders stay out of the output");
+  silent(output);
   assert.match(output, /<EVENTS id>/);
   assert.match(output, /Nothing was uploaded/);
   assert.equal(readFileSync(join(WORKER, "wrangler.toml"), "utf8"), template, "the checkout is untouched");
@@ -99,7 +110,16 @@ test("--deploy uploads after the dry run and verifies the settings and the 401",
   assert.deepEqual(deploys(calls), ["deploy --keep-vars --dry-run", "deploy --keep-vars"]);
   assert.match(output, /version v-old → v-new/);
   assert.match(output, /workers\.dev\/events answers 401/);
-  assert.ok(!output.includes(KV_ID) && !output.includes(SENDERS));
+  silent(output);
+  assert.match(output, /ALLOWED_SENDERS: "<ALLOWED_SENDERS>"/);
+  assert.match(output, /INBOX_TO: "<INBOX_TO>"/);
+});
+
+test("a deploy that fails shows its output without the values", () => {
+  const { code, output } = run(["--deploy"], { fails: true });
+  assert.equal(code, 1);
+  assert.match(output, /ALLOWED_SENDERS: "<ALLOWED_SENDERS>"[^]*The deploy failed/);
+  silent(output);
 });
 
 test("a worker deployed with empty ALLOWED_SENDERS, or without TOKEN, is not touched", () => {
@@ -117,7 +137,7 @@ test("settings that changed in the deploy fail loudly, with the way back", () =>
     assert.equal(code, 1);
     assert.match(output, /settings differ/);
     assert.match(output, /wrangler rollback v-old --name socialbot-mail/);
-    assert.ok(!output.includes(SENDERS));
+    silent(output);
   }
 });
 

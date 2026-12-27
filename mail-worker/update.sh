@@ -11,8 +11,8 @@
 # the worker then rejects every mail. This script deploys the committed code
 # (HEAD) from a temporary copy instead: the EVENTS id is read from the
 # deployed worker itself, the [vars] block is left out and --keep-vars keeps
-# what Cloudflare has. Nothing is written to the checkout; the id and the
-# senders are never printed.
+# what Cloudflare has. Nothing is written to the checkout; the id, the
+# senders and the values of the other variables are never printed.
 #
 # Needs git, node, npm and a logged-in wrangler (`npx wrangler login`).
 # WORKER_NAME — the worker's name on Cloudflare, if it is not the `name`
@@ -146,11 +146,31 @@ EVENTS_ID="$EVENTS_ID" node -e '
   fs.writeFileSync("wrangler.toml", out.join("\n"));
 ' || die "Could not prepare the temporary wrangler.toml."
 
-# wrangler lists the bindings it uploads; the id stays out of the terminal.
+# wrangler lists the bindings it uploads and, before it uploads, the variables
+# Cloudflare has and the config does not, values and all. Names go in their place.
+# shellcheck disable=SC2016 # the ${} are JavaScript's
+masked() {
+  node -e '
+    const fs = require("fs");
+    const [settings, log] = process.argv.slice(1);
+    const hide = [];
+    for (const b of JSON.parse(fs.readFileSync(settings, "utf8")).resources?.bindings || []) {
+      if (b.type === "kv_namespace") hide.push([b.namespace_id, `<${b.name} id>`]);
+      if (b.type !== "plain_text") continue;
+      hide.push([b.text, `<${b.name}>`]);
+      for (const one of (b.text || "").split(",")) hide.push([one.trim(), `<${b.name}>`]);
+    }
+    hide.sort((a, b) => (b[0] || "").length - (a[0] || "").length);
+    let text = fs.readFileSync(log, "utf8");
+    for (const [value, name] of hide) if (value) text = text.replaceAll(value, () => name);
+    process.stdout.write(text);
+  ' "$TMP/before.json" "$1" || say "⚠️ The output of wrangler is not shown: its values could not be hidden."
+}
+
 wrangler_deploy() {
   status=0
   wrangler deploy --keep-vars "$@" >"$TMP/deploy.log" 2>&1 || status=$?
-  sed "s/$EVENTS_ID/<EVENTS id>/g" "$TMP/deploy.log"
+  masked "$TMP/deploy.log"
   return "$status"
 }
 

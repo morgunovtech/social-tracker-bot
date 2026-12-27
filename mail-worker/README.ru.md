@@ -79,7 +79,7 @@ sh mail-worker/update.sh --deploy   # the same, then deploys and verifies
 5. `wrangler deploy --keep-vars`: `--keep-vars` оставляет переменные, которые есть в Cloudflare, а секреты (`TOKEN`) деплой не трогает никогда.
 6. Читает привязки новой версии и сравнивает: `ALLOWED_SENDERS` тот же и не пуст, `EVENTS` — то же пространство имён, `TOKEN` привязан. Затем запрашивает `<worker URL>/events` без токена и ждёт 401.
 
-Если шаг 6 не прошёл, скрипт скажет, что отличается, и выведет путь назад: `npx wrangler rollback <previous version id> --name socialbot-mail`. Id KV и отправители никогда не выводятся и не попадают в отслеживаемый файл.
+Если шаг 6 не прошёл, скрипт скажет, что отличается, и выведет путь назад: `npx wrangler rollback <previous version id> --name socialbot-mail`. Id KV и значения переменных, в том числе отправители, никогда не выводятся и не попадают в отслеживаемый файл.
 
 Полезно знать:
 
