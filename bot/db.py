@@ -126,6 +126,10 @@ CREATE TABLE IF NOT EXISTS pending_notifications (
 # the bot removed by itself) is never dropped and does not count.
 PENDING_MAX = 100
 
+# An edit made after a deletion of unknown end proves that the comment was still there. Whole seconds only: the
+# milliseconds of version_stamp tell versions apart, they are no time, and within one second nothing is proved.
+_SETTLE = "unsure_gone = CASE WHEN unsure_gone < substr(?, 1, 19) THEN '' ELSE unsure_gone END"
+
 # Comments of the channel's discussion group that the classifier looked at
 # (bot/monitors/comments.py): one row per message, the text excerpt kept only
 # when the message was flagged. action is what the owner did from the card
@@ -133,7 +137,7 @@ PENDING_MAX = 100
 # (confirmed, false_positive), auto that the bot removed it without asking — the numbers the accuracy table is made of.
 # unreported_since: when the bot set out to remove it by itself, until the owner has got the card.
 # A time of its own: reviewed_at moves with every edit.
-# unsure_gone: when a deletion was begun of which nobody knows whether the comment is gone; empty — nothing of the kind.
+# unsure_gone: when a deletion was given up of which nobody knows whether the comment is gone; empty — nothing of the kind.
 _CREATE_COMMENTS = """
 CREATE TABLE IF NOT EXISTS comment_reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1047,15 +1051,14 @@ class Database:
         the card is about what the comment says now. reviewed_at moves, so the
         edit counts toward the daily limit. edited_at is Telegram's time of the
         edit (now when unknown): the same edit delivered again is told by it.
-        An edit made after a deletion of unknown end proves that the comment was still there.
         keep_waiting: a card about something worse the owner has not decided on
         stays as it is, and the answer is False; so does one the bot has removed by itself."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
-                """
+                f"""
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
                     reason = ?, action = '', label = '', auto = ?,
-                    unsure_gone = CASE WHEN unsure_gone < ? THEN '' ELSE unsure_gone END,
+                    {_SETTLE},
                     unreported_since = CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
                 WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
@@ -1069,9 +1072,11 @@ class Database:
     async def touch_review(self, review_id: int, edited_at: datetime | None = None) -> None:
         """An edit the model called fine still counts toward the daily limit,
         and is remembered by its time like a flagged one (see rereview)."""
+        stamp = version_stamp(edited_at)
         await self._run(
-            "UPDATE comment_reviews SET reviewed_at = CURRENT_TIMESTAMP, edited_at = MAX(COALESCE(edited_at, ''), ?) WHERE id = ?",
-            (version_stamp(edited_at), review_id),
+            f"UPDATE comment_reviews SET reviewed_at = CURRENT_TIMESTAMP, {_SETTLE}, edited_at = MAX(COALESCE(edited_at, ''), ?) "
+            "WHERE id = ?",
+            (stamp, stamp, review_id),
         )
 
     async def update_review(
@@ -1079,7 +1084,7 @@ class Database:
         unsure_gone: str | None = None,
     ) -> None:
         """What the owner did with a card: the action, the label, or both. auto: whether the bot did it by itself.
-        unsure_gone: when a deletion was begun whose end is not known; empty: the comment is gone."""
+        unsure_gone: when a deletion of unknown end was given up; empty: the comment is gone."""
         sets, params = [], []
         if action is not None:
             sets += ["action = ?", "acted_at = CURRENT_TIMESTAMP"]

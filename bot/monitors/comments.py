@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -138,6 +138,8 @@ class Watch:
     promo_lock: asyncio.Lock = field(default_factory=asyncio.Lock)   # two comments at once: one card per author
     # The versions of a comment that came, by message and second: Telegram's edit time has no finer step.
     versions: OrderedDict[tuple[int, int], list[tuple[datetime, str]]] = field(default_factory=OrderedDict)
+    # The comments being looked at now, by how many versions: what is known of theirs is not forgotten.
+    active: Counter[tuple[int, int]] = field(default_factory=Counter)
     replies_seen: str = ""          # the connection whose group the unanswered list heard from this run
 
 
@@ -173,8 +175,10 @@ def arrived(watch: Watch, message: Message) -> datetime | None:
     key = (message.chat.id, message.message_id)
     known = watch.versions.setdefault(key, [])
     watch.versions.move_to_end(key)
-    while len(watch.versions) > VERSIONS_KEPT:
-        watch.versions.popitem(last=False)
+    spare = len(watch.versions) - VERSIONS_KEPT
+    if spare > 0:   # never of a comment being looked at: its older version would pass for the last one
+        for old in [k for k in watch.versions if k != key and not watch.active[k]][:spare]:
+            del watch.versions[old]
     same_second = [version for version in known if version[0].replace(microsecond=0) == at.replace(microsecond=0)]
     moment = at.replace(microsecond=0)
     if same_second:
@@ -555,6 +559,18 @@ def _client(config: Config, watch: Watch) -> anthropic.AsyncAnthropic:
 async def review(
     bot: Bot, config: Config, db: Database, watch: Watch, message: Message, edited: bool = False,
 ) -> int | None:
+    """Look at one group message (_review), its versions remembered until that is over."""
+    key = (message.chat.id, message.message_id)
+    watch.active[key] += 1
+    try:
+        return await _review(bot, config, db, watch, message, edited)
+    finally:
+        watch.active[key] -= 1
+        if not watch.active[key]:
+            del watch.active[key]
+
+
+async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message: Message, edited: bool) -> int | None:
     """Look at one group message; returns the review id when a card was sent.
 
     Skips what is not a comment (see extract), a group other than the channel's
@@ -767,8 +783,10 @@ async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int
         return False
     if not review["action"]:
         # From here a later edit may replace it.
-        await db.update_review(review_id, auto=False, unsure_gone=review["unreported_since"])
-        review["auto"], review["unsure_gone"] = 0, review["unreported_since"]
+        # The time of the try when it was noted; one that was cut off left only the time of its row.
+        tried = max(review["unsure_gone"], review["unreported_since"])
+        await db.update_review(review_id, auto=False, unsure_gone=tried)
+        review["auto"], review["unsure_gone"] = 0, tried
     text, markup = card(review, title)
     if not await _deliver(bot, config, db, text, markup, hold):
         return False
@@ -854,7 +872,6 @@ async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[
     replace it; the mark goes when nothing could be done."""
     # An admin's message is never touched. review() asked too, but its list may be old or missing.
     admin = await _is_admin(bot, review["chat_id"], review["user_id"])
-    begun = utc_stamp(utcnow())
     if admin is None:
         reason, known = t("Telegram не отдал список админов группы — вдруг автор один из них."), True
     elif admin:
@@ -866,7 +883,7 @@ async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[
     else:
         reason, known = await _delete(bot, review)
     await db.update_review(review["id"], action="" if reason else "deleted", auto=not reason,
-                           unsure_gone=begun if not known else None if reason else "")
+                           unsure_gone=utc_stamp(utcnow()) if not known else None if reason else "")
     logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None if known else "unknown")
     if reason is None:
         return None, False
@@ -879,7 +896,6 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
     review = await db.get_review(review_id)
     if review is None:
         return None, t("Эта карточка устарела")
-    begun = utc_stamp(utcnow())
     if action == "ok":
         if review["category"] == PROMO_NAME:   # before the label: a comment that comes in between must find one or the other
             await db.set_promo_trusted(review["chat_id"], review["user_id"], review["sender_chat_id"], True)
@@ -892,7 +908,7 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
         problem, known = await _delete(bot, review)
         if problem:
             if not known:   # a refusal says nothing about how an earlier try ended
-                await db.update_review(review_id, unsure_gone=begun)
+                await db.update_review(review_id, unsure_gone=utc_stamp(utcnow()))
             return await db.get_review(review_id), problem
         banned = review["action"] == "banned_only"
         await db.update_review(review_id, action="banned" if banned else "deleted", label="confirmed", unsure_gone="")
@@ -903,7 +919,7 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
             return review, problem
         problem, known = (None, True) if review["action"] == "deleted" else await _delete(bot, review)
         await db.update_review(review_id, action="banned_only" if problem else "banned", label="confirmed",
-                               unsure_gone=begun if not known else None if problem else "")
+                               unsure_gone=utc_stamp(utcnow()) if not known else None if problem else "")
         if problem:
             note = (t("Автор забанен, сообщение осталось. {reason}") if known
                     else t("Автор забанен. {reason}")).format(reason=problem)

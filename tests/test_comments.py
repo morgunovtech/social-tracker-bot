@@ -1208,6 +1208,51 @@ async def test_only_an_edit_made_after_the_try_settles_whether_the_comment_is_th
     assert ("не знаю, удалён ли" in comments.card(await db.get_review(rid))[0]) is warned
 
 
+@pytest.mark.parametrize(("edit", "warned"), [("10:00:04", True), ("10:00:05.001", True), ("10:00:06", False)])
+@pytest.mark.parametrize("fine", [True, False])
+async def test_within_the_second_of_the_try_nothing_is_settled(db, edit, warned, fine):
+    """10:00:05.001 is the second text of 10:00:05, not a time after the try."""
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "spam", 90, "")
+    await db.update_review(rid, unsure_gone="2026-12-25 10:00:05")
+    at = datetime.fromisoformat(f"2026-12-25 {edit}+00:00")
+    if fine:                                                                    # the card about «x» stays
+        await db.touch_review(rid, at)
+    else:
+        assert await db.rereview(rid, "Иван", "y", "", "spam", 90, "", at)
+    review = await db.get_review(rid)
+    assert bool(review["unsure_gone"]) is warned and review["text"] == ("x" if fine else "y")
+
+
+async def test_the_report_of_a_removal_keeps_the_time_of_the_try(group_bot, config, db):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", comments.AUTO_CATEGORY, 95, "", auto=True)
+    await db._run("UPDATE comment_reviews SET unreported_since = '2026-12-25 10:00:00.500', unsure_gone = '2026-12-25 10:00:04'")
+    assert await comments.report_interrupted(group_bot, config, db) == 1
+    assert (await db.get_review(rid))["unsure_gone"] == "2026-12-25 10:00:04"
+
+
+async def test_the_versions_of_a_comment_being_looked_at_are_not_forgotten(group_bot, config, db, monkeypatch):
+    """A flood of edits elsewhere while «y» is with the model: «z» is remembered, so «y» deletes nothing."""
+    await db.set_setting(comments.AUTO_KEY, "85")
+    monkeypatch.setattr(comments, "VERSIONS_KEPT", 2)
+    watch, answer, at = comments.Watch(), asyncio.Event(), datetime(2026, 12, 25, 10, 0, 5, tzinfo=UTC)
+
+    async def classify(client, model, sample, lang="ru", **kwargs):
+        await answer.wait()
+        return child_abuse(95)
+
+    monkeypatch.setattr(classifier, "classify", classify)
+    monkeypatch.setattr(classifier, "make_client", lambda key: object())
+    task = asyncio.create_task(comments.review(group_bot, config, db, watch, message("y", edit_date=at), edited=True))
+    await asyncio.sleep(0.05)
+    comments.arrived(watch, message("z", edit_date=at))
+    for message_id in range(8, 14):
+        comments.arrived(watch, message("x", message_id=message_id, edit_date=at))
+    assert [key[1] for key in watch.versions] == [7, 13]
+    answer.set()
+    await task
+    assert group_bot.deleted == [] and "уже изменил" in group_bot.messages[0] and not watch.active
+
+
 @pytest.mark.parametrize("category", [comments.PROMO_NAME, classifier.UNSURE, classifier.REFUSED])
 async def test_every_kind_of_card_says_the_end_is_unknown(group_bot, db, monkeypatch, category):
     rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", category, 0, "")
