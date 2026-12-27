@@ -79,7 +79,7 @@ What `update.sh` does, in order:
 5. `wrangler deploy --keep-vars`: `--keep-vars` leaves the variables Cloudflare has, and secrets (`TOKEN`) are never touched by a deploy.
 6. Reads the bindings of the new version and compares: `ALLOWED_SENDERS` the same and not empty, `EVENTS` the same namespace, `TOKEN` bound. Then asks `<worker URL>/events` without the token and expects 401.
 
-If step 6 fails, the script says what differs and prints the way back, `npx wrangler rollback <previous version id> --name socialbot-mail`. The KV id and the senders are never printed and never reach a tracked file.
+If step 6 fails, the script says what differs and prints the way back, `npx wrangler rollback <previous version id> --name socialbot-mail`. The KV id and the values of the variables, the senders among them, are never printed and never reach a tracked file.
 
 Good to know:
 

@@ -2,6 +2,11 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.45.4 — 2026-12-27
+
+### Fixed
+- **Updating the mail worker no longer prints who may write to it.** `mail-worker/update.sh` promised that, but wrangler lists the variables it finds on Cloudflare before an upload, and `ALLOWED_SENDERS` went to the terminal with them. Their values are replaced by names now. The bot itself is unchanged.
+
 ## 1.45.3 — 2026-12-27
 
 ### Fixed
