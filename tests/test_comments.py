@@ -1134,7 +1134,7 @@ async def test_a_failed_press_keeps_the_warning_of_a_delivered_card(
     assert note and "не знаю, удалён ли" in comments.card(review)[0]
     monkeypatch.setattr(group_bot, "delete_message", delete)
     review, _ = await comments.act(group_bot, db, 1, "del")                    # now it is known
-    assert review["unsure_gone"] == 0 and "не знаю" not in comments.card(review)[0]
+    assert review["unsure_gone"] == "" and "не знаю" not in comments.card(review)[0]
 
 
 @pytest.mark.parametrize("second", [5, 6])                                      # edited twice in one second, or not
@@ -1174,12 +1174,50 @@ def test_a_changed_attachment_is_another_version_and_the_memory_is_bounded(monke
     assert comments.arrived(watch, message("x")) is None
     first = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="a"), edit_date=at))
     other = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="b"), edit_date=at))
-    again = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="a"), edit_date=at))
-    assert first == again == at and other > at
+    again = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="b"), edit_date=at))
+    back = comments.arrived(watch, message("", video=SimpleNamespace(file_unique_id="a"), edit_date=at))
+    assert first == at and other == again > first and back > other               # put back: what stands there now
     monkeypatch.setattr(comments, "VERSIONS_KEPT", 2)
     for message_id in (8, 9):
         comments.arrived(watch, message("x", message_id=message_id, edit_date=at))
     assert [key[1] for key in watch.versions] == [8, 9]
+
+
+async def test_an_edit_right_after_a_removal_was_cut_off_gets_its_card(group_bot, config, db, verdicts, monkeypatch):
+    """Within the five minutes in which another process could still be at work on the removal."""
+    await cut_off(group_bot, config, db, verdicts, monkeypatch, "delete_message")
+    await db._run("UPDATE comment_reviews SET unreported_since = datetime('now')")
+    verdicts.queue.append(child_abuse(97))
+    edit = message("y", edit_date=datetime.now(UTC) + timedelta(seconds=5))
+    await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
+    first, second = group_bot.messages
+    assert "«x»" in first and "не знаю, удалён ли" in first and "«y»" in second and "🗑 Удалено" in second
+    assert group_bot.deleted == [(GROUP, 7)]
+
+
+@pytest.mark.parametrize(("later", "warned"), [(-60, True), (60, False)])
+async def test_only_an_edit_made_after_the_try_settles_whether_the_comment_is_there(group_bot, db, monkeypatch, later, warned):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "spam", 90, "")
+
+    async def silent(**kwargs):
+        raise TimedOut()
+
+    monkeypatch.setattr(group_bot, "delete_message", silent)
+    await comments.act(group_bot, db, rid, "del")
+    assert await db.rereview(rid, "Иван", "y", "", "spam", 90, "", datetime.now(UTC) + timedelta(seconds=later))
+    assert ("не знаю, удалён ли" in comments.card(await db.get_review(rid))[0]) is warned
+
+
+@pytest.mark.parametrize("category", [comments.PROMO_NAME, classifier.UNSURE, classifier.REFUSED])
+async def test_every_kind_of_card_says_the_end_is_unknown(group_bot, db, monkeypatch, category):
+    rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", category, 0, "")
+
+    async def silent(**kwargs):
+        raise TimedOut()
+
+    monkeypatch.setattr(group_bot, "delete_message", silent)
+    review, _ = await comments.act(group_bot, db, rid, "del")
+    assert comments.card(review)[0].count("не знаю, удалён ли") == 1
 
 
 async def test_a_removal_is_stored_while_another_one_is_at_work(group_bot, config, db):

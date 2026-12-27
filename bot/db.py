@@ -133,7 +133,7 @@ PENDING_MAX = 100
 # (confirmed, false_positive), auto that the bot removed it without asking — the numbers the accuracy table is made of.
 # unreported_since: when the bot set out to remove it by itself, until the owner has got the card.
 # A time of its own: reviewed_at moves with every edit.
-# unsure_gone: a deletion was begun and nobody knows whether the comment is gone; until something settles it.
+# unsure_gone: when a deletion was begun of which nobody knows whether the comment is gone; empty — nothing of the kind.
 _CREATE_COMMENTS = """
 CREATE TABLE IF NOT EXISTS comment_reviews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS comment_reviews (
     edited_at TIMESTAMP,
     auto INTEGER NOT NULL DEFAULT 0,
     unreported_since TIMESTAMP,
-    unsure_gone INTEGER NOT NULL DEFAULT 0,
+    unsure_gone TEXT NOT NULL DEFAULT '',
     UNIQUE (chat_id, message_id)
 );
 """
@@ -513,7 +513,7 @@ class Database:
             if "auto" not in reviews:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
             if "unsure_gone" not in reviews:
-                await db.execute("ALTER TABLE comment_reviews ADD COLUMN unsure_gone INTEGER NOT NULL DEFAULT 0")
+                await db.execute("ALTER TABLE comment_reviews ADD COLUMN unsure_gone TEXT NOT NULL DEFAULT ''")
             if "unreported_since" not in reviews:
                 # Both or neither: with the column alone the next start would not look for them again.
                 await db.execute("BEGIN")
@@ -1047,18 +1047,20 @@ class Database:
         the card is about what the comment says now. reviewed_at moves, so the
         edit counts toward the daily limit. edited_at is Telegram's time of the
         edit (now when unknown): the same edit delivered again is told by it.
+        An edit made after a deletion of unknown end proves that the comment was still there.
         keep_waiting: a card about something worse the owner has not decided on
         stays as it is, and the answer is False; so does one the bot has removed by itself."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                    reason = ?, action = '', label = '', unsure_gone = 0, auto = ?,
+                    reason = ?, action = '', label = '', auto = ?,
+                    unsure_gone = CASE WHEN unsure_gone < ? THEN '' ELSE unsure_gone END,
                     unreported_since = CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
                 WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
-                (user_name, text, media, category, confidence, reason, int(auto), int(auto),
+                (user_name, text, media, category, confidence, reason, int(auto), version_stamp(edited_at), int(auto),
                  version_stamp(edited_at), review_id, keep_waiting),
             )
             await db.commit()
@@ -1074,10 +1076,10 @@ class Database:
 
     async def update_review(
         self, review_id: int, *, action: str | None = None, label: str | None = None, auto: bool | None = None,
-        unsure_gone: bool | None = None,
+        unsure_gone: str | None = None,
     ) -> None:
         """What the owner did with a card: the action, the label, or both. auto: whether the bot did it by itself.
-        unsure_gone: a deletion was begun and its end is not known (True), or is known now (False)."""
+        unsure_gone: when a deletion was begun whose end is not known; empty: the comment is gone."""
         sets, params = [], []
         if action is not None:
             sets += ["action = ?", "acted_at = CURRENT_TIMESTAMP"]
@@ -1090,7 +1092,7 @@ class Database:
             params.append(int(auto))
         if unsure_gone is not None:
             sets.append("unsure_gone = ?")
-            params.append(int(unsure_gone))
+            params.append(unsure_gone)
         if not sets:
             return
         await self._run(f"UPDATE comment_reviews SET {', '.join(sets)} WHERE id = ?", (*params, review_id))
