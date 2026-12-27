@@ -12,7 +12,7 @@ const WORKER = join(dirname(fileURLToPath(import.meta.url)), "..");
 const KV_ID = "0123456789abcdef0123456789abcdef";
 const SENDERS = "owner@example.com, second@example.com";
 const INBOX = "inbox@example.com";
-const NOTE = '{"key":"abc-def"}\nline-two "quoted"';
+const NOTE = '{"key":"abc-def"}\nghi-jkl "mno-pqr"';
 
 const version = ({ senders = SENDERS, events = KV_ID, token = true, extra = [] } = {}) =>
   JSON.stringify({
@@ -132,7 +132,7 @@ test("a value with quotes and line breaks is hidden as wrangler prints it, and l
   const { code, output } = run(["--deploy"], { before, after: before, variables });
   assert.equal(code, 0, output);
   assert.match(output, /NOTE: "<NOTE>"/);
-  assert.doesNotMatch(output, /abc-def|line-two|quoted/);
+  assert.doesNotMatch(output, /abc-def|ghi-jkl|mno-pqr/);
 });
 
 test("with a JSON variable the output of wrangler is not shown, and the update goes on", () => {
