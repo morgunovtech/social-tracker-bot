@@ -2,6 +2,12 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.46.0 — 2026-12-28
+
+### Added
+- **A client can no longer disappear into «spam» unseen.** A message from a `consulting` or `collaborate` link always gets a card: when Claude takes it for spam or service mail, the card comes without a sound, marked «looks like spam». So does an earlier question that goes on from such a link. Mail that was filed as spam or service mail is named once in the daily message — address and subject, a line per sender, ten senders a day. The first one after the update may list mail of the last 30 days. Senders you marked «🚫 Spam» yourself stay silent.
+- **The bot says when the contact bot does not work.** It used to be a line in the server log only. Now SocialTracker checks it every 5 minutes: a refused token is reported at once, a lost connection or a token another program uses (people's messages go there) after three failed checks, each once, with a ✅ when it works again. The home screen and «📥 Inbox» show it meanwhile. A contact bot that did not start is started again by itself. The messages have a switch of their own in «🩺 Checks», «Contact bot»; the check itself goes on.
+
 ## 1.45.4 — 2026-12-27
 
 ### Fixed

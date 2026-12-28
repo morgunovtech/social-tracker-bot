@@ -198,6 +198,14 @@ MONITORS: tuple[Monitor, ...] = (
         requires=lambda config: bool(reply_networks(config)),
         needs="Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub",
     ),
+    Monitor(
+        "contact_bot",
+        "Бот для сайтов",
+        "раз в 5 минут: на связи ли бот, которому пишут люди с сайтов; перестал работать — одно сообщение, "
+        "и ещё одно, когда снова работает",
+        requires=lambda config: bool(config.inbox_bot_token),
+        needs="токен бота — 📥 Входящие → 🔑 Подключить бота",
+    ),
     # A failed deploy, the weekly vulnerabilities in the bot's packages and the
     # Dependabot PRs waiting for a human: only whoever owns the code can act on
     # them, so a bot deployed from someone else's repository (the Railway

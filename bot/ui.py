@@ -1409,12 +1409,21 @@ INBOX_QUIET_DAYS = 30       # spam and service mail counted on the screen
 async def inbox_screen(db: Database, config: Config) -> Screen:
     """«📥 Входящие» (bot/inbox.py): the contact bot and its link, what waits
     for the owner's answer — urgent first — a button each that brings its
-    card, and how much went quietly to spam and service mail."""
+    card, and how much was filed as spam and service mail."""
     lines = [t("<b>📥 Входящие</b>"), ""]
     username = await db.get_setting(inbox_bot.USERNAME_KEY)
     if not config.inbox_bot_token:
         lines.append(t("🤖 Бот для сайтов не подключён: создай его у @BotFather и пришли токен — кнопка ниже. "
                        "Пошагово: {guide}").format(guide=guide("inbox")))
+    elif error := await inbox_bot.down(db, config):
+        lines.append(t("{icon} Бот для сайтов не работает: Telegram не принимает его токен. Возьми действующий у "
+                       "@BotFather и пришли — кнопка ниже.").format(icon=monitors.WARNING)
+                     if error == inbox_bot.REFUSED else
+                     t("{icon} Бот для сайтов не работает: его токен использует другая программа. Перевыпусти токен у "
+                       "@BotFather и пришли — кнопка ниже.").format(icon=monitors.WARNING)
+                     if error == inbox_bot.TAKEN else
+                     t("{icon} Бот для сайтов не работает: не получается связаться с Telegram. Пробую снова каждые "
+                       "5 минут.").format(icon=monitors.WARNING))
     elif username:
         lines.append(t("🤖 Бот для сайтов: @{name} — ссылка t.me/{name}").format(name=esc(username)))
     else:
@@ -1438,7 +1447,7 @@ async def inbox_screen(db: Database, config: Config) -> Screen:
     quiet = await db.inbox((inbox.SPAM, inbox.BLOCKED, inbox.SERVICE), since=utcnow() - timedelta(days=INBOX_QUIET_DAYS))
     if quiet:
         spam = sum(1 for item in quiet if item["status"] != inbox.SERVICE)
-        lines += ["", t("За {days} дней без уведомлений: спам — {spam}, служебные письма — {service}.").format(
+        lines += ["", t("За {days} дней отложено: спам — {spam}, служебные письма — {service}.").format(
             days=INBOX_QUIET_DAYS, spam=spam, service=len(quiet) - spam)]
     rows.append([_button(t("🔑 Сменить токен бота") if config.inbox_bot_token else t("🔑 Подключить бота"),
                          INBOX_TOKEN)])

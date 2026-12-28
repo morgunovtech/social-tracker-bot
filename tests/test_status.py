@@ -126,6 +126,8 @@ async def test_the_screen_the_button_and_the_command(make_update, make_context, 
     assert all(len(row) <= 2 for row in keyboard.inline_keyboard)
     command = make_update(text="/status")
     await handlers._reply_screen(command, make_context(), "st")
-    assert command.message.replies[0] == text
+    clock = re.compile(r"\d\d:\d\d")     # the minute may turn between the two screens
+    title, _, body = command.message.replies[0].partition("\n")
+    assert body == text.partition("\n")[2] and clock.sub("", title) == clock.sub("", text.partition("\n")[0])
     config, _ = handlers._deps(make_context())
     assert (await ui.checks_screen(db, config)).text.split("\n")[1].startswith("Всё работает: ")   # the count first
