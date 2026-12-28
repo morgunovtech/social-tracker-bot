@@ -45,7 +45,7 @@ LOCK_KEY = "inbox_app_lock"           # one start, stop or look at a time: the o
 POLL_KEY = "inbox_app_poll_error"     # the last error of its polling: (an exception's name, time.monotonic())
 # The outage as watch() keeps it (settings; «fail» in the name keeps it out of a restored backup).
 FAILS, FAIL_SINCE, FAIL_LAST = "inbox_bot_fails", "inbox_bot_fail_since", "inbox_bot_fail_last"
-FAIL_ERROR = "inbox_bot_fail_error"       # empty again the moment the bot starts
+FAIL_ERROR = "inbox_bot_fail_error"       # why it does not work; empty again when the owner's token started it
 FAIL_ALERTED = "inbox_bot_fail_alerted"   # what the owner was told (_kind); the recovery is owed
 WATCH_EVERY = timedelta(minutes=5)
 ALERT_AFTER = 3            # failed looks in a row (~10 min) before the owner hears; a refused token — the first one
@@ -177,7 +177,10 @@ async def start(owner_app: Application) -> str | None:
     """Run the contact bot beside SocialTracker (a running one is stopped
     first): its @username, or None without a token or when Telegram refuses it."""
     async with _lock(owner_app):
-        return await _start(owner_app)
+        username = await _start(owner_app)
+        if username is not None:
+            await owner_app.bot_data["db"].set_setting(FAIL_ERROR, "")
+        return username
 
 
 async def stop(owner_app: Application) -> None:
@@ -221,7 +224,6 @@ async def _start(owner_app: Application) -> str | None:
         return None
     owner_app.bot_data[APP_KEY] = app
     await db.set_setting(USERNAME_KEY, app.bot.username or "")
-    await db.set_setting(FAIL_ERROR, "")
     logger.info("Contact bot running")
     return app.bot.username
 
@@ -302,11 +304,14 @@ async def watch(owner_app: Application) -> None:
         return
     token = config.inbox_bot_token
     async with _lock(owner_app):
+        ran = running(owner_app.bot_data) is not None
         error = await _look(owner_app)
     if config.inbox_bot_token != token:
         return          # the owner is changing the token right now: the next look tells
     now = utcnow()
     if error is None:
+        if not ran and await db.get_setting(FAIL_ALERTED):
+            return      # started a moment ago: whether its polling gets anything, the next look knows
         await _back(owner_app.bot, config, db, now)
         return
     fails = int(await db.get_setting(FAILS) or 0) + 1

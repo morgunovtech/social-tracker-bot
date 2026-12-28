@@ -831,6 +831,22 @@ async def test_a_ringing_label_brings_a_card_to_an_open_question_too(bot, config
     assert len(bot.messages) == 2                                   # words under the card, not a second card
 
 
+async def test_an_order_at_night_under_an_old_card_brings_a_card_in_the_morning(bot, config, db, monkeypatch):
+    item_id = await db.add_inbox(inbox.TG, "500", "Как пользоваться?")
+    stamp = utc_stamp(utcnow())
+    await db.update_inbox(item_id, category="question", card_id=77, shown_at=stamp, reminded_at=stamp)
+    night = True
+
+    async def deferred(*args):
+        return night
+    monkeypatch.setattr(notifier, "deferred", deferred)
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Хочу заказать", label="consulting")
+    assert bot.messages == [] and await inbox.flush(bot, config, db) == 0
+    night = False
+    assert await inbox.flush(bot, config, db) == 1
+    assert "Хочу заказать" in bot.messages[0] and bot.silent == [False]
+
+
 async def test_old_filed_mail_is_not_brought_up(bot, config, db, monkeypatch):
     spam_forever(monkeypatch)
     await inbox.from_mail(bot, keyed(config), db, {"id": "evt:1", "from": "a@b.org", "text": "x"})
@@ -959,6 +975,8 @@ async def test_a_token_revoked_while_running_is_noticed_and_the_bot_starts_anew(
     await contact.watch()
     assert inbox_bot.running(contact.app.bot_data) is None and len(bot.messages) == 1
     contact.error = None
+    await contact.watch()                                          # started: the ✅ waits for the next look
+    assert len(bot.messages) == 1 and "не принимает" in (await ui.inbox_screen(db, contact.config)).text
     await contact.watch()
     assert inbox_bot.running(contact.app.bot_data) is not None and len(bot.messages) == 2
 
@@ -1001,7 +1019,7 @@ async def test_the_outage_and_the_filed_mail_render_in_english(bot, config, db, 
             await contact.watch(looks)
             assert not CYRILLIC.search((await ui.inbox_screen(db, contact.config)).text)
             contact.error = None
-            await contact.watch()
+            await contact.watch(2)
         assert len(bot.messages) == 6 and not CYRILLIC.search(" ".join(bot.messages))
     finally:
         i18n.set_language("ru")

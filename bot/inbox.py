@@ -327,19 +327,19 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
     if open_item is not None:
         reopened = open_item["status"] != WAITING
+        held = quiet or await notifier.deferred(db, config, Priority.NORMAL)
         changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
                          "username": username or open_item["username"], "name": name or open_item["name"]}
         rung = label in RINGING_LABELS and open_item["label"] not in RINGING_LABELS
         if rung:     # an earlier question goes on as somebody from /consulting: a card, like a new one of theirs
             changes.update(label=label, urgent=1)
-            if not open_item["card_id"]:
-                changes["shown_at"] = None
+            if not open_item["card_id"] or held:     # held: the minute job brings a card once it may
+                changes.update(shown_at=None, reminded_at=None)
         if reopened:
             changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
         await db.update_inbox(open_item["id"], **changes)
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
-            held = quiet or await notifier.deferred(db, config, Priority.NORMAL)
             if reopened or held or rung:      # an edit makes no sound: the card shows the new words
                 await redraw(bot, config, item)
             if not held:
