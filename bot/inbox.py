@@ -327,14 +327,19 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
     if open_item is not None:
         reopened = open_item["status"] != WAITING
-        held = quiet or await notifier.deferred(db, config, Priority.NORMAL)
+        night = await notifier.deferred(db, config, Priority.NORMAL)     # quiet hours or a mute
+        held = quiet or night
         changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
                          "username": username or open_item["username"], "name": name or open_item["name"]}
         rung = label in RINGING_LABELS and open_item["label"] not in RINGING_LABELS
+        rings_now = rung or open_item["label"] in RINGING_LABELS or open_item["category"] == ORDER
         if rung:     # an earlier question goes on as somebody from /consulting: a card, like a new one of theirs
-            changes.update(label=label, urgent=1)
-            if not open_item["card_id"] or held:     # held: the minute job brings a card once it may
-                changes.update(shown_at=None, reminded_at=None)
+            changes.update(label=label)
+        # Nothing rings now: the minute job brings a card once it may. Past the rate limit alone, somebody
+        # whose card is there has rung enough.
+        again = {"urgent": 1, "shown_at": None, "reminded_at": None}
+        if (rung and (held or not open_item["card_id"])) or (rings_now and night):
+            changes.update(again)
         if reopened:
             changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
         await db.update_inbox(open_item["id"], **changes)
@@ -343,7 +348,8 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
             if reopened or held or rung:      # an edit makes no sound: the card shows the new words
                 await redraw(bot, config, item)
             if not held:
-                await _follow_up(bot, config, db, item, text)
+                if not await _follow_up(bot, config, db, item, text) and rings_now:
+                    await db.update_inbox(item["id"], **again)
         elif rung and not quiet:
             await deliver(bot, config, db, item["id"])
         return item["id"]
@@ -424,8 +430,8 @@ async def redraw(bot: Bot, config: Config, item: dict) -> None:
         logger.info("Inbox card not redrawn: %s", type(e).__name__)
 
 
-async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: str) -> None:
-    """The visitor wrote again while the card waits: their words under the card, a reply to it."""
+async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: str) -> bool:
+    """The visitor wrote again while the card waits: their words under the card, a reply to it. False when not sent."""
     line = t("↪️ {who} дописал(а):").format(who=who(item))
     body = f"{esc(line)}\n«{esc(monitors.defang(text[:TEXT_LEN]))}»"
     try:
@@ -435,8 +441,9 @@ async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: s
                                       disable_notification=not rings(item))
     except Exception:
         logger.exception("Inbox follow-up not delivered")
-        return
+        return False
     await db.link_inbox_message(sent.message_id, item["id"])
+    return True
 
 
 async def deliver(bot: Bot, config: Config, db: Database, item_id: int, *, force: bool = False) -> bool:

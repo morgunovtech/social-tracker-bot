@@ -831,20 +831,36 @@ async def test_a_ringing_label_brings_a_card_to_an_open_question_too(bot, config
     assert len(bot.messages) == 2                                   # words under the card, not a second card
 
 
-async def test_an_order_at_night_under_an_old_card_brings_a_card_in_the_morning(bot, config, db, monkeypatch):
-    item_id = await db.add_inbox(inbox.TG, "500", "Как пользоваться?")
+@pytest.mark.parametrize("before, category, label", [("", "question", "consulting"), ("consulting", "question", "consulting"),
+                                                     ("consulting", "question", ""), ("", "order", "")])
+async def test_an_order_at_night_under_an_old_card_brings_a_card_in_the_morning(bot, config, db, monkeypatch,
+                                                                                before, category, label):
+    item_id = await db.add_inbox(inbox.TG, "500", "Как пользоваться?", label=before)
     stamp = utc_stamp(utcnow())
-    await db.update_inbox(item_id, category="question", card_id=77, shown_at=stamp, reminded_at=stamp)
+    await db.update_inbox(item_id, category=category, card_id=77, shown_at=stamp, reminded_at=stamp)
     night = True
 
     async def deferred(*args):
         return night
     monkeypatch.setattr(notifier, "deferred", deferred)
-    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Хочу заказать", label="consulting")
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Хочу заказать", label=label)
     assert bot.messages == [] and await inbox.flush(bot, config, db) == 0
     night = False
     assert await inbox.flush(bot, config, db) == 1
     assert "Хочу заказать" in bot.messages[0] and bot.silent == [False]
+
+
+async def test_a_follow_up_telegram_did_not_take_comes_as_a_card(bot, config, db, monkeypatch):
+    item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label="consulting")
+    await db.update_inbox(item_id, category="question", urgent=1, card_id=77, shown_at=utc_stamp(utcnow()))
+    send = bot.send_message
+
+    async def refused(*args, **kwargs):
+        raise TimedOut()
+    monkeypatch.setattr(bot, "send_message", refused)
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Готов заказать")
+    monkeypatch.setattr(bot, "send_message", send)
+    assert await inbox.flush(bot, config, db) == 1 and "Готов заказать" in bot.messages[0]
 
 
 async def test_old_filed_mail_is_not_brought_up(bot, config, db, monkeypatch):
