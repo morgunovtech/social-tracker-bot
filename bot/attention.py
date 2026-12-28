@@ -18,8 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
-from bot import mailbox, monitors, platforms, reputation, security_log, tofs_status, watchdog
-from bot.callbacks import CONNECTIONS, INSTAGRAM, LINKEDIN, MAIL, REPLIES, REPUTATION, SECURITY
+from bot import inbox_bot, mailbox, monitors, platforms, reputation, security_log, tofs_status, watchdog
+from bot.callbacks import CONNECTIONS, INBOX, INSTAGRAM, LINKEDIN, MAIL, REPLIES, REPUTATION, SECURITY
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
@@ -135,6 +135,13 @@ async def _mailbox(db: Database, config: Config) -> list[Item]:
     return []
 
 
+async def _contact_bot(db: Database, config: Config) -> list[Item]:
+    """The bot the websites link to does not run: what people write to it does not come."""
+    if await inbox_bot.down(db, config) is None:
+        return []
+    return [Item(WARNING_LEVEL, t("Бот для сайтов не работает — сообщения людей не доходят"), INBOX)]
+
+
 async def _reputation(db: Database, config: Config) -> list[Item]:
     """A source of the last reputation report that did not answer, while it is on."""
     data = await reputation.last(db)
@@ -186,7 +193,7 @@ async def _replies(db: Database, config: Config) -> list[Item]:
 async def items(db: Database, config: Config, events: bool = True) -> list[Item]:
     """Every open problem, 🔴 first, then 🟠, then ⚠️; within a level in the
     order above: the networks, the security mails, the
-    deliveries, the mailbox, the reputation report. events=False leaves the
+    deliveries, the mailbox, the contact bot, the reputation report. events=False leaves the
     security mails and profile changes out: «🧾 Итоги недели» lists the
     week's in a section of their own."""
     found = [
@@ -194,6 +201,7 @@ async def items(db: Database, config: Config, events: bool = True) -> list[Item]
         *(await _security_events(db) if events else []),
         *await _outgoing(db, config),
         *await _mailbox(db, config),
+        *await _contact_bot(db, config),
         *await _reputation(db, config),
         *await _replies(db, config),
     ]

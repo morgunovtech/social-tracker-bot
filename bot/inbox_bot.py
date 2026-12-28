@@ -4,7 +4,9 @@ instead of the owner's personal Telegram.
 A second bot (its own @BotFather token, INBOX_BOT_TOKEN or sent in the chat)
 run inside this process next to SocialTracker: its own Application, polled
 in the same event loop, started at boot and again the moment the token is
-connected. What a visitor writes becomes an item of bot/inbox.py; the owner
+connected. watch() starts it again when Telegram did not let it start and
+tells the owner once: until 1.46.0 a refused start was only a line in the log,
+while people went on writing to a bot nobody read. What a visitor writes becomes an item of bot/inbox.py; the owner
 answers on SocialTracker's card and this bot carries the answer back.
 
 The visitor sees a person's greeting, one honest line that AI sorts the
@@ -20,19 +22,30 @@ import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from telegram import Bot, Update
 from telegram.error import Forbidden, InvalidToken, TelegramError
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
-from bot import inbox
+from bot import callbacks, humanize, inbox, notifier
 from bot.config import Config
-from bot.db import Database
+from bot.db import Database, parse_utc, utcnow
+from bot.i18n import t
+from bot.notifier import Priority
 
 logger = logging.getLogger(__name__)
 
 APP_KEY = "inbox_app"      # the running contact bot in SocialTracker's bot_data
 USERNAME_KEY = "inbox_bot_username"   # its @username as Telegram gave it at the last start (settings)
+ERROR_KEY = "inbox_app_error"         # in SocialTracker's bot_data: why the last start failed (an exception's name)
+# The outage as watch() keeps it (settings; «fail» in the name keeps it out of a restored backup).
+FAILS, FAIL_SINCE, FAIL_LAST = "inbox_bot_fails", "inbox_bot_fail_since", "inbox_bot_fail_last"
+FAIL_ERROR = "inbox_bot_fail_error"       # empty again the moment the bot starts
+FAIL_ALERTED = "inbox_bot_fail_alerted"   # the owner was told; the recovery is owed
+WATCH_EVERY = timedelta(minutes=5)
+ALERT_AFTER = 3            # failed looks in a row (~10 min) before the owner hears; a refused token — the first one
+REFUSED = InvalidToken.__name__
 LABEL = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 RATE = 5                   # a visitor's messages posted to the owner per RATE_WINDOW; more are only kept
 RATE_WINDOW = 10 * 60
@@ -158,8 +171,11 @@ async def start(owner_app: Application) -> str | None:
     """Run the contact bot beside SocialTracker (a running one is stopped
     first): its @username, or None without a token or when Telegram refuses it."""
     config: Config = owner_app.bot_data["config"]
+    db: Database = owner_app.bot_data["db"]
     await stop(owner_app)
+    owner_app.bot_data.pop(ERROR_KEY, None)
     if not config.inbox_bot_token:
+        await _forget_outage(db)
         return None
     app = build(config, owner_app.bot_data["db"], owner_app.bot)
     try:
@@ -168,6 +184,7 @@ async def start(owner_app: Application) -> str | None:
         await app.updater.start_polling(allowed_updates=[Update.MESSAGE], drop_pending_updates=False)
     except (InvalidToken, TelegramError) as e:
         logger.error("Contact bot not started: %s", type(e).__name__)
+        owner_app.bot_data[ERROR_KEY] = type(e).__name__
         try:   # a running Application refuses shutdown(): stop it first, or it lingers
             if app.running:
                 await app.stop()
@@ -176,7 +193,8 @@ async def start(owner_app: Application) -> str | None:
             logger.exception("Contact bot not cleaned up after a failed start")
         return None
     owner_app.bot_data[APP_KEY] = app
-    await owner_app.bot_data["db"].set_setting(USERNAME_KEY, app.bot.username or "")
+    await db.set_setting(USERNAME_KEY, app.bot.username or "")
+    await db.set_setting(FAIL_ERROR, "")
     logger.info("Contact bot running")
     return app.bot.username
 
@@ -197,6 +215,95 @@ async def stop(owner_app: Application) -> None:
 
 def running(bot_data: dict) -> Application | None:
     return bot_data.get(APP_KEY)
+
+
+# ── Is it alive ─────────────────────────────────────────────────────────────
+
+async def _forget_outage(db: Database) -> None:
+    for key in (FAILS, FAIL_SINCE, FAIL_LAST, FAIL_ERROR, FAIL_ALERTED):
+        if await db.get_setting(key):
+            await db.set_setting(key, "")
+
+
+async def down(db: Database, config: Config) -> str | None:
+    """Why the contact bot does not work, once the owner was told; None while it does (or is not set up)."""
+    if not config.inbox_bot_token or not await db.get_setting(FAIL_ALERTED):
+        return None
+    return await db.get_setting(FAIL_ERROR) or None
+
+
+async def _look(owner_app: Application) -> str | None:
+    """None when the contact bot works, else the error's name. One that is not
+    running is started; a running one is asked who it is: a token revoked
+    since the start ends its polling without a word."""
+    app = running(owner_app.bot_data)
+    if app is None:
+        try:
+            if await start(owner_app) is not None:
+                return None
+        except Exception as e:
+            logger.exception("Contact bot start failed")
+            return type(e).__name__
+        return owner_app.bot_data.get(ERROR_KEY, "error")
+    try:
+        await app.bot.get_me()
+    except InvalidToken as e:
+        await stop(owner_app)       # its polling has ended: the next look starts it anew
+        return type(e).__name__
+    except TelegramError as e:      # the polling itself goes on trying
+        return type(e).__name__
+    return None
+
+
+async def watch(owner_app: Application) -> None:
+    """At the start and every WATCH_EVERY: the contact bot works, or it is
+    started again and the owner hears once that it does not — and once that it
+    works again. 🟠, not 🔴: Telegram keeps what people wrote for a day."""
+    config, db = owner_app.bot_data["config"], owner_app.bot_data["db"]
+    if not config.inbox_bot_token:
+        return
+    token = config.inbox_bot_token
+    error = await _look(owner_app)
+    if config.inbox_bot_token != token:
+        return          # the owner is changing the token right now: the next look tells
+    now = utcnow()
+    if error is None:
+        await _back(owner_app.bot, config, db, now)
+        return
+    fails = int(await db.get_setting(FAILS) or 0) + 1
+    if fails == 1:
+        await db.set_setting(FAIL_SINCE, now.isoformat())
+    await db.set_setting(FAILS, str(fails))
+    await db.set_setting(FAIL_LAST, now.isoformat())
+    await db.set_setting(FAIL_ERROR, error)
+    if await db.get_setting(FAIL_ALERTED) or (error != REFUSED and fails < ALERT_AFTER):
+        return
+    text = (humanize.alert(t("🟠 Бот для сайтов не работает: Telegram не принимает его токен"),
+                           "contact_bot_token", error) if error == REFUSED else
+            humanize.alert(t("🟠 Бот для сайтов не работает: не получается связаться с Telegram"),
+                           "contact_bot_silent", error))
+    if await _tell(owner_app.bot, config, db, text):
+        await db.set_setting(FAIL_ALERTED, "1")
+
+
+async def _back(bot: Bot, config: Config, db: Database, now: datetime) -> None:
+    """It works: the recovery the owner is owed, then the outage is forgotten."""
+    if await db.get_setting(FAIL_ALERTED):
+        since, last = await db.get_setting(FAIL_SINCE), await db.get_setting(FAIL_LAST)
+        how_long = humanize.lasted(parse_utc(since) if since else None, parse_utc(last) if last else None, now,
+                                   await notifier.owner_tz(db, config), WATCH_EVERY)
+        if not await _tell(bot, config, db, humanize.recovery(t("✅ Бот для сайтов снова работает"), how_long)):
+            return
+    await _forget_outage(db)
+
+
+async def _tell(bot: Bot, config: Config, db: Database, text: str) -> bool:
+    """False when it did not go out: the next look tries again."""
+    try:
+        return await notifier.send(bot, config, db, text, Priority.NORMAL, actions=(callbacks.INBOX,))
+    except Exception:
+        logger.warning("Contact bot notice not sent — the next look tries again", exc_info=True)
+        return False
 
 
 # ── The owner's side: what goes to a visitor ────────────────────────────────

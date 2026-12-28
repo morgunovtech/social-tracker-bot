@@ -38,9 +38,13 @@ With a Claude key the bot sets a category and guesses the project:
 | 🤝 Order / collaboration | at once, with sound |
 | 🐞 Bug | at once, silently |
 | ❓ Question, 🙏 Thanks | as a line in the daily «unanswered» message |
-| 📨 Service mail, 🚫 Spam | not at all — only a count on the «📥 Inbox» screen |
+| 📨 Service mail, 🚫 Spam | never as a card: a count on the «📥 Inbox» screen, and mail also as a line in the daily message, once |
 
-Everything that came by a link labelled `consulting` or `collaborate` (below) also comes at once and with sound, spam aside. In quiet hours and under «🔕 Mute» cards wait and come when allowed.
+Everything that came by a link labelled `consulting` or `collaborate` (below) also comes at once and with sound. When Claude takes such a message for spam or service mail, the card still comes — silently, marked «looks like spam».
+
+Claude can be wrong about mail too, so the bot names the mail it filed once in the daily message: address and subject, a line per sender, over the last 30 days. If one of them is a person, answer from your mailbox. Mail from anyone you marked «🚫 Spam» yourself is not named.
+
+In quiet hours and under «🔕 Mute» cards wait and come when allowed.
 
 Without a Claude key everything comes at once marked «📥 New» — silently, except for the `consulting` and `collaborate` labels; no drafts.
 
@@ -49,6 +53,8 @@ Without a Claude key everything comes at once marked «📥 New» — silently, 
 **Reminder.** A message unanswered for over a day is one line in the same daily 🟠 message as the unanswered comments. Each once.
 
 **The «📥 Inbox» screen** (on the home screen once the bot is connected, and in ⚙️ Settings): what waits for an answer — urgent first, a number brings the card — and how much went to spam and service mail over 30 days.
+
+**If the bot for your sites stops working.** Every 5 minutes SocialTracker checks that it is there. Telegram refuses the token — a 🟠 message at once; no connection for over 10–15 minutes — a message too. One message until it is fixed, and a ✅ when the bot works again; all that time the home screen and the «📥 Inbox» screen say so. Telegram keeps people's messages for a day.
 
 ## Steps: the bot for your sites
 
@@ -71,7 +77,7 @@ You need a working [mail worker](mail.en.md#for-the-advanced-your-own-cloudflare
 
 1. **A second address for the worker.** Cloudflare → your domain → Email → Email Routing → Routing rules → Create address, e.g. `inbox@your-domain` → Send to a Worker → the same worker.
 2. **Tell the worker this address:** Cloudflare → Workers & Pages → `socialbot-mail` → Settings → Variables and Secrets → the variable `INBOX_TO` = this address. Mail to it becomes inbox messages, not security mail.
-3. **Forwarding in your mail.** In the mailbox people write to, a rule: forward a copy of people's mail to this address. Don't forward newsletters and service notices — the bot would set them aside as service mail, but better not spend requests on them. Add the address your mail forwards from (the envelope sender) to the worker's `ALLOWED_SENDERS` if it isn't there; if mail doesn't arrive, `npx wrangler tail` shows the rejected sender.
+3. **Forwarding in your mail.** In the mailbox people write to, a rule: forward a copy of people's mail to this address. Don't forward newsletters and service notices — the bot would set them aside as service mail, but better not spend requests and lines of the daily message on them. Add the address your mail forwards from (the envelope sender) to the worker's `ALLOWED_SENDERS` if it isn't there; if mail doesn't arrive, `npx wrangler tail` shows the rejected sender.
 4. **Update the worker:** `sh mail-worker/update.sh --deploy` (why not `wrangler deploy` — [mail-worker/README.md](../../mail-worker/README.md#updating-a-deployed-worker)).
 
 The bot can't answer mail: the card has the person's address in `<code>` — a tap copies it — «💬 Draft» and «✅ Answered». The address is the mail's `Reply-To`, or the sender's when there is none.

@@ -15,7 +15,11 @@ from. What comes next:
   or /collaborate, rings. Quiet hours and «🔕 Помолчать» hold the card
   (shown_at stays empty) and the minute job sends it when they end;
 - a question or thanks — a line in the daily message, which opens the card;
-- spam and service mail — only on the 📥 screen.
+- spam and service notices — only on the 📥 screen, with two exceptions
+  (1.46.0): the model is not trusted to lose a client. What came by a link
+  labelled /consulting or /collaborate is a card all the same, without a
+  sound; and a mail it filed is named once in the daily message, sender and
+  subject.
 
 The owner answers with a reply to the card (or to «✍️ Ответить»'s prompt, or
 to a draft): the contact bot sends it to the visitor and the item stops
@@ -83,6 +87,8 @@ CATEGORY_LABELS = {
     SPAM: "🚫 Спам",
     UNSORTED: "📥 Новое",
 }
+# The model's «spam» on an item that waits all the same (its label, or the owner's own test): a guess, not a verdict.
+LOOKS_LIKE = {SPAM: "похоже на спам", SERVICE: "похоже на служебное"}
 PROJECT_LABELS = {"site": "сайт", "foundyou": "FoundYou", "fingerprint": "Fingerprint", "tofsdevops": "TofsDevOps",
                   "socialtracker": "SocialTracker", "other": ""}
 STATUS_LABELS = {
@@ -108,6 +114,7 @@ SEP = "\n\n— "            # between a visitor's messages in one item
 # verdict, so a person filed wrongly is looked at again the next day.
 FILED_AFTER = 2
 FILED = timedelta(hours=24)
+FILED_NAMED = timedelta(days=30)      # a filed mail older than this is not named in the daily message any more
 SORTED_KEY = "inbox_sorted"                    # «<UTC day>:<n>» — the day's calls to Claude (db.bump_setting)
 LIMIT_NOTIFIED_KEY = "inbox_limit_notified"    # the UTC day the owner was told the limit is reached
 
@@ -205,6 +212,8 @@ def _flat(text: str, limit: int) -> str:
 
 
 def rings(item: dict) -> bool:
+    if item["category"] in (SPAM, SERVICE):    # a card because of its label, but nothing to wake anyone for
+        return False
     return item["category"] == ORDER or item["label"] in RINGING_LABELS
 
 
@@ -214,7 +223,11 @@ def urgent(item: dict) -> bool:
 
 def headline(item: dict) -> str:
     """«🐞 Ошибка · FoundYou · из /thanks» (plain text)."""
-    parts = [t(CATEGORY_LABELS.get(item["category"] or UNSORTED, CATEGORY_LABELS[UNSORTED]))]
+    doubt = LOOKS_LIKE.get(item["category"]) if item["status"] == WAITING else None
+    category = UNSORTED if doubt else item["category"] or UNSORTED
+    parts = [t(CATEGORY_LABELS.get(category, CATEGORY_LABELS[UNSORTED]))]
+    if doubt:
+        parts.append(t(doubt))
     if project := PROJECT_LABELS.get(item["project"], ""):
         parts.append(t(project))
     if item["label"]:
@@ -385,8 +398,8 @@ async def _sort(bot: Bot, config: Config, db: Database, item: dict, *, filed: di
         return
     status = sorted_.category if sorted_.category in (SPAM, SERVICE) else WAITING
     mine = item["source"] == TG and item["sender"] == str(config.admin_chat_id)
-    if mine:
-        status = WAITING    # the owner's own test comes as a card at once, whatever the model says
+    if mine or item["label"] in RINGING_LABELS:
+        status = WAITING    # the owner's own test, or someone from /consulting: a card, whatever the model says
     await db.update_inbox(item["id"], category=sorted_.category, project=sorted_.project, status=status,
                           urgent=int(mine or (urgent({"category": sorted_.category, "label": item["label"]})
                                               and status == WAITING)),
@@ -527,13 +540,14 @@ async def draft(config: Config, db: Database, item: dict) -> str:
 @dataclass
 class Daily:
     lines: list[str]
-    shown: list[int]       # items whose line is in it for the first time: marked shown
+    shown: list[int]       # items named in it for the first time (filed mail too): marked shown
     reminded: list[int]    # items that crossed OVERDUE: marked reminded
 
 
 async def daily(db: Database, config: Config, now: datetime | None = None) -> Daily:
     """The 📥 part of the daily message: new items that got no card (questions,
-    thanks), and the ones that waited past OVERDUE and were not named before."""
+    thanks), the ones that waited past OVERDUE and were not named before, and
+    the mail the model filed as spam or service — each once."""
     now = now or utcnow()
     waiting = await db.inbox()
     new = [i for i in waiting if not i["shown_at"] and not i["urgent"]]   # urgent ones wait for their card
@@ -552,7 +566,32 @@ async def daily(db: Database, config: Config, now: datetime | None = None) -> Da
         lines += [row_line(i) for i in late[:DAILY_SHOWN]]
         if len(late) > DAILY_SHOWN:
             lines.append(t("…и ещё {n}").format(n=len(late) - DAILY_SHOWN))
-    return Daily(lines, [i["id"] for i in new], [i["id"] for i in late])
+    if lines:
+        lines += ["", t("Ответить — на экране «📥 Входящие»: открой карточку и ответь на неё.")]
+    filed = [i for i in await db.inbox((SPAM, SERVICE), since=now - FILED_NAMED)
+             if i["source"] == MAIL and not i["shown_at"]]
+    if filed:
+        if lines:
+            lines.append("")
+        lines += _filed_lines(filed)
+    return Daily(lines, [i["id"] for i in new + filed], [i["id"] for i in late])
+
+
+def _filed_lines(filed: list[dict]) -> list[str]:
+    """The mail filed as spam or service mail since the last daily message: a line a sender, with the latest subject."""
+    by: dict[str, list[dict]] = {}
+    for item in filed:
+        by.setdefault(item["sender"], []).append(item)
+    lines = [t("{icon} Письма, которые я отложил как спам или служебные: {n}").format(
+        icon=monitors.WARNING, n=len(filed))]
+    for sender, items in list(by.items())[:DAILY_SHOWN]:
+        about = items[-1]["subject"] or items[-1]["text"]
+        times = f" ×{len(items)}" if len(items) > 1 else ""
+        lines.append(f"• {esc(monitors.defang(_flat(sender, 60)))}: «{esc(monitors.defang(_flat(about, 80)))}»{times}")
+    if len(by) > DAILY_SHOWN:
+        lines.append(t("…и ещё {n}").format(n=len(by) - DAILY_SHOWN))
+    lines += ["", t("Если среди них человек — ответь ему из почты. Рассылку убери из пересылки в ящике.")]
+    return lines
 
 
 async def mark_daily(db: Database, part: Daily) -> None:

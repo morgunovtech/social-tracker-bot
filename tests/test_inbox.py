@@ -10,10 +10,10 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from telegram.error import Forbidden
+from telegram.error import Forbidden, InvalidToken, TimedOut
 
+from bot import attention, classifier, connections, handlers, i18n, inbox, inbox_bot, notifier, ui
 from bot import callbacks as cb
-from bot import classifier, connections, handlers, i18n, inbox, inbox_bot, notifier, ui
 from bot.db import utc_stamp, utcnow
 from bot.monitors import mail, replies
 from tests.conftest import ADMIN_ID, FakeBot, FakeMessage, buttons, press
@@ -136,11 +136,12 @@ async def test_orders_and_consulting_ring_bugs_come_silent_questions_wait(bot, c
     config = keyed(config)
     for n in range(5):
         await visitor(bot, config, db, sender=str(n), label="collaborate" if n == 4 else "")
-    assert len(bot.messages) == 2               # the order and the bug; spam is quiet even from /collaborate
-    assert bot.silent == [False, True]
+    assert len(bot.messages) == 3               # the order, the bug — and «spam» from /collaborate, a card all the same
+    assert bot.silent == [False, True, True]    # but without a sound
+    assert "📥 Новое · похоже на спам · сайт · из /collaborate" in bot.messages[-1]
     waiting = await db.inbox()
-    assert [i["category"] for i in waiting] == ["order", "bug", "question", "thanks"]
-    assert (await db.inbox((inbox.SPAM,)))[0]["urgent"] == 0
+    assert [i["category"] for i in waiting] == ["order", "bug", "spam", "question", "thanks"]
+    assert await db.inbox((inbox.SPAM,)) == []
 
 
 # ── Cards ──────────────────────────────────────────────────────────────────
@@ -771,3 +772,164 @@ async def test_the_owners_own_test_is_never_filed_away_as_spam(bot, config, db, 
     assert item["status"] == inbox.WAITING and item["card_id"] and "(это ты — проверка)" in bot.messages[-1]
     theirs = await visitor(bot, config, db, text="проверка", sender="7002")
     assert (await db.inbox_item(theirs))["status"] == inbox.SPAM
+
+
+# ── Nothing is lost in silence (1.46.0) ────────────────────────────────────
+
+async def test_mail_filed_by_the_model_is_named_once_in_the_daily_message(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch, "service")
+    config = keyed(config)
+    for n in range(3):
+        await inbox.from_mail(bot, config, db, {"id": f"evt:{n}", "from": "news@shop.example", "subject": f"Sale <{n}>",
+                                                "text": "x"})
+    await inbox.from_mail(bot, config, db, {"id": "evt:h", "from": "anna@b.org", "text": "Приглашаем выступить"})
+    await visitor(bot, config, db, text="Buy crypto")                   # the contact bot's spam stays a count
+    assert bot.messages == []
+    part = await inbox.daily(db, config)
+    text = "\n".join(part.lines)
+    assert part.lines[0] == "🟠 Письма, которые я отложил как спам или служебные: 4"
+    assert "«Sale &lt;2&gt;» ×3" in text and "«Приглашаем выступить»" in text and "crypto" not in text
+    assert "из почты" in text and "открой карточку" not in text         # nothing here is answered with a card
+    assert await replies.remind(bot, config, db, also=part.lines)
+    await inbox.mark_daily(db, part)
+    assert (await inbox.daily(db, config)).lines == []
+
+
+async def test_old_filed_mail_is_not_brought_up(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch)
+    await inbox.from_mail(bot, keyed(config), db, {"id": "evt:1", "from": "a@b.org", "text": "x"})
+    item = (await db.inbox((inbox.SPAM,)))[0]
+    await db.update_inbox(item["id"], updated_at=utc_stamp(utcnow() - inbox.FILED_NAMED - timedelta(days=1)))
+    assert (await inbox.daily(db, config)).lines == []
+
+
+class Contact:
+    """The contact bot's Application as watch() sees it: up or down as the test says."""
+
+    def __init__(self, monkeypatch, bot, config, db):
+        self.config = dataclasses.replace(config, inbox_bot_token="1:" + "a" * 35)
+        self.app = SimpleNamespace(bot=bot, bot_data={"config": self.config, "db": db})
+        self.error: Exception | None = None
+        self.starts = 0
+        contact = self
+
+        class Updater:
+            running = True
+
+            async def start_polling(self, **kwargs):
+                pass
+
+            async def stop(self):
+                pass
+
+        class App:
+            def __init__(self):
+                self.updater, self.running = Updater(), False
+                self.bot = SimpleNamespace(username="morgunovtech_bot", get_me=self.initialize)
+
+            async def initialize(self):
+                if contact.error:
+                    raise contact.error
+
+            async def start(self):
+                self.running = True
+
+            async def stop(self):
+                self.running = False
+
+            async def shutdown(self):
+                pass
+
+        def build(config, db, owner_bot):
+            self.starts += 1
+            return App()
+        monkeypatch.setattr(inbox_bot, "build", build)
+
+    async def watch(self, times: int = 1):
+        for _ in range(times):
+            await inbox_bot.watch(self.app)
+
+
+async def test_a_refused_token_is_told_once_and_the_recovery_too(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    contact.error = InvalidToken()
+    await contact.watch(3)
+    assert contact.starts == 3 and len(bot.messages) == 1          # tried again every time, said once
+    assert bot.messages[0].startswith("🟠 Бот для сайтов не работает: Telegram не принимает его токен")
+    assert bot.silent == [True] and cb.INBOX in str(bot.markups[0])
+    screen = await ui.inbox_screen(db, contact.config)
+    assert "не принимает его токен" in screen.text
+    assert any("Бот для сайтов не работает" in i.text for i in await attention.items(db, contact.config))
+    contact.error = None
+    await contact.watch(2)
+    assert contact.starts == 4 and len(bot.messages) == 2          # it runs: the next look only asks who it is
+    assert bot.messages[1].startswith("✅ Бот для сайтов снова работает")
+    assert "@morgunovtech_bot" in (await ui.inbox_screen(db, contact.config)).text
+    assert await inbox_bot.down(db, contact.config) is None
+
+
+async def test_a_short_network_failure_is_nobodys_business(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    contact.error = TimedOut()
+    await contact.watch(inbox_bot.ALERT_AFTER - 1)
+    contact.error = None
+    await contact.watch()
+    assert bot.messages == []
+    contact.error = TimedOut()                                     # a running one that stops answering
+    await contact.watch(inbox_bot.ALERT_AFTER)
+    assert len(bot.messages) == 1 and "не получается связаться с Telegram" in bot.messages[0]
+    assert contact.starts == inbox_bot.ALERT_AFTER                 # its polling goes on by itself: not restarted
+
+
+async def test_a_token_revoked_while_running_is_noticed_and_the_bot_starts_anew(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    await contact.watch()
+    contact.error = InvalidToken()
+    await contact.watch()
+    assert inbox_bot.running(contact.app.bot_data) is None and len(bot.messages) == 1
+    contact.error = None
+    await contact.watch()
+    assert inbox_bot.running(contact.app.bot_data) is not None and len(bot.messages) == 2
+
+
+async def test_a_notice_telegram_did_not_take_goes_with_the_next_look(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    contact.error = InvalidToken()
+    send = notifier.send
+
+    async def refused(*args, **kwargs):
+        raise TimedOut()
+    monkeypatch.setattr(notifier, "send", refused)
+    await contact.watch()
+    assert await inbox_bot.down(db, contact.config) is None
+    monkeypatch.setattr(notifier, "send", send)
+    await contact.watch()
+    assert len(bot.messages) == 1
+
+
+async def test_a_bot_switched_off_by_the_owner_is_not_an_outage(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    contact.error = InvalidToken()
+    await contact.watch()
+    contact.app.bot_data["config"] = config                       # «-» in the chat: no token any more
+    await inbox_bot.start(contact.app)
+    await contact.watch(2)
+    assert len(bot.messages) == 1 and not await db.get_setting(inbox_bot.FAIL_ALERTED)
+
+
+async def test_the_outage_and_the_filed_mail_render_in_english(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch)
+    await inbox.from_mail(bot, keyed(config), db, {"id": "evt:1", "from": "a@b.org", "subject": "Hi", "text": "x"})
+    contact = Contact(monkeypatch, bot, config, db)
+    i18n.set_language("en")
+    try:
+        assert not CYRILLIC.search(" ".join((await inbox.daily(db, config)).lines))
+        for error, looks in ((InvalidToken(), 1), (TimedOut(), inbox_bot.ALERT_AFTER)):
+            contact.error = error
+            await contact.watch(looks)
+            assert not CYRILLIC.search((await ui.inbox_screen(db, contact.config)).text)
+            contact.error = None
+            await contact.watch()
+        assert len(bot.messages) == 4 and not CYRILLIC.search(" ".join(bot.messages))
+    finally:
+        i18n.set_language("ru")

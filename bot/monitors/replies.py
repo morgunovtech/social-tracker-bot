@@ -786,7 +786,7 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
     if also:
         if lines:
             lines.append("")
-        lines += [*also, "", t("Ответить — на экране «📥 Входящие»: открой карточку и ответь на неё.")]
+        lines += also
         actions.append(callbacks.INBOX)
     sent = await notifier.send(bot, config, db, _fit(lines), Priority.NORMAL, actions=actions,
                                monitor=MONITOR_ID if fresh else None, no_preview=True, html=True)

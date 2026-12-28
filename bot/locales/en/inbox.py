@@ -12,6 +12,8 @@ STRINGS: dict[str, str] = {
     "📨 Служебное": "📨 Service",
     "🚫 Спам": "🚫 Spam",
     "📥 Новое": "📥 New",
+    "похоже на спам": "looks like spam",
+    "похоже на служебное": "looks like service mail",
     "сайт": "site",
     "из /{label}": "from /{label}",
     "почта": "mail",
@@ -40,6 +42,9 @@ STRINGS: dict[str, str] = {
         "{icon} Unanswered in «Inbox» for over {hours} h: {n} {items}",
     "Ответить — на экране «📥 Входящие»: открой карточку и ответь на неё.":
         "To answer, open «📥 Inbox», bring up the card and reply to it.",
+    "{icon} Письма, которые я отложил как спам или служебные: {n}": "{icon} Mail I filed as spam or service mail: {n}",
+    "Если среди них человек — ответь ему из почты. Рассылку убери из пересылки в ящике.":
+        "If one of them is a person, answer from your mailbox. Take a newsletter out of the forwarding rule.",
     # The screen
     "<b>📥 Входящие</b>": "<b>📥 Inbox</b>",
     "📥 Входящие": "📥 Inbox",
@@ -56,8 +61,8 @@ STRINGS: dict[str, str] = {
     "<i>Номер ниже присылает карточку: ответь на неё — ответ уйдёт человеку.</i>":
         "<i>A number below brings the card: reply to it and the answer goes to the person.</i>",
     "✅ Всё отвечено.": "✅ All answered.",
-    "За {days} дней без уведомлений: спам — {spam}, служебные письма — {service}.":
-        "Kept quiet in {days} days: spam — {spam}, service mail — {service}.",
+    "За {days} дней отложено: спам — {spam}, служебные письма — {service}.":
+        "Filed away in {days} days: spam — {spam}, service mail — {service}.",
     "🔑 Подключить бота": "🔑 Connect the bot",
     "🔑 Сменить токен бота": "🔑 Change the bot token",
     "🤖 Пришли токен бота для сайтов одним сообщением. Где взять: @BotFather → /newbot → имя и адрес бота → "
@@ -106,6 +111,36 @@ STRINGS: dict[str, str] = {
         "❌ Telegram refused the token: check that it was copied whole and not revoked.",
     "Пришли токен ещё раз или нажми «✖️ Отмена».": "Send the token again or press «✖️ Cancel».",
     "✅ Бот @{name} работает. Ссылка для сайтов: t.me/{name}": "✅ The bot @{name} is running. Link for the websites: t.me/{name}",
+    # The contact bot does not work (inbox_bot.watch)
+    "{icon} Бот для сайтов не работает: Telegram не принимает его токен. Возьми действующий у @BotFather и пришли — "
+    "кнопка ниже.":
+        "{icon} The contact bot doesn't work: Telegram refuses its token. Take a valid one from @BotFather and send "
+        "it — the button below.",
+    "{icon} Бот для сайтов не работает: не получается связаться с Telegram. Пробую снова каждые 5 минут.":
+        "{icon} The contact bot doesn't work: Telegram can't be reached. I try again every 5 minutes.",
+    "Бот для сайтов не работает — сообщения людей не доходят":
+        "The contact bot doesn't work — people's messages don't arrive",
+    "🟠 Бот для сайтов не работает: Telegram не принимает его токен":
+        "🟠 The contact bot doesn't work: Telegram refuses its token",
+    "🟠 Бот для сайтов не работает: не получается связаться с Telegram":
+        "🟠 The contact bot doesn't work: Telegram can't be reached",
+    "✅ Бот для сайтов снова работает": "✅ The contact bot works again",
+    "Люди пишут боту с сайта, а я их сообщений не получаю. Telegram хранит их сутки, потом они пропадут.":
+        "People write to the bot from your site and I don't get their messages. Telegram keeps them for a day, then "
+        "they are gone.",
+    "токен отозван или перевыпущен в @BotFather, либо сам бот удалён":
+        "a token revoked or reissued in @BotFather, or the bot itself deleted",
+    "Взять действующий токен: @BotFather → /mybots → бот → API Token.":
+        "Take the valid token: @BotFather → /mybots → the bot → API Token.",
+    "Прислать его: «📥 Входящие» → «🔑 Сменить токен бота».": "Send it: «📥 Inbox» → «🔑 Change the bot token».",
+    "Люди пишут боту с сайта, а я их сообщений пока не получаю. Telegram хранит их сутки. Пробую снова каждые "
+    "5 минут.":
+        "People write to the bot from your site and I don't get their messages for now. Telegram keeps them for a "
+        "day. I try again every 5 minutes.",
+    "короткий сбой у Telegram или сети у хостинга": "a short outage at Telegram or in the hosting's network",
+    "Ничего делать не нужно, если это ненадолго: я напишу, когда бот заработает.":
+        "Nothing to do if it is short: I'll write when the bot works again.",
+    "Если так больше часа — перезапустить сервис на хостинге.": "If it lasts over an hour — restart the service at the hosting.",
     # The day's limit of messages sorted by Claude (inbox.over_daily_limit)
     "🟠 Входящие: дневной лимит сортировки ({limit}) исчерпан": "🟠 Inbox: the daily sorting limit ({limit}) is used up",
     "До конца суток (UTC) новые обращения не сортирую: они приходят карточкой «📥 Новое», без категории и "

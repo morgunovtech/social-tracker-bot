@@ -119,10 +119,10 @@ async def _post_init(app: Application) -> None:
             logger.exception("Behaviour change notice failed")
 
     # 📥 Входящие: the contact bot runs beside this one when its token is set.
-    try:
-        await inbox_bot.start(app)
-    except Exception:
-        logger.exception("Contact bot start failed")
+    # The same look every few minutes starts it again when Telegram refused, and tells the owner.
+    await _step("contact bot", inbox_bot.watch(app))
+    scheduler.add_job(inbox_bot.watch, "interval", args=[app], id="inbox_bot_watch", coalesce=True, max_instances=1,
+                      seconds=int(inbox_bot.WATCH_EVERY.total_seconds()))
     logger.info("Bot ready: scheduler + DB initialized")
 
 
