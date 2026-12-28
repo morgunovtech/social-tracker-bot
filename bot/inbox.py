@@ -43,6 +43,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -620,8 +621,13 @@ def _filed_lines(filed: list[dict]) -> tuple[list[tuple[str, list[int]]], list[s
 async def mark_daily(db: Database, part: Daily, sent: str) -> None:
     """sent — the message as it went out: a long one is cut (replies._fit), and the mail cut off is named tomorrow."""
     now = utc_stamp(utcnow())
-    out = set(sent.split("\n"))
-    for item_id in part.shown + [i for line, ids in part.filed if line in out for i in ids]:
+    out = Counter(sent.split("\n"))
+    named: list[int] = []
+    for line, ids in part.filed:    # two long addresses may read the same: each line that went out names one sender
+        if out[line]:
+            out[line] -= 1
+            named += ids
+    for item_id in part.shown + named:
         await db.update_inbox(item_id, shown_at=now)
     for item_id in part.reminded:
         await db.update_inbox(item_id, reminded_at=now)

@@ -793,6 +793,14 @@ STRINGS: dict[str, str] = {
     ),
     "Telegram-канал с группой обсуждения, YouTube, Instagram или GitHub":
         "a Telegram channel with a discussion group, YouTube, Instagram or GitHub",
+    # bot/monitors/__init__.py — the contact bot of 📥 Входящие
+    "Бот для сайтов": "Contact bot",
+    "раз в 5 минут: на связи ли бот, которому пишут люди с сайтов; перестал работать — одно сообщение, "
+    "и ещё одно, когда снова работает": (
+        "every 5 minutes: whether the bot people from your websites write to is working; one message when it "
+        "stops, and one more when it works again"
+    ),
+    "токен бота — 📥 Входящие → 🔑 Подключить бота": "the bot's token — 📥 Inbox → 🔑 Connect the bot",
     "открыть": "open",
     "{icon} Без ответа дольше {hours} ч: {n} {comments}": "{icon} Unanswered for more than {hours} h: {n} {comments}",
     "И ещё {n} ждут с прошлых напоминаний.": "And {n} more are waiting since earlier reminders.",

@@ -566,6 +566,8 @@ STRINGS: dict[str, str] = {
     "Claude не отвечает с {when}": "Claude has not answered since {when}",
     "{label} — не подключено": "{label} — not connected",
     "включено — пишет только о проблеме": "on — writes only about a problem",
+    "не работает: подробности — 📥 Входящие": "not working: details in 📥 Inbox",
+    "сбоев не вижу": "no failures seen",
     "Сторож — не подключён: если я остановлюсь, никто не скажет":
         "Watchdog — not connected: if I stop, nobody will say so",
     # 1.27.0: each thing said one way

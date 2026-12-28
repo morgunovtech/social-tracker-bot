@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from telegram.error import Conflict, Forbidden, InvalidToken, TimedOut
 
-from bot import attention, classifier, connections, handlers, i18n, inbox, inbox_bot, notifier, ui
+from bot import attention, classifier, connections, handlers, i18n, inbox, inbox_bot, monitors, notifier, ui
 from bot import callbacks as cb
 from bot.db import utc_stamp, utcnow
 from bot.monitors import mail, replies
@@ -813,6 +813,31 @@ async def test_filed_mail_that_did_not_fit_is_named_the_next_day(bot, config, db
     assert rest.lines[0].endswith(f": {many - len(first)}") and not any(f"a{n}@" in text for n in first)
 
 
+async def test_two_senders_that_read_the_same_are_named_one_by_one(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch)
+    for n in "xy":
+        await inbox.from_mail(bot, keyed(config), db, {"id": f"evt:{n}", "from": "a" * 59 + f"{n}@b.org", "text": "Hi"})
+    part = await inbox.daily(db, config)
+    (line, first), (same, _) = part.filed
+    assert line == same
+    await inbox.mark_daily(db, part, f"{part.lines[0]}\n{line}")     # the second line was cut off
+    assert [i["id"] for i in await db.inbox((inbox.SPAM,)) if i["shown_at"]] == first
+
+
+async def test_a_reminder_that_names_mail_survives_a_full_night_queue(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch)
+    await inbox.from_mail(bot, keyed(config), db, {"id": "evt:1", "from": "a@b.org", "text": "x"})
+
+    async def deferred(*args):
+        return True
+    monkeypatch.setattr(notifier, "deferred", deferred)
+    part = await inbox.daily(db, config)
+    await inbox.mark_daily(db, part, await replies.remind(bot, config, db, also=part.lines))
+    for n in range(105):
+        await notifier.send(bot, config, db, f"other {n}")
+    assert any("отложил как спам" in row["text"] for row in await db.peek_notifications())
+
+
 async def test_mail_of_a_sender_the_owner_marked_spam_is_not_named(bot, config, db, monkeypatch):
     spam_forever(monkeypatch)
     await inbox.from_mail(bot, keyed(config), db, {"id": "evt:1", "from": "a@b.org", "text": "x"})
@@ -982,6 +1007,45 @@ async def test_a_look_and_a_new_token_never_leave_two_bots(bot, config, db, monk
     await asyncio.gather(inbox_bot.watch(contact.app), inbox_bot.start(contact.app), inbox_bot.watch(contact.app))
     assert [app.running for app in built].count(True) == 1
     assert inbox_bot.running(contact.app.bot_data) is built[-1]
+
+
+async def test_a_new_token_waits_for_the_old_ones_outage_to_be_written_down(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    contact.error = InvalidToken()
+    set_setting, changing = db.set_setting, []
+
+    async def replaced_meanwhile(key, value):
+        if key == inbox_bot.FAILS and not changing:                # the owner sends a good token right now
+            contact.error = None
+            object.__setattr__(contact.config, "inbox_bot_token", "2:" + "b" * 35)   # as connections.save does
+            changing.append(asyncio.create_task(inbox_bot.start(contact.app)))
+            await asyncio.sleep(0.01)
+        await set_setting(key, value)
+    monkeypatch.setattr(db, "set_setting", replaced_meanwhile)
+    await contact.watch()
+    assert await changing[0] == "morgunovtech_bot"
+    assert bot.messages == [] and not await db.get_setting(inbox_bot.FAIL_ERROR)
+
+
+async def test_the_notices_switched_off_leave_the_checks_and_the_screens(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    await monitors.set_switch(db, inbox_bot.MONITOR_ID, False)
+    contact.error = InvalidToken()
+    await contact.watch(2)
+    assert bot.messages == [] and contact.starts == 2
+    assert "не принимает его токен" in (await ui.inbox_screen(db, contact.config)).text
+    contact.error = None
+    await contact.watch(2)
+    assert bot.messages == [] and await inbox_bot.down(db, contact.config) is None
+
+
+async def test_the_checks_screen_shows_the_contact_bot(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    assert "✅ Бот для сайтов — сбоев не вижу" in (await ui.checks_screen(db, contact.config)).text
+    contact.error = InvalidToken()
+    await contact.watch()
+    assert "🟠 Бот для сайтов — не работает" in (await ui.checks_screen(db, contact.config)).text
+    assert f"{cb.MONITORS}:{inbox_bot.MONITOR_ID}:off" in str(bot.markups[0])
 
 
 async def test_a_token_revoked_while_running_is_noticed_and_the_bot_starts_anew(bot, config, db, monkeypatch):

@@ -30,7 +30,7 @@ from telegram import Bot, Update
 from telegram.error import Conflict, Forbidden, InvalidToken, TelegramError
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
-from bot import callbacks, humanize, inbox, notifier
+from bot import callbacks, humanize, inbox, monitors, notifier
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
@@ -38,6 +38,7 @@ from bot.notifier import Priority
 
 logger = logging.getLogger(__name__)
 
+MONITOR_ID = "contact_bot"            # its switch in 🩺 Проверки: the messages only, never the checks
 APP_KEY = "inbox_app"      # the running contact bot in SocialTracker's bot_data
 USERNAME_KEY = "inbox_bot_username"   # its @username as Telegram gave it at the last start (settings)
 ERROR_KEY = "inbox_app_error"         # in SocialTracker's bot_data: why the last start failed (an exception's name)
@@ -298,14 +299,20 @@ def _kind(error: str) -> str:
 async def watch(owner_app: Application) -> None:
     """At the start and every WATCH_EVERY: the contact bot works, or it is
     started again and the owner hears once that it does not — and once that it
-    works again. 🟠, not 🔴: Telegram keeps what people wrote for a day."""
-    config, db = owner_app.bot_data["config"], owner_app.bot_data["db"]
-    if not config.inbox_bot_token:
-        return
-    token = config.inbox_bot_token
+    works again. 🟠, not 🔴: Telegram keeps what people wrote for a day.
+    All of it under the lock: a new token starts its bot after the old one's
+    outage is written down, never in the middle of it."""
     async with _lock(owner_app):
-        ran = running(owner_app.bot_data) is not None
-        error = await _look(owner_app)
+        await _watch(owner_app)
+
+
+async def _watch(owner_app: Application) -> None:
+    config, db = owner_app.bot_data["config"], owner_app.bot_data["db"]
+    token = config.inbox_bot_token
+    if not token:
+        return
+    ran = running(owner_app.bot_data) is not None
+    error = await _look(owner_app)
     if config.inbox_bot_token != token:
         return          # the owner is changing the token right now: the next look tells
     now = utcnow()
@@ -326,6 +333,8 @@ async def watch(owner_app: Application) -> None:
         return
     if kind != "refused" and fails < ALERT_AFTER:
         return
+    if config.inbox_bot_token != token:
+        return          # replaced while the outage was written down: the new bot's start clears it
     title, key = {
         "refused": (t("🟠 Бот для сайтов не работает: Telegram не принимает его токен"), "contact_bot_token"),
         "taken": (t("🟠 Бот для сайтов не работает: его токен использует другая программа"), "contact_bot_taken"),
@@ -347,9 +356,13 @@ async def _back(bot: Bot, config: Config, db: Database, now: datetime) -> None:
 
 
 async def _tell(bot: Bot, config: Config, db: Database, text: str) -> bool:
-    """False when it did not go out: the next look tries again."""
+    """False when it did not go out: the next look tries again. Switched off in
+    🩺 Проверки, it counts as told: the screens show the outage, no message comes."""
+    if not await monitors.is_on(db, config, MONITOR_ID):
+        return True
     try:
-        return await notifier.send(bot, config, db, text, Priority.NORMAL, actions=(callbacks.INBOX,))
+        return await notifier.send(bot, config, db, text, Priority.NORMAL, actions=(callbacks.INBOX,),
+                                   monitor=MONITOR_ID)
     except Exception:
         logger.warning("Contact bot notice not sent — the next look tries again", exc_info=True)
         return False
