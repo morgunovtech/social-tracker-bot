@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 import re
@@ -10,7 +11,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from telegram.error import Forbidden, InvalidToken, TimedOut
+from telegram.error import Conflict, Forbidden, InvalidToken, TimedOut
 
 from bot import attention, classifier, connections, handlers, i18n, inbox, inbox_bot, notifier, ui
 from bot import callbacks as cb
@@ -338,12 +339,12 @@ async def test_daily_names_new_quiet_items_once_and_late_ones_once(bot, config, 
     assert part.lines[0] == "🟠 Новые во «Входящих»: 1"
     assert await replies.remind(bot, config, db, also=part.lines)
     assert cb.INBOX in str(bot.markups[-1]) and "📥 Входящие" in bot.messages[-1]
-    await inbox.mark_daily(db, part)
+    await inbox.mark_daily(db, part, "")
     assert (await inbox.daily(db, config)).lines == []
     await db.update_inbox(bug, asked_at=utc_stamp(utcnow() - timedelta(hours=25)))
     part = await inbox.daily(db, config)
     assert part.reminded == [bug] and "дольше 24 ч: 1 обращение" in part.lines[0]
-    await inbox.mark_daily(db, part)
+    await inbox.mark_daily(db, part, "")
     assert (await inbox.daily(db, config)).lines == []
     assert not await replies.remind(bot, config, db, also=[])
 
@@ -790,9 +791,44 @@ async def test_mail_filed_by_the_model_is_named_once_in_the_daily_message(bot, c
     assert part.lines[0] == "🟠 Письма, которые я отложил как спам или служебные: 4"
     assert "«Sale &lt;2&gt;» ×3" in text and "«Приглашаем выступить»" in text and "crypto" not in text
     assert "из почты" in text and "открой карточку" not in text         # nothing here is answered with a card
-    assert await replies.remind(bot, config, db, also=part.lines)
-    await inbox.mark_daily(db, part)
+    await inbox.mark_daily(db, part, await replies.remind(bot, config, db, also=part.lines))
     assert (await inbox.daily(db, config)).lines == []
+
+
+async def test_filed_mail_that_did_not_fit_is_named_the_next_day(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch)
+    many = inbox.DAILY_SHOWN + 3
+    for n in range(many):
+        await inbox.from_mail(bot, keyed(config), db, {"id": f"evt:{n}", "from": f"a{n}@b.org", "text": "x"})
+    part = await inbox.daily(db, config)
+    assert "…и ещё отправителей: 3 — назову завтра" in part.lines
+    monkeypatch.setattr(replies, "MESSAGE_LIMIT", 250)             # a long day: the message is cut
+    sent = await replies.remind(bot, config, db, also=part.lines)
+    await inbox.mark_daily(db, part, sent)
+    first = {n for n in range(many) if f"a{n}@" in sent}
+    monkeypatch.undo()
+    assert 0 < len(first) < inbox.DAILY_SHOWN
+    rest = await inbox.daily(db, config)
+    text = "\n".join(rest.lines)
+    assert rest.lines[0].endswith(f": {many - len(first)}") and not any(f"a{n}@" in text for n in first)
+
+
+async def test_mail_of_a_sender_the_owner_marked_spam_is_not_named(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch)
+    await inbox.from_mail(bot, keyed(config), db, {"id": "evt:1", "from": "a@b.org", "text": "x"})
+    second = await db.add_inbox(inbox.MAIL, "a@b.org", "y")
+    await db.update_inbox(second, status=inbox.BLOCKED)
+    assert (await inbox.daily(db, config)).lines == []
+
+
+async def test_a_ringing_label_brings_a_card_to_an_open_question_too(bot, config, db, monkeypatch):
+    item_id = await db.add_inbox(inbox.TG, "500", "Как пользоваться?")
+    await db.update_inbox(item_id, category="question", shown_at=utc_stamp(utcnow()), reminded_at=utc_stamp(utcnow()))
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Хочу заказать", label="consulting")
+    assert len(bot.messages) == 1 and "Хочу заказать" in bot.messages[0] and "из /consulting" in bot.messages[0]
+    assert bot.silent == [False]
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Ещё", label="consulting")
+    assert len(bot.messages) == 2                                   # words under the card, not a second card
 
 
 async def test_old_filed_mail_is_not_brought_up(bot, config, db, monkeypatch):
@@ -817,7 +853,7 @@ class Contact:
             running = True
 
             async def start_polling(self, **kwargs):
-                pass
+                contact.polling_failed = kwargs["error_callback"]
 
             async def stop(self):
                 pass
@@ -830,6 +866,7 @@ class Contact:
             async def initialize(self):
                 if contact.error:
                     raise contact.error
+                await asyncio.sleep(0)
 
             async def start(self):
                 self.running = True
@@ -881,6 +918,40 @@ async def test_a_short_network_failure_is_nobodys_business(bot, config, db, monk
     assert contact.starts == inbox_bot.ALERT_AFTER                 # its polling goes on by itself: not restarted
 
 
+async def test_a_token_used_elsewhere_is_an_outage_though_the_bot_answers(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    await contact.watch()
+    for _ in range(inbox_bot.ALERT_AFTER):
+        contact.polling_failed(Conflict("terminated by other getUpdates request"))
+        await contact.watch()
+    assert len(bot.messages) == 1 and "использует другая программа" in bot.messages[0]
+    assert "другая программа" in (await ui.inbox_screen(db, contact.config)).text
+    monkeypatch.setattr(inbox_bot, "POLL_ERROR_LASTS", 0)          # no error for a while: over
+    await contact.watch()
+    assert len(bot.messages) == 2 and contact.starts == 1
+
+
+async def test_a_refused_token_is_told_after_a_lost_connection_too(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    contact.error = TimedOut()
+    await contact.watch(inbox_bot.ALERT_AFTER)
+    contact.error = InvalidToken()
+    await contact.watch(2)
+    contact.error = TimedOut()
+    await contact.watch(2)
+    assert len(bot.messages) == 2 and "не принимает его токен" in bot.messages[1]
+
+
+async def test_a_look_and_a_new_token_never_leave_two_bots(bot, config, db, monkeypatch):
+    contact = Contact(monkeypatch, bot, config, db)
+    built = []
+    build = inbox_bot.build
+    monkeypatch.setattr(inbox_bot, "build", lambda *a: built.append(build(*a)) or built[-1])
+    await asyncio.gather(inbox_bot.watch(contact.app), inbox_bot.start(contact.app), inbox_bot.watch(contact.app))
+    assert [app.running for app in built].count(True) == 1
+    assert inbox_bot.running(contact.app.bot_data) is built[-1]
+
+
 async def test_a_token_revoked_while_running_is_noticed_and_the_bot_starts_anew(bot, config, db, monkeypatch):
     contact = Contact(monkeypatch, bot, config, db)
     await contact.watch()
@@ -924,12 +995,13 @@ async def test_the_outage_and_the_filed_mail_render_in_english(bot, config, db, 
     i18n.set_language("en")
     try:
         assert not CYRILLIC.search(" ".join((await inbox.daily(db, config)).lines))
-        for error, looks in ((InvalidToken(), 1), (TimedOut(), inbox_bot.ALERT_AFTER)):
+        for error, looks in ((InvalidToken(), 1), (Conflict("x"), inbox_bot.ALERT_AFTER),
+                             (TimedOut(), inbox_bot.ALERT_AFTER)):
             contact.error = error
             await contact.watch(looks)
             assert not CYRILLIC.search((await ui.inbox_screen(db, contact.config)).text)
             contact.error = None
             await contact.watch()
-        assert len(bot.messages) == 4 and not CYRILLIC.search(" ".join(bot.messages))
+        assert len(bot.messages) == 6 and not CYRILLIC.search(" ".join(bot.messages))
     finally:
         i18n.set_language("ru")

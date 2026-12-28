@@ -329,16 +329,23 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
         reopened = open_item["status"] != WAITING
         changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
                          "username": username or open_item["username"], "name": name or open_item["name"]}
+        rung = label in RINGING_LABELS and open_item["label"] not in RINGING_LABELS
+        if rung:     # an earlier question goes on as somebody from /consulting: a card, like a new one of theirs
+            changes.update(label=label, urgent=1)
+            if not open_item["card_id"]:
+                changes["shown_at"] = None
         if reopened:
             changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
         await db.update_inbox(open_item["id"], **changes)
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
             held = quiet or await notifier.deferred(db, config, Priority.NORMAL)
-            if reopened or held:      # an edit makes no sound: the card shows the new words
+            if reopened or held or rung:      # an edit makes no sound: the card shows the new words
                 await redraw(bot, config, item)
             if not held:
                 await _follow_up(bot, config, db, item, text)
+        elif rung and not quiet:
+            await deliver(bot, config, db, item["id"])
         return item["id"]
     filed = await _filed(db, source, sender, label, now)
     if filed is not None and source == TG:
@@ -540,8 +547,9 @@ async def draft(config: Config, db: Database, item: dict) -> str:
 @dataclass
 class Daily:
     lines: list[str]
-    shown: list[int]       # items named in it for the first time (filed mail too): marked shown
+    shown: list[int]       # items named in it for the first time: marked shown
     reminded: list[int]    # items that crossed OVERDUE: marked reminded
+    filed: list[tuple[str, list[int]]]    # a line of filed mail and its items: marked shown if the line went out
 
 
 async def daily(db: Database, config: Config, now: datetime | None = None) -> Daily:
@@ -570,33 +578,43 @@ async def daily(db: Database, config: Config, now: datetime | None = None) -> Da
         lines += ["", t("Ответить — на экране «📥 Входящие»: открой карточку и ответь на неё.")]
     filed = [i for i in await db.inbox((SPAM, SERVICE), since=now - FILED_NAMED)
              if i["source"] == MAIL and not i["shown_at"]]
+    blocked = {s for s in {i["sender"] for i in filed} if await db.inbox_blocked(MAIL, s)}
+    filed = [i for i in filed if i["sender"] not in blocked]
+    named: list[tuple[str, list[int]]] = []
     if filed:
         if lines:
             lines.append("")
-        lines += _filed_lines(filed)
-    return Daily(lines, [i["id"] for i in new + filed], [i["id"] for i in late])
+        named, about_filed = _filed_lines(filed)
+        lines += about_filed
+    return Daily(lines, [i["id"] for i in new], [i["id"] for i in late], named)
 
 
-def _filed_lines(filed: list[dict]) -> list[str]:
-    """The mail filed as spam or service mail since the last daily message: a line a sender, with the latest subject."""
+def _filed_lines(filed: list[dict]) -> tuple[list[tuple[str, list[int]]], list[str]]:
+    """The filed mail not named yet: a line a sender, with the latest subject. First each sender's
+    line with its items (no more than DAILY_SHOWN senders: the rest are named the next day), then the whole section."""
     by: dict[str, list[dict]] = {}
     for item in filed:
         by.setdefault(item["sender"], []).append(item)
     lines = [t("{icon} Письма, которые я отложил как спам или служебные: {n}").format(
         icon=monitors.WARNING, n=len(filed))]
+    named: list[tuple[str, list[int]]] = []
     for sender, items in list(by.items())[:DAILY_SHOWN]:
         about = items[-1]["subject"] or items[-1]["text"]
         times = f" ×{len(items)}" if len(items) > 1 else ""
-        lines.append(f"• {esc(monitors.defang(_flat(sender, 60)))}: «{esc(monitors.defang(_flat(about, 80)))}»{times}")
+        line = f"• {esc(monitors.defang(_flat(sender, 60)))}: «{esc(monitors.defang(_flat(about, 80)))}»{times}"
+        named.append((line, [i["id"] for i in items]))
+    lines += [line for line, _ in named]
     if len(by) > DAILY_SHOWN:
-        lines.append(t("…и ещё {n}").format(n=len(by) - DAILY_SHOWN))
+        lines.append(t("…и ещё отправителей: {n} — назову завтра").format(n=len(by) - DAILY_SHOWN))
     lines += ["", t("Если среди них человек — ответь ему из почты. Рассылку убери из пересылки в ящике.")]
-    return lines
+    return named, lines
 
 
-async def mark_daily(db: Database, part: Daily) -> None:
+async def mark_daily(db: Database, part: Daily, sent: str) -> None:
+    """sent — the message as it went out: a long one is cut (replies._fit), and the mail cut off is named tomorrow."""
     now = utc_stamp(utcnow())
-    for item_id in part.shown:
+    out = set(sent.split("\n"))
+    for item_id in part.shown + [i for line, ids in part.filed if line in out for i in ids]:
         await db.update_inbox(item_id, shown_at=now)
     for item_id in part.reminded:
         await db.update_inbox(item_id, reminded_at=now)

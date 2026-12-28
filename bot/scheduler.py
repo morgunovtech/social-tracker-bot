@@ -612,8 +612,8 @@ async def _scheduled_job(
     # to 📥 Входящие (new questions and thanks, items waiting over a day), in one message a day.
     try:
         part = await inbox.daily(db, config)
-        if await replies.remind(bot, config, db, also=part.lines):
-            await inbox.mark_daily(db, part)
+        if sent := await replies.remind(bot, config, db, also=part.lines):
+            await inbox.mark_daily(db, part, sent)
             logger.info("Daily unanswered reminder sent")
     except Exception:
         logger.exception("Daily unanswered reminder failed")

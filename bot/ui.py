@@ -1419,6 +1419,9 @@ async def inbox_screen(db: Database, config: Config) -> Screen:
         lines.append(t("{icon} Бот для сайтов не работает: Telegram не принимает его токен. Возьми действующий у "
                        "@BotFather и пришли — кнопка ниже.").format(icon=monitors.WARNING)
                      if error == inbox_bot.REFUSED else
+                     t("{icon} Бот для сайтов не работает: его токен использует другая программа. Перевыпусти токен у "
+                       "@BotFather и пришли — кнопка ниже.").format(icon=monitors.WARNING)
+                     if error == inbox_bot.TAKEN else
                      t("{icon} Бот для сайтов не работает: не получается связаться с Telegram. Пробую снова каждые "
                        "5 минут.").format(icon=monitors.WARNING))
     elif username:

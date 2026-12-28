@@ -54,7 +54,7 @@ Without a Claude key everything comes at once marked «📥 New» — silently, 
 
 **The «📥 Inbox» screen** (on the home screen once the bot is connected, and in ⚙️ Settings): what waits for an answer — urgent first, a number brings the card — and how much went to spam and service mail over 30 days.
 
-**If the bot for your sites stops working.** Every 5 minutes SocialTracker checks that it is there. Telegram refuses the token — a 🟠 message at once; no connection for over 10–15 minutes — a message too. One message until it is fixed, and a ✅ when the bot works again; all that time the home screen and the «📥 Inbox» screen say so. Telegram keeps people's messages for a day.
+**If the bot for your sites stops working.** Every 5 minutes SocialTracker checks that it is there. Telegram refuses the token — a 🟠 message at once; no connection for over 10–15 minutes, or another program with the same token taking the messages — a message too. One message until it is fixed, and a ✅ when the bot works again; all that time the home screen and the «📥 Inbox» screen say so. Telegram keeps people's messages for a day.
 
 ## Steps: the bot for your sites
 

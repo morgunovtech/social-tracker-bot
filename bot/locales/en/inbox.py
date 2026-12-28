@@ -137,6 +137,20 @@ STRINGS: dict[str, str] = {
     "5 минут.":
         "People write to the bot from your site and I don't get their messages for now. Telegram keeps them for a "
         "day. I try again every 5 minutes.",
+    "{icon} Бот для сайтов не работает: его токен использует другая программа. Перевыпусти токен у @BotFather и "
+    "пришли — кнопка ниже.":
+        "{icon} The contact bot doesn't work: another program uses its token. Reissue the token at @BotFather and "
+        "send it — the button below.",
+    "🟠 Бот для сайтов не работает: его токен использует другая программа":
+        "🟠 The contact bot doesn't work: another program uses its token",
+    "Люди пишут боту с сайта, а я их сообщений не получаю: их забирает другая программа.":
+        "People write to the bot from your site and I don't get their messages: another program takes them.",
+    "этот же токен указан в другом сервисе или во второй копии бота, либо у бота включён webhook":
+        "the same token set in another service or in a second copy of the bot, or a webhook set on the bot",
+    "Перевыпустить токен: @BotFather → /mybots → бот → API Token → Revoke.":
+        "Reissue the token: @BotFather → /mybots → the bot → API Token → Revoke.",
+    "Прислать новый: «📥 Входящие» → «🔑 Сменить токен бота».": "Send the new one: «📥 Inbox» → «🔑 Change the bot token».",
+    "…и ещё отправителей: {n} — назову завтра": "…and {n} more senders — I'll name them tomorrow",
     "короткий сбой у Telegram или сети у хостинга": "a short outage at Telegram or in the hosting's network",
     "Ничего делать не нужно, если это ненадолго: я напишу, когда бот заработает.":
         "Nothing to do if it is short: I'll write when the bot works again.",

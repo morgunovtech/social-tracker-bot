@@ -755,11 +755,12 @@ def _fit(lines: list[str]) -> str:
     return "\n".join([*kept, tail])
 
 
-async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None = None) -> bool:
+async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None = None) -> str:
     """The daily reminder: the comments that crossed OVERDUE since the last
     one, in one 🟠 message, and how many older ones still wait; also — the
     lines of 📥 Входящие (bot/inbox.py, daily), in the same message. Nothing
-    new on either — no message (the home screen keeps the count)."""
+    new on either — no message (the home screen keeps the count). The text
+    that went out, "" when none did."""
     fresh: list[dict] = []
     late: list[dict] = []
     if await monitors.is_on(db, config, MONITOR_ID):
@@ -767,7 +768,7 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
         fresh = [row for row in late if row["reminded_at"] is None]
     also = also or []
     if not fresh and not also:
-        return False
+        return ""
     lines: list[str] = []
     actions: list[str] = []
     if fresh:
@@ -788,11 +789,12 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
             lines.append("")
         lines += also
         actions.append(callbacks.INBOX)
-    sent = await notifier.send(bot, config, db, _fit(lines), Priority.NORMAL, actions=actions,
+    text = _fit(lines)
+    sent = await notifier.send(bot, config, db, text, Priority.NORMAL, actions=actions,
                                monitor=MONITOR_ID if fresh else None, no_preview=True, html=True)
     if sent and fresh:   # before the first /start nothing goes out: these wait for the next reminder
         await db.mark_reminded([row["id"] for row in fresh])
-    return sent
+    return text if sent else ""
 
 
 async def make_drafts(config: Config, db: Database) -> list[tuple[dict, str]]:
