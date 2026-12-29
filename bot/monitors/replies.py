@@ -785,7 +785,7 @@ async def _vanished(bot: Bot, db: Database, row: dict) -> bool:
 
 async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None = None) -> str:
     """The daily reminder: the comments that crossed OVERDUE since the last
-    one, in one 🟠 message, each named once; also — the
+    one, in one 🟠 message: the first REMIND_SHOWN by name, the rest as a number, none twice; also — the
     lines of 📥 Входящие (bot/inbox.py, daily), in the same message. Nothing
     new on either — no message (the home screen keeps the count of all that wait). The text
     that went out, "" when none did."""

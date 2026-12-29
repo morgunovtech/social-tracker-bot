@@ -668,10 +668,15 @@ async def test_the_old_tail_is_dropped_once(bot, config, db):
     for item, days in (("old", 9), ("recent", 3)):
         await db.add_awaiting("youtube", item, utcnow() - timedelta(days=days), text="x")
     await db.mark_reminded([row["id"] for row in await db.awaiting()])
+    await db.add_awaiting("youtube", "scanned", utcnow() - timedelta(days=30), text="x", reminded=True)
     with closing(sqlite3.connect(db._db_path)) as conn, conn:
         conn.execute("UPDATE awaiting_replies SET reminded_at = datetime('now', '-8 days') WHERE item_id = 'old'")
+        # «🔎 Собрать прошлые» before 1.47.0: both times of one moment, and no reminder ever named it.
+        conn.execute("UPDATE awaiting_replies SET seen_at = datetime('now', '-9 days') WHERE item_id != 'recent'")
+        conn.execute("UPDATE awaiting_replies SET reminded_at = seen_at WHERE item_id = 'scanned'")
     assert not await replies.remind(bot, config, db) and bot.messages == []
-    assert [row["item_id"] for row in await db.awaiting()] == ["recent"]
+    assert {row["item_id"] for row in await db.awaiting()} == {"recent", "scanned"}
+    await db.resolve_awaiting("youtube", "scanned")
     with closing(sqlite3.connect(db._db_path)) as conn, conn:
         conn.execute("UPDATE awaiting_replies SET reminded_at = datetime('now', '-8 days')")
     await replies.remind(bot, config, db)

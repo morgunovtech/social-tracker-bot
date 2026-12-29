@@ -1384,11 +1384,12 @@ class Database:
             )
 
     async def dismiss_reminded(self, before: datetime) -> int:
-        """The comments named in a reminder before this moment and still not answered stop waiting."""
+        """The comments named in a reminder before this moment and still not answered stop waiting. Not what
+        «🔎 Собрать прошлые» found: no reminder named it, its reminded_at was written as the bot saw it."""
         now = utc_stamp(utcnow())
         cursor = await self._run(
             f"UPDATE awaiting_replies SET status = 'dismissed', {_CLEAR_REPLY}, created_at = ?, resolved_at = ? "
-            "WHERE status = 'waiting' AND reminded_at < ?", (now, now, utc_stamp(before)))
+            "WHERE status = 'waiting' AND reminded_at < ? AND reminded_at > datetime(seen_at, '+1 minute')", (now, now, utc_stamp(before)))
         return cursor.rowcount
 
     async def resolve_all_awaiting(self, upto: int, status: str = "dismissed") -> int:
