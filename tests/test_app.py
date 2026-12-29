@@ -223,7 +223,7 @@ async def test_a_slow_step_does_not_take_over_the_dialog_opened_meanwhile(app, t
     await app.dp.feed_update(app.bot, pressed(cb.LI_ENTER))
     go_on.set()
     await step
-    assert app.user_data[ADMIN_ID][handlers.DIALOG][0] == handlers.LI_AWAITING_NUMBER
+    assert app.user_data[ADMIN_ID][handlers.DIALOG].state == handlers.LI_AWAITING_NUMBER
 
 
 @pytest.fixture
@@ -268,13 +268,93 @@ async def test_a_second_value_waits_for_the_check_of_the_first(app, checks, tele
     checks.answer.release()
     await asyncio.gather(first, second)
     assert checks.keys == ["one", "two"] and len([m for m in telegram.asked if isinstance(m, DeleteMessage)]) == 2
-    assert app.user_data[ADMIN_ID][handlers.DIALOG][0] == handlers.AWAITING_INPUT       # and the third is awaited
+    assert app.user_data[ADMIN_ID][handlers.DIALOG].state == handlers.AWAITING_INPUT       # and the third is awaited
     third = asyncio.create_task(app.dp.feed_update(app.bot, written("three")))
     await _until(lambda: len(checks.keys) == 3)
     await app.dp.feed_update(app.bot, pressed(cb.INPUT_CANCEL))
     checks.answer.release()
     await third
     assert handlers.DIALOG not in app.user_data[ADMIN_ID]                               # cancelled stays cancelled
+
+
+@pytest.mark.parametrize("meanwhile", [cb.IG_TOKEN, cb.INPUT_CANCEL])
+async def test_a_secret_that_waited_too_long_goes_to_nobody_and_leaves_the_chat(app, checks, telegram, monkeypatch, meanwhile):
+    others = []
+
+    async def other(update, context, *value):
+        others.append(update.message.text)
+    monkeypatch.setattr(handlers, "_store_token", other)
+    monkeypatch.setattr(handlers, "_check_links", other)
+    await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+    first = asyncio.create_task(app.dp.feed_update(app.bot, written("one")))
+    await _until(lambda: checks.keys)
+    second = asyncio.create_task(app.dp.feed_update(app.bot, written("two")))
+    await asyncio.sleep(0.1)
+    await app.dp.feed_update(app.bot, pressed(meanwhile))
+    checks.answer.release()
+    await asyncio.gather(first, second)
+    assert checks.keys == ["one"] and not others
+    assert len([m for m in telegram.asked if isinstance(m, DeleteMessage)]) == 2 and "ввод уже закончен" in telegram.said()[-1]
+
+
+async def test_a_second_link_is_checked_though_the_first_one_ended_the_dialog(app, monkeypatch):
+    """What is no secret goes to the handlers after the dialog, like any message."""
+    checked, go_on = [], asyncio.Event()
+
+    async def check_links(update, context):
+        checked.append(update.message.text)
+        async with asyncio.timeout(2):
+            await go_on.wait()
+        return True
+    monkeypatch.setattr(handlers, "_check_links", check_links)
+    await app.dp.feed_update(app.bot, pressed(cb.LC_URL))
+    first = asyncio.create_task(app.dp.feed_update(app.bot, written("https://one.example")))
+    await _until(lambda: checked)
+    second = asyncio.create_task(app.dp.feed_update(app.bot, written("https://two.example")))
+    await asyncio.sleep(0.1)
+    go_on.set()
+    await asyncio.gather(first, second)
+    assert checked == ["https://one.example", "https://two.example"]
+
+
+async def test_another_button_ends_the_dialog_before_its_own_work(app, monkeypatch):
+    texts, go_on, at_work = [], asyncio.Event(), asyncio.Event()
+
+    async def on_callback(update, context):
+        at_work.set()
+        async with asyncio.timeout(2):
+            await go_on.wait()
+
+    async def check_links(update, context):
+        texts.append(update.message.text)
+        return True
+    monkeypatch.setattr(handlers, "on_callback", on_callback)
+    monkeypatch.setattr(handlers, "_check_links", check_links)
+    await app.dp.feed_update(app.bot, pressed(cb.LEAK_EMAILS))
+    slow = asyncio.create_task(app.dp.feed_update(app.bot, pressed(cb.REPUTATION)))
+    await _until(at_work.is_set)
+    await app.dp.feed_update(app.bot, written("https://one.example"))
+    go_on.set()
+    await slow
+    assert texts == ["https://one.example"]
+
+
+async def test_of_two_buttons_the_last_one_pressed_opens_the_dialog(app, monkeypatch):
+    """Even when the answer to the first one takes longer."""
+    show, go_on = handlers._show, asyncio.Event()
+
+    async def slow_at_first(query, screen):
+        if query.data == cb.LEAK_KEY:
+            async with asyncio.timeout(2):
+                await go_on.wait()
+        return await show(query, screen)
+    monkeypatch.setattr(handlers, "_show", slow_at_first)
+    first = asyncio.create_task(app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY)))
+    await asyncio.sleep(0.05)
+    await app.dp.feed_update(app.bot, pressed(cb.IG_TOKEN))
+    go_on.set()
+    await first
+    assert app.user_data[ADMIN_ID]["awaiting"] == "token"
 
 
 async def test_a_card_too_old_to_read_still_changes_its_buttons(app, telegram, config, db):

@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import functools
 import inspect
+import itertools
 import logging
 import os
 import re
@@ -2313,51 +2314,85 @@ async def _command(message: Message) -> bool:
     return is_command(message)
 
 
-DIALOG = "dialog"       # in user_data: (the state, when its silence ends it — time.monotonic())
+DIALOG = "dialog"           # in user_data: the _Dialog that is open
+_opened = itertools.count()
+# What the next message of an input is when it is no secret: it stays in the chat.
+_NO_SECRETS = frozenset({"tz", "rep_words", "leak_emails", "lc_url"})
+
+
+@dataclasses.dataclass(eq=False)
+class _Dialog:
+    """One press of a button that asks for a value, until the value is taken,
+    the owner leaves it or is silent too long. Asking again is the same dialog."""
+    number: int = dataclasses.field(default_factory=lambda: next(_opened))      # in the order of the presses
+    state: int = END
+    until: float = 0.0
+    at_work: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)     # its values are taken one at a time
+
+    def wait_for(self, state: int) -> None:
+        self.state, self.until = state, time.monotonic() + LI_CONV_TIMEOUT
 
 
 def _in_dialog(*states: int):
     async def check(_event, context: Context) -> bool:
-        state, until = context.user_data.get(DIALOG) or (END, 0.0)
-        return state in states and time.monotonic() < until
+        dialog = context.user_data.get(DIALOG)
+        return dialog is not None and dialog.state in states and time.monotonic() < dialog.until
     return check
 
 
-def _step(handler, opens: bool = False):
-    """A step of a dialog: the handler returns what the next message is, or
-    END. It works on a copy of what the dialog remembers, kept only if the
-    dialog is still the one the step began in: another button may have opened
-    or ended one meanwhile, and a slow check must not turn the next secret to
-    the wrong service. A button that opens a dialog always takes over."""
-    @functools.wraps(handler)
+def _opens(handler):
+    """A button that opens a dialog, in place of the one that is open. Of two, the last one pressed wins."""
     async def step(update: Update, context: Context) -> None:
-        kept = context.user_data
-        before = kept.get(DIALOG)
-        own = dict(kept)
+        dialog, kept, own = _Dialog(), context.user_data, dict(context.user_data)
         state = await handler(update, dataclasses.replace(context, user_data=own))
-        if kept.get(DIALOG) is not before and not (opens and state != END):
+        now = kept.get(DIALOG)
+        if state == END or (now is not None and now.number > dialog.number):
             return
-        own.pop(DIALOG, None)
+        dialog.wait_for(state)
         kept.clear()
-        kept.update(own)
-        if state != END:
-            kept[DIALOG] = (state, time.monotonic() + LI_CONV_TIMEOUT)
+        kept.update(own | {DIALOG: dialog})
     return step
 
 
-def _value(number, other):
-    """A message that is the value a dialog waits for. One after another: a
-    second one sent while the first is being checked waits for what comes of
-    it, and is no value any more if that ended the dialog."""
-    at_work = asyncio.Lock()        # one owner, one dialog
-    steps = {LI_AWAITING_NUMBER: (_words, _step(number)), AWAITING_INPUT: (_said, _step(other))}
+def _leaves(handler):
+    """Whatever takes the owner out of a dialog: it is over before the work begins, which may take minutes."""
+    async def step(update: Update, context: Context) -> None:
+        context.user_data.pop(DIALOG, None)
+        context.user_data.pop("awaiting", None)
+        await handler(update, context)
+    return step
 
+
+def _value(steps: dict):
+    """A message that is the value the open dialog waits for: a handler for
+    each state, which returns the next one. It works on a copy of what the
+    dialog remembers, kept only if the dialog is still open afterwards. A
+    second value waits for the check of the first; if the dialog is over by
+    then, a secret goes to nobody and leaves the chat, and the rest is a
+    message like any other."""
     async def value(update: Update, context: Context) -> None:
-        async with at_work:
-            for state, (fits, step) in steps.items():
-                if await _in_dialog(state)(update, context) and await fits(update.message):
-                    return await step(update, context)
-        raise SkipHandler           # to the handlers after this one
+        kept = context.user_data
+        dialog, kind = kept[DIALOG], kept.get("awaiting")
+        async with dialog.at_work:
+            if kept.get(DIALOG) is not dialog:
+                if dialog.state == AWAITING_INPUT and kind not in _NO_SECRETS:
+                    note = await _out_of_chat(update)
+                    await update.message.answer(t("Это сообщение я не взял: ввод уже закончен.") + note)
+                    return
+                raise SkipHandler       # to the handlers after this one
+            fits, handler = steps[dialog.state]
+            if not await fits(update.message):
+                raise SkipHandler
+            own = dict(kept)
+            state = await handler(update, dataclasses.replace(context, user_data=own))
+            if kept.get(DIALOG) is not dialog:
+                return
+            kept.clear()
+            kept.update(own)
+            if state == END:
+                del kept[DIALOG]
+            else:
+                dialog.wait_for(state)
     return value
 
 
@@ -2410,9 +2445,10 @@ def register_handlers(app: App, config: Config, db: Database) -> None:
     either = _in_dialog(LI_AWAITING_NUMBER, AWAITING_INPUT)
     # The first match wins. The dialogs come first, and in a dialog the old reply buttons win
     # over the number parser, or it swallows them with «not a number».
-    _on(dp.message, _step(li_conv_menu), reply_button, either)
-    _on(dp.message, _step(li_conv_command), F.text, menu, either)
-    _on(dp.message, _value(li_conv_number, input_conv_value), _said, either)
+    _on(dp.message, _leaves(li_conv_menu), reply_button, either)
+    _on(dp.message, _leaves(li_conv_command), F.text, menu, either)
+    _on(dp.message, _value({LI_AWAITING_NUMBER: (_words, li_conv_number), AWAITING_INPUT: (_said, input_conv_value)}),
+        _said, either)
     _on(dp.message, cmd_start, F.text, Command("start", ignore_case=True))
     _on(dp.message, cmd_menu, F.text, menu)
     _on(dp.message, cmd_restore, F.text, Command("restore", ignore_case=True))
@@ -2425,9 +2461,9 @@ def register_handlers(app: App, config: Config, db: Database) -> None:
     # Text, and a forwarded message or a captioned photo: a link in it is checked (🔗 Проверка ссылок).
     _on(dp.message, on_unknown_text, F.text | F.caption | F.forward_origin)
 
-    _on(dp.callback_query, _step(li_conv_start, opens=True), F.data == cb.LI_ENTER)
-    _on(dp.callback_query, _step(input_conv_start, opens=True), F.data.in_(INPUT_KINDS))
-    _on(dp.callback_query, _step(li_conv_cancel), F.data == cb.LI_CANCEL, _in_dialog(LI_AWAITING_NUMBER))
-    _on(dp.callback_query, _step(input_conv_cancel), F.data == cb.INPUT_CANCEL, _in_dialog(AWAITING_INPUT))
-    _on(dp.callback_query, _step(li_conv_other_button), either)
+    _on(dp.callback_query, _opens(li_conv_start), F.data == cb.LI_ENTER)
+    _on(dp.callback_query, _opens(input_conv_start), F.data.in_(INPUT_KINDS))
+    _on(dp.callback_query, _leaves(li_conv_cancel), F.data == cb.LI_CANCEL, _in_dialog(LI_AWAITING_NUMBER))
+    _on(dp.callback_query, _leaves(input_conv_cancel), F.data == cb.INPUT_CANCEL, _in_dialog(AWAITING_INPUT))
+    _on(dp.callback_query, _leaves(li_conv_other_button), either)
     _on(dp.callback_query, on_callback)
