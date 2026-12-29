@@ -232,6 +232,16 @@ CREATE TABLE IF NOT EXISTS promo_trusted (
 );
 """
 
+# A Telegram comment nobody answers: removed (or its author banned), or flagged as
+# dangerous or as an advertisement. Asked at every read, so the order in which the check and
+# the waiting list hear of a comment does not matter, and «❌ Ложная тревога» brings it back.
+NOT_ANSWERED = ("drugs", "sexual", "csam", "extremism", "fraud", "spam", "promo_name")
+_NOT_FOR_AN_ANSWER = f"""NOT EXISTS (
+    SELECT 1 FROM comment_reviews AS r
+    WHERE a.network = 'telegram' AND a.item_id = r.chat_id || ':' || r.message_id
+      AND (r.action != '' OR (r.label != 'false_positive' AND r.category IN ({", ".join(f"'{c}'" for c in NOT_ANSWERED)})))
+)"""
+
 _CREATE_AWAITING = """
 CREATE TABLE IF NOT EXISTS awaiting_replies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1175,13 +1185,12 @@ class Database:
         return row
 
     async def awaiting(self, network: str | None = None) -> list[dict]:
-        """The comments still waiting, oldest first; of one network when given."""
-        if network is None:
-            return await self._rows("SELECT * FROM awaiting_replies WHERE status = 'waiting' ORDER BY created_at, id")
-        return await self._rows(
-            "SELECT * FROM awaiting_replies WHERE status = 'waiting' AND network = ? ORDER BY created_at, id",
-            (network,),
-        )
+        """The comments still waiting, oldest first; of one network when given.
+        Not the ones _NOT_FOR_AN_ANSWER leaves out."""
+        rows = await self._rows(
+            f"SELECT * FROM awaiting_replies AS a WHERE status = 'waiting' AND {_NOT_FOR_AN_ANSWER} "
+            "ORDER BY created_at, id")
+        return rows if network is None else [row for row in rows if row["network"] == network]
 
     async def awaiting_known(self, network: str, item_ids: list[str]) -> set[str]:
         """Which of these comments the table has already, in any status."""

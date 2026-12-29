@@ -21,6 +21,7 @@ from telegram.ext import ApplicationHandlerStop
 from bot import classifier, handlers, monitors, promo, ui
 from bot.classifier import Sample, Verdict
 from bot.config import Config
+from bot.db import NOT_ANSWERED
 from bot.monitors import comments
 
 CHANNEL = "@test_channel"
@@ -627,6 +628,34 @@ async def test_no_right_to_delete_is_not_already_deleted(group_bot, config, db, 
     group_bot.fail_with = BadRequest("Message can't be deleted")
     review, note = await comments.act(group_bot, db, rid, "del")
     assert note.startswith("Нет прав") and review["action"] == ""
+
+
+async def test_a_removed_or_flagged_comment_does_not_wait_for_an_answer(group_bot, config, db, verdicts):
+    """Every one of the eight comments removed in two weeks came back as «waits for your answer»."""
+    for message_id, verdict, action in (
+        (7, dangerous(), "del"), (8, dangerous(), "ban"), (9, dangerous(), None),
+        (10, Verdict("spam", 80, "реклама"), None), (11, Verdict(classifier.UNSURE, 40, "непонятно"), "del"),
+    ):
+        verdicts.queue.append(verdict)
+        rid = await comments.review(group_bot, config, db, comments.Watch(), message("купить", message_id=message_id))
+        await db.add_awaiting("telegram", f"{GROUP}:{message_id}", datetime.now(UTC), text="купить")   # in any order
+        if action:
+            await comments.act(group_bot, db, rid, action)
+    assert await db.awaiting() == [] and await db.awaiting("telegram") == []
+
+
+async def test_a_false_alarm_and_an_unsure_comment_wait_for_an_answer(group_bot, config, db, verdicts):
+    for message_id, verdict in ((7, dangerous()), (8, Verdict(classifier.UNSURE, 40, "непонятно"))):
+        verdicts.queue.append(verdict)
+        await comments.review(group_bot, config, db, comments.Watch(), message("вопрос", message_id=message_id))
+        await db.add_awaiting("telegram", f"{GROUP}:{message_id}", datetime.now(UTC), text="вопрос")
+    assert [row["item_id"] for row in await db.awaiting()] == [f"{GROUP}:8"]
+    await comments.act(group_bot, db, 1, "ok")
+    assert len(await db.awaiting()) == 2
+
+
+def test_the_categories_nobody_answers_are_the_classifiers():
+    assert set(NOT_ANSWERED) == {*classifier.DANGEROUS, "spam", comments.PROMO_NAME}
 
 
 # --- child sexualization removed without asking -------------------------------
