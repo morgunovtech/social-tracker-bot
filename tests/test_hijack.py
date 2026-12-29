@@ -370,6 +370,19 @@ async def test_three_signs_in_one_check_are_all_marked_by_the_button(config, db,
     assert len(rows) == 3 and {r["label"] for r in rows} == {hijack.MINE}
 
 
+async def test_fewer_repositories_and_then_a_key_are_no_hijack(config, db, monkeypatch):
+    """The owner hides repositories and adds a key within an hour: the key asks, nothing adds up (1.47.0)."""
+    one, two = json.dumps({"1": "laptop"}), json.dumps({"1": "laptop", "2": "new"})
+    cfg, bot = await _github_checks(monkeypatch, config, [
+        {"repos": "27", "ssh_keys": one}, {"repos": "22", "ssh_keys": one}, {"repos": "22", "ssh_keys": two}])
+    await profile.check(bot, cfg, db, None)
+    assert await profile.check(bot, cfg, db, None) == 1
+    assert bot.messages[0].startswith("🟠 GitHub: публичные репозитории — было 27, стало 22") and bot.silent == [True]
+    assert await db.signals_since("github", NOW - timedelta(hours=1)) == []
+    assert await profile.check(bot, cfg, db, None) == 1
+    assert "это ты?" in bot.messages[1] and "похоже на взлом" not in bot.messages[1]
+
+
 async def test_a_quieted_fact_is_orange_beside_a_red_one(config, db, monkeypatch):
     from bot import security_log
     cfg, bot = await _github_checks(monkeypatch, config, [
