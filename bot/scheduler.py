@@ -501,16 +501,17 @@ async def _run_day(db: Database, config: Config) -> str | None:
 
 def _schedule_retry(
     scheduler: AsyncIOScheduler, bot: Bot, config: Config, db: Database, lock: asyncio.Lock | None, attempt: int,
-    day: str | None = None,
+    day: str | None = None, done: bool = False,
 ) -> datetime:
     """The next attempt of today's collect, an hour from now; replaces a pending one.
-    day: the owner's local date of the run it retries — the retry stays that day's."""
+    day: the owner's local date of the run it retries — the retry stays that day's.
+    done: the rest of that day's work was done, only the collection is tried again."""
     run_at = utcnow() + COLLECT_RETRY_DELAY
     scheduler.add_job(
         _scheduled_job,
         trigger=DateTrigger(run_date=run_at, timezone=UTC),
         args=[bot, config, db, scheduler, lock],
-        kwargs={"attempt": attempt + 1, "day": day},
+        kwargs={"attempt": attempt + 1, "day": day, "done": done},
         id="collect_retry",
         replace_existing=True,
         misfire_grace_time=None,       # however late (the machine slept): it knows its day, and nothing comes after it
@@ -531,14 +532,14 @@ def _step(broken: list[Exception], failed: str) -> Iterator[None]:
 
 async def _scheduled_job(
     bot: Bot, config: Config, db: Database, scheduler: AsyncIOScheduler, lock: asyncio.Lock | None = None,
-    attempt: int = 1, day: str | None = None,
+    attempt: int = 1, day: str | None = None, done: bool = False,
 ) -> bool | None:
     """Daily collect. Pushes the report only on configured report day(s); other
     daily outputs: instant problem alerts, retries for failed platforms, monthly
     digest (1st), watchdog ping.
 
     lock is handlers.collect_lock: a manual collection in progress is waited for, never
-    doubled. day: for a retry, the owner's local date of the run it retries.
+    doubled. day, done: for a retry, see _schedule_retry.
     False: the day's work was not done by this run, so it is no sign that what
     broke before works again (start.watch_jobs).
     """
@@ -560,14 +561,14 @@ async def _scheduled_job(
         logger.exception("Scheduled collection failed")
         await watchdog.signal(address, "fail", _failure_body(exc, config))
         if attempt < COLLECT_MAX_ATTEMPTS:
-            _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config))
+            _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config), done)
             return False
         run_day = day or await _run_day(db, config)
-        if run_day and await db.get_setting(LAST_DAILY_RUN_KEY) == run_day:
+        if done or (run_day and await db.get_setting(LAST_DAILY_RUN_KEY) == run_day):
             raise                # the day was done before, only this retry was not: the notice would say otherwise
         if not await monitors.is_on(db, config, "collection"):
             raise                # its own notice is switched off, and the day's report is lost
-        for text in await collection.run_failed(db):
+        for text in await collection.run_failed(db, run_day):
             await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
                                 **collection.trouble(text))
         return False
@@ -587,8 +588,9 @@ async def _scheduled_job(
     # closing ping, the weekly checks — goes once a day, with the first run
     # that collected: the scheduled one, or its retry when that one raised
     # (until 1.38.2 a retry never did it, and such a day lost its report).
-    first_today = await db.get_setting(LAST_DAILY_RUN_KEY) != today.isoformat()
-    if first_today:
+    last_run = await db.get_setting(LAST_DAILY_RUN_KEY) or ""
+    first_today = not done and last_run != today.isoformat()
+    if first_today and last_run < today.isoformat():      # a late retry of an earlier day does not move it back
         await db.set_setting(LAST_DAILY_RUN_KEY, today.isoformat())
     # Proactive alerts: sent immediately, not held for the report day.
     broken = outcome.broken
@@ -597,7 +599,7 @@ async def _scheduled_job(
     # Retry failed platforms in an hour (cookie expiry is excluded — retrying won't help).
     failed = [p for p in PLATFORM_IDS if outcome.errors.get(p)]
     if failed and attempt < COLLECT_MAX_ATTEMPTS:
-        run_at = _schedule_retry(scheduler, bot, config, db, lock, attempt, today.isoformat())
+        run_at = _schedule_retry(scheduler, bot, config, db, lock, attempt, today.isoformat(), done=True)
         logger.info(
             "Collection failed for %s — retry %d/%d at %s",
             failed, attempt + 1, COLLECT_MAX_ATTEMPTS, run_at.strftime("%H:%M UTC"),

@@ -526,7 +526,7 @@ STRINGS: dict[str, str] = {
     "порог — в {factor} раз больше обычного дневного прироста и не меньше {abs}":
         "threshold — {factor} times the usual daily gain and at least {abs}",
     "🟠 Ежедневный сбор не выполнился {streak} дн. подряд": "🟠 The daily collection has not run {streak} days in a row",
-    "🟠 Ежедневный сбор сегодня не выполнился": "🟠 The daily collection did not run today",
+    "🟠 Ежедневный сбор не выполнился": "🟠 The daily collection did not run",
     "сбор падает целиком, повторы тоже; подробности в логах": "the whole collection fails, the retries too; details in the logs",
     "✅ Ежедневный сбор снова выполняется": "✅ The daily collection runs again",
     "LinkedIn отправил на вход вместо профиля": "LinkedIn sent the sign-in page instead of the profile",

@@ -1194,3 +1194,17 @@ async def test_words_that_come_while_the_card_is_on_its_way_are_not_lost(bot, co
     assert "Готов заказать" not in bot.messages[-1]
     assert await inbox.flush(bot, config, db) == 1 and "Готов заказать" in bot.messages[-1]
     assert await inbox.flush(bot, config, db) == 0
+
+
+async def test_a_card_that_shows_the_new_words_does_not_come_twice(bot, config, db, monkeypatch):
+    """The follow-up failed, the edit did not: a second card would say the same, unless this one has to ring."""
+    item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label="site")
+    await db.update_inbox(item_id, category="question", card_id=77, status=inbox.ANSWERED,
+                          shown_at=utc_stamp(utcnow()), resolved_at=utc_stamp(utcnow()))
+
+    async def refused(*args, **kwargs):
+        return False
+    monkeypatch.setattr(inbox, "_follow_up", refused)
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="И ещё вопрос", label="site")
+    item = await db.inbox_item(item_id)
+    assert "И ещё вопрос" in bot.edits[-1][1] and item["status"] == inbox.WAITING and item["shown_at"]

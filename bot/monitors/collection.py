@@ -72,19 +72,20 @@ def trouble(text: str) -> dict[str, str]:
     return {"closes": text.key} if isinstance(text, Over) else {}
 
 
-async def run_failed(db: Database) -> list[str]:
+async def run_failed(db: Database, day: str | None = None) -> list[str]:
     """Alerts for a day whose collect raised as a whole, the last retry too: one
-    at once, then weekly. Asked after that retry: the ones before it usually make it."""
-    today_iso = utcnow().date().isoformat()
-    if await db.get_setting(RUN_FAIL_DATE_KEY) == today_iso:
+    at once, then weekly. Asked after that retry: the ones before it usually make it.
+    day: the one the run was for — its last retry may come after midnight."""
+    day = day or utcnow().date().isoformat()
+    if await db.get_setting(RUN_FAIL_DATE_KEY) == day:
         return []
     streak = int(await db.get_setting(RUN_FAIL_STREAK_KEY) or "0") + 1
     await db.set_setting(RUN_FAIL_STREAK_KEY, str(streak))
-    await db.set_setting(RUN_FAIL_DATE_KEY, today_iso)
+    await db.set_setting(RUN_FAIL_DATE_KEY, day)
     if streak == 1:
         await db.set_setting(RUN_FAIL_SINCE_KEY, utcnow().isoformat())
     if streak == 1 or streak % 7 == 0:
-        head = t("🟠 Ежедневный сбор сегодня не выполнился") if streak == 1 else t(
+        head = t("🟠 Ежедневный сбор не выполнился") if streak == 1 else t(
             "🟠 Ежедневный сбор не выполнился {streak} дн. подряд").format(streak=streak)
         return [Trouble(humanize.alert(
             head, "run_failed", t("сбор падает целиком, повторы тоже; подробности в логах")), "run_failed")]

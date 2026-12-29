@@ -75,6 +75,14 @@ class Counter(Noise):
         return next((row[0] for on, rows in sorted((await self._read())["days"].items()) if on >= day
                      for row in rows if kind in row[1]), None)
 
+    async def between(self, first: date, last: date) -> tuple[int, int] | None:
+        """(messages, of them answered) on these days of the owner's; None when the count began on the first or later."""
+        data = await self._read()
+        if data["since"] and data["since"] >= first.isoformat():
+            return None
+        rows = [row for on, rows in data["days"].items() if first.isoformat() <= on <= last.isoformat() for row in rows]
+        return len(rows), sum(bool(row[3]) for row in rows)
+
 
 def counter(db: Database, config: Config | None = None) -> Counter:
     """One per database: its lock keeps two messages sent at once from losing a count."""
@@ -133,13 +141,11 @@ async def answered(db: Database, row: dict | None) -> None:
         logger.warning("A reaction was not counted", exc_info=True)
 
 
-async def week_line(db: Database, config: Config) -> str:
-    """The report's week, the seven days that ended yesterday. '' for a week
-    with no message, and for one the count does not cover whole."""
-    count = counter(db, config)
-    whole, today = await count.lately(8), await count.lately(1)
-    n, seen = whole.said - today.said, whole.reacted - today.reacted
-    if whole.since or not n:
+async def week_line(db: Database, config: Config, week: tuple[date, date]) -> str:
+    """The report's week, by its first and last day. '' for a week with no
+    message, and for one the count does not cover whole."""
+    n, seen = await counter(db, config).between(*week) or (0, 0)
+    if not n:
         return ""
     return t("🔕 Писал тебе {n} {times}, ты отреагировал на {seen}").format(
         n=n, times=plural(n, "раз", "раза", "раз"), seen=seen)

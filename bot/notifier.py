@@ -278,6 +278,10 @@ class _Desk(Desk):
         logger.error("The database refused the delivery: %s", error)
         self.broke = error
 
+    def take_broke(self) -> Exception | None:
+        broke, self.broke = self.broke, None
+        return broke
+
 
 def _action_row(spec: dict) -> InlineKeyboardMarkup:
     return actions_markup(spec.get("actions") or (), mute=bool(spec.get("mute")), monitor=spec.get("monitor"),
@@ -377,10 +381,11 @@ async def flush_job(flush: Callable, bot: Bot, config: Config, db: Database) -> 
     """One of the two above, every minute. A database that refuses stops the queue behind the letter it
     refused, and nothing else shows it: raised here, for start.watch_jobs."""
     desk = _courier(bot, config, db).desk
-    desk.broke = None
+    desk.take_broke()
     await flush(bot, config, db)
-    if desk.broke:
-        raise desk.broke
+    broke = desk.take_broke()
+    if broke is not None:
+        raise broke
 
 
 async def open_line(bot: Bot, config: Config, db: Database, row_id: int) -> bool | None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import sqlite3
 from contextlib import closing
 from datetime import timedelta
@@ -121,13 +122,32 @@ async def test_the_number_under_a_digest_is_a_reaction_to_its_own_line(bot, conf
     assert await _counts(db) == {"followers": (1, 0), "links": (1, 1)}
 
 
-async def test_the_week_line_waits_for_a_whole_week(db, config):
+async def test_the_week_line_is_of_the_reports_week_and_waits_for_a_whole_one(db, config):
+    today = utcnow().date()
+    week = (today - timedelta(days=7), today - timedelta(days=1))
     await counted(db, (1, "followers", 1, False), since=6)
-    assert await noise.week_line(db, config) == ""
+    assert await noise.week_line(db, config, week) == ""
     await counted(db, (1, "followers", 1, False), (2, "followers", 0, True), (3, "links", 8, True), since=8)
-    assert await noise.week_line(db, config) == "🔕 Писал тебе 1 раз, ты отреагировал на 0"    # the week that ended yesterday
+    assert await noise.week_line(db, config, week) == "🔕 Писал тебе 1 раз, ты отреагировал на 0"
+    later = (week[0] + timedelta(days=1), today)                                       # whatever day it is by then
+    assert await noise.week_line(db, config, later) == "🔕 Писал тебе 2 раза, ты отреагировал на 1"
     await counted(db)
-    assert await noise.week_line(db, config) == ""
+    assert await noise.week_line(db, config, week) == ""
+
+
+async def test_the_older_count_is_kept_by_the_owners_day(tmp_path):
+    path = str(tmp_path / "old.db")
+    await Database(path).init()
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.executescript("DROP TABLE outbox; PRAGMA user_version = 0;")
+        conn.execute("DELETE FROM settings WHERE key = ?", (noise.KEY,))
+        conn.execute("UPDATE settings SET value = '2026-12-01 22:00:00' WHERE key = ?", (COUNTING_SINCE,))
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('report_tz', 'Asia/Tashkent')")
+        conn.execute("INSERT INTO sent_messages (message_id, kind, sent_at) VALUES (1, 'replies', '2026-12-28 21:30:00')")
+    db = Database(path)
+    await db.init()
+    data = json.loads(await db.get_setting(noise.KEY))
+    assert data["since"] == "2026-12-02" and list(data["days"]) == ["2026-12-29"]
 
 
 async def test_a_check_nobody_needs_is_offered_once(db, config):

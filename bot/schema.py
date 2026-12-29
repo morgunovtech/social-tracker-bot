@@ -11,6 +11,9 @@ hold no text, retired settings are gone — is in Database.init(), not here.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 import aiosqlite
 from botkit import noise
@@ -366,6 +369,25 @@ CREATE TABLE IF NOT EXISTS outbox (
 """
 
 
+async def _owner_days(db: aiosqlite.Connection) -> Callable[[str], str]:
+    """A stored UTC time -> the owner's date, in the zone kept in the chat's settings. UTC without one
+    (it is a variable of the server then) and for a time that cannot be read: a day off, in the noise count only."""
+    row = await (await db.execute("SELECT value FROM settings WHERE key = 'report_tz'")).fetchone()
+    try:
+        tz = ZoneInfo(row[0]) if row and row[0] else UTC
+    except (OSError, ValueError, KeyError):      # KeyError: ZoneInfoNotFoundError
+        tz = UTC
+
+    def day(stamp: str) -> str:
+        try:
+            at = datetime.fromisoformat(stamp)
+        except ValueError:
+            return stamp[:10]
+        on: date = (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(tz).date()
+        return on.isoformat()
+    return day
+
+
 async def m02_outbox(db: aiosqlite.Connection) -> None:
     """The outbox; and what sent_messages counted so far, in the form both
     bots count in (botkit.noise): planned reports and 📥 cards are not counted
@@ -374,14 +396,15 @@ async def m02_outbox(db: aiosqlite.Connection) -> None:
     since = await (await db.execute("SELECT value FROM settings WHERE key = 'counting_since'")).fetchone()
     if since is None:
         return
+    day = await _owner_days(db)
     days: dict[str, list] = {}
     for message_id, kind, sent_at, reacted_at in await (await db.execute(
             "SELECT message_id, kind, sent_at, reacted_at FROM sent_messages "
             "WHERE kind NOT IN ('report', 'inbox') ORDER BY sent_at")).fetchall():
         kinds = [kind] if kind not in ("", "digest") else []
-        days.setdefault(sent_at[:10], []).append([message_id, kinds, 0, (kinds or [""]) if reacted_at else []])
+        days.setdefault(day(sent_at), []).append([message_id, kinds, 0, (kinds or [""]) if reacted_at else []])
     await db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
-                     (noise.KEY, json.dumps({"since": since[0][:10], "days": days})))
+                     (noise.KEY, json.dumps({"since": day(since[0]), "days": days})))
 
 
 STEPS = (m01_tables, m02_outbox)

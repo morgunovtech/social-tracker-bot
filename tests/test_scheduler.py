@@ -306,7 +306,7 @@ async def test_failed_platform_is_retried_up_to_the_limit(bot, config, db, fake_
     fake_collect["errors"] = {"youtube": True}
     await _scheduled_job(bot, config, db, job_scheduler)
     retry = job_scheduler.get_job("collect_retry")
-    assert retry is not None and retry.kwargs == {"attempt": 2, "day": utcnow().date().isoformat()}
+    assert retry is not None and retry.kwargs == {"attempt": 2, "day": utcnow().date().isoformat(), "done": True}
 
     job_scheduler.remove_job("collect_retry")
     bot.messages.clear()
@@ -326,7 +326,7 @@ async def test_a_collect_that_raises_is_retried_and_counted_by_day(bot, config, 
 
     last = scheduler.COLLECT_MAX_ATTEMPTS
     await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
-    assert len(bot.messages) == 1 and bot.messages[0].startswith("🟠 Ежедневный сбор сегодня не выполнился\n\n")
+    assert len(bot.messages) == 1 and bot.messages[0].startswith("🟠 Ежедневный сбор не выполнился\n\n")
 
     bot.messages.clear()
     for _ in range(2):                                                 # the next day, and a day counts once
@@ -386,7 +386,7 @@ async def test_a_retry_after_a_run_that_raised_does_the_rest_of_the_day_once(bot
     await _scheduled_job(bot, config, db, job_scheduler)                # the scheduled run raises
     retry = job_scheduler.get_job("collect_retry")
     today = utcnow().date().isoformat()
-    assert retry.kwargs == {"attempt": 2, "day": today}
+    assert retry.kwargs == {"attempt": 2, "day": today, "done": False}
     assert bot.messages == [] and not reminders and not pings and await db.get_setting("last_daily_run") is None
 
     await _scheduled_job(bot, config, db, job_scheduler, **retry.kwargs)     # an hour later it works
@@ -906,7 +906,7 @@ async def test_a_retry_the_machine_slept_through_still_runs(bot, config, db, mon
     ran = asyncio.Event()
 
     async def job(*args, **kwargs):
-        assert kwargs == {"attempt": 2, "day": "2026-11-25"}
+        assert kwargs == {"attempt": 2, "day": "2026-11-25", "done": False}
         ran.set()
     monkeypatch.setattr(scheduler, "_scheduled_job", job)
     monkeypatch.setattr(scheduler, "COLLECT_RETRY_DELAY", timedelta(hours=-5))
@@ -917,3 +917,29 @@ async def test_a_retry_the_machine_slept_through_still_runs(bot, config, db, mon
         await asyncio.wait_for(ran.wait(), 2)
     finally:
         sched.shutdown(wait=False)
+
+
+async def test_a_late_retry_of_an_earlier_day_repeats_nothing_and_moves_nothing_back(
+        bot, config, db, job_scheduler, monkeypatch):
+    async def collect(*args, **kwargs):
+        return CollectOutcome(collected={"telegram": (1000, "api")})
+    pruned = []
+
+    async def prune():
+        pruned.append(1)
+        return {}
+    monkeypatch.setattr(scheduler, "collect_and_report", collect)
+    monkeypatch.setattr(db, "prune", prune)
+    await db.set_setting("last_daily_run", "2026-12-29")
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day="2026-12-28", done=True)
+    assert pruned == [] and await db.get_setting("last_daily_run") == "2026-12-29"
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day="2026-12-28")     # that day's work was never done
+    assert pruned == [1] and await db.get_setting("last_daily_run") == "2026-12-29"
+
+
+async def test_a_day_that_failed_past_midnight_counts_as_itself(db):
+    yesterday = (utcnow().date() - timedelta(days=1)).isoformat()
+    assert len(await collection.run_failed(db, yesterday)) == 1
+    assert await collection.run_failed(db, yesterday) == []
+    await collection.run_failed(db, utcnow().date().isoformat())
+    assert await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "2"

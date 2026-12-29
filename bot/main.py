@@ -7,7 +7,7 @@ from botkit.schema import StartRefused
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
-from bot import __version__, connections, health, inbox_bot, start
+from bot import __version__, connections, health, inbox_bot, noise, start
 from bot.config import Config
 from bot.db import Database, known_secrets
 from bot.handlers import (
@@ -51,6 +51,7 @@ async def _post_init(app: Application) -> None:
     # the bot starts; 200 once polling runs (bot/health.py).
     app.bot_data["health"] = await health.start(app)
     await db.init()   # also hands the secrets kept in the DB to the log redactor
+    noise.counter(db, config)      # its day is the owner's from the first update on
     await outgoing.bind_site(db, config)
     await restore_owner(config, db)
     await restore_language(config, db)

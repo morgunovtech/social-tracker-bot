@@ -351,11 +351,9 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
         await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
-            shown = True
-            if reopened or held or rung:      # an edit makes no sound: the card shows the new words
-                shown = await redraw(bot, config, item)
-            if not held:
-                shown = await _follow_up(bot, config, db, item, text)
+            # An edit makes no sound: the card shows the new words, and only what has to ring needs more than that.
+            redrawn = (reopened or held or rung) and await redraw(bot, config, item)
+            shown = redrawn if held else await _follow_up(bot, config, db, item, text) or (redrawn and not rings_now)
             if not shown:                     # whatever it is about, nobody else will say it: the card comes anew
                 await db.update_inbox(item["id"], **again)
         elif rung and not quiet:
