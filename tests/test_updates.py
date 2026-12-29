@@ -6,11 +6,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from bot import monitors, noise, updates
+from bot import monitors, noise, notifier, updates
 from bot.platforms import github as github_api
 from bot.updates import (
     DEPLOY_ALERTED_KEY,
-    installed_versions,
     is_major_bump,
     run_dependency_watch,
     run_deploy_watch,
@@ -34,13 +33,6 @@ async def developer(db):
 
 
 # --- startup -----------------------------------------------------------------
-
-def test_installed_versions():
-    versions = installed_versions()
-    # Everything installed, not a hand-kept list: anthropic and what it brought were missing from it.
-    assert {"python-telegram-bot", "aiohttp", "matplotlib", "anthropic", "httpx2", "pydantic"} <= set(versions)
-    assert all(v for v in versions.values())
-
 
 def test_bump_titles():
     assert is_major_bump("Bump aiohttp from 3.14.4 to 4.0.0")
@@ -95,7 +87,7 @@ async def github(monkeypatch):
     server = TestServer(app)
     await server.start_server()
     monkeypatch.setattr(github_api, "API", str(server.make_url("")).rstrip("/"))
-    monkeypatch.setattr(updates, "OSV_BATCH", str(server.make_url("/osv")))
+    monkeypatch.setattr(updates.osv, "URL", str(server.make_url("/osv")))
     yield state
     await server.close()
 
@@ -110,6 +102,20 @@ async def test_failed_deploy_is_alerted_once_per_commit(bot, watch_config, db, g
     assert bot.markups[0].inline_keyboard[-1][0].text == "🏠 Главная"
     assert await db.get_setting(DEPLOY_ALERTED_KEY) == "bbbbbbb"
     assert await noise.counter(db).by_kind(1) == {monitors.DEV_NOTICES: (1, 0)}     # counted, so it can be offered off
+
+
+async def test_a_failed_deploy_at_night_is_a_line_that_opens_whole(bot, watch_config, db, github):
+    """Its button leads to the log: «ℹ️ 1» under the digest brings the alert with it."""
+    await notifier.set_mute(db, timedelta(hours=1))
+    await run_deploy_watch(bot, watch_config, db)
+    assert bot.messages == [] and await db.get_setting(DEPLOY_ALERTED_KEY) == "bbbbbbb"
+    await notifier.set_mute(db, None)
+    await notifier.flush_queue(bot, watch_config, db)
+    assert len(bot.messages) == 1 and "Новая версия бота не запустилась" in bot.messages[0]
+    assert "railway.com" not in str(bot.markups[0])
+    line = next(b.callback_data for row in bot.markups[0].inline_keyboard for b in row if b.text == "ℹ️ 1")
+    assert await notifier.open_line(bot, watch_config, db, int(line.split(":")[1]))
+    assert "railway.com/project/x" in str(bot.markups[1]) + bot.messages[1]
 
 
 @pytest.mark.parametrize(

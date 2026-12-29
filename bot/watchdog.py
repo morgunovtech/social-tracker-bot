@@ -22,6 +22,7 @@ import logging
 from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
+from botkit import watchdog
 
 from bot import tofs_status
 from bot.config import Config, first_url
@@ -34,20 +35,10 @@ URL_KEY = "watchdog_url"          # set from the chat; wins over HEALTHCHECK_URL
 LAST_KEY = "watchdog_last"        # the last ping: {"at": ISO UTC, "error": code or null}
 OFFERED_KEY = "watchdog_offered"  # «⏱ Сторож» was offered after the first collection
 
-# Why a ping did not land, as a code (logged as is) → what the owner reads.
-_REASONS = {
-    "not_found": "check не найден — удалён или ссылка скопирована не целиком",
-    "rejected": "отвечает ошибкой {status}",
-    "timeout": "не ответил за 10 с",
-    "connect": "не удаётся подключиться — сеть или DNS",
-    "error": "не отвечает",
-    "tofs": "TofsDevOps не принял отметку",
-}
-# Not reaching the watchdog says nothing about the address (⚠️ «could not
-# check»); an answer that refuses it does (🟠 — fix the address).
-UNCHECKED_REASONS = frozenset({"timeout", "connect", "error"})
 # healthchecks.io keeps up to 100 KB of a ping's body; a few lines (characters) is all we send.
 BODY_LIMIT = 2048
+UNCHECKED = watchdog.UNCHECKED
+
 
 async def url(db: Database | None, config: Config) -> str | None:
     """The address in use: the one set in the chat, else HEALTHCHECK_URL.
@@ -83,10 +74,7 @@ def _host(address: str) -> str:
 
 def name(address: str) -> str:
     """What the screens say instead of the address: never the address itself."""
-    if tofs_status.is_tofs_url(address):
-        return "TofsDevOps"
-    host = _host(address)
-    return "healthchecks.io" if host.endswith(("hc-ping.com", "healthchecks.io")) else host
+    return "TofsDevOps" if tofs_status.is_tofs_url(address) else watchdog.name(address)
 
 
 def is_healthchecks(address: str | None) -> bool:
@@ -100,32 +88,19 @@ def is_healthchecks(address: str | None) -> bool:
 
 def reason(code: str) -> str:
     """A ping's failure in the chat language: 'rejected:403' → «отвечает ошибкой 403»."""
-    kind, _, status = code.partition(":")
-    return t(_REASONS.get(kind, _REASONS["error"])).format(status=status)
+    return t("TofsDevOps не принял отметку") if code == "tofs" else watchdog.reason(code)
 
 
 async def probe(address: str, body: str | None = None) -> str | None:
     """One ping: None when the watchdog took the mark, else why not, as a code.
     With a body it is a POST (healthchecks.io shows the body in the check's log)."""
-    try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+    async def fetch() -> tuple[int, str]:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=watchdog.TIMEOUT)) as session:
             request = session.get(address) if body is None else session.post(
                 address, data=body[:BODY_LIMIT].encode(), headers={"Content-Type": "text/plain; charset=utf-8"})
             async with request as resp:
-                status, body = resp.status, (await resp.content.read(512)).decode(errors="replace")
-    except TimeoutError:
-        return "timeout"
-    except aiohttp.ClientConnectorError:
-        return "connect"
-    except Exception as e:
-        # Never the exception text: it may carry the whole address.
-        logger.warning("Watchdog ping to %s failed: %s", name(address), type(e).__name__)
-        return "error"
-    if status >= 400:
-        return f"rejected:{status}"
-    if "not found" in body.lower():
-        return "not_found"
-    return None
+                return resp.status, (await resp.content.read(512)).decode(errors="replace")
+    return await watchdog.ping(fetch)
 
 
 async def signal(address: str | None, kind: str, body: str | None = None) -> None:

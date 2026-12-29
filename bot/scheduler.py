@@ -26,6 +26,7 @@ from bot import (
     notifier,
     platforms,
     reputation,
+    start,
     summary,
     tofs_status,
     watchdog,
@@ -811,6 +812,7 @@ async def setup_scheduler(
     dow, hour, minute = await get_report_schedule(db, config)
     tz = await get_report_tz(db, config)
     scheduler = AsyncIOScheduler(timezone=UTC)
+    start.watch_jobs(scheduler, start.job_teller(bot, config, db))
     scheduler.add_job(
         _scheduled_job,
         trigger=CronTrigger(hour=hour, minute=minute, timezone=tz),

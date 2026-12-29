@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from botkit.schema import SchemaTooNew
 
 from bot.config import Config, normalize_dow, normalize_tz
 
@@ -35,9 +36,17 @@ def test_report_dow_from_env_is_normalized(monkeypatch):
     assert Config.from_env().report_dow == "*"
 
 
-def test_invalid_report_dow_fails_fast(monkeypatch):
+def test_a_wrong_report_dow_is_the_default_and_is_named(monkeypatch):
     monkeypatch.setenv("REPORT_DOW", "mon-wed,fri")
-    with pytest.raises(RuntimeError, match="REPORT_DOW"):
+    config = Config.from_env()
+    assert config.report_dow == "sat" and [(x.name, x.used) for x in config.wrong] == [("REPORT_DOW", "sat")]
+
+
+@pytest.mark.parametrize("raw", ["me", "@me", "12 34"])
+def test_a_wrong_owner_stops_the_start(monkeypatch, raw):
+    """Taken for empty, it would hand the bot to the first stranger."""
+    monkeypatch.setenv("ADMIN_CHAT_ID", raw)
+    with pytest.raises(RuntimeError, match="ADMIN_CHAT_ID"):
         Config.from_env()
 
 
@@ -63,14 +72,16 @@ def test_defaults(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("name", "value"),
-    [("REPORT_HOUR", "25"), ("REPORT_MINUTE", "60"), ("LINKEDIN_STALE_DAYS", "0"), ("REPORT_HOUR", "eight"),
-     ("COMMENTS_DAILY_LIMIT", "-1")],
+    ("name", "value", "used"),
+    [("REPORT_HOUR", "25", 8), ("REPORT_MINUTE", "60", 0), ("LINKEDIN_STALE_DAYS", "0", 7), ("REPORT_HOUR", "eight", 8),
+     ("COMMENTS_DAILY_LIMIT", "-1", 300), ("COMMENTS_CHAT_ID", "@group", None)],
 )
-def test_whole_number_variables_fail_fast_with_their_name(monkeypatch, name, value):
+def test_a_wrong_number_is_the_default_and_is_named(monkeypatch, name, value, used):
     monkeypatch.setenv(name, value)
-    with pytest.raises(RuntimeError, match=name):
-        Config.from_env()
+    config = Config.from_env()
+    assert getattr(config, name.lower()) == used
+    [wrong] = config.wrong
+    assert wrong.name == name and wrong.used == ("" if used is None else str(used))
 
 
 def test_empty_whole_number_variables_mean_the_default(monkeypatch):
@@ -105,8 +116,8 @@ def test_timezone_wins_and_report_tz_is_its_alias(monkeypatch):
     monkeypatch.setenv("TIMEZONE", "europe/berlin")
     assert Config.from_env().report_tz == "Europe/Berlin"
     monkeypatch.setenv("TIMEZONE", "Mars/Olympus")
-    with pytest.raises(RuntimeError, match="TIMEZONE"):
-        Config.from_env()
+    config = Config.from_env()
+    assert config.report_tz == "UTC" and [x.name for x in config.wrong] == ["TIMEZONE"]
 
 
 @pytest.mark.parametrize(("raw", "expected"), [("europe/moscow", "Europe/Moscow"), (" UTC ", "UTC")])
@@ -116,10 +127,10 @@ def test_report_tz_is_normalized(monkeypatch, raw, expected):
 
 
 @pytest.mark.parametrize("raw", ["Mars/Olympus", "MSK", "Europe", "../etc/passwd"])
-def test_invalid_report_tz_fails_fast(monkeypatch, raw):
+def test_a_wrong_zone_is_the_default_and_is_named(monkeypatch, raw):
     monkeypatch.setenv("REPORT_TZ", raw)
-    with pytest.raises(RuntimeError, match="REPORT_TZ"):
-        Config.from_env()
+    config = Config.from_env()
+    assert config.report_tz == "Europe/Moscow" and [x.name for x in config.wrong] == ["REPORT_TZ"]
     with pytest.raises(ValueError):
         normalize_tz(raw)
 
@@ -192,6 +203,7 @@ def test_main_stops_with_one_readable_line(monkeypatch, caplog):
 
     from bot import main
 
+    monkeypatch.setattr(main, "setup_logging", lambda *args, **kwargs: None)       # it would take caplog's place
     monkeypatch.setenv("BOT_TOKEN", "your_telegram_bot_token")
     with pytest.raises(SystemExit) as stop:
         main.main()
@@ -211,6 +223,16 @@ def test_main_stops_with_one_readable_line(monkeypatch, caplog):
         main.main()
     assert stop.value.code == 1
     assert "Telegram refused BOT_TOKEN" in caplog.text and secret not in caplog.text
+
+    class Newer:
+        def run_polling(self, **kwargs):
+            raise SchemaTooNew(9, 2)
+
+    monkeypatch.setattr(main, "build_application", lambda config, db: Newer())
+    caplog.clear()
+    with pytest.raises(SystemExit) as stop:
+        main.main()
+    assert stop.value.code == 1 and "Traceback" not in caplog.text and "9" in caplog.text
 
 
 async def test_the_stop_says_the_version_and_lets_go_of_the_scheduler_and_health(caplog):

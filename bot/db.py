@@ -276,7 +276,7 @@ class Database:
         os.makedirs(db_dir, exist_ok=True)
         if not os.access(db_dir, os.W_OK):
             # Typical cause: Docker created the ./data bind mount as root on a Linux host.
-            raise RuntimeError(
+            raise schema.StartRefused(
                 f"Database directory {db_dir!r} is not writable by uid {os.getuid()}. "
                 f"On the host run: sudo chown -R {os.getuid()} ./data"
             )

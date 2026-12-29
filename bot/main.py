@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import logging
-import os
 
-from botkit.redact import RedactingFormatter
+from botkit.run import setup_logging, step
+from botkit.schema import StartRefused
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
-from bot import __version__, connections, health, inbox_bot
+from bot import __version__, connections, health, inbox_bot, start
 from bot.config import Config
 from bot.db import Database, known_secrets
 from bot.handlers import (
@@ -24,7 +24,6 @@ from bot.monitors import outgoing
 from bot.scheduler import setup_scheduler
 from bot.updates import adopt_dev_notices
 
-LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 _config: Config | None = None
 
 
@@ -41,32 +40,7 @@ def secret_values() -> list[str]:
     return [*c.secrets(), *known_secrets()]
 
 
-def log_level() -> int:
-    """LOG_LEVEL from the environment (DEBUG, INFO, WARNING, ERROR); INFO when
-    it is empty or not a level name — a typo must not stop the bot."""
-    level = logging.getLevelName((os.getenv("LOG_LEVEL") or "INFO").strip().upper())
-    return level if isinstance(level, int) else logging.INFO
-
-
-def setup_logging() -> None:
-    handler = logging.StreamHandler()
-    handler.setFormatter(RedactingFormatter(LOG_FORMAT, secret_values))
-    logging.basicConfig(level=log_level(), handlers=[handler])
-    # httpx logs every request URL at INFO — the Bot API URL with the token
-    # on each call. The formatter would mask it; the line is still noise.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-
-
-setup_logging()
 logger = logging.getLogger(__name__)
-
-
-async def _step(name: str, coro) -> None:
-    """A start step that must not stop the bot when Telegram refuses it."""
-    try:
-        await coro
-    except Exception:
-        logger.exception("Start step «%s» failed — going on without it", name)
 
 
 async def _post_init(app: Application) -> None:
@@ -94,7 +68,7 @@ async def _post_init(app: Application) -> None:
 
     # What Telegram did not take — now, at the first /start or at a change of language.
     scheduler.add_job(menu, "interval", minutes=10, id="menu")
-    await _step("menu", move_to_menu(app.bot, config, db))
+    await step("menu", move_to_menu(app.bot, config, db))
 
     try:
         await adopt_dev_notices(db)
@@ -103,9 +77,11 @@ async def _post_init(app: Application) -> None:
 
     # 📥 Входящие: the contact bot runs beside this one when its token is set.
     # The same look every few minutes starts it again when Telegram refused, and tells the owner.
-    await _step("contact bot", inbox_bot.watch(app))
+    await step("contact bot", inbox_bot.watch(app))
     scheduler.add_job(inbox_bot.watch, "interval", args=[app], id="inbox_bot_watch", coalesce=True, max_instances=1,
                       seconds=int(inbox_bot.WATCH_EVERY.total_seconds()))
+    await step("server settings notice", start.tell_wrong_settings(app.bot, config, db))
+    await step("database copy notice", start.tell_no_copy(app.bot, config, db))
     logger.info("Bot ready: scheduler + DB initialized")
 
 
@@ -140,18 +116,24 @@ def build_application(config: Config, db: Database) -> Application:
 
 
 def main() -> None:
-    """Start the bot. A setting that is wrong stops it with one readable log
-    line, not a traceback: an empty or placeholder BOT_TOKEN, a bad value in
-    .env (Config.from_env), a token Telegram refuses. python-telegram-bot puts
+    """Start the bot. What it cannot run without stops it with one readable
+    log line, not a traceback: an empty or placeholder BOT_TOKEN, an
+    ADMIN_CHAT_ID that is not a number, a token Telegram refuses, a database
+    of a newer version or a folder it cannot write to. python-telegram-bot puts
     the refused token into its exception text, and an uncaught exception is
     printed past the log formatter that would mask it."""
     global _config
+    # httpx logs every request URL at INFO — the Bot API URL with the token
+    # on each call. The formatter would mask it; the line is still noise.
+    setup_logging(secret_values, quiet=("httpx",))
     try:
         config = Config.from_env()
     except RuntimeError as e:
         logger.error("%s", e)
         raise SystemExit(1) from None
     _config = config
+    for x in config.wrong:
+        logger.error("%s is not usable — going on with %s", x.name, x.used or "nothing, as if it were not set")
     set_language(config.lang)
     db = Database(config.db_path)
     app = build_application(config, db)
@@ -164,6 +146,9 @@ def main() -> None:
     # Railway sends SIGKILL after the service's draining time.
     try:
         app.run_polling(drop_pending_updates=False, allowed_updates=list(ALLOWED_UPDATES))
+    except StartRefused as e:
+        logger.critical("%s", e)
+        raise SystemExit(1) from None
     except InvalidToken:
         logger.error("Telegram refused BOT_TOKEN: revoked or mistyped? Copy it again from @BotFather "
                      "(/mybots → the bot → API Token) into .env or the Railway variables")

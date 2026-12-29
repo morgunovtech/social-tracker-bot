@@ -134,6 +134,12 @@ By hand: create a service from this repository, set the variables from `.env.exa
 
 The database lives in `./data` (on Railway, in the volume at `/app/data`). The container starts as root only to hand that directory to the unprivileged `appuser`, then drops root for good.
 
+**A setting with a mistake in it.** Without `BOT_TOKEN` the bot does not start; nor does it with an `ADMIN_CHAT_ID` that is not a number: the first person to write to it would become the owner. Any other variable it cannot read is replaced by the default, and one 🟠 with its name comes to the chat.
+
+**When Telegram does not take a message**, it waits in the database and goes out once the connection is back, marked «⏳ Delayed since …»; one whose answer was lost comes with a warning that it may be a repeat.
+
+**When something scheduled inside the bot stops working** (the collection, the mail check, the profile check), one ⚠️ names it; the next comes only if it recovers and breaks again.
+
 ## Menu
 
 Everything is a button away. The ☰ menu left of the input field has two lines: «🏠 Home» brings you home, «📖 How I work» says what the bot does, what rings and what waits, and what the icons mean; «🏠 Home» is also under every message the bot sends by itself, except comment and inbox cards (theirs are the reply buttons): the screen comes as a new message, the alert stays where it was. The row of buttons versions before 1.40.0 kept under the input field is taken away once, at the first start after the update; if a phone still shows it, its buttons work as before.
@@ -238,7 +244,7 @@ Every message to you goes through one door (`bot/notifier.py`) with three priori
 - **Quiet hours** are off by default: ⚙️ Settings → 🔔 When to write, presets 23:00–08:00 and 00:00–09:00 in your time zone. The weekly report is a digest itself, so it still comes at its time.
 - **«🔕 Mute…»** on the home screen (or «🔕 Mute for 8 h» under any alert) pauses everything but the critical for 1, 4 or 8 hours or a day; the «🔔 Unmute» button on the home screen lifts it. The home screen says «🔕 Muted until 08:00» while it lasts.
 - Under every alert and report: buttons to the screen where to look into it; under every silent message from a monitor (🟠, but also its ✅, a 🎯 milestone, an ℹ️ mail), «⚙️ Stop sending these» switches that monitor off. In a digest the items share one row.
-- When the silence ends, what was held arrives as **one numbered digest of headlines** — one line per message, 🔴 first, then 🟠, then the rest, each with the time it happened. «ℹ️ N» under the digest sends item N whole, below it, with its own buttons («⚙️ Stop sending these» included); the full texts are kept for 7 days after the digest, never go into the backup, and a line with nothing more behind it gets no button. A card — a message whose buttons act on it, like a comment card or a failed deploy with its log — comes whole, after the digest. Nothing held is lost: a message leaves the queue only once Telegram took the digest with its line, and the queue lives in the database, so a restart changes nothing. More than eight «ℹ️» items, or a very long night, continue in a second message. Replies to your own taps and commands are not notifications and never wait.
+- When the silence ends, what was held arrives as **one numbered digest of headlines** — one line per message, 🔴 first, then 🟠, then the rest, each with the time it happened. «ℹ️ N» under the digest sends item N whole, below it, with its own buttons («⚙️ Stop sending these» included); the full texts are kept for 7 days after the digest, never go into the backup, and a line with nothing more behind it gets no button. Only the card of a comment comes whole, after the digest: its buttons act on the text above them. Nothing held is lost: a message leaves the queue only once Telegram took the digest with its line, and the queue lives in the database, so a restart changes nothing. More than eight «ℹ️» items, or a very long night, continue in a second message. Replies to your own taps and commands are not notifications and never wait.
 - **Every alert has one shape**, the same as TofsDevOps's (`bot/humanize.py`): the headline (icon · what · what happened), what it means and what it usually is, what to do in two or three steps, the technical line last. A 🟠 comes short: the headline and «What to do»; what it means, what it usually is, the quoted email subject, the link or the list of breaches and the technical line open in the same message under «ℹ️ Details» (the bot keeps them for the last 500 alerts, and they never go into the backup); a 🔴 comes whole. One message per problem, each with its own «⚙️ Stop sending these».
 - «Silent when healthy» stays: nothing repeats until it changes, and a recovery is told once, with how long it lasted from the first failed check: «✅ The mail worker is responding again. Was silent for 40 min (14:03–14:43). Nothing to do.» Messages that waited more than 10 minutes in Telegram while the bot was down are dropped on start, so old taps are not replayed. When the bot itself was down in between, it says the duration is a lower bound.
 
@@ -270,6 +276,18 @@ The bot keeps itself up to date without touching its own container:
 5. **The bot tells you** only what the pipeline can't. An update is not news: the version and the build that run are the last line of ⚙️ Settings. Two messages are for whoever maintains the code — the monitor «For the developer» in ⚙️ Settings → 🩺 Checks: within an hour, if the newest commit failed to deploy and the bot is stuck on an older build; and on Sundays, known vulnerabilities (OSV) in its packages and Dependabot PRs waiting for a human. A bot deployed from the Railway template starts with it off — those are about someone else's repository; a bot that ran before 1.13.0 keeps it on. Silent when there's nothing to do.
 
 `UPDATE_WATCH=0` turns off the deploy watch and the Sunday message about vulnerabilities and waiting PRs. On Railway the commit and the repository come from its own variables; elsewhere set `GITHUB_REPOSITORY` and build with `--build-arg APP_COMMIT=$(git rev-parse HEAD)`. `GITHUB_TOKEN` is optional and only lifts GitHub's anonymous rate limit (60 requests an hour per IP).
+
+### Rolling back a version
+
+Before a version changes the layout of the database, the bot copies the database to `data/backups/schema-v<N>-<date>.db` (N is the number of the layout in the copy; the last 3 are kept). If the copy could not be saved, the bot updates the database anyway and says so in Telegram. From 1.48.0 on, an older version does not start on a database a newer one has updated, and its log says so («База от более новой версии бота…»). The copies are complete, keys included, and lie next to the database: guard that folder like a password.
+
+Every image is also published with the tag `:sha-<commit>`. Your own server with Docker:
+
+1. `docker compose stop`, then replace `:latest` in `docker-compose.yml` with the previous tag (they are on the package's page on GitHub) and run `docker compose up -d`.
+2. If `docker compose logs` shows «База от более новой версии бота», bring back the copy with the number from that line: `docker compose stop`; in the `data` folder keep `followers.db` under another name, delete `followers.db-wal` and `followers.db-shm` if they are there, and copy `backups/schema-v…-….db` to `followers.db`; then `docker compose up -d`. What the bot wrote after the update stays only in the file you kept.
+3. Back to updates: `:latest` again, `docker compose pull`, `docker compose up -d`.
+
+On Railway the previous deployment comes back in the panel: Deployments → the previous one → Redeploy. The copies are on the volume in `/app/data/backups`; if you cannot reach them, return to the newer version.
 
 ## Deleted accounts among the subscribers
 

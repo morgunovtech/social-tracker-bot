@@ -14,4 +14,4 @@ cryptography==50.0.2
 # What this bot shares with TofsDevOps (i18n, secret masking in logs, text,
 # notification priorities, Dependabot PRs): a package on PyPI, pinned like the rest — its
 # hashes are in the lock. A new version is a new number here, then recompile.
-morgunov-botkit==0.5.0
+morgunov-botkit==0.7.0

@@ -1126,5 +1126,6 @@ async def test_a_visitor_who_goes_on_with_an_old_conversation_wrote_this_week(bo
     assert await db.inbox_arrived(utcnow() - 11 * day, utcnow() - 9 * day) == ["7001"]    # and that week too
     # A database from before 1.47.0 knows when a conversation began.
     await db._run("DROP TABLE inbox_arrivals")
+    await db._run("PRAGMA user_version = 0")                                              # it has no number
     await db.init()
     assert await db.inbox_arrived(utcnow() - 11 * day, utcnow() - 9 * day) == ["7001"]

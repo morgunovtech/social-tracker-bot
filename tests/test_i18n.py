@@ -84,6 +84,13 @@ def test_the_shared_library_speaks_english_too():
         english_only(plural(2, *forms))
 
 
+def test_the_words_about_the_start_and_the_jobs_are_translated():
+    from bot import config, start
+    i18n.set_language("en")
+    for text in [*start.JOB_TITLES.values(), config.NUMBER, config.DAYS, config.ZONE, config.LANGUAGE, config.CHAT]:
+        english_only(i18n.t(text))
+
+
 def test_numbers_use_the_english_decimal_point():
     assert reporter._pct(6.66) == "+6.7%"
     i18n.set_language("ru")
@@ -98,8 +105,8 @@ def test_config_lang(monkeypatch):
     monkeypatch.setenv("BOT_LANG", "EN")
     assert Config.from_env().lang == "en"
     monkeypatch.setenv("BOT_LANG", "fr")
-    with pytest.raises(RuntimeError):
-        Config.from_env()
+    config = Config.from_env()
+    assert config.lang == "ru" and [x.name for x in config.wrong] == ["BOT_LANG"]
 
 
 def test_the_menu_and_its_notes():

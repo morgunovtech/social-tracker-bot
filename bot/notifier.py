@@ -59,16 +59,16 @@ there is nobody to write to; a caller marks «told» only on a true one.
 flush_queue() and flush_outbox() run every minute from the scheduler, the
 first also right after «🔔 Снова писать».
 
-A card — a message with buttons of its own, which act on its text — comes
-after the digest, whole, with its time above. The backup and the note that
-takes the old reply keyboard away are sent silently and never deferred: a
-digest cannot hold them. A report held by a mute waits as text, without the
-chart; the «🖼 График» button has it any time.
+The card of a comment comes after the digest, whole, with its time above: its
+buttons act on the text over them. Any other message with buttons is a line,
+and «ℹ️ N» brings it whole with them. The backup and the note that takes the
+old reply keyboard away are sent silently and never deferred: a digest cannot
+hold them. A report held by a mute waits as text, without the chart; the
+«🖼 График» button has it any time.
 
 Action rows (`actions`, `monitor`): the screens an alert leads to, «🔕 Тихо
 8 ч» under what may wait, «⚙️ Не присылать такие» under a 🟠 one, «🏠 Главная» last. They are
-built by bot/callbacks.py and, unlike a card's buttons, do not take a message
-out of the digest: the digest gets one row for all its items, and «ℹ️ N»
+built by bot/callbacks.py; the digest gets one row for all its items, and «ℹ️ N»
 brings back the item's own row, switch-off included.
 """
 

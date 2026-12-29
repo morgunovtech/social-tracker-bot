@@ -102,6 +102,10 @@ Everything below is off the path of a first install.
 | [mail-worker/README.md](mail-worker/README.md) | The Cloudflare mail worker — the advanced way to security emails |
 | [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) | Security, contributing, what changed |
 
+### Rolling back a version
+
+The bot copies its database before updating it, and an older version does not start on a newer database. The steps: [docs/FEATURES.en.md](docs/FEATURES.en.md#rolling-back-a-version).
+
 ## What it creates outside the repo
 
 - A Telegram bot (@BotFather) and, if you use it, a YouTube Data API key in a Google Cloud project. The author's own instance, @mrgsoctrackbot, has its About and description in [docs/bot-profile.json](docs/bot-profile.json) (English by default, Russian for Russian Telegram); Telegram keeps its own copy.

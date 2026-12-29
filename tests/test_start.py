@@ -1,0 +1,92 @@
+"""What the bot says about its own start and its own jobs (bot/start.py)."""
+
+import asyncio
+import dataclasses
+
+import pytest
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+from bot import scheduler, start
+from bot.config import Config
+from bot.db import Database
+
+
+async def test_wrong_settings_are_said_once(bot, db, monkeypatch, tmp_path):
+    monkeypatch.setenv("REPORT_HOUR", "secret-in-the-wrong-line")
+    monkeypatch.setenv("COMMENTS_CHAT_ID", "@group")
+    config = dataclasses.replace(Config.from_env(), db_path=str(tmp_path / "followers.db"))
+    for _ in range(2):
+        await start.tell_wrong_settings(bot, config, db)
+    [text] = bot.messages
+    assert "REPORT_HOUR — целое число от 0 до 23. Пока взял: 8." in text and "COMMENTS_CHAT_ID" in text
+    assert "secret-in" not in text
+    await start.tell_wrong_settings(bot, dataclasses.replace(config, wrong=()), db)      # mended: nothing to say
+    await start.tell_wrong_settings(bot, config, db)                                     # broken again
+    assert len(bot.messages) == 2
+
+
+async def test_no_copy_before_an_update_is_said(bot, config, db):
+    await start.tell_no_copy(bot, config, db)
+    assert bot.messages == []
+    db.without_copy = "No space left on device"
+    await start.tell_no_copy(bot, config, db)
+    assert "No space left on device" in bot.messages[0] and "Что делать" in bot.messages[0]
+
+
+async def test_a_broken_job_is_told_once_per_streak():
+    told, broken = [], [True]
+
+    async def tell(job, why):
+        told.append((job, why))
+
+    async def work():
+        if broken[0]:
+            raise KeyError("x")
+
+    jobs = AsyncIOScheduler()
+    start.watch_jobs(jobs, tell)
+    jobs.start()
+    try:
+        async def run(job_id):
+            jobs.add_job(work, id=job_id)
+            await asyncio.sleep(0.05)
+
+        await run("mail_check")
+        await run("mail_check")
+        assert told == [("mail_check", "KeyError")]
+        for _ in range(2):
+            await run("flush_outbox")
+        assert len(told) == 1                                  # one bad minute is not news
+        await run("flush_outbox")
+        assert told[-1] == ("flush_outbox", "KeyError")
+        broken[0] = False
+        await run("mail_check")
+        broken[0] = True
+        await run("mail_check")
+        assert len(told) == 3
+    finally:
+        jobs.shutdown(wait=False)
+
+
+async def test_every_job_has_a_name_for_the_owner(bot, config, db):
+    jobs = await scheduler.setup_scheduler(bot, config, db)
+    named = {job.id for job in jobs.get_jobs()} - set(start._RETRIES)
+    assert named <= set(start.JOB_TITLES)
+
+
+@pytest.mark.parametrize("job", ["mail_check", "scheduled_report"])
+async def test_the_notice_names_the_job_in_plain_words(bot, config, db, job):
+    await start.job_teller(bot, config, db)(job, "KeyError")
+    assert start.JOB_TITLES[job] in bot.messages[0] and job not in bot.messages[0]
+
+
+async def test_a_folder_the_bot_cannot_write_to_is_a_readable_stop(tmp_path):
+    from botkit.schema import StartRefused
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    folder.chmod(0o500)
+    try:
+        with pytest.raises(StartRefused, match="not writable"):
+            await Database(str(folder / "x.db")).init()
+    finally:
+        folder.chmod(0o700)

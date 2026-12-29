@@ -291,3 +291,29 @@ async def test_a_restore_brings_back_the_authors_called_fine(db, tmp_path):
     await fresh.init()
     await fresh.restore_from(backup)
     assert await fresh.promo_settled(-100, 5, None) and not await fresh.promo_settled(-100, 6, None)
+
+
+async def test_a_database_of_an_older_version_keeps_its_rows(db, tmp_path):
+    """1.47.0 and older numbered nothing: every table and column they lack is added, and the copy made first is whole."""
+    old = tmp_path / "old" / "followers.db"
+    old.parent.mkdir()
+    con = sqlite3.connect(old)
+    con.executescript("""
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO settings VALUES ('quiet_hours', '23-08');
+        CREATE TABLE pending_notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        INSERT INTO pending_notifications (text) VALUES ('🟠 held');
+    """)
+    con.close()
+    updated = Database(str(old))
+    await updated.init()
+    assert updated.without_copy is None
+    assert await updated.get_setting("quiet_hours") == "23-08"
+    assert [r["text"] for r in await updated.peek_notifications()] == ["🟠 held"]
+    copy, = (old.parent / "backups").glob("schema-v000-*.db")
+    con = sqlite3.connect(copy)
+    assert con.execute("SELECT text FROM pending_notifications").fetchall() == [("🟠 held",)]
+    con.close()
+    await updated.init()
+    assert len(list((old.parent / "backups").iterdir())) == 1      # nothing to update: no copy

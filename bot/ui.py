@@ -678,7 +678,7 @@ async def watchdog_line(db: Database, config: Config) -> str:
     error = rec.get("error")
     when = _local(rec.get("at"), await get_report_tz(db, config))
     if error:
-        icon = monitors.UNCHECKED if error.partition(":")[0] in watchdog.UNCHECKED_REASONS else monitors.WARNING
+        icon = monitors.UNCHECKED if error.partition(":")[0] in watchdog.UNCHECKED else monitors.WARNING
         return t("{icon} ⏱ Сторож — {who}: {reason}").format(icon=icon, who=who, reason=esc(watchdog.reason(error)))
     if when:
         return t("{icon} ⏱ Сторож — {who}, отметка {when}").format(icon=ON, who=who, when=esc(when))
