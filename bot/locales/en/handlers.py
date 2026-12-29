@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 STRINGS: dict[str, str] = {
+    "Telegram не принял сообщение — нажми ещё раз.": "Telegram did not take the message — press again.",
     "Этого события уже нет в журнале": "This event is no longer in the log",
     "✅ Отмечено: это ты": "✅ Marked: it was you",
     "✅ Отмечено: это ты. Такое же событие этого аккаунта ближайшие сутки пришлю без звука.":

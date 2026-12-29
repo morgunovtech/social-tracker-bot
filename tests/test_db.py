@@ -155,7 +155,7 @@ async def test_restore_twice_adds_nothing(db, tmp_path):
 async def test_restore_rejects_foreign_files(db, tmp_path):
     text = tmp_path / "notes.db"
     text.write_text("definitely not sqlite " * 100)
-    with pytest.raises(ValueError, match="SQLite"):
+    with pytest.raises(ValueError, match="файл повреждён|не читается"):
         await db.restore_from(str(text))
 
     other = tmp_path / "other.db"
@@ -263,9 +263,9 @@ async def test_prune_drops_what_no_screen_reads(db):
                 "INSERT INTO pending_notifications (text, created_at, shown_at) VALUES (?, ?, ?)",
                 (text, old(days), old(days)),
             )
-    await db.queue_notification("still waiting", created_at=old(30))     # waiting rows never expire
-    assert await db.prune(now) == {"comment_reviews": 2, "channel_events": 1, "pending_notifications": 1, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
-    assert await db.prune(now) == {"comment_reviews": 0, "channel_events": 0, "pending_notifications": 0, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
+    await db._run("INSERT INTO pending_notifications (text, created_at) VALUES ('still waiting', ?)", (old(30),))   # never expire
+    assert await db.prune(now) == {"copies": 0, "comment_reviews": 2, "channel_events": 1, "pending_notifications": 1, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
+    assert await db.prune(now) == {"copies": 0, "comment_reviews": 0, "channel_events": 0, "pending_notifications": 0, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
     assert [r["text"] for r in await db.peek_notifications()] == ["still waiting"]
     assert {r["message_id"] for r in [await db.get_review_by_message(1, m) for m in (2, 4)] if r} == {2, 4}
     assert await db.get_review_by_message(1, 1) is None and await db.get_review_by_message(1, 3) is None
@@ -291,3 +291,49 @@ async def test_a_restore_brings_back_the_authors_called_fine(db, tmp_path):
     await fresh.init()
     await fresh.restore_from(backup)
     assert await fresh.promo_settled(-100, 5, None) and not await fresh.promo_settled(-100, 6, None)
+
+
+async def test_a_database_of_an_older_version_keeps_its_rows(db, tmp_path):
+    """1.47.0 and older numbered nothing: every table and column they lack is added, and the copy made first is whole."""
+    old = tmp_path / "old" / "followers.db"
+    old.parent.mkdir()
+    con = sqlite3.connect(old)
+    con.executescript("""
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO settings VALUES ('quiet_hours', '23-08');
+        CREATE TABLE pending_notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        INSERT INTO pending_notifications (text) VALUES ('🟠 held');
+    """)
+    con.close()
+    updated = Database(str(old))
+    await updated.init()
+    assert updated.without_copy is None
+    assert await updated.get_setting("quiet_hours") == "23-08"
+    assert [r["text"] for r in await updated.peek_notifications()] == ["🟠 held"]
+    copy, = (old.parent / "backups").glob("schema-v000-*.db")
+    con = sqlite3.connect(copy)
+    assert con.execute("SELECT text FROM pending_notifications").fetchall() == [("🟠 held",)]
+    con.close()
+    await updated.init()
+    assert len(list((old.parent / "backups").iterdir())) == 1      # nothing to update: no copy
+
+
+async def test_the_waiting_list_finds_a_review_by_the_index(db):
+    from bot.db import _NOT_FOR_AN_ANSWER
+    plan = await db._rows(f"EXPLAIN QUERY PLAN SELECT * FROM awaiting_replies AS a WHERE {_NOT_FOR_AN_ANSWER}")
+    review = [row["detail"] for row in plan if " r " in f"{row['detail']} "]
+    assert review and all("(chat_id=? AND message_id=?)" in detail for detail in review)
+
+
+async def test_a_copy_made_before_an_update_does_not_outlive_the_terms(db):
+    """It holds names and texts the living database has long forgotten."""
+    folder = Path(db._db_path).parent / "backups"
+    folder.mkdir(exist_ok=True)
+    old, fresh, other = folder / "schema-v001-a.db", folder / "schema-v002-b.db", folder / "mine.db"
+    for path, days in ((old, 31), (fresh, 29), (other, 400)):
+        path.write_bytes(b"x")
+        at = (utcnow() - timedelta(days=days)).timestamp()
+        os.utime(path, (at, at))
+    assert (await db.prune())["copies"] == 1
+    assert not old.exists() and fresh.exists() and other.exists()

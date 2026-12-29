@@ -509,7 +509,7 @@ async def _api_failed(bot: Bot, config: Config, db: Database, error: Exception) 
                 t("🟠 Комментарии: проверка не работает {n} раза подряд").format(n=fails), "comments_down",
                 type(error).__name__, config.comments_model,
             ),
-            Priority.NORMAL, actions=(callbacks.COMMENTS,), monitor=MONITOR_ID,
+            Priority.NORMAL, actions=(callbacks.COMMENTS,), monitor=MONITOR_ID, opens="comments_api",
         )
 
 
@@ -528,7 +528,7 @@ async def _api_recovered(bot: Bot, config: Config, db: Database) -> None:
         how_long = humanize.lasted(since, None, utcnow(), await notifier.owner_tz(db, config))
         await notifier.send(
             bot, config, db, humanize.recovery(t("✅ Комментарии: проверка снова работает"), how_long, "Не работала"),
-            Priority.NORMAL, kind=MONITOR_ID,
+            Priority.NORMAL, kind=MONITOR_ID, closes="comments_api",
         )
 
 
@@ -755,11 +755,11 @@ async def record_and_report(
     was (the owner still decides on what was posted). edited — the comment
     was edited, whether or not it was looked at when it was posted.
 
-    The card is held in the queue when Telegram does not take it (a flood
-    limit in a spam wave): the update is not sent again, so a lost card would
-    be lost for good. The card of a removal waits in its row instead: it stays
-    unreported, and report_interrupted sends it again. When an edit replaces the
-    row, the card goes to the queue as one that is never dropped."""
+    The card is kept when Telegram does not take it (a flood limit in a spam
+    wave, a chat the owner has blocked for a while: notifier.send): the update
+    is not sent again, so a lost card would be lost for good. One that nobody
+    could keep is tried again from its row (look_at). A removal cut off
+    before its card went out stays unreported, and report_interrupted sends the card."""
     # Only a card needs the text and the name; a comment the model called fine
     # keeps its author's id alone.
     text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")
@@ -807,7 +807,7 @@ async def record_and_report(
             if verdict.flagged:
                 # What stood there and was being removed is told first: the edit replaces the row, so
                 # from here its card lives in the queue.
-                await _report_removal(bot, config, db, review_id, watch.group_title, hold=True)
+                await _report_removal(bot, config, db, review_id, watch.group_title, replaced=True)
             # An unsure ok never replaces a card about something worse that still waits for the owner:
             # that would erase what was posted.
             if not verdict.flagged or not await db.rereview(
@@ -822,15 +822,17 @@ async def record_and_report(
                                    outdated=lambda: _outdated(watch, comment))
             return review_id
     if problem:   # it should have been deleted and was not: told without the wait
-        await _send_card(bot, config, db, await db.get_review(review_id), watch.group_title, first_message, problem)
+        if not await _send_card(bot, config, db, await db.get_review(review_id), watch.group_title, first_message, problem):
+            await db.review_look_later(review_id, look_at)
     return review_id
 
 
 async def _send_card(bot: Bot, config: Config, db: Database, review: dict, title: str, first_message: bool,
-                     problem: str | None = None) -> None:
+                     problem: str | None = None) -> bool:
+    """False: there is no owner yet, or nothing could keep the card."""
     text, markup = card(review, title, first_message, problem)
-    await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                        no_preview=True, hold_on_error=True, monitor=MONITOR_ID)
+    return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                                    no_preview=True, keep=True, monitor=MONITOR_ID))
 
 
 async def still_there(bot: Bot, chat_id: int, message_id: int) -> bool | None:
@@ -865,8 +867,9 @@ async def _look(bot: Bot, config: Config, db: Database, review_id: int, title: s
         settled = bool(review["action"] or review["label"])
         there = None if settled else await still_there(bot, review["chat_id"], review["message_id"])
         flagged = there is not False and not settled and review["category"] != "ok"
-        if flagged:
-            await _send_card(bot, config, db, review, title, bool(review["first_message"]))
+        if flagged and not await _send_card(bot, config, db, review, title, bool(review["first_message"])):
+            await db.review_look_later(review_id, utcnow() + WAIT)      # behind the others that are due
+            return False
         await db.review_looked_at(review_id, gone=there is False)
         return flagged
 
@@ -879,7 +882,7 @@ async def look_again(bot: Bot, config: Config, db: Database) -> int:
     if await monitors.is_on(db, config, MONITOR_ID):
         await note_watching(bot, config, db)
     due = await db.reviews_to_look_at(utcnow(), LOOKS_AT_ONCE)
-    title, count = "", 0
+    title, count, broken = "", 0, None
     if any(review["category"] != "ok" for review in due):
         try:
             title = (await bot.get_chat(chat_id=due[0]["chat_id"])).title or ""
@@ -888,8 +891,11 @@ async def look_again(bot: Bot, config: Config, db: Database) -> int:
     for review in due:
         try:
             count += await _look(bot, config, db, review["id"], title)
-        except Exception:
+        except Exception as e:
             logger.exception("Comment %s could not be looked at again", review["id"])
+            broken = e
+    if broken:
+        raise broken             # after the others had their turn: start.watch_jobs tells the owner
     return count
 
 
@@ -927,26 +933,20 @@ async def _remove_and_tell(bot: Bot, config: Config, db: Database, review_id: in
                            first_message: bool, outdated: Callable[[], bool]) -> None:
     """Delete the comment of this row by itself. Done — no card: it is on «🧹 Удалил сам» and in the
     weekly summary; not done, or not known — the card. The caller holds the comment's lock."""
-    problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id), outdated)
+    problem = await _auto_remove(bot, db, await db.get_review(review_id), outdated)
     review = await db.get_review(review_id)
     if problem is None:
         await db.review_reported(review)
         return
     text, markup = card(review, title, first_message, problem)
-    # Telegram refused: the comment is there, and the card can wait in the queue like any other.
-    if await _deliver(bot, config, db, text, markup, hold=untouched):
+    if await _deliver(bot, config, db, text, markup):
         await db.review_reported(review)
 
 
-async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: InlineKeyboardMarkup | None,
-                   hold: bool = False) -> bool:
-    """The card of a removal, to Telegram and, unless hold, not to the queue; False when it was not taken."""
-    try:
-        return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                                        no_preview=True, hold_on_error=hold, keep=True, kind=MONITOR_ID))
-    except TelegramError as e:
-        logger.warning("The card of a removal was not taken, it goes out again later: %s", type(e).__name__)
-        return False
+async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: InlineKeyboardMarkup | None) -> bool:
+    """The card of a removal: it waits where nothing drops it. False — there is nobody to send it to."""
+    return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                                    no_preview=True, keep=True, kind=MONITOR_ID))
 
 
 def _owed(review: dict | None, replaced: bool) -> bool:
@@ -957,12 +957,12 @@ def _owed(review: dict | None, replaced: bool) -> bool:
 
 
 async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int, title: str = "",
-                          hold: bool = False) -> bool:
+                          replaced: bool = False) -> bool:
     """The card of a removal the owner has not got, from the row; False when
-    Telegram did not take it. hold: then it waits in the queue, which never
-    drops it. The caller holds the comment's lock."""
+    there was none to send. replaced: an edit is about to take the row (_owed).
+    The caller holds the comment's lock."""
     review = await db.get_review(review_id)
-    if not _owed(review, replaced=hold):
+    if not _owed(review, replaced):
         return False
     if review["action"] == "deleted" or review["gone_at"]:   # done, only the note about it was cut off
         await db.review_reported(review)
@@ -974,7 +974,7 @@ async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int
         await db.update_review(review_id, auto=False, unsure_gone=tried)
         review["auto"], review["unsure_gone"] = 0, tried
     text, markup = card(review, title)
-    if not await _deliver(bot, config, db, text, markup, hold):
+    if not await _deliver(bot, config, db, text, markup):
         return False
     await db.review_reported(review)
     return True
@@ -1055,9 +1055,8 @@ def _not_removed(reason: str) -> str:
     return t("⚠️ Сам не удалил: {reason}").format(reason=reason)
 
 
-async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[[], bool]) -> tuple[str | None, bool]:
-    """Delete the comment without asking; the card's line when it failed, and
-    whether the comment is surely untouched (an admin's, or Telegram refused). The
+async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[[], bool]) -> str | None:
+    """Delete the comment without asking; the card's line when it failed. The
     author is not banned: that stays the owner's tap. The label stays
     empty: whether the model was right is the owner's to say. The row is
     marked auto when stored, so that an edit classified meanwhile cannot
@@ -1082,8 +1081,8 @@ async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[
                            unsure_gone=utc_stamp(utcnow()) if not known else None if reason else "")
     logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None if known else "unknown")
     if reason is None:
-        return None, False
-    return (_not_removed(reason), True) if known else (f"⚠️ {reason}", False)
+        return None
+    return _not_removed(reason) if known else f"⚠️ {reason}"
 
 
 async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict | None, str]:

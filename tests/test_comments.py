@@ -14,14 +14,16 @@ from weakref import WeakValueDictionary
 
 import anthropic
 import pytest
-from conftest import ADMIN_ID, buttons, whole
+from botkit.delivery import Letter
+from conftest import ADMIN_ID, buttons, waiting, whole
 from telegram.error import BadRequest, Forbidden, RetryAfter, TimedOut
 from telegram.ext import ApplicationHandlerStop
 
-from bot import classifier, handlers, monitors, promo, ui
+from bot import classifier, handlers, monitors, notifier, promo, ui
 from bot.classifier import Sample, Verdict
 from bot.config import Config
 from bot.db import NOT_ANSWERED, utc_stamp
+from bot.letters import Letters
 from bot.monitors import comments
 
 CHANNEL = "@test_channel"
@@ -580,13 +582,12 @@ async def test_api_failures_are_reported_once_and_the_recovery_once(group_bot, c
     watch = comments.Watch()
     for i in range(5):
         await comments.review(group_bot, config, db, watch, message("x", message_id=i))
-    assert len(group_bot.messages) == 2
-    alert, back = group_bot.messages
+    [alert], [(_, back, _)] = group_bot.messages, group_bot.edits                      # the end is written into it
     assert alert.startswith("🟠 Комментарии: проверка не работает 3 раза подряд\n\nЧто делать:")
     assert (await whole(db, group_bot, 0)).endswith("Тех.: APIConnectionError · claude-opus-5-5")
     # The recovery says how long the check was down, from its first failure.
     assert re.fullmatch(r"✅ Комментарии: проверка снова работает\. Не работала 1 мин \(\d\d:\d\d–\d\d:\d\d\)\. "
-                        r"Ничего делать не нужно\.", back), back
+                        r"Ничего делать не нужно\.", back.split("\n")[0]), back
     assert (await db.review_stats())["checked"] == 1                                   # a failure is not a verdict
 
 
@@ -770,7 +771,9 @@ async def test_an_edit_during_an_uncertain_removal_does_not_erase_it(group_bot, 
     group_bot.delete_message, group_bot.send_message = lost, down_once
     await comments.record_and_report(group_bot, config, db, watch, first, child_abuse(95), False)
     await others[0]
-    about_x, about_y = group_bot.messages
+    await notifier.flush_outbox(group_bot, config, db)
+    about_y, about_x = group_bot.messages                       # it may have come: said, and sent once more
+    assert about_x.startswith("⚠️ Если это сообщение уже было — это повтор")
     assert "«x»" in about_x and "не знаю, удалён ли" in about_x and "«y»" in about_y
 
 
@@ -999,7 +1002,6 @@ async def test_a_late_answer_does_not_settle_a_newer_removal(db):
 
 
 async def test_the_card_of_a_failed_removal_is_sent_until_telegram_takes_it(group_bot, config, db, verdicts, monkeypatch):
-    """Not left to the queue: a spam wave would push it out."""
     await db.set_setting(comments.AUTO_KEY, "90")
     verdicts.queue.append(child_abuse(95))
 
@@ -1007,18 +1009,18 @@ async def test_the_card_of_a_failed_removal_is_sent_until_telegram_takes_it(grou
         raise TimedOut()
 
     async def flood(**kwargs):
-        raise RetryAfter(30)
+        raise RetryAfter(300)
 
     with monkeypatch.context() as patch:
         patch.setattr(group_bot, "send_message", flood)
         patch.setattr(group_bot, "delete_message", unknown)
         assert await comments.review(group_bot, config, db, comments.Watch(), message("x")) == 1
-        await db._run("UPDATE comment_reviews SET unreported_since = datetime('now', '-6 minutes')")
-        assert await comments.report_interrupted(group_bot, config, db) == 0
-    assert await db._value("SELECT COUNT(*) FROM pending_notifications") == 0
-    assert await comments.report_interrupted(group_bot, config, db) == 1
-    assert "не знаю, удалён ли" in group_bot.messages[0]
-    assert await comments.report_interrupted(group_bot, config, db) == 0
+        await db._run("UPDATE comment_reviews SET unreported_since = datetime('now', '-6 minutes') "
+                      "WHERE unreported_since IS NOT NULL")
+        assert await comments.report_interrupted(group_bot, config, db) == 0      # it waits: nothing is owed
+        assert len(await waiting(db)) == 1
+    await notifier.flush_outbox(group_bot, config, db)
+    assert len(group_bot.messages) == 1 and "не знаю, удалён ли" in group_bot.messages[0]
 
 
 def cannot_delete(group_bot, monkeypatch):
@@ -1140,38 +1142,39 @@ async def test_an_edit_keeps_the_debt_when_telegram_refuses_the_card(group_bot, 
     verdicts.queue.append(Verdict("spam", 90, ""))
 
     async def flood(**kwargs):
-        raise RetryAfter(30)
+        raise RetryAfter(60)
 
     monkeypatch.setattr(group_bot, "send_message", flood)
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
     await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
-    waiting = [row["text"] for row in await db._rows("SELECT text FROM pending_notifications ORDER BY id")]
-    assert len(waiting) == 2 and "«x»" in waiting[0] and "не знаю, удалён ли" in waiting[0] and "«y»" in waiting[1]
+    first, second = await waiting(db)
+    assert "«x»" in first and "не знаю, удалён ли" in first and "«y»" in second
 
 
 async def test_the_card_of_a_removal_is_not_pushed_out_of_the_queue(group_bot, config, db, verdicts, monkeypatch):
     """The edit has replaced the row: the queue is the only place that still knows about «x»."""
     await cut_off(group_bot, config, db, verdicts, monkeypatch, "delete_message")
     verdicts.queue.append(Verdict("spam", 90, ""))
-    monkeypatch.setattr("bot.db.PENDING_MAX", 3)
+    monkeypatch.setattr("bot.letters.OUTBOX_MAX", 3)
 
     async def flood(**kwargs):
-        raise RetryAfter(30)
+        raise RetryAfter(60)
 
     monkeypatch.setattr(group_bot, "send_message", flood)
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
     await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
     for i in range(5):
-        await db.queue_notification(f"m{i}")
-    waiting = [row["text"] for row in await db._rows("SELECT text FROM pending_notifications ORDER BY id")]
-    assert "«x»" in waiting[0] and waiting[1:] == ["m2", "m3", "m4"]
+        await notifier.send(group_bot, config, db, f"m{i}")
+    removed, edited, *others = await waiting(db)
+    assert "«x»" in removed and "«y»" in edited and others == ["m4"]
 
 
 async def test_the_queue_of_an_older_version_gets_the_mark(db):
     await db._run("ALTER TABLE pending_notifications DROP COLUMN keep")
     await db._run("ALTER TABLE comment_reviews DROP COLUMN unsure_gone")
+    await db._run("PRAGMA user_version = 0")
     await db.init()
-    await db.queue_notification("kept", keep=True)
+    await Letters(db).quiet_add(Letter("kept", keep=True))
     assert await db._value("SELECT keep FROM pending_notifications") == 1
 
 
@@ -1486,6 +1489,7 @@ async def test_the_authors_known_from_reviews_are_carried_over(db):
     await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 90, "")
     await db.add_review(GROUP, 8, None, "", "", "", "", "ok", 90, "", sender_chat_id=-7)
     await db._run("DROP TABLE group_authors")
+    await db._run("PRAGMA user_version = 0")                                    # no version before 1.48.0 wrote its number
     await db.init()
     assert await db.note_author(GROUP, 5, 9) is False and await db.note_author(GROUP, -7, 9) is False
     assert await db.note_author(GROUP, 5, 7) is True and await db.note_author(GROUP, 6, 9) is True
@@ -1582,6 +1586,7 @@ async def test_a_clear_danger_already_gone_is_not_counted_as_ours(group_bot, con
 async def test_a_database_of_an_older_version_gets_the_columns(db):
     for column in ("first_message", "look_at", "gone_at"):
         await db._run(f"ALTER TABLE comment_reviews DROP COLUMN {column}")
+    await db._run("PRAGMA user_version = 0")
     await db.init()
     assert await db.add_review(GROUP, 7, 5, "", "", "", "", "spam", 90, "", first_message=True, look_at=datetime.now(UTC)) == 1
 
@@ -1633,6 +1638,7 @@ async def test_a_removal_an_older_version_left_hanging_is_reported_after_the_upd
         rid = await db.add_review(GROUP, message_id, 5, "", "", "", "", "csam", 95, "", auto=True)
         await db.update_review(rid, action=action)
     await db._run("ALTER TABLE comment_reviews DROP COLUMN unreported_since")
+    await db._run("PRAGMA user_version = 0")
     await db._run("UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 day')")
     await db.init()
     assert await comments.report_interrupted(group_bot, config, db) == 1 and "не знаю, удалён ли" in group_bot.messages[0]
@@ -1793,24 +1799,22 @@ async def test_an_edited_first_comment_is_still_the_authors_first(group_bot, con
     assert "первое сообщение в группе" not in group_bot.messages[1]
 
 
-async def test_a_card_telegram_did_not_take_waits_in_the_queue(group_bot, config, db, verdicts):
+async def test_a_card_telegram_did_not_take_comes_the_next_minute(group_bot, config, db, verdicts):
     from telegram.error import RetryAfter
-
-    from bot import notifier
 
     verdicts.queue.append(dangerous())
 
     async def flood(*args, **kwargs):
-        raise RetryAfter(30)
+        raise RetryAfter(60)
 
     sent = group_bot.send_message
     group_bot.send_message = flood                                       # a spam wave hit the flood limit
     assert await comments.review(group_bot, config, db, comments.Watch(), message("мефф")) == 1
     assert group_bot.messages == []
     group_bot.send_message = sent
-    assert await notifier.flush_queue(group_bot, config, db) == 1        # the next minute
+    await notifier.flush_outbox(group_bot, config, db)                   # the next minute
     (text,) = group_bot.messages
-    assert text.startswith("🕒 ") and "🔴 Комментарии: наркотики" in text
+    assert text.startswith("⏳ Задержалось с ") and "🔴 Комментарии: наркотики" in text
     assert buttons(group_bot.markups[0]) == {"cm:del:1": "🗑 Удалить", "cm:ban:1": "🔨 Удалить и забанить", "cm:ok:1": "✅ Всё в порядке"}
 
 
@@ -1831,3 +1835,51 @@ async def test_edits_reach_the_review_and_never_the_owner_handlers(group_bot, co
                                    edited_message=SimpleNamespace(text="/settime 09:00"))
     with pytest.raises(ApplicationHandlerStop):
         await handlers.on_group_update(private_edit, context)
+
+
+async def test_a_card_waits_for_an_owner_who_blocked_the_bot(group_bot, config, db, verdicts, monkeypatch):
+    verdicts.queue.append(dangerous())
+    send, blocked = group_bot.send_message, [True]
+
+    async def maybe(*args, **kwargs):
+        if blocked[0]:
+            raise Forbidden("bot was blocked by the user")
+        return await send(*args, **kwargs)
+
+    monkeypatch.setattr(group_bot, "send_message", maybe)
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    await notifier.flush_outbox(group_bot, config, db)
+    assert group_bot.messages == []
+    blocked[0] = False
+    await notifier.flush_outbox(group_bot, config, db)
+    assert len(group_bot.messages) == 1 and "«x»" in group_bot.messages[0] and "⏳" in group_bot.messages[0]
+    await notifier.flush_outbox(group_bot, config, db)
+    assert len(group_bot.messages) == 1
+
+
+async def test_a_card_nothing_could_keep_is_tried_again(group_bot, config, db, verdicts):
+    verdicts.queue.append(dangerous())
+    nobody = dataclasses.replace(config, admin_chat_id=None)
+    await comments.review(group_bot, nobody, db, comments.Watch(), message("x"))
+    assert group_bot.messages == [] and (await db.get_review(1))["look_at"]
+    await wait_over(db)
+    assert await comments.look_again(group_bot, config, db) == 1 and len(group_bot.messages) == 1
+    assert not (await db.get_review(1))["look_at"]
+
+
+async def test_no_card_is_pushed_out_while_the_chat_is_closed(bot, config, db, monkeypatch):
+    """A spam wave while the owner has the bot blocked: every card waits, past the limit of the outbox."""
+    monkeypatch.setattr("bot.letters.OUTBOX_MAX", 2)
+
+    async def blocked(*args, **kwargs):
+        raise Forbidden("bot was blocked by the user")
+    monkeypatch.setattr(bot, "send_message", blocked)
+    for n in range(4):
+        review = {**await _any_review(db, n)}
+        assert await comments._send_card(bot, config, db, review, "Group", False)
+    assert len(await waiting(db)) == 4
+
+
+async def _any_review(db, n):
+    review_id = await db.add_review(-1001, n + 1, 5, "", "Name", "spam", "", "spam", 90, "")
+    return await db.get_review(review_id)

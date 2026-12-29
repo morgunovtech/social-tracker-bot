@@ -481,13 +481,19 @@ def _issue(repo: str, number: int, user: str = "stranger", *, kind: str = "User"
 @pytest.fixture
 async def gh(monkeypatch):
     """A local GitHub: the issue search, an issue's reactions, GraphQL for discussions."""
-    state = {"items": [], "reactions": {}, "queries": [], "status": 200, "discussions": [], "graphql": [],
+    state = {"items": [], "reactions": {}, "queries": [], "status": 200, "discussions": [], "graphql": [], "kept_discussions": (), "asked_discussions": [],
              "total": None, "more_discussions": False, "graphql_errors": False, "reaction_reads": [],
-             "incomplete": False, "issues": {}}
+             "incomplete": False, "issues": {}, "wrote": {}, "since": []}
 
     async def issue(request):
         found = state["issues"].get(int(request.match_info["n"]))
         return web.json_response(found) if found else web.Response(status=404)
+
+    async def written(request):
+        """The comments of an issue, the reviews of a pull request: state["wrote"][number]."""
+        state["since"] += [request.query["since"]] if "since" in request.query else []
+        found = state["wrote"].get(int(request.match_info["n"]), [])
+        return web.Response(status=502) if found is None else web.json_response([{"user": {"login": who}} for who in found])
 
     async def search(request):
         state["queries"].append(request.query["q"])
@@ -506,6 +512,11 @@ async def gh(monkeypatch):
         state["graphql"].append(request.headers.get("Authorization"))
         if state["graphql_errors"]:          # GraphQL says «rate limited» with HTTP 200
             return web.json_response({"data": None, "errors": [{"type": "RATE_LIMITED", "message": "limit"}]})
+        if (one := (await request.json())["variables"].get("id")) is not None:
+            state["asked_discussions"].append(one)
+            found = one in state["kept_discussions"]
+            missing = {} if found else {"errors": [{"type": "NOT_FOUND"}]}
+            return web.json_response({"data": {"node": {"id": "D"} if found else None}, **missing})
         page = {"hasNextPage": state["more_discussions"], "endCursor": "next" if state["more_discussions"] else None}
         return web.json_response({"data": {"search": {"pageInfo": page, "nodes": state["discussions"]}}})
 
@@ -513,6 +524,8 @@ async def gh(monkeypatch):
     app.router.add_get("/search/issues", search)
     app.router.add_get("/repos/{owner}/{repo}/issues/{n}", issue)
     app.router.add_get("/repos/{owner}/{repo}/issues/{n}/reactions", issue_reactions)
+    app.router.add_get("/repos/{owner}/{repo}/issues/{n}/comments", written)
+    app.router.add_get("/repos/{owner}/{repo}/pulls/{n}/reviews", written)
     app.router.add_post("/graphql", graphql)
     server = TestServer(app)
     await server.start_server()
@@ -536,6 +549,44 @@ async def test_only_the_owners_answer_on_github_makes_the_reminder_useful(gh, co
     monkeypatch.setattr(replies.noise, "answered", answered)
     await replies.poll(cfg, db)
     assert await db.awaiting() == [] and sorted(credited) == ["octo/a#1", "octo/a#2", "octo/a#5"]
+
+
+async def test_an_answer_counts_when_somebody_else_then_closes_the_item(gh, config, db, monkeypatch):
+    cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    for n in range(1, 6):
+        await db.add_awaiting("github", f"octo/a#{n}", utcnow() - timedelta(hours=9), text="x")
+    await db.mark_reminded([row["id"] for row in await db.awaiting()])
+    closed = {"state": "closed", "closed_by": {"login": "stranger"}}
+    gh["issues"] = dict.fromkeys((1, 2, 4, 5), closed) | {3: {**closed, "pull_request": {}}}
+    gh["wrote"] = {1: ["stranger", "Octo"], 2: ["stranger"], 3: ["octo"], 5: None}                 # 5: GitHub did not say
+    gh["reactions"] = {"octo/a#4": ["octo"]}
+    credited = []
+
+    async def answered(_db, row):
+        credited.append(row["item_id"])
+    monkeypatch.setattr(replies.noise, "answered", answered)
+    await replies.poll(cfg, db)
+    assert sorted(credited) == ["octo/a#1", "octo/a#3", "octo/a#4"]
+    assert [row["item_id"] for row in await db.awaiting()] == ["octo/a#5"]
+    assert all(utcnow() - timedelta(minutes=5) < replies._when(since) <= utcnow() for since in gh["since"])
+
+
+async def test_a_deleted_discussion_is_not_the_owners_answer(gh, config, db, monkeypatch):
+    cfg = dataclasses.replace(config, github_username="octo", github_token="t", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    for item in ("D_commented", "D_deleted", "D_unnamed"):
+        await db.add_awaiting("github", item, utcnow() - timedelta(hours=9), text="x")
+    await db.mark_reminded([row["id"] for row in await db.awaiting() if row["item_id"] != "D_unnamed"])
+    gh["kept_discussions"] = {"D_commented"}
+    credited = []
+
+    async def answered(_db, row):
+        credited.append(row["item_id"])
+    monkeypatch.setattr(replies.noise, "answered", answered)
+    await replies.poll(cfg, db)
+    assert await db.awaiting() == [] and sorted(credited) == ["D_commented", "D_unnamed"]
+    assert gh["asked_discussions"] == ["D_commented", "D_deleted"]
 
 
 async def test_github_issues_wait_unless_reacted_to_and_leave_when_answered(gh, config, db):
@@ -578,6 +629,31 @@ async def test_github_discussions_leave_only_by_a_whole_list(gh, config, db):
     gh["graphql_errors"] = False                        # a whole list without it: answered
     await replies.poll(cfg, db)
     assert "D_old" not in await _waiting(db, "github")
+
+
+@pytest.mark.parametrize("item_id, answer, left", [
+    ("D_1", {"data": None, "errors": [{"type": "RATE_LIMITED"}]}, None),
+    ("D_1", {"data": {"node": None}, "errors": [{"type": "INTERNAL"}]}, None),
+    ("D_1", {}, None),
+    ("D_1", {"data": {"node": None}, "errors": [{"type": "NOT_FOUND"}]}, replies.GONE),
+    ("D_1", {"data": {"node": {"id": "D_1"}}}, replies.ANSWERED),
+    ("octo/a#1", 404, replies.GONE), ("octo/a#1", 502, None), ("octo/a#1", 403, None)])
+async def test_a_failed_question_is_not_a_deleted_item(config, monkeypatch, item_id, answer, left):
+    async def graphql(*args, **kwargs):
+        return answer
+
+    class Session:
+        def get(self, *args, **kwargs):
+            return self
+
+        async def __aenter__(self):
+            return SimpleNamespace(status=answer)
+
+        async def __aexit__(self, *args):
+            return None
+
+    monkeypatch.setattr(replies, "_graphql", graphql)
+    assert await replies._left(Session(), config, {"item_id": item_id, "reminded_at": "2026-12-01 10:00:00"}, "octo") == left
 
 
 async def test_github_an_unfinished_search_answers_nothing(gh, config, db):

@@ -53,6 +53,7 @@ from bot import (
     notifier,
     platforms,
     reputation,
+    start,
     ui,
     watchdog,
 )
@@ -684,6 +685,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await _reply(update, (await ui.connections(db, config)).noted(t(ui.FIRST_NETWORK)))
     else:
         await _reply(update, await ui.home(db, config))
+    await start.tell_wrong_settings(context.bot, config, db)
 
 
 async def _send_summary(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1659,17 +1661,13 @@ async def _cb_digest(press: _Press, context, args: list[str]) -> None:
     """dg:<id> — «ℹ️ N» under a digest: that message whole, below the digest,
     with its time and its own buttons; the digest stays as it is."""
     config, db = _deps(context)
-    item = await notifier.held_item(db, config, int(args[0])) if args and args[0].isdigit() else None
-    if item is None:
+    came = await notifier.open_line(context.bot, config, db, int(args[0])) if args and args[0].isdigit() else None
+    if came is None:
         await press.answer(
             t("Полного текста уже нет: я храню его {days} дн. после сводки.").format(days=HELD_KEEP_DAYS)
         )
-        return
-    text, markup, html = item
-    await context.bot.send_message(
-        chat_id=config.admin_chat_id, text=text, reply_markup=markup, link_preview_options=NO_PREVIEW,
-        parse_mode=ParseMode.HTML if html else None,
-    )
+    elif not came:
+        await press.answer(t("Telegram не принял сообщение — нажми ещё раз."))
 
 
 async def _cb_more(press: _Press, context, args: list[str]) -> None:
@@ -2321,10 +2319,10 @@ async def note_reaction(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     query = update.callback_query
     if query is not None:
-        if query.message is not None and noise.is_reaction(query.data or ""):
-            await noise.reacted(db, query.message.message_id)
+        if query.message is not None:
+            await noise.pressed(db, query.message.message_id, query.data or "")
     elif update.message is not None and update.message.reply_to_message is not None:
-        await noise.reacted(db, update.message.reply_to_message.message_id)
+        await noise.pressed(db, update.message.reply_to_message.message_id)
 
 
 def register_handlers(app, config: Config, db: Database) -> None:

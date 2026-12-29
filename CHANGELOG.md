@@ -2,6 +2,26 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.48.0 — 2026-12-29
+
+Nothing new to look at: messages stop getting lost, and an update of the database can be undone. The way messages travel, the start and the updates of the database now come from [botkit](https://github.com/morgunovtech/botkit), the library this bot shares with TofsDevOps.
+
+### Changed
+- **The end of a silent problem is written into the message about it.** «✅» after a 🟠 used to be a message of its own. After a 🔴 it still is, and it still rings.
+- **After quiet hours only the card of a comment comes apart.** Any other message with buttons is a line of the digest, and «ℹ️ N» brings it whole, buttons included.
+- **A mistake in one variable no longer stops the bot.** It takes the default and names the variable in the chat, once. `BOT_TOKEN` and an `ADMIN_CHAT_ID` that is not a number still stop the start.
+
+### Added
+- **What Telegram did not take is sent again**, every minute, marked «⏳ Delayed since …». What came while you had the bot blocked waits too. Before, only the cards of comments waited; anything else could be lost.
+- **A scheduled job that fails says so once.** It used to be a line in the server log only. The checks of mail, profiles and new comments, and the jobs of every minute, after three failures in a row. The daily collection says so too when a part of it broke, such as the report or the reminder. One that failed as a whole is told on the second day in a row, as before; the report of a day lost that way does not come.
+- **A copy of the database before an update of its layout**, in `data/backups` (the last 3, none longer than 30 days). An older version refuses to start on a newer database instead of damaging it; «Rolling back a version» in the README has the steps.
+
+### Fixed
+- **A backup sent to the bot is checked harder before it replaces the database**: a file that holds triggers or views, or that comes from a newer version, is refused with the reason.
+- **A deleted GitHub discussion no longer counts as your reaction** to the reminder that named it.
+- **Your answer on GitHub counts even if somebody else then closed the issue.** The noise counter took it for a reminder of no use.
+- **«✅ It was me» on a sign of a break-in is never forgotten early**, also when the same event comes by two mails.
+
 ## 1.47.0 — 2026-12-29
 
 The quiet release. In two weeks the bot had sent its author 76 messages, and 39 of them were about the bot itself.

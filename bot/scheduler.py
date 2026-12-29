@@ -4,6 +4,8 @@ import asyncio
 import json
 import logging
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -26,6 +28,7 @@ from bot import (
     notifier,
     platforms,
     reputation,
+    start,
     summary,
     tofs_status,
     watchdog,
@@ -73,6 +76,7 @@ class CollectOutcome:
     spikes: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
     milestones: list[tuple[str, int]] = field(default_factory=list)  # (platform, milestone)
     news: list[str] = field(default_factory=list)  # GitHub's new stars and forks (bot/monitors/github.py)
+    broken: list[Exception] = field(default_factory=list)  # what a step died of: the daily job raises it at its end
 
 
 def _today_matches_dow(dow_expr: str, now: datetime | None = None) -> bool:
@@ -138,13 +142,12 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
                 outcome.errors[platform.id] = True
 
         if config.github_username:
-            try:
+            with _step(outcome.broken, "GitHub stars check failed"):
                 outcome.news = await github_news.collect(session, config, db)
-            except Exception:
-                logger.exception("GitHub stars check failed")
 
         # Push finalized counts to the website (reuses the open session).
-        await _push_subscribers(session, config, db, bot)
+        with _step(outcome.broken, "Site push bookkeeping failed"):
+            await _push_subscribers(session, config, db, bot)
 
     # Every collection, the daily one and «🔄 Обновить» alike: the home
     # screen (bot/attention.py) and TofsDevOps read its problems from here.
@@ -243,11 +246,7 @@ async def _push_subscribers(
     except Exception as e:
         logger.warning("Site push errored: %s", type(e).__name__)
         error = outgoing.error_code(e)
-    try:
-        await outgoing.record(bot, config, db, outgoing.SITE, error, outgoing.host(config.site_ingest_url),
-                              receipt=receipt)
-    except Exception:
-        logger.exception("Site push bookkeeping failed")
+    await outgoing.record(bot, config, db, outgoing.SITE, error, outgoing.host(config.site_ingest_url), receipt=receipt)
 
 
 async def _alert_parts(db: Database, config: Config, outcome: CollectOutcome) -> tuple[list[str], list[str]]:
@@ -303,7 +302,7 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
         if month:
             text = "\n\n".join([text, "\n".join([month[1][0], *month[1][1]])])
         if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(STATUS, DYNAMICS),
-                               kind=noise.REPORT) and month:
+                               counts=False) and month:
             await db.set_setting(MONTH_SENT_KEY, month[0])
         logger.info("Quiet mode: sent no-change one-liner")
         return
@@ -314,11 +313,8 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
     actions = await _report_actions(db, config)
     held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
     chart = await _build_chart_png(db) if not held and notifier.fits_caption(text) else None
-    sent = chart is not None and await notifier.send_photo(bot, config, db, chart, text, actions=actions,
-                                                           asked=asked, kind=noise.REPORT)
-    if not sent:
-        sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=actions, no_preview=True,
-                                   asked=asked, html=True, kind=noise.REPORT)
+    sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=actions, no_preview=True, asked=asked,
+                               html=True, counts=False, photo=chart)
     if sent and month:
         await db.set_setting(MONTH_SENT_KEY, month[0])
     if sent:
@@ -341,8 +337,11 @@ async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOu
 
     Must run after every collect: the next pass compares against the stored
     value, so a drop or spike that isn't alerted now is never alerted.
+    Before the owner's first /start there is nobody to tell, and nothing is marked told.
     """
-    try:
+    if config.admin_chat_id is None:
+        return
+    with _step(outcome.broken, "Alert send failed"):
         collection_lines, follower_lines = await _alert_parts(db, config, outcome)
         # One message per problem (BOT_PRINCIPLES §3), each with the screen it
         # leads to and its own monitor's «⚙️ Не присылать такие».
@@ -351,15 +350,12 @@ async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOu
         if outcome.news and await monitors.is_on(db, config, "github"):
             batch.append(("\n".join(outcome.news), "github", DYNAMICS))
         for text, monitor, screen in batch:
-            await notifier.send(bot, config, db, text, notifier.priority_for(text), actions=(screen,), monitor=monitor)
+            await notifier.send(bot, config, db, text, notifier.priority_for(text), actions=(screen,), monitor=monitor,
+                                **collection.trouble(text))
         if batch:
             logger.info("Sent %d proactive alert(s)", len(batch))
-    except Exception:
-        logger.exception("Alert send failed")
-    try:
+    with _step(outcome.broken, "Watchdog offer failed"):
         await offer_watchdog(bot, config, db, outcome)
-    except Exception:
-        logger.exception("Watchdog offer failed")
 
 
 # Offered once, as soon as there is something to watch (BOT_PRINCIPLES §6).
@@ -505,32 +501,47 @@ async def _run_day(db: Database, config: Config) -> str | None:
 
 def _schedule_retry(
     scheduler: AsyncIOScheduler, bot: Bot, config: Config, db: Database, lock: asyncio.Lock | None, attempt: int,
-    day: str | None = None,
+    day: str | None = None, done: bool = False,
 ) -> datetime:
     """The next attempt of today's collect, an hour from now; replaces a pending one.
-    day: the owner's local date of the run it retries — the retry stays that day's."""
+    day: the owner's local date of the run it retries — the retry stays that day's.
+    done: the rest of that day's work was done, only the collection is tried again."""
     run_at = utcnow() + COLLECT_RETRY_DELAY
     scheduler.add_job(
         _scheduled_job,
         trigger=DateTrigger(run_date=run_at, timezone=UTC),
         args=[bot, config, db, scheduler, lock],
-        kwargs={"attempt": attempt + 1, "day": day},
+        kwargs={"attempt": attempt + 1, "day": day, "done": done},
         id="collect_retry",
         replace_existing=True,
+        misfire_grace_time=None,       # however late (the machine slept): it knows its day, and nothing comes after it
     )
     return run_at
 
 
+@contextmanager
+def _step(broken: list[Exception], failed: str) -> Iterator[None]:
+    """One part of a job. When it breaks, the parts after it still run, and the job raises
+    what is in broken at its end: start.watch_jobs tells the owner."""
+    try:
+        yield
+    except Exception as e:
+        logger.exception(failed)
+        broken.append(e)
+
+
 async def _scheduled_job(
     bot: Bot, config: Config, db: Database, scheduler: AsyncIOScheduler, lock: asyncio.Lock | None = None,
-    attempt: int = 1, day: str | None = None,
-) -> None:
+    attempt: int = 1, day: str | None = None, done: bool = False,
+) -> bool | None:
     """Daily collect. Pushes the report only on configured report day(s); other
     daily outputs: instant problem alerts, retries for failed platforms, monthly
     digest (1st), watchdog ping.
 
     lock is handlers.collect_lock: a manual collection in progress is waited for, never
-    doubled. day: for a retry, the owner's local date of the run it retries.
+    doubled. day, done: for a retry, see _schedule_retry.
+    False: the day's work was not done by this run, so it is no sign that what
+    broke before works again (start.watch_jobs).
     """
     lock = lock or asyncio.Lock()
     # healthchecks.io: /start now, then /fail or the ping with the run's stats
@@ -550,19 +561,17 @@ async def _scheduled_job(
         logger.exception("Scheduled collection failed")
         await watchdog.signal(address, "fail", _failure_body(exc, config))
         if attempt < COLLECT_MAX_ATTEMPTS:
-            _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config))
+            _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config), done)
+        elif done or ((run_day := day or await _run_day(db, config))
+                      and await db.get_setting(LAST_DAILY_RUN_KEY) == run_day):
+            raise                # the day was done before, only this retry was not
         if attempt == 1:
-            try:
-                lines = await collection.run_failed(db)
-                if lines and await monitors.is_on(db, config, "collection"):
-                    await notifier.send(
-                        # One alert goes as it is: a 🟠 keeps its short form (humanize.Brief).
-                        bot, config, db, lines[0] if len(lines) == 1 else "\n".join(lines),
-                        notifier.priority_for(lines), monitor="collection",
-                    )
-            except Exception:
-                logger.exception("Collection failure notice failed")
-        return
+            lines = await collection.run_failed(db)      # what breaks here reaches the owner: no day is counted
+            if await monitors.is_on(db, config, "collection"):
+                for text in lines:
+                    await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
+                                        **collection.trouble(text))
+        return False
 
     # The report time and days and the 1st of the month are in the owner's
     # zone; the follower rows stay on UTC days.
@@ -579,16 +588,18 @@ async def _scheduled_job(
     # closing ping, the weekly checks — goes once a day, with the first run
     # that collected: the scheduled one, or its retry when that one raised
     # (until 1.38.2 a retry never did it, and such a day lost its report).
-    first_today = await db.get_setting(LAST_DAILY_RUN_KEY) != today.isoformat()
-    if first_today:
+    last_run = await db.get_setting(LAST_DAILY_RUN_KEY) or ""
+    first_today = not done and last_run != today.isoformat()
+    if first_today and last_run < today.isoformat():      # a late retry of an earlier day does not move it back
         await db.set_setting(LAST_DAILY_RUN_KEY, today.isoformat())
     # Proactive alerts: sent immediately, not held for the report day.
+    broken = outcome.broken
     await send_alerts(bot, config, db, outcome)
 
     # Retry failed platforms in an hour (cookie expiry is excluded — retrying won't help).
     failed = [p for p in PLATFORM_IDS if outcome.errors.get(p)]
     if failed and attempt < COLLECT_MAX_ATTEMPTS:
-        run_at = _schedule_retry(scheduler, bot, config, db, lock, attempt, today.isoformat())
+        run_at = _schedule_retry(scheduler, bot, config, db, lock, attempt, today.isoformat(), done=True)
         logger.info(
             "Collection failed for %s — retry %d/%d at %s",
             failed, attempt + 1, COLLECT_MAX_ATTEMPTS, run_at.strftime("%H:%M UTC"),
@@ -600,90 +611,75 @@ async def _scheduled_job(
         # ran today. A healthchecks check still gets its closing ping (it heard /start).
         if watchdog.is_healthchecks(address):
             await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome), address)
-        return
+        if broken:
+            raise broken[0]
+        return False
 
     # What no screen reads any more goes (bot/db.py, the retention constants).
-    try:
+    with _step(broken, "Prune failed"):
         removed = await db.prune()
         if any(removed.values()):
             logger.info("Pruned old rows: %s", removed)
-    except Exception:
-        logger.exception("Prune failed")
 
     # The comments that crossed 8 hours without the owner's answer and what came
     # to 📥 Входящие (new questions and thanks, items waiting over a day), in one message a day.
-    try:
+    with _step(broken, "Daily unanswered reminder failed"):
         part = await inbox.daily(db, config)
         if sent := await replies.remind(bot, config, db, also=part.lines):
             await inbox.mark_daily(db, part, sent)
             logger.info("Daily unanswered reminder sent")
-    except Exception:
-        logger.exception("Daily unanswered reminder failed")
 
     # Report push on configured day(s)
     dow = await db.get_setting("report_dow") or config.report_dow
     if _today_matches_dow(dow, local_now):
         # The report's «🔎 Репутация» is of its own week: the sources are asked
         # first (about two minutes a Cloudflare zone, once a day at most).
-        try:
+        with _step(broken, "Reputation refresh failed — the report shows the last numbers"):
             if await reputation.refresh(config, db):
                 logger.info("Reputation numbers refreshed for the report")
-        except Exception:
-            logger.exception("Reputation refresh failed — the report shows the last numbers")
-        try:
+        with _step(broken, "Scheduled report send failed"):
             await send_report(bot, config, db)
             logger.info("Scheduled report sent to admin")
-        except Exception:
-            logger.exception("Scheduled report send failed")
     else:
         logger.info("Today is not a report day (dow=%s) — collected, no push", dow)
 
     # Weekly on Sundays: vulnerabilities / PRs waiting for a human
     if today.weekday() == 6:
-        try:
+        with _step(broken, "Dependency watch failed"):
             await run_dependency_watch(bot, config, db)
-        except Exception:
-            logger.exception("Dependency watch failed")
 
     await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome), address)
 
     # Weekly, counted from the last check (the first one with the first run):
     # where the links in the profile descriptions lead. After the mark, so a
     # slow site never delays it.
-    try:
+    with _step(broken, "Profile link check failed"):
         sent = await links.run(bot, config, db)
         if sent:
             logger.info("Sent %d profile link message(s)", sent)
-    except Exception:
-        logger.exception("Profile link check failed")
 
     # Weekly too: the owner's addresses against Have I Been Pwned (a key of its paid API).
-    try:
+    with _step(broken, "Breach check failed"):
         if await leaks.run(bot, config, db):
             logger.info("Breach check told something")
-    except Exception:
-        logger.exception("Breach check failed")
 
     # While no source is connected, the reputation says once that it exists.
-    try:
+    with _step(broken, "Reputation report offer failed"):
         if await reputation.offer_once(bot, config, db):
             logger.info("Reputation report offered")
-    except Exception:
-        logger.exception("Reputation report offer failed")
+    if broken:
+        raise broken[0]
 
 
 async def _profile_job(bot: Bot, config: Config, db: Database) -> None:
-    """Profile integrity check every profile.CHECK_INTERVAL; changes are alerted at once."""
+    """Profile integrity check every profile.CHECK_INTERVAL; changes are alerted at once.
+    What breaks here is raised, as in the two jobs below: start.watch_jobs tells the owner."""
     if not await monitors.is_on(db, config, "profile"):
         return
-    try:
-        async with aiohttp.ClientSession() as session:
-            sent = await profile.check(bot, config, db, session)
-        if sent:
-            logger.info("Sent %d profile alert(s)", sent)
-    except Exception:
-        logger.exception("Profile check failed")
-        return
+    async with aiohttp.ClientSession() as session:
+        sent = await profile.check(bot, config, db, session)
+    if sent:
+        logger.info("Sent %d profile alert(s)", sent)
     # A channel that stopped being readable shows on the TofsDevOps screen
     # within half an hour, not at tomorrow's collection; not a mark.
     address = await watchdog.url(db, config)
@@ -703,19 +699,18 @@ async def _mail_job(bot: Bot, config: Config, db: Database) -> None:
     The separate mailbox carries security mail alone: off, it is not read."""
     security = await monitors.is_on(db, config, "mail")
     sent = 0
+    broken: list[Exception] = []
     if config.security_mail_url and config.security_mail_token:
-        try:
+        with _step(broken, "Mail worker check failed"):
             async with aiohttp.ClientSession() as session:
-                sent += await mail.check(bot, config, db, session, security=security)
-        except Exception:
-            logger.exception("Mail worker check failed")
+                sent += await mail.check(bot, config, db, session, security=security, broken=broken)
     if security and mailbox.connected(config):
-        try:
+        with _step(broken, "Mailbox check failed"):
             sent += await mailbox.check(bot, config, db)
-        except Exception:
-            logger.exception("Mailbox check failed")
     if sent:
         logger.info("Sent %d security mail alert(s)", sent)
+    if broken:
+        raise broken[0]
 
 
 async def _replies_job(bot: Bot, config: Config, db: Database) -> None:
@@ -724,12 +719,12 @@ async def _replies_job(bot: Bot, config: Config, db: Database) -> None:
     the daily run reminds (replies.remind)."""
     if not await monitors.is_on(db, config, replies.MONITOR_ID):
         return
-    try:
-        added = await replies.poll(config, db)
-        if any(added.values()):
-            logger.info("Comments waiting for an answer: %s", added)
-    except Exception:
-        logger.exception("Unanswered comments poll failed")
+    broken: list[Exception] = []
+    added = await replies.poll(config, db, broken=broken)
+    if any(added.values()):
+        logger.info("Comments waiting for an answer: %s", added)
+    if broken:
+        raise broken[0]
 
 
 async def get_report_schedule(db: Database, config: Config) -> tuple[str, int, int]:
@@ -816,6 +811,7 @@ async def setup_scheduler(
     dow, hour, minute = await get_report_schedule(db, config)
     tz = await get_report_tz(db, config)
     scheduler = AsyncIOScheduler(timezone=UTC)
+    start.watch_jobs(scheduler, start.job_teller(bot, config, db))
     scheduler.add_job(
         _scheduled_job,
         trigger=CronTrigger(hour=hour, minute=minute, timezone=tz),
@@ -835,10 +831,20 @@ async def setup_scheduler(
     )
     # Every minute: what quiet hours or a mute held back goes out as one digest.
     scheduler.add_job(
-        notifier.flush_queue,
+        notifier.flush_job,
         trigger=IntervalTrigger(minutes=1, timezone=UTC),
-        args=[bot, config, db],
+        args=[notifier.flush_queue, bot, config, db],
         id="flush_queue",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+    # Every minute: what Telegram did not take goes out once it is back.
+    scheduler.add_job(
+        notifier.flush_job,
+        trigger=IntervalTrigger(minutes=1, timezone=UTC),
+        args=[notifier.flush_outbox, bot, config, db],
+        id="flush_outbox",
         replace_existing=True,
         coalesce=True,
         max_instances=1,
@@ -919,6 +925,7 @@ async def setup_scheduler(
             args=[bot, config, db, scheduler, lock],
             id="collect_catch_up",
             replace_existing=True,
+            misfire_grace_time=DAILY_MISFIRE_GRACE_S,
         )
         logger.info(
             "Missed today's %02d:%02d %s run — catching up at %s",

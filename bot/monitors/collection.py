@@ -12,6 +12,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from botkit.delivery import Brief
+
 from bot import humanize
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
@@ -27,7 +29,7 @@ if TYPE_CHECKING:
 RUN_FAIL_STREAK_KEY = "run_fail_streak"
 RUN_FAIL_DATE_KEY = "run_fail_last_date"
 RUN_FAIL_SINCE_KEY = "run_fail_since"
-# A streak is alerted on its second day, then weekly while it lasts.
+# A network's streak is alerted on its second day, then weekly while it lasts.
 ALERT_STREAK = 2
 _ZONE = ZoneInfo("UTC")
 
@@ -45,6 +47,31 @@ async def _since(db: Database, key: str) -> datetime | None:
         return None
 
 
+class Trouble(Brief):
+    """An alert about something that ends: its recovery goes into this message."""
+
+    def __new__(cls, alert: Brief, key: str) -> Trouble:
+        told = super().__new__(cls, alert, alert.short)
+        told.key = key
+        return told
+
+
+class Over(str):
+    """That recovery."""
+
+    def __new__(cls, text: str, key: str) -> Over:
+        told = super().__new__(cls, text)
+        told.key = key
+        return told
+
+
+def trouble(text: str) -> dict[str, str]:
+    """What notifier.send() has to know about it: the trouble it opens or closes."""
+    if isinstance(text, Trouble):
+        return {"opens": text.key}
+    return {"closes": text.key} if isinstance(text, Over) else {}
+
+
 async def run_failed(db: Database) -> list[str]:
     """Alerts for a daily collect that raised as a whole: one on the second
     day in a row, then weekly; nothing on day one (the retry an hour later
@@ -59,13 +86,14 @@ async def run_failed(db: Database) -> list[str]:
         await db.set_setting(RUN_FAIL_SINCE_KEY, utcnow().isoformat())
     if _alerted(streak):
         head = t("🟠 Ежедневный сбор не выполнился {streak} дн. подряд").format(streak=streak)
-        return [humanize.alert(head, "run_failed", t("сбор падает целиком; повтор через час, подробности в логах"))]
+        return [Trouble(humanize.alert(
+            head, "run_failed", t("сбор падает целиком; повтор через час, подробности в логах")), "run_failed")]
     return []
 
 
-def _recovered(head: str, verb: str, since: datetime | None, tz: ZoneInfo) -> str:
+def _recovered(head: str, verb: str, since: datetime | None, tz: ZoneInfo, key: str) -> Over:
     how_long = humanize.lasted(since, None, utcnow(), tz) if since else ""
-    return humanize.recovery(head, how_long, verb)
+    return Over(humanize.recovery(head, how_long, verb), key)
 
 
 async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZONE) -> list[str]:
@@ -89,6 +117,7 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
         if run_streak >= ALERT_STREAK:
             alerts.append(_recovered(
                 t("✅ Ежедневный сбор снова выполняется"), "Не выполнялся", await _since(db, RUN_FAIL_SINCE_KEY), tz,
+                "run_failed",
             ))
 
     needed = outcome.errors.get("linkedin_baseline_needed")
@@ -156,9 +185,9 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
                     head = t("🟠 {label}: не удаётся собрать данные {streak} дн. подряд").format(
                         label=platform.label, streak=streak
                     )
-                    alerts.append(humanize.alert(
+                    alerts.append(Trouble(humanize.alert(
                         head, "collection_failing", t("раз в день и два повтора через час; подробности в логах"),
-                    ))
+                    ), f"fail_{platform.id}"))
         elif platform.id in outcome.collected:
             streak = int(await db.get_setting(streak_key) or "0")
             if streak:
@@ -166,7 +195,7 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
             if streak >= ALERT_STREAK:
                 alerts.append(_recovered(
                     t("✅ {label}: данные снова собираются").format(label=platform.label), "Не собирались",
-                    await _since(db, since_key), tz,
+                    await _since(db, since_key), tz, f"fail_{platform.id}",
                 ))
 
     return alerts

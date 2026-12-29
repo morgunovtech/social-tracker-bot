@@ -15,8 +15,8 @@ from contextlib import closing
 from datetime import datetime, timedelta
 
 import pytest
-from conftest import buttons, mail_event
-from telegram.error import TelegramError
+from conftest import buttons, counted, mail_event, opened
+from telegram.error import BadRequest
 
 from bot import callbacks as cb
 from bot import (
@@ -89,11 +89,7 @@ async def test_a_busy_week_a_fact_a_line(db, config, insert):
             await db.update_review(rid, action=action)
     _run(db, "UPDATE comment_reviews SET gone_at = datetime('now') WHERE auto = 0")
     _run(db, "UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 day')")
-    for i in range(6):
-        await db.add_sent(i + 1, "replies")
-    for i in range(4):
-        await db.mark_reacted(i + 1)
-    _run(db, "UPDATE sent_messages SET sent_at = datetime('now', '-1 day')")
+    await counted(db, *((i, "replies", 1, i < 4) for i in range(6)))
 
     text = await summary.build(db, config, offer="💡 …")
     start, end = summary.week_of(utcnow().date())
@@ -294,7 +290,7 @@ async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
     (photo,) = bot.photos
     assert bot.messages == [] and photo["caption"].startswith("<b>🧾 Итоги недели</b> · ") and photo["silent"]
     assert set(buttons(photo["markup"])) == {"open:st", "open:dyn", "open:sec", "open:home"}
-    assert await db.sent_counts(utcnow() - timedelta(days=1), utcnow() + timedelta(days=1)) == {}   # asked for: no noise
+    assert (await noise.counter(db).lately(30)).said == 0       # asked for: no noise
 
 
 async def test_a_report_the_picture_cannot_carry_goes_as_text(bot, config, db, insert, monkeypatch):
@@ -310,7 +306,7 @@ async def test_a_report_the_picture_cannot_carry_goes_as_text(bot, config, db, i
     monkeypatch.setattr(summary, "build", real)
 
     async def refused(*args, **kwargs):
-        raise TelegramError("timed out")
+        raise BadRequest("Image_process_failed")
     monkeypatch.setattr(bot, "send_photo", refused)
     await scheduler.send_report(bot, config, db)
     assert len(bot.messages) == 2 and bot.messages[1].startswith("<b>🧾 Итоги недели</b>")
@@ -351,8 +347,8 @@ async def test_a_held_report_comes_back_as_html(bot, config, db, insert):
     assert "· 🧾 Итоги недели · " in bot.messages[0] and "<b>" not in bot.messages[0]
     row_id = int(next(b.callback_data for row in bot.markups[0].inline_keyboard for b in row
                       if b.callback_data.startswith("dg:")).split(":")[1])
-    text, _, html = await notifier.held_item(db, config, row_id)
-    assert html and "<b>🧾 Итоги недели</b>" in text
+    text, _ = await opened(bot, config, db, row_id)               # the FakeBot refuses tags without a parse mode
+    assert "<b>🧾 Итоги недели</b>" in text
 
 
 async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quiet_week(bot, config, db, insert):

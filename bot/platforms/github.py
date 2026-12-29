@@ -33,9 +33,10 @@ MAX_PAGES = 5
 PER_PAGE = 100     # GitHub's largest page
 
 
-async def api(session: aiohttp.ClientSession, config, path: str, **params):
+async def api(session: aiohttp.ClientSession, config, path: str, *, missing=None, **params):
     """GitHub REST: the JSON, or None when it did not answer. A token is
-    optional for public data (it only lifts the rate limit)."""
+    optional for public data (it only lifts the rate limit). missing: what to
+    return when GitHub says there is no such thing."""
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "social-tracker-bot"}
     if config.github_token:
         headers["Authorization"] = f"Bearer {config.github_token}"
@@ -44,6 +45,8 @@ async def api(session: aiohttp.ClientSession, config, path: str, **params):
             if resp.status == 200:
                 return await resp.json()
             logger.warning("GitHub %s: HTTP %d", path, resp.status)
+            if resp.status in (404, 410):
+                return missing
     except Exception as e:
         logger.warning("GitHub %s: %s", path, type(e).__name__)
     return None

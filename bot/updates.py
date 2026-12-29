@@ -25,9 +25,9 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
-from importlib import metadata
 
 import aiohttp
+from botkit import osv
 from botkit.deps import is_dependabot, is_major_bump, short_bump
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -41,7 +41,6 @@ from bot.platforms import github
 
 logger = logging.getLogger(__name__)
 
-OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 # A minor/patch PR still open after this long did not auto-merge: CI is red.
 STUCK_AFTER = timedelta(days=2)
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
@@ -65,19 +64,6 @@ async def adopt_dev_notices(db: Database) -> bool:
 
 class _Unknown(Exception):
     """GitHub did not answer (rate limit on a shared IP, network)."""
-
-
-def installed_versions() -> dict[str, str]:
-    """Every installed distribution, name → version. The image holds exactly
-    the hashed lock, transitive packages included, so this is what OSV should
-    be asked about; a hand-kept list of
-    direct dependencies used to leave out anthropic and everything it brought."""
-    out: dict[str, str] = {}
-    for dist in metadata.distributions():
-        name = (dist.metadata["Name"] or "").strip()
-        if name and name not in out:
-            out[name] = dist.version
-    return dict(sorted(out.items(), key=lambda kv: kv[0].lower()))
 
 
 # --- Hourly: did the newest version deploy? ---------------------------------
@@ -133,20 +119,17 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
         rows.append([InlineKeyboardButton(t("📄 Лог сборки"), url=failed["log"])])
     if failed["url"].startswith("https://"):
         rows.append([InlineKeyboardButton(t("🔗 Что в этой версии"), url=failed["url"])])
-    try:
-        await notifier.send(
-            bot, config, db,
-            t(
-                "🟠 Новая версия бота не запустилась\n"
-                "Railway не смог выкатить «{title}» ({sha}). Я работаю на прежней "
-                "версии ({running}), но и следующие обновления не встанут, пока сборка падает.\n\n"
-                "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
-                "Быстрый выход — откатить этот коммит в GitHub (Revert)."
-            ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
-            reply_markup=with_home(InlineKeyboardMarkup(rows)), kind=monitors.DEV_NOTICES,
-        )
-    except Exception:
-        logger.exception("Deploy alert send failed")
+    if not await notifier.send(
+        bot, config, db,
+        t(
+            "🟠 Новая версия бота не запустилась\n"
+            "Railway не смог выкатить «{title}» ({sha}). Я работаю на прежней "
+            "версии ({running}), но и следующие обновления не встанут, пока сборка падает.\n\n"
+            "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
+            "Быстрый выход — откатить этот коммит в GitHub (Revert)."
+        ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
+        reply_markup=with_home(InlineKeyboardMarkup(rows)), kind=monitors.DEV_NOTICES,
+    ):
         return
     await db.set_setting(DEPLOY_ALERTED_KEY, failed["sha"])
 
@@ -156,22 +139,14 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
 async def vulnerabilities(session: aiohttp.ClientSession, versions: dict[str, str]) -> dict[str, list[str]] | None:
     """{package: [ids]}; None when OSV could not be asked — «unknown» must not
     read as «no vulnerabilities»."""
-    names = list(versions)
-    body = {"queries": [{"package": {"name": n, "ecosystem": "PyPI"}, "version": versions[n]} for n in names]}
     try:
-        async with session.post(OSV_BATCH, json=body) as resp:
+        async with session.post(osv.URL, json=osv.question(versions)) as resp:
             if resp.status != 200:
                 return None
-            data = await resp.json()
+            return osv.found(versions, await resp.json())
     except Exception as e:
         logger.debug("OSV query failed: %s", e)
         return None
-    out: dict[str, list[str]] = {}
-    for name, result in zip(names, data.get("results", []), strict=False):
-        ids = sorted(v["id"] for v in (result or {}).get("vulns", []) if v.get("id"))
-        if ids:
-            out[name] = ids
-    return out
 
 
 async def waiting_prs(session: aiohttp.ClientSession, config: Config) -> list[dict] | None:
@@ -204,7 +179,7 @@ async def run_dependency_watch(bot: Bot, config: Config, db: Database) -> None:
     are gone); remind about PRs that wait for a human while they wait."""
     if not await monitors.is_on(db, config, monitors.DEV_NOTICES):
         return
-    versions = installed_versions()
+    versions = osv.installed_versions()
     async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
         vulns = await vulnerabilities(session, versions)
         prs = await waiting_prs(session, config)
@@ -247,10 +222,7 @@ async def run_dependency_watch(bot: Bot, config: Config, db: Database) -> None:
 
     if not parts:
         return
-    try:
-        await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST, kind=monitors.DEV_NOTICES)
-    except Exception:
-        logger.exception("Dependency watch send failed")
+    if not await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST, kind=monitors.DEV_NOTICES):
         return
     if new_signature is not None:
         await db.set_setting(VULNS_ALERTED_KEY, new_signature)

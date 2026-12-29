@@ -32,6 +32,7 @@ differently the second time it is asked.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import json
 import logging
@@ -249,6 +250,11 @@ def _shown(url: str) -> str:
     return defang(text if len(text) <= 80 else text[:79] + "…")
 
 
+def _trouble(found: Found) -> str:
+    """The key of a broken link: an address may be long, and is not needed to tell one from another."""
+    return f"link:{found.platform}:{hashlib.sha256(found.url.encode()).hexdigest()[:16]}"
+
+
 async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession,
                 retry_after: float = RETRY_AFTER) -> int:
     """Follow every link, tell what changed; returns the messages sent.
@@ -259,7 +265,7 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         before = {}
     now = utcnow()
     state: dict[str, dict] = {}
-    alerts: list[str] = []
+    alerts: list[tuple[str, dict]] = []   # the text; the trouble it opens or closes
     notes: list[str] = []
     tz = await notifier.owner_tz(db, config)
     found_links = await links_in_profiles(db, config)
@@ -281,15 +287,15 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         changed = was.get("state") != result.state or was.get("final") != result.final_host
         if result.state == BROKEN and was.get("state") != BROKEN:
             head = t("🟠 {where}: ссылка не открывается — {why}").format(where=_where(found), why=result.detail)
-            alerts.append(humanize.alert(
+            alerts.append((humanize.alert(
                 [head, _shown(found.url)], "link_broken", result.tech, t("проверка ссылок раз в неделю"),
-            ))
+            ), {"opens": _trouble(found)}))
         elif was.get("state") == BROKEN and result.state != BROKEN:
             how_long = humanize.lasted(_when(was.get("since")), None, now, tz)
-            alerts.append(humanize.recovery(
+            alerts.append((humanize.recovery(
                 t("✅ {where}: ссылка снова открывается — {link}").format(where=_where(found), link=_shown(found.url)),
                 how_long, "Не открывалась",
-            ))
+            ), {"closes": _trouble(found)}))
         elif changed and result.state == REDIRECT:
             notes.append(t("• {where}: {link} → {final} — ведёт через переадресацию, лучше поставить конечный адрес")
                          .format(where=_where(found), link=_shown(found.url), final=defang(result.final_host)))
@@ -298,14 +304,16 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
                            "лучше он").format(where=_where(found), link=_shown(found.url),
                                               final=defang(result.final_host)))
     sent = 0
-    for text in alerts:
-        await notifier.send(bot, config, db, text, Priority.NORMAL, no_preview=True, actions=(callbacks.SECURITY,),
-                            monitor=MONITOR_ID)
+    for text, trouble in alerts:
+        if not await notifier.send(bot, config, db, text, Priority.NORMAL, no_preview=True,
+                                   actions=(callbacks.SECURITY,), monitor=MONITOR_ID, **trouble):
+            return sent
         sent += 1
     if notes:
         text = "\n".join([t("ℹ️ Ссылки в профилях — можно лучше:"), *notes,
                           t("Поправить можно в самом профиле; я проверю снова через неделю.")])
-        await notifier.send(bot, config, db, text, Priority.DIGEST, no_preview=True, kind=MONITOR_ID)
+        if not await notifier.send(bot, config, db, text, Priority.DIGEST, no_preview=True, kind=MONITOR_ID):
+            return sent
         sent += 1
     await db.set_setting(STATE_KEY, json.dumps(state, ensure_ascii=False))
     await db.set_setting(CHECKED_KEY, now.isoformat())

@@ -1,3 +1,4 @@
+import asyncio
 import dataclasses
 import sqlite3
 from contextlib import closing
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from conftest import COOKIE, whole
 
 from bot import monitors, notifier, reputation, scheduler, summary, watchdog
@@ -304,7 +306,7 @@ async def test_failed_platform_is_retried_up_to_the_limit(bot, config, db, fake_
     fake_collect["errors"] = {"youtube": True}
     await _scheduled_job(bot, config, db, job_scheduler)
     retry = job_scheduler.get_job("collect_retry")
-    assert retry is not None and retry.kwargs == {"attempt": 2, "day": utcnow().date().isoformat()}
+    assert retry is not None and retry.kwargs == {"attempt": 2, "day": utcnow().date().isoformat(), "done": True}
 
     job_scheduler.remove_job("collect_retry")
     bot.messages.clear()
@@ -320,15 +322,25 @@ async def test_a_collect_that_raises_is_retried_and_counted_by_day(bot, config, 
     monkeypatch.setattr(scheduler, "collect_and_report", boom)
     await _scheduled_job(bot, config, db, job_scheduler)
     assert job_scheduler.get_job("collect_retry") is not None          # the whole run is retried like a platform
-    assert await db.get_setting("last_daily_run") is None and bot.messages == []   # day one: quiet
+    last = scheduler.COLLECT_MAX_ATTEMPTS
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
+    assert await db.get_setting("last_daily_run") is None and bot.messages == []     # one lost day is said to nobody
 
-    await db.set_setting(collection.RUN_FAIL_DATE_KEY, (utcnow().date() - timedelta(days=1)).isoformat())
-    await _scheduled_job(bot, config, db, job_scheduler)
-    assert len(bot.messages) == 1 and bot.messages[0].startswith("🟠 Ежедневный сбор не выполнился 2 дн. подряд\n\n")
-
-    bot.messages.clear()
-    await _scheduled_job(bot, config, db, job_scheduler, attempt=2)    # a retry does not count twice
-    assert bot.messages == [] and await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "2"
+    async def next_day():
+        await db.set_setting(collection.RUN_FAIL_DATE_KEY, (utcnow().date() - timedelta(days=1)).isoformat())
+        bot.messages.clear()
+        await _scheduled_job(bot, config, db, job_scheduler)
+        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)           # a retry does not count twice
+        return list(bot.messages)
+    (told,) = await next_day()
+    assert told.startswith("🟠 Ежедневный сбор не выполнился 2 дн. подряд\n\n")
+    for _ in range(4):
+        assert await next_day() == []
+    assert (await next_day())[0].startswith("🟠 Ежедневный сбор не выполнился 7 дн. подряд\n\n")
+    await monitors.set_switch(db, "collection", False)
+    await db.set_setting(collection.RUN_FAIL_STREAK_KEY, "1")
+    assert await next_day() == [] and await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "2"
+    await monitors.set_switch(db, "collection", True)
     working = CollectOutcome(collected={"telegram": (1000, "api")})
     (back,) = await _build_alerts(db, config, working)
     assert await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "0"
@@ -371,7 +383,7 @@ async def test_a_retry_after_a_run_that_raised_does_the_rest_of_the_day_once(bot
     await _scheduled_job(bot, config, db, job_scheduler)                # the scheduled run raises
     retry = job_scheduler.get_job("collect_retry")
     today = utcnow().date().isoformat()
-    assert retry.kwargs == {"attempt": 2, "day": today}
+    assert retry.kwargs == {"attempt": 2, "day": today, "done": False}
     assert bot.messages == [] and not reminders and not pings and await db.get_setting("last_daily_run") is None
 
     await _scheduled_job(bot, config, db, job_scheduler, **retry.kwargs)     # an hour later it works
@@ -740,7 +752,7 @@ async def test_profile_and_mail_jobs_respect_the_switch(bot, config, db, monkeyp
                                       mailbox_address="bot@gmail.com", mailbox_password="p")
     await scheduler._profile_job(bot, config, db)
     await scheduler._mail_job(bot, mail_config, db)
-    assert calls == [{}, {"security": True}, "mailbox"]
+    assert calls == [{}, {"security": True, "broken": []}, "mailbox"]
 
     calls.clear()
     await db.set_setting("monitor_profile", "off")
@@ -748,7 +760,7 @@ async def test_profile_and_mail_jobs_respect_the_switch(bot, config, db, monkeyp
     await scheduler._profile_job(bot, config, db)
     await scheduler._mail_job(bot, mail_config, db)
     # The worker is still asked — people's mail for 📥 Входящие comes through it —, for no security mail.
-    assert calls == [{"security": False}]
+    assert calls == [{"security": False, "broken": []}]
 
 
 async def test_collection_streak_stays_current_while_switched_off(config, db):
@@ -872,3 +884,57 @@ async def test_receipt_distinguishes_pending_skipped_and_silent_loss(config, db,
     endpoint.receipt = {"ok": False}
     await _push_subscribers(endpoint, cfg, db, bot)
     assert (await outgoing.state(db, outgoing.SITE))["error"] == "receipt"
+
+
+async def test_a_retry_that_raises_after_a_day_that_was_done_does_not_say_there_was_no_day(
+        bot, config, db, job_scheduler, monkeypatch):
+    async def boom(*args, **kwargs):
+        raise RuntimeError("db locked")
+    monkeypatch.setattr(scheduler, "collect_and_report", boom)
+    today = utcnow().date().isoformat()
+    await db.set_setting("last_daily_run", today)
+    with pytest.raises(RuntimeError):
+        await _scheduled_job(bot, config, db, job_scheduler, attempt=scheduler.COLLECT_MAX_ATTEMPTS, day=today)
+    assert bot.messages == [] and await db.get_setting(collection.RUN_FAIL_STREAK_KEY) is None
+
+
+async def test_a_retry_the_machine_slept_through_still_runs(bot, config, db, monkeypatch):
+    """The day's attempts say nothing until the last one: a retry skipped for being late would be silence."""
+    ran = asyncio.Event()
+
+    async def job(*args, **kwargs):
+        assert kwargs == {"attempt": 2, "day": "2026-11-25", "done": False}
+        ran.set()
+    monkeypatch.setattr(scheduler, "_scheduled_job", job)
+    monkeypatch.setattr(scheduler, "COLLECT_RETRY_DELAY", timedelta(hours=-5))
+    sched = AsyncIOScheduler(timezone="UTC")
+    sched.start()
+    try:
+        scheduler._schedule_retry(sched, bot, config, db, None, 1, "2026-11-25")
+        await asyncio.wait_for(ran.wait(), 2)
+    finally:
+        sched.shutdown(wait=False)
+
+
+async def test_a_late_retry_of_an_earlier_day_repeats_nothing_and_moves_nothing_back(
+        bot, config, db, job_scheduler, monkeypatch):
+    async def collect(*args, **kwargs):
+        return CollectOutcome(collected={"telegram": (1000, "api")})
+    pruned = []
+
+    async def prune():
+        pruned.append(1)
+        return {}
+    monkeypatch.setattr(scheduler, "collect_and_report", collect)
+    monkeypatch.setattr(db, "prune", prune)
+    await db.set_setting("last_daily_run", "2026-12-29")
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day="2026-12-28", done=True)
+    assert pruned == [] and await db.get_setting("last_daily_run") == "2026-12-29"
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day="2026-12-28")     # that day's work was never done
+    assert pruned == [1] and await db.get_setting("last_daily_run") == "2026-12-29"
+
+
+async def test_one_lost_day_ends_as_quietly_as_it_came(db, config):
+    assert await collection.run_failed(db) == []
+    assert await _build_alerts(db, config, CollectOutcome(collected={"telegram": (1000, "api")})) == []
+    assert await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "0"

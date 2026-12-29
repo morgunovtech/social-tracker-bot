@@ -16,7 +16,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from conftest import buttons
+from conftest import buttons, refuse_everything, waiting
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
@@ -324,17 +324,9 @@ async def test_the_offer_is_marked_only_once_it_went_out(bot, config, db, insert
     insert("telegram", 1000, 8)
     no_owner = dataclasses.replace(config, admin_chat_id=None)
     assert await reputation.offer_once(bot, no_owner, db) is False         # nobody to write to yet
-    delivered = bot.send_message
-
-    async def down(chat_id, text, **kwargs):
-        raise RuntimeError("Telegram is down")
-
-    bot.send_message = down
-    with pytest.raises(RuntimeError):
-        await reputation.offer_once(bot, config, db)
     assert await db.get_setting(reputation.OFFERED_KEY) is None
-    bot.send_message = delivered
-    assert await reputation.offer_once(bot, config, db)                     # the next day
+    bot.send_message = refuse_everything                                    # Telegram is away: it waits on the disk
+    assert await reputation.offer_once(bot, config, db) and len(await waiting(db)) == 1
     assert await db.get_setting(reputation.OFFERED_KEY) == "1"
 
 

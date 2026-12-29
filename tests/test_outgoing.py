@@ -64,9 +64,9 @@ async def test_a_day_without_a_landed_push_is_one_warning_and_its_end_one_recove
     assert len(bot.messages) == 1                               # once until it recovers
     await record(bot, config, db, SITE, None, "s.example.com",
                  receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
-    assert bot.messages[-1].startswith("✅ s.example.com снова принимает цифры подписчиков. Не принимал 23 ч")
+    assert bot.edits[-1][1].startswith("✅ s.example.com снова принимает цифры подписчиков. Не принимал 23 ч")
     await record(bot, config, db, SITE, None, "s.example.com")
-    assert len(bot.messages) == 2
+    assert len(bot.messages) == len(bot.edits) == 1
 
 
 async def test_a_short_failure_that_recovered_says_nothing(bot, config, db):
@@ -197,8 +197,8 @@ async def test_unscoped_receipt_and_recovery_without_counts(config, db, bot):
     await _age(db, SITE, ALERT_AFTER)
     await record(bot, cfg, db, SITE, "timeout", "example.test")
     await record(bot, cfg, db, SITE, None, "example.test", receipt={"missing": ["telegram"]})
-    assert len(bot.messages) == 2
-    assert "не принял ни одного замера" in bot.messages[-1] and "✅" not in bot.messages[-1]
+    [(_, text, _)] = bot.edits
+    assert len(bot.messages) == 1 and "не принял ни одного замера" in text and "✅" not in text
 
 
 async def test_receiver_history_is_local_and_change_survives_restart_without_a_push(config, db, tmp_path):

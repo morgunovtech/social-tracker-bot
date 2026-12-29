@@ -6,7 +6,8 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from conftest import buttons
+from botkit.delivery import Outcome, State
+from conftest import buttons, refuse_everything, waiting
 
 from bot import notifier, scheduler
 from bot.db import utcnow
@@ -304,15 +305,18 @@ async def test_unrecognized_mail_is_not_realerted_and_stays_out_of_events(bot, m
     assert len(bot.messages) == 1 and await db.recent_events() == []
 
 
-async def test_failed_send_is_not_acknowledged(bot, mail_config, db, worker):
+async def test_an_alert_telegram_did_not_take_waits_here_and_the_mail_is_done_with(bot, mail_config, db, worker):
     worker["events"].append({"id": "evt:1", "from": "no-reply@accounts.google.com", "subject": "New sign-in"})
-
-    async def broken(*args, **kwargs):
-        raise RuntimeError("Telegram is down")
-
-    bot.send_message = broken
-    assert await _check(bot, mail_config, db) == 0
-    assert worker["acked"] == [] and await db.recent_events() == []
+    no_owner = dataclasses.replace(mail_config, admin_chat_id=None)
+    assert await _check(bot, no_owner, db) == 0
+    assert worker["acked"] == [] and await db.recent_events() == []      # nobody to tell: it stays with the worker
+    send, bot.send_message = bot.send_message, refuse_everything
+    assert await _check(bot, mail_config, db) == 1
+    assert worker["acked"] == ["evt:1"] and len(await db.recent_events()) == 1 and len(await waiting(db)) == 1
+    bot.send_message = send
+    await notifier.flush_outbox(bot, mail_config, db)
+    [text] = bot.messages
+    assert text.startswith("⏳ Задержалось с ") and "🟠 Google: новый вход" in text
 
 
 async def test_switched_off_the_worker_still_hands_over_peoples_mail(bot, mail_config, db, worker):
@@ -542,6 +546,17 @@ async def test_two_apps_at_once_are_two_alerts(bot, mail_config, db, worker):
     assert await _check(bot, mail_config, db) == 2
 
 
+async def test_dropping_a_sign_keeps_the_owners_mark(db):
+    for uid in ("mail:1", "mail:2"):
+        await db.add_signal(uid, "github", "password", True, "", "ask", [])
+    marked = await db.signal_by_uid("mail:1")
+    await db.label_signals([marked["id"]], "mine")
+    for uid in ("mail:1", "mail:2"):
+        await db.drop_signal(uid)
+    assert await db.signal_by_uid("mail:2") is None
+    assert [r["uid"] for r in await db.mine_since("github", utcnow() - timedelta(hours=1))] == ["mail:1"]
+
+
 async def test_a_twin_of_an_alert_that_did_not_go_out_is_told(bot, mail_config, db, worker, monkeypatch):
     worker["events"] += [verify("evt:1", BY_APP), verify("evt:2", BY_CODE)]
     real, failed = notifier.send, []
@@ -549,7 +564,7 @@ async def test_a_twin_of_an_alert_that_did_not_go_out_is_told(bot, mail_config, 
     async def once(*args, **kwargs):
         if not failed:
             failed.append(1)
-            raise RuntimeError("Telegram is down")
+            return Outcome(State.NOBODY)
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(notifier, "send", once)

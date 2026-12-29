@@ -239,12 +239,14 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
            for name in names if name not in known[address]]
     sent = 0
     if first or added:
-        await notifier.send(bot, config, db, _first_message(found if first else added, info), Priority.DIGEST,
-                            no_preview=True, actions=(callbacks.LEAKS,), monitor=MONITOR_ID)
+        if not await notifier.send(bot, config, db, _first_message(found if first else added, info), Priority.DIGEST,
+                                   no_preview=True, actions=(callbacks.LEAKS,), monitor=MONITOR_ID):
+            return 0
         sent += 1
     if new and not first:
-        await notifier.send(bot, config, db, _new_message(new, info), Priority.NORMAL, no_preview=True,
-                            actions=(callbacks.LEAKS,), monitor=MONITOR_ID)
+        if not await notifier.send(bot, config, db, _new_message(new, info), Priority.NORMAL, no_preview=True,
+                                   actions=(callbacks.LEAKS,), monitor=MONITOR_ID):
+            return sent
         sent += 1
     kept = {name for names in found.values() for name in names}
     await db.set_setting(STATE_KEY, json.dumps({

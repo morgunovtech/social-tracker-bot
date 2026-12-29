@@ -8,7 +8,7 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
-from conftest import labels, press
+from conftest import labels, opened, press
 from telegram import Chat, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import db as db_module
@@ -61,8 +61,8 @@ async def test_a_held_short_alert_is_one_line_in_the_digest_and_whole_behind_its
     [digest] = bot.messages
     assert "🟠 YouTube: новый вход в аккаунт" in digest and "Что делать" not in digest
     [[button]] = [row for row in bot.markups[0].inline_keyboard if row[0].text == "ℹ️ 1"]
-    item = await notifier.held_item(db, config, int(button.callback_data.split(":")[1]))
-    assert item is not None and item[0].endswith(str(ORANGE))
+    text, _ = await opened(bot, config, db, int(button.callback_data.split(":")[1]))
+    assert text.endswith(str(ORANGE))
 
 
 async def test_without_a_place_for_details_the_whole_goes(bot, config, db, monkeypatch):
@@ -82,15 +82,10 @@ async def test_old_details_and_a_button_from_before_a_restore_say_they_are_gone(
         assert "Подробностей уже нет" in query.answers[0]["text"] and query.edits == []
 
 
-async def test_the_other_buttons_stay_above_details():
+async def test_a_messages_own_buttons_stay_above_details(bot, config, db):
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("a", callback_data="open:st")]])
-    text, markup = await notifier._short(_NoDb(), "полно", "коротко", kb)
-    assert text == "коротко" and labels(markup) == ["a", "ℹ️ Подробнее"]
-
-
-class _NoDb:
-    async def save_alert_details(self, text: str) -> int:
-        return 7
+    assert await notifier.send(bot, config, db, humanize.Brief("полно", "коротко"), reply_markup=kb)
+    assert bot.messages == ["коротко"] and labels(bot.markups[0]) == ["a", "ℹ️ Подробнее"]
 
 
 async def test_the_short_form_and_the_button_speak_english(bot, config, db):

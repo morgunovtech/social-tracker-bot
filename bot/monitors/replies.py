@@ -523,25 +523,30 @@ async def instagram(session: aiohttp.ClientSession, config: Config, db: Database
 
 # ── GitHub ──────────────────────────────────────────────────────────────────
 
+async def _graphql(session: aiohttp.ClientSession, config: Config, query: str, **variables) -> dict:
+    headers = {"Authorization": f"Bearer {config.github_token}", "User-Agent": "social-tracker-bot"}
+    async with session.post(f"{github.API}/graphql", json={"query": query, "variables": variables},
+                            headers=headers, timeout=_TIMEOUT) as resp:
+        if resp.status != 200:
+            logger.warning("GitHub discussions: HTTP %d", resp.status)
+            raise SourceError(FAILED)
+        data = await resp.json(content_type=None)
+    return data if isinstance(data, dict) else {}
+
+
 async def _discussions(session: aiohttp.ClientSession, config: Config, login: str, deep: bool) -> tuple[list[Found], bool]:
-    """Open discussions on the owner's repositories he has not commented on,
+    """Discussions on the owner's repositories he has not commented on,
     and whether the list is whole; GraphQL only, so with GITHUB_TOKEN only."""
     query = ("query($q:String!,$after:String){search(query:$q,type:DISCUSSION,first:50,after:$after){"
              "pageInfo{hasNextPage endCursor} nodes{... on Discussion{"
              "id url title body createdAt author{login} repository{nameWithOwner}}}}}")
     search = f"user:{login} -author:{login} -commenter:{login}"
-    headers = {"Authorization": f"Bearer {config.github_token}", "User-Agent": "social-tracker-bot"}
     found: list[Found] = []
     after = None
     for _ in range(GH_DEEP_PAGES if deep else GH_POLL_PAGES):
-        async with session.post(f"{github.API}/graphql", json={"query": query, "variables": {"q": search, "after": after}},
-                                headers=headers, timeout=_TIMEOUT) as resp:
-            if resp.status != 200:
-                logger.warning("GitHub discussions: HTTP %d", resp.status)
-                raise SourceError(FAILED)
-            data = await resp.json(content_type=None)
+        data = await _graphql(session, config, query, q=search, after=after)
         # GraphQL answers 200 to a rate limit too: an error or no list is a failed read, not an empty one.
-        result = (data.get("data") or {}).get("search") if isinstance(data, dict) else None
+        result = (data.get("data") or {}).get("search")
         if not isinstance(result, dict) or not isinstance(result.get("nodes"), list) or data.get("errors"):
             logger.warning("GitHub discussions: no list in the answer")
             raise SourceError(FAILED)
@@ -558,24 +563,54 @@ async def _discussions(session: aiohttp.ClientSession, config: Config, login: st
     return found, False
 
 
-async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, number: int, login: str) -> bool | None:
-    data = await github.api(session, config, f"/repos/{repo}/issues/{number}/reactions", per_page=100)
+async def _in_list(session: aiohttp.ClientSession, config: Config, path: str, login: str, **params) -> bool | None:
+    """Whether the owner is among the authors of a list (reactions, comments, reviews); None: GitHub did not say."""
+    data = await github.api(session, config, path, per_page=100, **params)
     if not isinstance(data, list):
         return None
     return any(str((r.get("user") or {}).get("login", "")).lower() == login.lower() for r in data)
 
 
-async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login: str) -> str:
-    """Why an issue left the unanswered: ANSWERED by the owner, or GONE — closed by somebody else or deleted.
+async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, number: int, login: str) -> bool | None:
+    return await _in_list(session, config, f"/repos/{repo}/issues/{number}/reactions", login)
+
+
+async def _took_part(session: aiohttp.ClientSession, config: Config, repo: str, number: str, pull: bool,
+                     since: str, login: str) -> bool | None:
+    """Whether the owner answered an item somebody else then closed: a comment after the reminder, a reaction, a review."""
+    item = f"/repos/{repo}/issues/{number}"
+    asked = [_in_list(session, config, f"{item}/comments", login, since=since.replace(" ", "T") + "Z"),
+             _in_list(session, config, f"{item}/reactions", login)]
+    if pull:
+        asked.append(_in_list(session, config, f"/repos/{repo}/pulls/{number}/reviews", login))
+    said = await asyncio.gather(*asked)
+    return True if True in said else None if None in said else False
+
+
+async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login: str) -> str | None:
+    """Why an item left the unanswered: ANSWERED by the owner, or GONE — closed by somebody else or deleted.
+    None: GitHub did not say; the item stays until the next poll.
     Asked only about one a reminder named: the answer says whether the reminder was of use (bot/noise.py)."""
     if not row["reminded_at"]:
         return ANSWERED
+    if "#" not in row["item_id"]:
+        # A discussion: the search leaves out only those he commented on, closed ones stay in it.
+        data = await _graphql(session, config, "query($id:ID!){node(id:$id){id}}", id=row["item_id"])
+        if (data.get("data") or {}).get("node"):
+            return ANSWERED
+        # A rate limit comes with HTTP 200 and no node too.
+        errors = data.get("errors") or []
+        return GONE if "data" in data and all(e.get("type") in ("NOT_FOUND", "FORBIDDEN") for e in errors) else None
     repo, number = row["item_id"].rsplit("#", 1)
-    issue = await github.api(session, config, f"/repos/{repo}/issues/{number}")
+    issue = await github.api(session, config, f"/repos/{repo}/issues/{number}", missing=False)
     if not isinstance(issue, dict):
-        return GONE
+        return GONE if issue is False else None
     closed_by = str((issue.get("closed_by") or {}).get("login", "")).lower()
-    return ANSWERED if issue.get("state") == "open" or closed_by == login.lower() else GONE
+    if issue.get("state") == "open" or closed_by == login.lower():
+        return ANSWERED
+    # Closed by somebody else within the hour the owner may have answered in.
+    part = await _took_part(session, config, repo, number, "pull_request" in issue, row["reminded_at"], login)
+    return None if part is None else ANSWERED if part else GONE
 
 
 def _gh_id(item: dict) -> str:
@@ -636,9 +671,10 @@ async def github_items(session: aiohttp.ClientSession, config: Config, db: Datab
     # A discussion's id has no «#»; without a token its rows are left as they are.
     still = {f.item_id for f in seen.waiting} | set(seen.resolved)
     for row in waiting:
-        issue = "#" in row["item_id"]
-        if row["item_id"] not in still and (complete if issue else discussions_complete):
-            seen.resolved[row["item_id"]] = (await _left(session, config, row, login) if issue else ANSWERED, "")
+        if row["item_id"] not in still and (complete if "#" in row["item_id"] else discussions_complete):
+            left = await _left(session, config, row, login)
+            if left:
+                seen.resolved[row["item_id"]] = (left, "")
     return seen
 
 
@@ -708,10 +744,12 @@ async def _merge(db: Database, network: str, seen: Seen, start: datetime, deep: 
     return added
 
 
-async def poll(config: Config, db: Database, *, deep: bool = False) -> dict[str, int]:
+async def poll(config: Config, db: Database, *, deep: bool = False,
+               broken: list[Exception] | None = None) -> dict[str, int]:
     """Read YouTube, Instagram and GitHub (Telegram comes by itself); network →
     comments that started waiting. deep: every page there is — the scan of the
-    past; what it finds is shown on the screen at once, not in the reminder."""
+    past; what it finds is shown on the screen at once, not in the reminder.
+    broken: what a source died of is added to it (a source that said «no» is not broken)."""
     async with _poll_lock:
         start = await since(db)
         added: dict[str, int] = {}
@@ -725,8 +763,10 @@ async def poll(config: Config, db: Database, *, deep: bool = False) -> dict[str,
                 except SourceError as e:
                     await _set_state(db, network, e.code)
                     continue
-                except Exception:
+                except Exception as e:
                     logger.exception("Reading %s comments failed", network)
+                    if broken is not None:
+                        broken.append(e)
                     await _set_state(db, network, FAILED)
                     continue
                 added[network] = await _merge(db, network, seen, start, deep)
@@ -832,7 +872,7 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
         actions.append(callbacks.INBOX)
     text = _fit(lines)
     sent = await notifier.send(bot, config, db, text, Priority.NORMAL, actions=actions,
-                               monitor=MONITOR_ID if fresh else None, kind=MONITOR_ID if fresh else noise.INBOX,
+                               monitor=MONITOR_ID if fresh else None, counts=bool(fresh),
                                no_preview=True, html=True,
                                keep=bool(also))   # 📥 lines are named once: a full night queue must not drop them
     if sent and fresh:   # before the first /start nothing goes out: these wait for the next reminder

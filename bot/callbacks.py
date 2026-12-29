@@ -117,10 +117,10 @@ SCREEN_LABELS = {
 }
 
 
-def more_button(details_id: int, tag: str) -> InlineKeyboardButton:
-    """«ℹ️ Подробнее» under a short 🟠 alert; tag — a few hex digits of the
-    whole text (bot/notifier.py, details_tag)."""
-    return InlineKeyboardButton(t("ℹ️ Подробнее"), callback_data=f"{MORE}:{details_id}:{tag}")
+def more_button(data: str) -> InlineKeyboardButton:
+    """«ℹ️ Подробнее» under a short 🟠 alert; data — MORE with the row of the
+    whole text and a few hex digits of it (botkit.delivery)."""
+    return InlineKeyboardButton(t("ℹ️ Подробнее"), callback_data=data)
 
 
 # «🏠 Главная» under a message the bot sent by itself: the home screen below it.

@@ -48,16 +48,19 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from botkit.delivery import Got
 from botkit.text import esc
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
+from telegram.error import TelegramError
 
-from bot import callbacks, classifier, drafts, humanize, monitors, noise, notifier
+from bot import callbacks, classifier, drafts, humanize, monitors, notifier
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
 from bot.monitors import replies
 from bot.notifier import Priority
+from bot.ptb import answer_of
 
 logger = logging.getLogger(__name__)
 
@@ -167,17 +170,14 @@ async def over_daily_limit(bot: Bot, config: Config, db: Database) -> bool:
         return False
     if await db.get_setting(LIMIT_NOTIFIED_KEY) != today:
         await db.set_setting(LIMIT_NOTIFIED_KEY, today)
-        try:
-            await notifier.send(
-                bot, config, db,
-                humanize.alert(
-                    t("🟠 Входящие: дневной лимит сортировки ({limit}) исчерпан").format(limit=limit), "inbox_limit",
-                    f"limit={limit}",
-                ),
-                Priority.NORMAL, actions=(callbacks.INBOX,), kind=noise.INBOX,
-            )
-        except Exception:      # the notice must not cost the message that is being taken in
-            logger.exception("Inbox limit notice not sent")
+        await notifier.send(
+            bot, config, db,
+            humanize.alert(
+                t("🟠 Входящие: дневной лимит сортировки ({limit}) исчерпан").format(limit=limit), "inbox_limit",
+                f"limit={limit}",
+            ),
+            Priority.NORMAL, actions=(callbacks.INBOX,),
+        )
     return True
 
 
@@ -351,11 +351,13 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
         await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
-            if reopened or held or rung:      # an edit makes no sound: the card shows the new words
-                await redraw(bot, config, item)
-            if not held:
-                if not await _follow_up(bot, config, db, item, text) and rings_now:
-                    await db.update_inbox(item["id"], **again)
+            # An edit makes no sound: the card shows the new words, and only what has to ring needs more than that.
+            redrawn = (reopened or held or rung) and await redraw(bot, config, item)
+            shown = redrawn if held else await _follow_up(bot, config, db, item, text) or (redrawn and not rings_now)
+            if not shown:                     # whatever it is about, nobody else will say it: the card comes anew
+                await db.update_inbox(item["id"], **again)
+            elif redrawn and not rings_now and not item["shown_at"]:       # an edit that failed had asked for a card
+                await db.update_inbox(item["id"], shown_at=utc_stamp(now))
         elif rung and not quiet:
             await deliver(bot, config, db, item["id"])
         return item["id"]
@@ -426,8 +428,9 @@ async def _sort(bot: Bot, config: Config, db: Database, item: dict, *, filed: di
                           resolved_at=utc_stamp(utcnow()) if status != WAITING else None)
 
 
-async def redraw(bot: Bot, config: Config, item: dict) -> None:
-    """The item's card as it stands now: with buttons while it waits, how it ended otherwise."""
+async def redraw(bot: Bot, config: Config, item: dict) -> bool:
+    """The item's card as it stands now: with buttons while it waits, how it ended otherwise.
+    False — the card in the chat still shows what it did."""
     text, markup = card(item, config.admin_chat_id, bool(config.anthropic_api_key))
     try:
         await bot.edit_message_text(text, chat_id=config.admin_chat_id, message_id=item["card_id"],
@@ -435,6 +438,8 @@ async def redraw(bot: Bot, config: Config, item: dict) -> None:
                                     link_preview_options=monitors.NO_PREVIEW)
     except Exception as e:   # too old to edit, or deleted: the status is kept anyway
         logger.info("Inbox card not redrawn: %s", type(e).__name__)
+        return "not modified" in str(e).lower()
+    return True
 
 
 async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: str) -> bool:
@@ -449,7 +454,6 @@ async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: s
     except Exception:
         logger.exception("Inbox follow-up not delivered")
         return False
-    await noise.sent(db, sent, noise.INBOX)
     await db.link_inbox_message(sent.message_id, item["id"])
     return True
 
@@ -475,13 +479,12 @@ async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: 
     sent = await bot.send_message(config.admin_chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
                                   link_preview_options=monitors.NO_PREVIEW,
                                   disable_notification=force or not rings(item))
-    if not force:
-        await noise.sent(db, sent, noise.INBOX)
     await db.link_inbox_message(sent.message_id, item_id)
     await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
     now_item = await db.inbox_item(item_id)
-    if now_item["updated_at"] != item["updated_at"]:    # the visitor wrote while it was sending
-        await redraw(bot, config, now_item)
+    if now_item["updated_at"] != item["updated_at"] and not await redraw(bot, config, now_item):
+        # The visitor wrote while it was sending, and the card does not show it: once more, with the new words.
+        await db.update_inbox(item_id, urgent=1, shown_at=None, reminded_at=None)
     return True
 
 
@@ -494,9 +497,11 @@ async def flush(bot: Bot, config: Config, db: Database) -> int:
         if item["urgent"] and not item["shown_at"]:
             try:
                 sent += await deliver(bot, config, db, item["id"])
-            except Exception:
+            except Exception as e:
                 logger.exception("Held inbox card not delivered — next minute")
-                break
+                if not isinstance(e, TelegramError) or answer_of(e).got is Got.REFUSED:
+                    raise            # start.watch_jobs tells the owner after three in a row
+                break                # Telegram is away or the chat is closed: nothing here is broken
     return sent
 
 

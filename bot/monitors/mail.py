@@ -545,9 +545,9 @@ async def completed_outage(db: Database, key: str, since_key: str, last_key: str
 
 async def send_transition(bot: Bot, config: Config, db: Database, key: str, text: str,
                           priority: Priority, *, recovery: bool = False, actions: tuple = ()) -> None:
-    """Persist the delivery separately from the poll counter. A refused send
-    leaves the transition due on the next poll, even across a restart. A
-    deferred notice already has a durable queue entry, so it counts once."""
+    """Persist the delivery separately from the poll counter: with nobody to
+    write to, the transition stays due on the next poll, even across a restart.
+    What waits (for Telegram, for the morning) is on the disk and counts as told."""
     state = await db.get_setting(key)
     if recovery:
         if not state:
@@ -563,13 +563,8 @@ async def send_transition(bot: Bot, config: Config, db: Database, key: str, text
         await db.set_setting(_outage_key(key), "")
         if not state:
             await db.set_setting(key, "pending")
-    try:
-        accepted = await notifier.send(bot, config, db, text, priority, actions=actions, monitor="mail")
-    except Exception:
-        # Do not keep a recovery delivery failure from processing new mail.
-        logger.warning("Mail status delivery failed, retrying on next poll (%s)", key)
-        return
-    if accepted:
+    if await notifier.send(bot, config, db, text, priority, actions=actions, monitor="mail",
+                           opens=None if recovery else key, closes=key if recovery else None):
         await db.set_setting(key, "" if recovery else "1")
         if recovery:
             await db.set_setting(_outage_key(key), "")
@@ -668,12 +663,8 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         # hours and a mute, with «✅ Это я»; a weak one or an unrecognised mail waits for the digest.
         loud = verdict is not None and verdict.level != hijack.WARNING
         priority = Priority.CRITICAL if loud else Priority.NORMAL
-        try:
-            if not await notifier.send(bot, config, db, text, priority, no_preview=True,
-                                       actions=(SECURITY,), monitor="mail", mine=mine if loud else None):
-                continue
-        except Exception:
-            logger.exception("Mail alert send failed — will retry on the next poll")
+        if not await notifier.send(bot, config, db, text, priority, no_preview=True,
+                                   actions=(SECURITY,), monitor="mail", mine=mine if loud else None):
             continue
         sent += 1
         handled.add(mail.id)
@@ -687,7 +678,7 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
 
 
 async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession, *,
-                security: bool = True) -> int:
+                security: bool = True, broken: list[Exception] | None = None) -> int:
     """Fetch the mail-worker's new mail, alert on each, acknowledge what was
     handled; returns alerts sent.
 
@@ -696,7 +687,10 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
     way and is nobody's to switch off here (until 1.38.2 the switch stopped it
     too, without a word). The security mail is then neither alerted nor
     acknowledged — it waits in the worker, as it did — and the worker's
-    silence is not this monitor's alert."""
+    silence is not this monitor's alert.
+
+    broken: what a person's mail could not be taken for is added to it; the
+    other mail goes on."""
     events, error = await _fetch(session, config)
     if security:
         await _track_reachability(bot, config, db, None if events is not None else error or "?")
@@ -709,8 +703,10 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         try:
             if await inbox.from_mail(bot, config, db, raw):
                 taken.append(str(raw["id"]))
-        except Exception:
+        except Exception as e:
             logger.exception("Inbox mail not taken — next poll")
+            if broken is not None:
+                broken.append(e)
     if taken:
         await _ack(session, config, taken)
     events = [e for e in events if not (isinstance(e, dict) and e.get("kind") == "inbox")]

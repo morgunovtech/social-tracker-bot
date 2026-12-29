@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from botkit import i18n
+from botkit.delivery import Brief
 
 from bot.i18n import language, t
 from bot.reporter import stamp
@@ -242,19 +243,6 @@ def tech(*parts: object) -> str:
     """The technical line, last and short: «Тех.: HTTP 500 · 6 опросов подряд»."""
     bits = [str(p) for p in parts if p not in (None, "")]
     return t("Тех.: {details}").format(details=" · ".join(bits)) if bits else ""
-
-
-class Brief(str):
-    """An alert that has a short form: the str itself is the whole alert,
-    .short is what a 🟠 shows (BOT_PRINCIPLES §3) — the headline and what to
-    do; bot/notifier.py keeps the whole behind «ℹ️ Подробнее»."""
-
-    short: str
-
-    def __new__(cls, full: str, short: str) -> Brief:
-        obj = super().__new__(cls, full)
-        obj.short = short
-        return obj
 
 
 # The level icons of a finding line (bot/monitors/__init__.py, LEVEL_ICONS): a

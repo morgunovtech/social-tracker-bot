@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 
 import pytest
-from conftest import whole
+from conftest import refuse_everything, whole
 
 from bot import humanize, monitors, notifier, security_log
 from bot.monitors import profile
@@ -207,20 +207,17 @@ async def test_hijack_signs_ring_through_a_mute_while_changes_wait(bot, config, 
     assert "Завершить все другие сеансы" in bot.messages[1]
 
 
-async def test_failed_send_keeps_the_old_baseline_and_retries(bot, config, db, watch):
-    watch += [CHANNEL, {**CHANNEL, "title": "Hacked"}, {**CHANNEL, "title": "Hacked"}]
+async def test_a_change_telegram_did_not_take_waits_and_one_nobody_can_be_told_of_keeps_the_baseline(bot, config, db, watch):
+    watch += [CHANNEL, {**CHANNEL, "title": "Hacked"}, {**CHANNEL, "title": "Hacked"}, {**CHANNEL, "title": "Hacked"}]
     await profile.check(bot, config, db, None)
-    send = bot.send_message
-
-    async def broken(*args, **kwargs):
-        raise RuntimeError("Telegram is down")
-
-    bot.send_message = broken
-    assert await profile.check(bot, config, db, None) == 0
+    assert await profile.check(bot, dataclasses.replace(config, admin_chat_id=None), db, None) == 0
     assert await db.recent_events() == []
+    send, bot.send_message = bot.send_message, refuse_everything
+    assert await profile.check(bot, config, db, None) == 1  # the same change, taken now
     bot.send_message = send
-    assert await profile.check(bot, config, db, None) == 1  # the same change, alerted now
-    assert "«Hacked»" in bot.messages[0]
+    assert await profile.check(bot, config, db, None) == 0 and bot.messages == []
+    await notifier.flush_outbox(bot, config, db)
+    assert len(bot.messages) == 1 and "«Hacked»" in bot.messages[0]
 
 
 async def test_field_missing_from_a_fetch_keeps_its_baseline(bot, config, db, watch):

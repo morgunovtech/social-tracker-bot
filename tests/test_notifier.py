@@ -1,14 +1,20 @@
 """The one door for notifications: what rings, what waits, and the digest
 after the silence (bot/notifier.py)."""
 
+import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from botkit.delivery import DIGEST_BUTTONS, Letter, State
+from botkit.testing import check_store
+from conftest import opened, refuse_everything, waiting
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.error import BadRequest, Forbidden, TimedOut
 
-from bot import notifier
-from bot.db import HELD_KEEP_DAYS, Database
+from bot import letters, notifier
+from bot.db import HELD_KEEP_DAYS, Database, utcnow
+from bot.letters import Letters
 from bot.notifier import Priority, flush_queue, parse_duration, parse_quiet_hours, send
 
 NIGHT = datetime(2026, 11, 23, 2, 30, tzinfo=UTC)   # 02:30 UTC — inside 23-8
@@ -19,7 +25,8 @@ DAY = datetime(2026, 11, 23, 12, 0, tzinfo=UTC)
 def clock(monkeypatch):
     """Freeze the notifier's clock."""
     state = {"now": DAY}
-    monkeypatch.setattr(notifier, "utcnow", lambda: state["now"])
+    for module in (notifier, letters):
+        monkeypatch.setattr(module, "utcnow", lambda: state["now"])
     return state
 
 
@@ -199,11 +206,11 @@ async def test_info_n_sends_the_item_whole_with_its_own_buttons(bot, config, db,
     await flush_queue(bot, config, db)
     row_id = int(_details(bot.markups[0])["ℹ️ 1"].split(":")[1])
     clock["now"] = DAY + timedelta(hours=3)
-    text, markup, _ = await notifier.held_item(db, config, row_id)
+    text, markup = await opened(bot, config, db, row_id)
     assert text == f"🕒 12:00\n{full}"                                     # when it happened, not when opened
     assert [b.callback_data for row in markup.inline_keyboard for b in row] == [
         "open:dyn", "mute:8h", "mod:followers:off", "open:home"]
-    assert await notifier.held_item(db, config, row_id) is not None        # a second tap works the same
+    assert (await opened(bot, config, db, row_id))[0] == text              # a second tap works the same
 
 
 async def test_the_full_texts_are_kept_for_a_week(bot, config, db, clock):
@@ -212,8 +219,8 @@ async def test_the_full_texts_are_kept_for_a_week(bot, config, db, clock):
     await notifier.set_mute(db, None)
     await flush_queue(bot, config, db)
     row_id = int(_details(bot.markups[0])["ℹ️ 1"].split(":")[1])
-    assert await db.held(row_id, DAY + timedelta(days=HELD_KEEP_DAYS, minutes=-1)) is not None
-    assert await db.held(row_id, DAY + timedelta(days=HELD_KEEP_DAYS, minutes=1)) is None
+    assert await Letters(db).shelved(row_id, DAY + timedelta(days=HELD_KEEP_DAYS, minutes=-1)) is not None
+    assert await Letters(db).shelved(row_id, DAY + timedelta(days=HELD_KEEP_DAYS, minutes=1)) is None
     assert (await db.prune(DAY + timedelta(days=HELD_KEEP_DAYS, minutes=1)))["pending_notifications"] == 1
     assert await _all_rows(db) == []
 
@@ -223,56 +230,54 @@ async def test_nothing_held_is_lost_across_a_restart(bot, config, db, clock):
     await send(bot, config, db, _alert("🟠 one"))
     await send(bot, config, db, _alert("🟠 two"))
     await notifier.set_mute(db, None)
-    send_message = bot.send_message
-
-    async def broken(*args, **kwargs):
-        raise RuntimeError("Telegram is down")
-
-    bot.send_message = broken
+    send_message, bot.send_message = bot.send_message, refuse_everything
     assert await flush_queue(bot, config, db) == 0                        # the digest did not go out
     bot.send_message = send_message
 
     # The process restarts: a new connection to the same file, a fresh notifier state.
     restarted = Database(db._db_path)
     await restarted.init()
-    notifier._flushing = False
     assert len(await restarted.peek_notifications()) == 2
     assert await flush_queue(bot, config, restarted) == 2
     row_id = int(_details(bot.markups[0])["ℹ️ 2"].split(":")[1])
 
     again = Database(db._db_path)
     await again.init()
-    text, _, _ = await notifier.held_item(again, config, row_id)
+    text, _ = await opened(bot, config, again, row_id)
     assert text.endswith(_alert("🟠 two"))
 
 
-async def test_a_card_comes_whole_after_the_digest(bot, config, db, clock):
+async def test_only_the_card_of_a_comment_comes_whole_after_the_digest(bot, config, db, clock):
     await notifier.set_mute(db, timedelta(hours=1))
     markup = InlineKeyboardMarkup([[InlineKeyboardButton("📄 Лог сборки", url="https://example.com/log")]])
     await send(bot, config, db, "🟠 first")
     await send(bot, config, db, "🟠 Новая версия бота не запустилась", reply_markup=markup)
+    await send(bot, config, db, "🔴 Комментарии: мошенничество", reply_markup=markup, monitor=notifier.CARDS)
     await send(bot, config, db, "📊 " + "x" * 4200, Priority.DIGEST)
     await send(bot, config, db, "🟠 last")
     await notifier.set_mute(db, None)
-    assert await flush_queue(bot, config, db) == 4
-    assert len(bot.messages) == 2
+    assert await flush_queue(bot, config, db) == 5
     digest, card = bot.messages
-    assert "1. 12:00 · 🟠 first\n2. 12:00 · 🟠 last\n3. 12:00 · 📊 " in digest and len(digest) < 1000
-    assert list(_details(bot.markups[0])) == ["ℹ️ 3"]                     # the long one: a clipped line and a button
-    assert card == "🕒 12:00\n🟠 Новая версия бота не запустилась"
+    assert "1. 12:00 · 🟠 first\n2. 12:00 · 🟠 Новая версия бота не запустилась\n3. 12:00 · 🟠 last\n4. 12:00 · 📊 " in digest
+    details = _details(bot.markups[0])
+    assert len(digest) < 1000 and list(details) == ["ℹ️ 2", "ℹ️ 4"]       # its own button, a clipped line
+    assert card == "🕒 12:00\n🔴 Комментарии: мошенничество"
     assert bot.markups[1].inline_keyboard[0][0].url == "https://example.com/log"
-    text, _, _ = await notifier.held_item(db, config, int(_details(bot.markups[0])["ℹ️ 3"].split(":")[1]))
-    assert len(text) <= 4096 and text.startswith("📊 xxx")
+    text, markup = await opened(bot, config, db, int(details["ℹ️ 2"].split(":")[1]))
+    assert text == "🕒 12:00\n🟠 Новая версия бота не запустилась"
+    assert markup.inline_keyboard[0][0].url == "https://example.com/log"
+    text, _ = await opened(bot, config, db, int(details["ℹ️ 4"].split(":")[1]))
+    assert len(text) <= 4096 and "📊 xxx" in text
 
 
 async def test_a_long_backlog_continues_with_the_numbers(bot, config, db, clock):
     await notifier.set_mute(db, timedelta(hours=1))
-    for i in range(notifier.DIGEST_BUTTONS + 2):
+    for i in range(DIGEST_BUTTONS + 2):
         await send(bot, config, db, _alert(f"🟠 item {i + 1}"))
     await notifier.set_mute(db, None)
-    assert await flush_queue(bot, config, db) == notifier.DIGEST_BUTTONS + 2
+    assert await flush_queue(bot, config, db) == DIGEST_BUTTONS + 2
     first, second = bot.messages
-    assert list(_details(bot.markups[0])) == [f"ℹ️ {n}" for n in range(1, notifier.DIGEST_BUTTONS + 1)]
+    assert list(_details(bot.markups[0])) == [f"ℹ️ {n}" for n in range(1, DIGEST_BUTTONS + 1)]
     assert [len(row) for row in bot.markups[0].inline_keyboard[:2]] == [4, 4]
     assert second.startswith("🌙 (продолжение)\n\n9. 12:00 · 🟠 item 9\n10. 12:00 · 🟠 item 10")
     assert list(_details(bot.markups[1])) == ["ℹ️ 9", "ℹ️ 10"]
@@ -282,24 +287,73 @@ async def test_a_failed_digest_keeps_the_rows(bot, config, db, clock):
     await notifier.set_mute(db, timedelta(hours=1))
     await send(bot, config, db, "🟠 one")
     await notifier.set_mute(db, None)
-
-    async def broken(*args, **kwargs):
-        raise RuntimeError("Telegram is down")
-
-    bot.send_message = broken
+    bot.send_message = refuse_everything
     assert await flush_queue(bot, config, db) == 0
     assert [r["text"] for r in await db.peek_notifications()] == ["🟠 one"]
 
 
-async def test_queue_keeps_the_newest_rows(db, monkeypatch):
-    monkeypatch.setattr("bot.db.PENDING_MAX", 3)
-    await db.queue_notification("shown")
-    (shown,) = await db.peek_notifications()
-    await db.mark_shown([shown["id"]])
-    for i in range(5):
-        await db.queue_notification(f"m{i}")
-    assert [r["text"] for r in await db.peek_notifications()] == ["m2", "m3", "m4"]
-    assert await db.held(shown["id"]) is not None              # a full text behind «ℹ️ N» is not in the count
+async def test_the_database_keeps_letters_as_the_delivery_expects(db):
+    await check_store(Letters(db), Letter("🟠 a", html=False, extra={"actions": ["dyn"], "monitor": "followers"}))
+
+
+# --- when Telegram is away --------------------------------------------------------
+
+async def test_what_telegram_did_not_take_comes_later_and_says_so(bot, config, db, clock):
+    take, bot.send_message = bot.send_message, refuse_everything
+    assert (await send(bot, config, db, "🟠 one", actions=("dyn",))).state is State.KEPT
+    assert (await send(bot, config, db, "🔴 two", Priority.CRITICAL)).state is State.KEPT
+    await notifier.flush_outbox(bot, config, db)
+    assert await waiting(db) == ["🟠 one", "🔴 two"]
+    restarted = Database(db._db_path)
+    await restarted.init()
+    bot.send_message, clock["now"] = take, DAY + timedelta(minutes=7)
+    await notifier.flush_outbox(bot, config, restarted)
+    assert bot.messages == [f"⏳ Задержалось с 12:00, отправляю сейчас:\n\n{text}" for text in ("🟠 one", "🔴 two")]
+    assert bot.silent == [True, False] and "open:dyn" in str(bot.markups[0]) and await waiting(restarted) == []
+
+
+async def test_buttons_telegram_refuses_do_not_cost_the_message(bot, config, db):
+    take = bot.send_message
+
+    async def refuse_buttons(**kwargs):
+        if kwargs["reply_markup"]:
+            raise BadRequest("Button_url_invalid")
+        return await take(**kwargs)
+    bot.send_message = refuse_buttons
+    assert (await send(bot, config, db, "🟠 one")).state is State.SENT
+    assert bot.messages[0].startswith("🟠 one\n(кнопки")
+
+
+async def test_the_end_of_a_quiet_trouble_is_written_into_its_message(bot, config, db):
+    first = await send(bot, config, db, "🟠 down", opens="x", actions=("dyn",))
+    assert (await send(bot, config, db, "✅ up", closes="x")).state is State.WRITTEN
+    [(message_id, text, _)] = bot.edits
+    assert message_id == first.message_id and text == "✅ up\n\nБыло:\n🟠 down" and len(bot.messages) == 1
+    await send(bot, config, db, "🔴 down", Priority.CRITICAL, opens="x")
+    await send(bot, config, db, "✅ up", Priority.CRITICAL, closes="x")       # a 🔴 rang: so does its end
+    assert bot.messages[-2:] == ["🔴 down", "✅ up"] and len(bot.edits) == 1
+
+
+async def test_an_answer_that_did_not_come_back_is_sent_again_with_a_note(bot, config, db):
+    take = bot.send_message
+
+    async def lost(**kwargs):
+        raise TimedOut()
+    bot.send_message = lost
+    assert await send(bot, config, db, "🟠 one")
+    bot.send_message = take
+    await notifier.flush_outbox(bot, config, db)
+    assert len(bot.messages) == 1 and bot.messages[0].startswith("⚠️ Если это сообщение уже было — это повтор")
+
+
+async def test_the_log_names_no_one(bot, config, db, caplog):
+    caplog.set_level("INFO")
+    await notifier.set_mute(db, timedelta(hours=1))
+    await send(bot, config, db, "🟠 mail of ann@example.test", monitor="mail")
+    await notifier.set_mute(db, None)
+    bot.send_message = refuse_everything
+    await send(bot, config, db, "🟠 mail of ann@example.test", monitor="mail")
+    assert "ann@" not in caplog.text and caplog.text.count("mail") == 2
 
 
 async def test_an_older_db_gets_the_column_and_keeps_its_queue(tmp_path):
@@ -317,24 +371,24 @@ async def test_an_older_db_gets_the_column_and_keeps_its_queue(tmp_path):
 
 
 async def test_backup_leaves_the_queue_behind(db, tmp_path):
-    await db.queue_notification("shown in a digest")
-    await db.mark_shown([(await db.peek_notifications())[0]["id"]])
-    await db.queue_notification("held")
+    letters = Letters(db)
+    await letters.quiet_add(Letter("shown in a digest"))
+    await letters.quiet_done([], {1})
+    await letters.quiet_add(Letter("held"))
+    await letters.outbox_add(Letter("not taken"))
+    await db.set_setting("alert_msg:mail", "{}")
     copy = tmp_path / "copy.db"
     await db.snapshot_without_secrets(str(copy))
     import sqlite3
     with closing(sqlite3.connect(copy)) as conn, conn:
-        assert conn.execute("SELECT COUNT(*) FROM pending_notifications").fetchone()[0] == 0
+        for rows in ("pending_notifications", "outbox", "settings WHERE key LIKE 'alert_msg:%'"):
+            assert conn.execute(f"SELECT COUNT(*) FROM {rows}").fetchone()[0] == 0
 
 
 async def test_files_are_silent_and_never_wait(bot, config, db, clock):
     await notifier.set_mute(db, timedelta(hours=1))
-    await notifier.send_photo(bot, config, db, b"png", "chart")
     await notifier.send_document(bot, config, db, b"db", "f.db", "backup")
-    assert bot.photos[0]["silent"] and bot.documents[0]["silent"]
-
-
-
+    assert bot.documents[0]["silent"]
 
 async def test_two_flushes_at_once_deliver_the_queue_once(bot, config, db, clock):
     import asyncio
@@ -345,3 +399,36 @@ async def test_two_flushes_at_once_deliver_the_queue_once(bot, config, db, clock
     # The minute job and /unmute at the same moment: one of them has the queue, the other steps aside.
     results = await asyncio.gather(flush_queue(bot, config, db), flush_queue(bot, config, db))
     assert sorted(results) == [0, 1] and len(bot.messages) == 1       # one digest, not two
+
+
+async def test_a_database_that_does_not_answer_holds_no_message_back(bot, config, db, monkeypatch):
+    async def broken(*args):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(db, "get_setting", broken)
+    assert await notifier.send(bot, config, db, "🟠 a", Priority.NORMAL, monitor="followers")
+    assert bot.messages == ["🟠 a"] and bot.silent == [True]
+    assert (await notifier._courier(bot, config, db).desk.stamp(utcnow())).endswith("UTC")
+
+
+async def test_what_a_closed_chat_did_not_take_comes_when_it_opens(bot, config, db, monkeypatch):
+    """The owner blocked the bot for a day: an alert told once is not lost, and a full outbox says how many were."""
+    monkeypatch.setattr("bot.letters.OUTBOX_MAX", 2)
+    send = bot.send_message
+
+    async def blocked(*args, **kwargs):
+        raise Forbidden("bot was blocked by the user")
+    monkeypatch.setattr(bot, "send_message", blocked)
+    for text in ("🟠 a", "🟠 b", "🔴 c"):
+        assert await notifier.send(bot, config, db, text, notifier.priority_for(text))
+    await notifier.flush_outbox(bot, config, db)
+    assert bot.messages == []
+    monkeypatch.setattr(bot, "send_message", send)
+    monkeypatch.setattr(notifier._courier(bot, config, db), "_sleep", _no_wait)
+    await notifier.flush_outbox(bot, config, db)
+    assert len(bot.messages) == 3 and "🔴 c" in bot.messages[1] and "1" in bot.messages[2]
+    await notifier.flush_outbox(bot, config, db)
+    assert len(bot.messages) == 3
+
+
+async def _no_wait(seconds):
+    return None

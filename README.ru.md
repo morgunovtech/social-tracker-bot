@@ -102,6 +102,10 @@
 | [mail-worker/README.ru.md](mail-worker/README.ru.md) | Почтовый воркер на Cloudflare — путь для продвинутых |
 | [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) | Безопасность, как помочь, что менялось (по-английски) |
 
+### Откат версии
+
+Перед обновлением базы бот сохраняет её копию, и на базе от более новой версии старая не запустится. Шаги — в [docs/FEATURES.md](docs/FEATURES.md#откат-версии).
+
 ## Что создаётся вне репозитория
 
 - Telegram-бот (@BotFather) и, если нужен YouTube, API-ключ в проекте Google Cloud. About и описание экземпляра автора, @mrgsoctrackbot, — в [docs/bot-profile.json](docs/bot-profile.json) (по умолчанию английские, для русского Telegram — русские); у Telegram своя копия.

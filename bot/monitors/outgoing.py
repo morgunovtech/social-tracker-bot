@@ -175,23 +175,18 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
         if receipt:
             delivered["receipt"] = receipt
         if current.get("alerted") and on and bot is not None:
-            try:
-                note = site_note(delivered, now) if target == SITE else ""
-                if note:
-                    message = f"{monitors.UNCHECKED} {where} · {note}"
-                elif current.get("legacy_alert"):
-                    message = t("{where} подтвердил новую доставку. Статус прежнего адреса неизвестен.").format(where=where)
-                else:
-                    since = _when(current.get("fail_since"))
-                    how_long = humanize.lasted(since, _when(current.get("fail_last")), now,
-                                               await notifier.owner_tz(db, config))
-                    message = humanize.recovery(t(spec.back).format(where=where), how_long, spec.verb)
-                await notifier.send(
-                    bot, config, db, message,
-                    Priority.NORMAL, actions=(spec.screen,), kind=MONITOR_ID,
-                )
-            except Exception:
-                logger.exception("Outgoing recovery notice failed")
+            note = site_note(delivered, now) if target == SITE else ""
+            if note:
+                message = f"{monitors.UNCHECKED} {where} · {note}"
+            elif current.get("legacy_alert"):
+                message = t("{where} подтвердил новую доставку. Статус прежнего адреса неизвестен.").format(where=where)
+            else:
+                since = _when(current.get("fail_since"))
+                how_long = humanize.lasted(since, _when(current.get("fail_last")), now,
+                                           await notifier.owner_tz(db, config))
+                message = humanize.recovery(t(spec.back).format(where=where), how_long, spec.verb)
+            await notifier.send(bot, config, db, message, Priority.NORMAL, actions=(spec.screen,), kind=MONITOR_ID,
+                                closes=f"outgoing:{target}")
         await db.set_setting(_key(target), json.dumps(delivered))
         return
     since = _when(current.get("fail_since")) or now
@@ -207,13 +202,10 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
             if last_ok else t("удачных ещё не было"),
             error,
         ]
-        try:
-            current["alerted"] = await notifier.send(
-                bot, config, db, humanize.alert(head, spec.explanation, *details), Priority.NORMAL,
-                actions=(spec.screen,), monitor=MONITOR_ID,
-            )
-        except Exception:
-            logger.exception("Outgoing alert send failed — will try with the next delivery")
+        current["alerted"] = bool(await notifier.send(
+            bot, config, db, humanize.alert(head, spec.explanation, *details), Priority.NORMAL,
+            actions=(spec.screen,), monitor=MONITOR_ID, opens=f"outgoing:{target}",
+        ))
     await db.set_setting(_key(target), json.dumps(current))
 
 
