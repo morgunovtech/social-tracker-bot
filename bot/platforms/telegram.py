@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import logging
 
-from telegram import Bot, User
-from telegram.constants import ChatMemberStatus
-from telegram.error import BadRequest, Forbidden, TelegramError
+from aiogram import Bot
+from aiogram.enums import ChatMemberStatus
+from aiogram.exceptions import AiogramError, TelegramBadRequest, TelegramForbiddenError
+from aiogram.types import User
 
 from bot.platforms.base import ADMINS, IMAGE, STATE, TEXT, Context, Platform, Snapshot
 
@@ -32,7 +33,7 @@ async def channel_info(bot: Bot, channel_id: str) -> tuple[str, bool]:
         title = ""
     try:
         me = await bot.get_chat_member(chat_id=channel_id, user_id=bot.id)
-        admin = me.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER)
+        admin = me.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
     except Exception:
         logger.info("The bot's status in Telegram channel %s is unknown", channel_id, exc_info=True)
         admin = False
@@ -66,17 +67,17 @@ async def fetch_channel(bot: Bot, channel_id: str) -> dict[str, str] | None:
     }
     try:
         members = await bot.get_chat_administrators(chat_id=channel_id)
-    except (BadRequest, Forbidden) as e:
+    except (TelegramBadRequest, TelegramForbiddenError) as e:
         # Logged at info: a standing configuration, checked every 30 minutes.
         logger.info("Telegram admin list of %s is not readable (is the bot a channel admin?): %s", channel_id, e)
         fields["admin_access"] = "нет"
         return fields
-    except TelegramError:
+    except AiogramError:
         # A network hiccup: the list is unknown this time, not changed.
         logger.warning("Telegram admin list fetch failed", exc_info=True)
         return fields
     admins = sorted(
-        ({"id": m.user.id, "name": _user_name(m.user), "status": str(m.status)} for m in members),
+        ({"id": m.user.id, "name": _user_name(m.user), "status": ChatMemberStatus(m.status).value} for m in members),
         key=lambda a: a["id"],
     )
     fields["admin_access"] = "есть"

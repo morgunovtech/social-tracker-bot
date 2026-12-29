@@ -21,10 +21,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import ADMIN_ID, buttons, press
-from telegram.ext import ApplicationHandlerStop
 
 from bot import attention, classifier, drafts, handlers, monitors, notifier, status, ui
 from bot import callbacks as cb
+from bot.app import Stop
 from bot.db import utc_stamp, utcnow
 from bot.monitors import comments, replies
 from bot.platforms import github
@@ -157,10 +157,9 @@ async def test_a_reaction_update_is_routed_and_stopped(group_bot, config, db, ma
     context = make_context()
     context.bot_data["comments_watch"] = watch = comments.Watch()
     await replies.on_group_message(group_bot, config, db, watch, message("вопрос", message_id=50))
-    update = SimpleNamespace(effective_chat=SimpleNamespace(type="supergroup"), message=None,
-                             message_reaction=reaction(50), effective_user=None, callback_query=None)
-    context.bot = group_bot
-    with pytest.raises(ApplicationHandlerStop):
+    update = SimpleNamespace(message=None, message_reaction=reaction(50), callback_query=None)
+    context.app.bot = group_bot
+    with pytest.raises(Stop):
         await handlers.on_group_update(update, context)
     assert await db.awaiting() == []
 

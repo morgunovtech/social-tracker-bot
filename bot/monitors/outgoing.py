@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-from telegram import Bot
+from aiogram import Bot
 
 from bot import callbacks, humanize, monitors, notifier
 from bot.config import Config

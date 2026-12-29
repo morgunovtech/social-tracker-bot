@@ -37,14 +37,24 @@ import logging
 from collections import Counter, OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from weakref import WeakValueDictionary
 
+import aiohttp
 import anthropic
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from telegram.error import BadRequest, Forbidden, NetworkError, TelegramError
+from aiogram import Bot
+from aiogram.exceptions import (
+    AiogramError,
+    ClientDecodeError,
+    TelegramBadRequest,
+    TelegramForbiddenError,
+    TelegramNetworkError,
+    TelegramServerError,
+)
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import callbacks, classifier, drafts, humanize, monitors, notifier, promo
+from bot.app import is_written
 from bot.classifier import REFUSED, UNSURE, Sample, Verdict
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow, version_stamp
@@ -181,11 +191,16 @@ class Comment:
     answers_to: str = ""                # the text of the post or message it replies to, mentions masked
 
 
+def _edited_at(message: Message) -> datetime | None:
+    """aiogram gives the time of an edit as Telegram's number of seconds."""
+    return datetime.fromtimestamp(message.edit_date, UTC) if message.edit_date is not None else None
+
+
 def arrived(watch: Watch, message: Message) -> datetime | None:
     """Note this version of the message, before anything is awaited, and give it a time of its own: a second
     text of the same second is a millisecond later. The last text again (Telegram re-delivered it) keeps its
     time; an older text again is a new version: the author put it back. None — a message not edited, or Telegram did not say when."""
-    at = getattr(message, "edit_date", None)
+    at = _edited_at(message)
     if at is None:
         return None
     media = message.photo[-1] if message.photo else next(
@@ -255,7 +270,7 @@ async def _group_id(bot: Bot, config: Config, watch: Watch) -> int | None:
             watch.group_title = group.title or ""
             watch.group_username = group.username or ""
             watch.channel_id = getattr(group, "linked_chat_id", None)
-    except TelegramError:
+    except AiogramError:
         logger.warning("Discussion group lookup failed", exc_info=True)
         return watch.group_id
     if found != watch.group_id:
@@ -273,7 +288,7 @@ async def admin_ids(bot: Bot, watch: Watch) -> set[int]:
     group = watch.group_id
     try:
         members = await bot.get_chat_administrators(chat_id=group)
-    except TelegramError:
+    except AiogramError:
         logger.warning("Group admin list fetch failed", exc_info=True)
         return watch.admins
     found = {m.user.id for m in members}
@@ -289,7 +304,7 @@ async def _is_admin(bot: Bot, chat_id: int, user_id: int) -> bool | None:
     deletion may not rest on a list that is half an hour old. None — Telegram did not say."""
     try:
         members = await bot.get_chat_administrators(chat_id=chat_id)
-    except TelegramError:
+    except AiogramError:
         logger.warning("Group admin list fetch failed", exc_info=True)
         return None
     return user_id in {m.user.id for m in members}
@@ -363,7 +378,7 @@ def extract(message: Message, channel_id: int | None = None) -> Comment | None:
         media=media,
         forwarded=message.forward_origin is not None,
         image_file_id=file_id,
-        edited_at=getattr(message, "edit_date", None),
+        edited_at=_edited_at(message),
         sender_chat_id=sender_chat_id,
         sticker_set=sticker_set,
         answers_to=_answers_to(message),
@@ -375,8 +390,8 @@ async def fetch_image(bot: Bot, file_id: str) -> bytes | None:
         file = await bot.get_file(file_id)
         if file.file_size and file.file_size > classifier.IMAGE_MAX_BYTES:
             return None
-        return bytes(await file.download_as_bytearray())
-    except TelegramError:
+        return (await bot.download_file(file.file_path)).read()
+    except (AiogramError, aiohttp.ClientError, TimeoutError):      # the file itself comes past aiogram's own errors
         logger.warning("Comment attachment download failed", exc_info=True)
         return None
 
@@ -404,28 +419,28 @@ def _buttons(review: dict) -> InlineKeyboardMarkup | None:
     if review["label"] == "false_positive":
         return None
     if review["action"] == "":
-        return InlineKeyboardMarkup([
+        return InlineKeyboardMarkup(inline_keyboard=[
             [
-                InlineKeyboardButton(t("🗑 Удалить"), callback_data=f"{CALLBACK}:del:{rid}"),
-                InlineKeyboardButton(t("🔨 Удалить и забанить"), callback_data=f"{CALLBACK}:ban:{rid}"),
+                InlineKeyboardButton(text=t("🗑 Удалить"), callback_data=f"{CALLBACK}:del:{rid}"),
+                InlineKeyboardButton(text=t("🔨 Удалить и забанить"), callback_data=f"{CALLBACK}:ban:{rid}"),
             ],
-            [InlineKeyboardButton(t("✅ Всё в порядке"), callback_data=f"{CALLBACK}:ok:{rid}")],
+            [InlineKeyboardButton(text=t("✅ Всё в порядке"), callback_data=f"{CALLBACK}:ok:{rid}")],
         ])
     banned = review["action"] in ("banned", "banned_only")
     rows = []
     if review["action"] == "banned_only":
-        rows.append([InlineKeyboardButton(t("🗑 Удалить"), callback_data=f"{CALLBACK}:del:{rid}")])
+        rows.append([InlineKeyboardButton(text=t("🗑 Удалить"), callback_data=f"{CALLBACK}:del:{rid}")])
     elif not banned:   # deleted or unbanned: the author can still be banned
-        rows.append([InlineKeyboardButton(t("🔨 Забанить автора"), callback_data=f"{CALLBACK}:ban:{rid}")])
+        rows.append([InlineKeyboardButton(text=t("🔨 Забанить автора"), callback_data=f"{CALLBACK}:ban:{rid}")])
     if review.get("auto") and not review["label"]:   # done by the bot itself: was the model right?
         rows.append([
-            InlineKeyboardButton(t("✅ Верно"), callback_data=f"{CALLBACK}:yes:{rid}"),
-            InlineKeyboardButton(t("↩️ Ошибка, разбанить"), callback_data=f"{CALLBACK}:unban:{rid}") if banned
-            else InlineKeyboardButton(t("❌ Ошибка"), callback_data=f"{CALLBACK}:ok:{rid}"),
+            InlineKeyboardButton(text=t("✅ Верно"), callback_data=f"{CALLBACK}:yes:{rid}"),
+            InlineKeyboardButton(text=t("↩️ Ошибка, разбанить"), callback_data=f"{CALLBACK}:unban:{rid}") if banned
+            else InlineKeyboardButton(text=t("❌ Ошибка"), callback_data=f"{CALLBACK}:ok:{rid}"),
         ])
     elif banned:
-        rows.append([InlineKeyboardButton(t("↩️ Разбанить"), callback_data=f"{CALLBACK}:unban:{rid}")])
-    return InlineKeyboardMarkup(rows)
+        rows.append([InlineKeyboardButton(text=t("↩️ Разбанить"), callback_data=f"{CALLBACK}:unban:{rid}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def card(
@@ -605,14 +620,14 @@ async def _note_admins(bot: Bot, db: Database, chat_id: int) -> None:
     try:
         for member in await bot.get_chat_administrators(chat_id=chat_id):
             await db.note_author(chat_id, member.user.id, 0)
-    except TelegramError as e:
+    except AiogramError as e:
         logger.warning("The admins of the group are not known: %s", type(e).__name__)
 
 
 async def _sees(bot: Bot, chat_id: int) -> bool:
     try:
         return (await bot.get_chat_member(chat_id=chat_id, user_id=bot.id)).status == "administrator"
-    except TelegramError as e:
+    except AiogramError as e:
         logger.warning("Not known whether the bot sees the group: %s", type(e).__name__)
         return False
 
@@ -678,7 +693,7 @@ async def review(
 async def _note_author(db: Database, message: Message) -> bool:
     """Remember who wrote, whatever it is; True — their first message. Joining, leaving and the like are not writing."""
     author = message.sender_chat or message.from_user
-    if author is None or not (message.text or message.caption or message.effective_attachment):
+    if author is None or not is_written(message):
         return False
     return await db.note_author(message.chat.id, author.id, message.message_id)
 
@@ -844,12 +859,12 @@ async def still_there(bot: Bot, chat_id: int, message_id: int) -> bool | None:
     stays as it was."""
     try:
         await bot.edit_message_reply_markup(chat_id=chat_id, message_id=message_id, reply_markup=None)
-    except BadRequest as e:
+    except TelegramBadRequest as e:
         reason = str(e).lower()
         if "message to edit not found" in reason:
             return False
         return True if "message can't be edited" in reason else None
-    except TelegramError:
+    except AiogramError:
         return None
     return True
 
@@ -886,7 +901,7 @@ async def look_again(bot: Bot, config: Config, db: Database) -> int:
     if any(review["category"] != "ok" for review in due):
         try:
             title = (await bot.get_chat(chat_id=due[0]["chat_id"])).title or ""
-        except TelegramError:
+        except AiogramError:
             logger.warning("The group's title is not known", exc_info=True)
     for review in due:
         try:
@@ -993,10 +1008,10 @@ async def report_interrupted(bot: Bot, config: Config, db: Database) -> int:
 
 # ── The buttons ─────────────────────────────────────────────────────────────
 
-def _rights_note(error: TelegramError) -> str:
+def _rights_note(error: AiogramError) -> str:
     reason = str(error).lower()
     # «message can't be deleted» is Telegram's answer to an admin without the right to delete.
-    if any(s in reason for s in ("not enough rights", "have no rights", "message can't be deleted")) or isinstance(error, Forbidden):
+    if any(s in reason for s in ("not enough rights", "have no rights", "message can't be deleted")) or isinstance(error, TelegramForbiddenError):
         return t("Нет прав: сделай бота админом группы с правом удалять сообщения и блокировать участников.")
     if "message to delete not found" in reason:
         return t("Сообщение уже удалено.")
@@ -1007,9 +1022,9 @@ def _rights_note(error: TelegramError) -> str:
     return t("Telegram ответил ошибкой: {error}").format(error=type(error).__name__)
 
 
-def _no_answer(error: TelegramError) -> bool:
-    """A timeout or a broken connection: Telegram may have done it all the same."""
-    return isinstance(error, NetworkError) and not isinstance(error, BadRequest)
+def _no_answer(error: AiogramError) -> bool:
+    """A timeout, a broken connection or a gateway's page instead of an answer: Telegram may have done it all the same."""
+    return isinstance(error, (TelegramNetworkError, TelegramServerError, ClientDecodeError))
 
 
 async def _delete(bot: Bot, review: dict) -> tuple[str | None, bool]:
@@ -1023,11 +1038,11 @@ async def _try_delete(bot: Bot, review: dict) -> tuple[str | None, bool, bool]:
     """_delete(), and whether somebody had deleted it before."""
     try:
         await bot.delete_message(chat_id=review["chat_id"], message_id=review["message_id"])
-    except BadRequest as e:
+    except TelegramBadRequest as e:
         if "message to delete not found" in str(e).lower():
             return None, True, True
         return _rights_note(e), True, False
-    except TelegramError as e:
+    except AiogramError as e:
         if _no_answer(e):
             return t("Telegram не ответил: не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑."), False, False
         return _rights_note(e), True, False
@@ -1046,7 +1061,7 @@ async def _ban(bot: Bot, review: dict) -> str | None:
             # Only the ban. revoke_messages (always True in a supergroup) is about what the banned
             # user still sees of the group, by the Bot API's text; it has no «delete all from this user».
             await bot.ban_chat_member(chat_id=review["chat_id"], user_id=review["user_id"])
-    except TelegramError as e:
+    except AiogramError as e:
         return _rights_note(e)
     return None
 
@@ -1126,7 +1141,7 @@ async def act(bot: Bot, db: Database, review_id: int, action: str) -> tuple[dict
                 await bot.unban_chat_sender_chat(chat_id=review["chat_id"], sender_chat_id=review["sender_chat_id"])
             else:
                 await bot.unban_chat_member(chat_id=review["chat_id"], user_id=review["user_id"], only_if_banned=True)
-        except TelegramError as e:
+        except AiogramError as e:
             return review, _rights_note(e)
         # Unbanning whom the bot banned by itself is the owner's word that the model was wrong.
         wrong = review.get("auto") and not review["label"]

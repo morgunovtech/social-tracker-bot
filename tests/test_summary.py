@@ -15,8 +15,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 
 import pytest
-from conftest import buttons, counted, mail_event, opened
-from telegram.error import BadRequest
+from conftest import bad_request, buttons, counted, mail_event, opened
 
 from bot import callbacks as cb
 from bot import (
@@ -306,7 +305,7 @@ async def test_a_report_the_picture_cannot_carry_goes_as_text(bot, config, db, i
     monkeypatch.setattr(summary, "build", real)
 
     async def refused(*args, **kwargs):
-        raise BadRequest("Image_process_failed")
+        raise bad_request("Image_process_failed")
     monkeypatch.setattr(bot, "send_photo", refused)
     await scheduler.send_report(bot, config, db)
     assert len(bot.messages) == 2 and bot.messages[1].startswith("<b>🧾 Итоги недели</b>")

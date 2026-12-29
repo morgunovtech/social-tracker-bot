@@ -6,11 +6,10 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from botkit.delivery import DIGEST_BUTTONS, Letter, State
 from botkit.testing import check_store
-from conftest import opened, refuse_everything, waiting
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.error import BadRequest, Forbidden, TimedOut
+from conftest import bad_request, forbidden, opened, refuse_everything, timed_out, waiting
 
 from bot import letters, notifier
 from bot.db import HELD_KEEP_DAYS, Database, utcnow
@@ -249,7 +248,7 @@ async def test_nothing_held_is_lost_across_a_restart(bot, config, db, clock):
 
 async def test_only_the_card_of_a_comment_comes_whole_after_the_digest(bot, config, db, clock):
     await notifier.set_mute(db, timedelta(hours=1))
-    markup = InlineKeyboardMarkup([[InlineKeyboardButton("📄 Лог сборки", url="https://example.com/log")]])
+    markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📄 Лог сборки", url="https://example.com/log")]])
     await send(bot, config, db, "🟠 first")
     await send(bot, config, db, "🟠 Новая версия бота не запустилась", reply_markup=markup)
     await send(bot, config, db, "🔴 Комментарии: мошенничество", reply_markup=markup, monitor=notifier.CARDS)
@@ -317,7 +316,7 @@ async def test_buttons_telegram_refuses_do_not_cost_the_message(bot, config, db)
 
     async def refuse_buttons(**kwargs):
         if kwargs["reply_markup"]:
-            raise BadRequest("Button_url_invalid")
+            raise bad_request("Button_url_invalid")
         return await take(**kwargs)
     bot.send_message = refuse_buttons
     assert (await send(bot, config, db, "🟠 one")).state is State.SENT
@@ -338,7 +337,7 @@ async def test_an_answer_that_did_not_come_back_is_sent_again_with_a_note(bot, c
     take = bot.send_message
 
     async def lost(**kwargs):
-        raise TimedOut()
+        raise timed_out()
     bot.send_message = lost
     assert await send(bot, config, db, "🟠 one")
     bot.send_message = take
@@ -416,7 +415,7 @@ async def test_what_a_closed_chat_did_not_take_comes_when_it_opens(bot, config, 
     send = bot.send_message
 
     async def blocked(*args, **kwargs):
-        raise Forbidden("bot was blocked by the user")
+        raise forbidden()
     monkeypatch.setattr(bot, "send_message", blocked)
     for text in ("🟠 a", "🟠 b", "🔴 c"):
         assert await notifier.send(bot, config, db, text, notifier.priority_for(text))

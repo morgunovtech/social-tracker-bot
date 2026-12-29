@@ -58,7 +58,7 @@ LINK = "ссылка: начинается с https://"
 
 def _bot_token() -> str:
     """BOT_TOKEN, or a stop with what to do: the placeholder copied from
-    .env.example used to end in a python-telegram-bot traceback."""
+    .env.example used to end in a traceback."""
     raw = (os.getenv("BOT_TOKEN") or "").strip()
     if not raw:
         raise RuntimeError("Missing required env variable: BOT_TOKEN — the token @BotFather gave you, «123456:ABC…»")

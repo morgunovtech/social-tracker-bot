@@ -22,7 +22,7 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import aiohttp
-from telegram import Bot
+from aiogram import Bot
 
 from bot import hijack, humanize, notifier, platforms
 from bot.callbacks import SECURITY

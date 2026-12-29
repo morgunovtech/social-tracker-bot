@@ -4,8 +4,8 @@ set (Railway injects it); no data in the body, no access log. With a public
 domain there is a second route, the database copy (bot/backup_link.py).
 
 It runs on the bot's own event loop (aiohttp is already a dependency) and asks
-python-telegram-bot itself whether it is polling, so there is no flag to keep
-in step."""
+the polling itself how it is doing (bot/app.py), so there is no flag to keep
+in step: a token revoked while the bot runs is a 503 too."""
 
 from __future__ import annotations
 
@@ -14,26 +14,14 @@ import logging
 import os
 
 from aiohttp import web
-from telegram.ext import Application
 
 from bot import backup_link
+from bot.app import App
 
 logger = logging.getLogger(__name__)
 
 
-def polling(app: Application) -> bool:
-    """Running, and the polling task alive. A token revoked while the bot runs
-    ends that task with InvalidToken but leaves both `running` flags True, so
-    the task itself is asked; python-telegram-bot keeps it in a private slot
-    (tests/test_health.py fails if a release renames it)."""
-    updater = app.updater
-    if not (app.running and updater is not None and updater.running):
-        return False
-    task = getattr(updater, "_Updater__polling_task", None)
-    return task is None or not task.done()
-
-
-async def start(app: Application, port: str | None = None) -> web.AppRunner | None:
+async def start(app: App, port: str | None = None) -> web.AppRunner | None:
     """Listen on PORT; None (nothing listens) when it is not set or not a number."""
     port = (os.environ.get("PORT", "") if port is None else port).strip()
     if not port.isdigit():
@@ -42,7 +30,7 @@ async def start(app: Application, port: str | None = None) -> web.AppRunner | No
         return None
 
     async def health(_request: web.Request) -> web.Response:
-        if polling(app):
+        if app.polling.alive:
             return web.json_response({"status": "ok"})
         return web.json_response({"status": "starting"}, status=503)
 

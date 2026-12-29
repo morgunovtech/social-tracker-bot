@@ -340,12 +340,12 @@ async def test_the_key_and_the_addresses_from_the_chat(make_update, make_context
     assert await handlers.input_conv_value(update, context) == handlers.AWAITING_INPUT
     assert update.message.deleted and await db.get_setting(leaks.KEY) is None
     assert any("❌ HIBP не принял ключ: ключ не подходит — HIBP ответил 401" in text
-               for text in update.effective_chat.sent)
+               for text in update.message.replies)
     answers.append(None)
     update = make_update(text=" good-key ")
     await handlers.input_conv_value(update, context)
     assert update.message.deleted and await db.get_setting(leaks.KEY) == "good-key"
-    assert any("✅ Ключ HIBP принят. Теперь пришли почты: «📧 Почты»." in text for text in update.effective_chat.sent)
+    assert any("✅ Ключ HIBP принят. Теперь пришли почты: «📧 Почты»." in text for text in update.message.replies)
     update = make_update(callback=cb.LEAK_EMAILS)
     await handlers.input_conv_start(update, context)
     update = make_update(text="Me@X.io, work@y.io")

@@ -5,13 +5,20 @@ restore from a file sent without a caption."""
 
 from __future__ import annotations
 
-import shutil
+import pathlib
 from datetime import timedelta
 from types import SimpleNamespace
 
-from conftest import COOKIE, STRANGER_ID, actions, buttons, press
-from telegram.error import Forbidden, TelegramError
-from telegram.ext import ConversationHandler
+from conftest import (
+    COOKIE,
+    STRANGER_ID,
+    actions,
+    buttons,
+    fake_document,
+    forbidden,
+    press,
+    timed_out,
+)
 
 from bot import backup_link, handlers, main, monitors, notifier, scheduler, ui
 from bot import callbacks as cb
@@ -20,14 +27,8 @@ from bot.notifier import Priority, flush_queue, send
 from bot.scheduler import CollectOutcome, _scheduled_job, send_alerts
 
 
-def _document(source_path: str, name: str = "followers-2026-11-22.db", size: int = 1024):
-    async def download_to_drive(path):
-        shutil.copy(source_path, path)
-
-    async def get_file():
-        return SimpleNamespace(download_to_drive=download_to_drive)
-
-    return SimpleNamespace(file_size=size, file_name=name, mime_type="application/octet-stream", get_file=get_file)
+def _document(source_path: str, name: str = "followers-2026-11-22.db"):
+    return fake_document(pathlib.Path(source_path).read_bytes(), name)
 
 
 # --- the rows under alerts and reports -----------------------------------------
@@ -171,11 +172,12 @@ async def test_backup_now_names_the_address_when_there_is_a_domain(make_update, 
 async def test_the_error_notice_carries_a_way_home(make_context, bot):
     from datetime import UTC, datetime
 
+    from aiogram.types import Chat, Message, Update, User
     from conftest import ADMIN_ID
-    from telegram import Chat, Message, Update, User
 
-    user = User(ADMIN_ID, "Owner", False)
-    update = Update(1, message=Message(1, datetime.now(UTC), Chat(ADMIN_ID, "private"), from_user=user, text="/now"))
+    update = Update(update_id=1, message=Message(
+        message_id=1, date=datetime.now(UTC), chat=Chat(id=ADMIN_ID, type="private"),
+        from_user=User(id=ADMIN_ID, first_name="Owner", is_bot=False), text="/now"))
     context = make_context()
     context.error = RuntimeError("boom")
     await handlers.on_error(update, context)
@@ -270,7 +272,7 @@ async def test_the_old_row_stays_until_telegram_has_taken_the_menu(bot, config, 
     await db.set_setting(handlers.KEYBOARD_SETTING, "3")
 
     async def refused(*args, **kwargs):
-        raise TelegramError("timed out")
+        raise timed_out()
     real = bot.set_my_commands
     monkeypatch.setattr(bot, "set_my_commands", refused)
     assert not await handlers.move_to_menu(bot, config, db) and bot.messages == []
@@ -293,10 +295,10 @@ async def test_a_former_owner_loses_the_menu(bot, config, db, monkeypatch):
 
 async def test_what_telegram_did_not_take_is_due(bot, config, db, monkeypatch):
     async def refused(*args, **kwargs):
-        raise TelegramError("timed out")
+        raise timed_out()
 
     async def gone(*args, **kwargs):
-        raise Forbidden("bot was blocked")
+        raise forbidden("bot was blocked")
     await handlers.move_to_menu(bot, config, db)
     assert not await handlers.menu_due(config, db)
     config.set_lang("en")                                                        # the lines are in the old language
@@ -322,7 +324,7 @@ async def test_the_menu_waits_for_an_owner(bot, config, db):
 
 
 def test_an_old_button_is_known_in_both_languages():
-    assert handlers._ABOUT_BUTTON.texts() == {"📖 Как я работаю", "📖 How I work"}
+    assert set(handlers.ABOUT_LABELS) == {"📖 Как я работаю", "📖 How I work"}
 
 
 async def test_a_bot_that_never_had_the_row_says_nothing(bot, config, db):
@@ -357,17 +359,17 @@ async def test_a_cookie_by_button(make_update, make_context, db, monkeypatch):
     assert update.callback_query.edits[0].startswith("🔑 Пришли cookie li_at") and context.user_data["awaiting"] == "cookie"
     assert "input:cancel" in buttons(update.callback_query.markups[0])
     value = make_update(text=COOKIE)
-    assert await handlers.input_conv_value(value, context) == ConversationHandler.END
+    assert await handlers.input_conv_value(value, context) == handlers.END
     assert value.message.deleted and await db.get_setting("linkedin_li_at") == COOKIE
-    assert "«🔢 Ввести число вручную» ниже" in value.effective_chat.sent[-1]   # no baseline: the owner enters it
+    assert "«🔢 Ввести число вручную» ниже" in value.message.replies[-1]   # no baseline: the owner enters it
 
 
 async def test_a_token_by_button(make_update, make_context, db):
     update, context = make_update(callback="ig:token"), make_context()
     await handlers.input_conv_start(update, context)
     value = make_update(text="short")
-    assert await handlers.input_conv_value(value, context) == ConversationHandler.END
-    assert value.message.deleted and "не похоже на токен" in value.effective_chat.sent[0]
+    assert await handlers.input_conv_value(value, context) == handlers.END
+    assert value.message.deleted and "не похоже на токен" in value.message.replies[0]
 
 
 async def test_a_time_zone_by_text(make_update, make_context, db, sched):
@@ -377,14 +379,14 @@ async def test_a_time_zone_by_text(make_update, make_context, db, sched):
     assert await handlers.input_conv_value(bad, context) == handlers.AWAITING_INPUT
     assert bad.message.replies[0].startswith("Не знаю такой пояс")
     good = make_update(text="asia/tashkent")
-    assert await handlers.input_conv_value(good, context) == ConversationHandler.END
+    assert await handlers.input_conv_value(good, context) == handlers.END
     assert await db.get_setting("report_tz") == "Asia/Tashkent" and "Ташкент" in good.message.replies[0]
     assert "set:tz:Asia/Tashkent" in buttons((await ui.timezone(db, context.bot_data["config"])).keyboard)
 
 
 async def test_a_stranger_cannot_start_an_input(make_update, make_context):
     update = make_update(user_id=STRANGER_ID, callback="li:cookie")
-    assert await handlers.input_conv_start(update, make_context()) == ConversationHandler.END
+    assert await handlers.input_conv_start(update, make_context()) == handlers.END
     assert update.callback_query.answers[0]["show_alert"]
 
 
@@ -401,7 +403,7 @@ async def test_a_backup_file_is_offered_for_a_restore(make_update, make_context,
     assert set(buttons(update.message.markups[0])) == {"restore:yes", "restore:no"}
 
     confirm = make_update(callback="restore:yes")
-    confirm.callback_query.message = SimpleNamespace(reply_to_message=SimpleNamespace(document=update.message.document))
+    confirm.callback_query.message.reply_to_message = update.message
     await handlers.on_callback(confirm, make_context(scheduler=sched))
     assert confirm.callback_query.edits[0].startswith("✅ Восстановлено, добавлено записей: 1.")
     assert (await db.get_latest("youtube"))["count"] == 128

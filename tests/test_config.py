@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from botkit.schema import SchemaTooNew
+from conftest import refused_token
 
 from bot.config import Config, normalize_dow, normalize_tz
 
@@ -198,41 +199,39 @@ def test_a_real_looking_token_passes(monkeypatch):
 
 def test_main_stops_with_one_readable_line(monkeypatch, caplog):
     """A wrong setting ends the start with one log line, no traceback; a token
-    Telegram refuses is not printed (python-telegram-bot puts it in its error)."""
-    from telegram.error import InvalidToken
-
+    Telegram refuses is not printed."""
     from bot import main
 
     monkeypatch.setattr(main, "setup_logging", lambda *args, **kwargs: None)       # it would take caplog's place
+
+    def stopped() -> str:
+        caplog.clear()
+        with pytest.raises(SystemExit) as stop:
+            main.main()
+        assert stop.value.code == 1 and "Traceback" not in caplog.text
+        return caplog.text
+
     monkeypatch.setenv("BOT_TOKEN", "your_telegram_bot_token")
-    with pytest.raises(SystemExit) as stop:
-        main.main()
-    assert stop.value.code == 1 and "not a bot token yet" in caplog.text
+    assert "not a bot token yet" in stopped()
 
     secret = "123456:REAL-TOKEN-WITH-A-TYPO"
     monkeypatch.setenv("BOT_TOKEN", secret)
-
-    class App:
-        def run_polling(self, **kwargs):
-            raise InvalidToken(f"The token `{secret}` was rejected by the server.")
-
-    monkeypatch.setattr(main, "build_application", lambda config, db: App())
     monkeypatch.setattr(main, "Database", lambda path: object())
-    caplog.clear()
-    with pytest.raises(SystemExit) as stop:
-        main.main()
-    assert stop.value.code == 1
-    assert "Telegram refused BOT_TOKEN" in caplog.text and secret not in caplog.text
+    monkeypatch.setattr(main, "_post_shutdown", AsyncMock())
 
-    class Newer:
-        def run_polling(self, **kwargs):
-            raise SchemaTooNew(9, 2)
+    def me_answers(result) -> MagicMock:
+        app = MagicMock(bot=MagicMock(me=AsyncMock(side_effect=result)), drain=AsyncMock(), close=AsyncMock())
+        monkeypatch.setattr(main, "build_application", lambda config, db: app)
+        return app
 
-    monkeypatch.setattr(main, "build_application", lambda config, db: Newer())
-    caplog.clear()
-    with pytest.raises(SystemExit) as stop:
-        main.main()
-    assert stop.value.code == 1 and "Traceback" not in caplog.text and "9" in caplog.text
+    app = me_answers(refused_token())
+    said = stopped()
+    assert "Telegram refused BOT_TOKEN" in said and secret not in said
+    app.close.assert_awaited_once()
+
+    me_answers([None])
+    monkeypatch.setattr(main, "_post_init", AsyncMock(side_effect=SchemaTooNew(9, 2)))
+    assert "9" in stopped()
 
 
 async def test_the_stop_says_the_version_and_lets_go_of_the_scheduler_and_health(caplog):

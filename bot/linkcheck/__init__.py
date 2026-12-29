@@ -264,12 +264,11 @@ def links_of(message) -> list[tuple[str, str | None]]:
     links, in the text and the caption, and the URL buttons under it — a
     forwarded scam often hides its link in a button. At most MAX_LINKS."""
     found: list[tuple[str, str | None]] = []
-    for name in ("parse_entities", "parse_caption_entities"):
-        parse_entities = getattr(message, name, None)
-        if parse_entities is None:
-            continue
-        for entity, text in parse_entities(["url", "text_link"]).items():
-            found.append((entity.url, text) if entity.type == "text_link" else (text, None))
+    text = message.text or message.caption or ""
+    for entity in message.entities or message.caption_entities or ():
+        if entity.type in ("url", "text_link"):
+            shown = entity.extract_from(text)
+            found.append((entity.url, shown) if entity.type == "text_link" else (shown, None))
     markup = getattr(message, "reply_markup", None)
     for row in getattr(markup, "inline_keyboard", None) or ():
         for button in row:

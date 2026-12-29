@@ -138,6 +138,8 @@ STRINGS: dict[str, str] = {
     "выключено": "off",
     "Отменено": "Cancelled",
     "Отменено.": "Cancelled.",
+    "Но этот ввод уже закончен: чтобы прислать ещё раз, снова нажми его кнопку.": "But this input is already over: to send it again, press its button once more.",
+    "Это сообщение я не взял: ввод уже закончен.": "I did not take this message: the input is already over.",
     # «🔕 Помолчать…» and «🔔 Снова писать»
     "🔔 Снова пишу обо всём.": "🔔 Writing about everything again.",
     # bot/scheduler.py

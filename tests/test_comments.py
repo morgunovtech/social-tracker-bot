@@ -14,12 +14,22 @@ from weakref import WeakValueDictionary
 
 import anthropic
 import pytest
+from aiogram.exceptions import TelegramRetryAfter
 from botkit.delivery import Letter
-from conftest import ADMIN_ID, buttons, waiting, whole
-from telegram.error import BadRequest, Forbidden, RetryAfter, TimedOut
-from telegram.ext import ApplicationHandlerStop
+from conftest import (
+    ADMIN_ID,
+    bad_request,
+    buttons,
+    forbidden,
+    retry_after,
+    timed_out,
+    unreadable,
+    waiting,
+    whole,
+)
 
 from bot import classifier, handlers, monitors, notifier, promo, ui
+from bot.app import Stop
 from bot.classifier import Sample, Verdict
 from bot.config import Config
 from bot.db import NOT_ANSWERED, utc_stamp
@@ -89,15 +99,23 @@ def verdicts(monkeypatch):
     return queue_ns
 
 
+class GroupMessage(SimpleNamespace):
+    @property
+    def content_type(self) -> str:
+        """As aiogram has it: by the field that is filled at the moment."""
+        kinds = ("text", "animation", "document", "photo", "sticker", "video", "voice", "new_chat_members")
+        return next((kind for kind in kinds if getattr(self, kind, None)), "unknown")
+
+
 def message(
     text: str = "", user_id: int = 5, chat_id: int = GROUP, message_id: int = 7, *, photo: list | None = None,
     video=None, is_bot: bool = False, sender_chat=None, automatic: bool = False, forwarded: bool = False,
     username: str | None = "ivan", caption: str = "", edit_date=None, reply_to=None, date=None,
     voice=None,
 ):
-    return SimpleNamespace(
+    return GroupMessage(
         message_id=message_id,
-        edit_date=edit_date,
+        edit_date=edit_date and edit_date.timestamp(),      # Telegram's seconds
         date=date,
         reply_to_message=reply_to,
         chat=SimpleNamespace(id=chat_id, type="supergroup"),
@@ -112,7 +130,7 @@ def message(
         sticker=None,
         document=None,
         forward_origin=object() if forwarded else None,
-        effective_attachment=photo or video or voice,
+        voice=voice,
     )
 
 
@@ -637,21 +655,21 @@ async def test_delete_ban_unban_and_false_alarm(group_bot, config, db, verdicts)
 
 async def test_a_missing_right_is_explained_and_changes_nothing(group_bot, config, db, verdicts):
     rid = await flagged(group_bot, config, db, verdicts)
-    group_bot.fail_with = BadRequest("Not enough rights to delete a message")
+    group_bot.fail_with = bad_request("Not enough rights to delete a message")
     review, note = await comments.act(group_bot, db, rid, "del")
     assert note.startswith("Нет прав") and review["action"] == "" and review["label"] == ""
-    group_bot.fail_with = Forbidden("bot was kicked")
+    group_bot.fail_with = forbidden("bot was kicked")
     assert (await comments.act(group_bot, db, rid, "ban"))[1].startswith("Нет прав")
-    group_bot.fail_with = BadRequest("Can't remove chat owner")
+    group_bot.fail_with = bad_request("Can't remove chat owner")
     assert (await comments.act(group_bot, db, rid, "ban"))[1] == "Автор — админ группы, его нельзя забанить."
-    group_bot.fail_with = BadRequest("Message to delete not found")
+    group_bot.fail_with = bad_request("Message to delete not found")
     review, note = await comments.act(group_bot, db, rid, "del")
     assert note == "Удалено" and review["action"] == "deleted"                      # already gone counts as done
 
 
 async def test_no_right_to_delete_is_not_already_deleted(group_bot, config, db, verdicts):
     rid = await flagged(group_bot, config, db, verdicts)
-    group_bot.fail_with = BadRequest("Message can't be deleted")
+    group_bot.fail_with = bad_request("Message can't be deleted")
     review, note = await comments.act(group_bot, db, rid, "del")
     assert note.startswith("Нет прав") and review["action"] == ""
 
@@ -762,11 +780,11 @@ async def test_an_edit_during_an_uncertain_removal_does_not_erase_it(group_bot, 
         others.append(asyncio.create_task(comments.record_and_report(
             group_bot, config, db, watch, edit, Verdict("fraud", 95, ""), False, await db.get_review(1), True)))
         await asyncio.sleep(0.1)
-        raise TimedOut()
+        raise timed_out()
 
     async def down_once(**kwargs):
         group_bot.send_message = send
-        raise TimedOut()
+        raise timed_out()
 
     group_bot.delete_message, group_bot.send_message = lost, down_once
     await comments.record_and_report(group_bot, config, db, watch, first, child_abuse(95), False)
@@ -790,7 +808,7 @@ async def test_the_second_of_two_waiting_edits_is_not_lost(group_bot, config, db
     before, watch, edits = await db.get_review(1), comments.Watch(group_id=GROUP), []
 
     async def refuse(**kwargs):
-        raise BadRequest("Message can't be deleted")
+        raise bad_request("Message can't be deleted")
 
     group_bot.delete_message = refuse
     async with comments._at_work(GROUP, 7):
@@ -891,7 +909,7 @@ async def test_what_is_never_removed_without_asking(group_bot, config, db, verdi
 async def test_a_failed_removal_says_so_and_keeps_the_buttons(group_bot, config, db, verdicts):
     await db.set_setting(comments.AUTO_KEY, "90")
     verdicts.queue.append(child_abuse(95))
-    group_bot.fail_with = BadRequest("Message can't be deleted")
+    group_bot.fail_with = bad_request("Message can't be deleted")
     await comments.review(group_bot, config, db, comments.Watch(), message("x"))
     (text,) = group_bot.messages
     assert "Сам не удалил: Нет прав" in text and "Удалено" not in text
@@ -917,12 +935,13 @@ async def test_a_comment_under_a_channels_name_is_not_removed_without_asking(gro
     assert "cm:del:1" in buttons(group_bot.markups[0]) and (await db.get_review(1))["auto"] == 0
 
 
-async def test_no_answer_to_a_deletion_is_not_a_refusal(group_bot, config, db, verdicts, monkeypatch):
+@pytest.mark.parametrize("lost", [timed_out, unreadable])
+async def test_no_answer_to_a_deletion_is_not_a_refusal(group_bot, config, db, verdicts, monkeypatch, lost):
     await db.set_setting(comments.AUTO_KEY, "90")
     verdicts.queue.append(child_abuse(95))
 
     async def silent(**kwargs):
-        raise TimedOut()
+        raise lost()
 
     monkeypatch.setattr(group_bot, "delete_message", silent)
     await comments.review(group_bot, config, db, comments.Watch(), message("x"))
@@ -942,10 +961,10 @@ async def test_a_press_settles_a_card_whose_delivery_was_not_confirmed(
     refused = make_update(callback=f"cm:yes:{rid}")
 
     async def flood(*args, **kwargs):
-        raise RetryAfter(30)
+        raise retry_after(30)
 
-    refused.callback_query.edit_message_text = flood
-    with contextlib.suppress(RetryAfter):
+    refused.callback_query.bot.edit_message_text = flood
+    with contextlib.suppress(TelegramRetryAfter):
         await handlers.on_callback(refused, context)
     assert len(await db.unreported_reviews(later)) == 1                         # an older card, not brought up to date
     await handlers.on_callback(make_update(callback=f"cm:yes:{rid}"), context)
@@ -960,7 +979,7 @@ async def test_a_press_does_not_settle_a_removal_whose_end_is_unknown(
     rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "csam", 95, "", auto=True)
 
     async def refuse(**kwargs):
-        raise BadRequest("Message can't be deleted")
+        raise bad_request("Message can't be deleted")
 
     await db.update_review(rid, auto=auto)
     monkeypatch.setattr(bot, "delete_message", refuse, raising=False)
@@ -976,7 +995,7 @@ async def test_an_edit_during_the_card_does_not_double_it(group_bot, config, db,
     watch, send, edits = comments.Watch(), group_bot.send_message, []
 
     async def silent(**kwargs):
-        raise TimedOut()
+        raise timed_out()
 
     async def slow(**kwargs):
         if not edits:
@@ -1006,10 +1025,10 @@ async def test_the_card_of_a_failed_removal_is_sent_until_telegram_takes_it(grou
     verdicts.queue.append(child_abuse(95))
 
     async def unknown(**kwargs):
-        raise TimedOut()
+        raise timed_out()
 
     async def flood(**kwargs):
-        raise RetryAfter(300)
+        raise retry_after(300)
 
     with monkeypatch.context() as patch:
         patch.setattr(group_bot, "send_message", flood)
@@ -1025,7 +1044,7 @@ async def test_the_card_of_a_failed_removal_is_sent_until_telegram_takes_it(grou
 
 def cannot_delete(group_bot, monkeypatch):
     async def refuse(**kwargs):
-        raise BadRequest("Message can't be deleted")
+        raise bad_request("Message can't be deleted")
     monkeypatch.setattr(group_bot, "delete_message", refuse)
 
 
@@ -1054,7 +1073,7 @@ async def test_nothing_is_removed_while_the_admins_are_unknown(group_bot, config
     verdicts.queue.append(child_abuse(99))
 
     async def down(chat_id):
-        raise TimedOut()
+        raise timed_out()
 
     monkeypatch.setattr(group_bot, "get_chat_administrators", down)
     await comments.review(group_bot, config, db, comments.Watch(), message("x"))
@@ -1073,7 +1092,7 @@ async def test_a_list_from_before_does_not_decide_a_removal(group_bot, config, d
     watch.admins_at -= age
 
     async def down(chat_id):
-        raise TimedOut()
+        raise timed_out()
 
     with monkeypatch.context() as patch:
         patch.setattr(group_bot, "get_chat_administrators", down)
@@ -1142,7 +1161,7 @@ async def test_an_edit_keeps_the_debt_when_telegram_refuses_the_card(group_bot, 
     verdicts.queue.append(Verdict("spam", 90, ""))
 
     async def flood(**kwargs):
-        raise RetryAfter(60)
+        raise retry_after(31)
 
     monkeypatch.setattr(group_bot, "send_message", flood)
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
@@ -1158,7 +1177,7 @@ async def test_the_card_of_a_removal_is_not_pushed_out_of_the_queue(group_bot, c
     monkeypatch.setattr("bot.letters.OUTBOX_MAX", 3)
 
     async def flood(**kwargs):
-        raise RetryAfter(60)
+        raise retry_after(31)
 
     monkeypatch.setattr(group_bot, "send_message", flood)
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
@@ -1178,7 +1197,7 @@ async def test_the_queue_of_an_older_version_gets_the_mark(db):
     assert await db._value("SELECT keep FROM pending_notifications") == 1
 
 
-@pytest.mark.parametrize("error", [BadRequest("Message can't be deleted"), RetryAfter(30), TimedOut()])
+@pytest.mark.parametrize("error", [bad_request("Message can't be deleted"), retry_after(30), timed_out()])
 async def test_a_failed_press_keeps_the_warning_of_a_delivered_card(
         group_bot, config, db, verdicts, monkeypatch, make_update, make_context, error):
     await cut_off(group_bot, config, db, verdicts, monkeypatch, "delete_message")
@@ -1259,7 +1278,7 @@ async def test_only_an_edit_made_after_the_try_settles_whether_the_comment_is_th
     rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", "spam", 90, "")
 
     async def silent(**kwargs):
-        raise TimedOut()
+        raise timed_out()
 
     monkeypatch.setattr(group_bot, "delete_message", silent)
     await comments.act(group_bot, db, rid, "del")
@@ -1317,7 +1336,7 @@ async def test_every_kind_of_card_says_the_end_is_unknown(group_bot, db, monkeyp
     rid = await db.add_review(GROUP, 7, 5, "Иван", "x", "", "", category, 0, "")
 
     async def silent(**kwargs):
-        raise TimedOut()
+        raise timed_out()
 
     monkeypatch.setattr(group_bot, "delete_message", silent)
     review, _ = await comments.act(group_bot, db, rid, "del")
@@ -1432,7 +1451,7 @@ async def test_telegram_is_asked_about_the_group_once_an_hour(group_bot, config,
 
     async def silent(**kwargs):
         asked.append(kwargs)
-        raise TimedOut()
+        raise timed_out()
     monkeypatch.setattr(group_bot, "get_chat_member", silent)
     await comments.note_watching(group_bot, config, db)
     await comments.note_watching(group_bot, config, db)
@@ -1474,7 +1493,9 @@ async def test_an_admin_and_the_author_of_a_voice_note_are_no_newcomers_later(gr
     look = lambda sent: comments.review(group_bot, config, db, comments.Watch(), sent)  # noqa: E731
     await look(message("правила в закрепе", user_id=ADMIN_OF_GROUP, message_id=1))
     await look(message(user_id=6, message_id=2, voice=object()))
-    await look(message(user_id=8, message_id=3))                  # joined
+    joined = message(user_id=8, message_id=3)
+    joined.new_chat_members = [joined.from_user]
+    await look(joined)
     assert verdicts.samples == []
     group_bot.admins = []                                         # the rights are taken away
     verdicts.queue += [scam(99), scam(99), scam(99)]
@@ -1540,7 +1561,7 @@ async def test_a_comment_somebody_deleted_first_is_no_card_and_no_debt(group_bot
     assert (stats["removed"], stats["gone"], stats["gone_ok"]) == (0, 1, 1)
 
 
-@pytest.mark.parametrize("error", [TimedOut(), RetryAfter(30), Forbidden("kicked"), BadRequest("Chat not found")])
+@pytest.mark.parametrize("error", [timed_out(), retry_after(30), forbidden("kicked"), bad_request("Chat not found")])
 async def test_without_an_answer_the_card_goes_out(group_bot, config, db, verdicts, error):
     group_bot.gone.add((GROUP, 7))
     group_bot.probe_error = error
@@ -1574,7 +1595,7 @@ async def test_a_clear_danger_already_gone_is_not_counted_as_ours(group_bot, con
     verdicts.queue.append(child_abuse(95))
 
     async def gone(**kwargs):
-        raise BadRequest("Message to delete not found")
+        raise bad_request("Message to delete not found")
 
     monkeypatch.setattr(group_bot, "delete_message", gone)
     await comments.review(group_bot, config, db, comments.Watch(), message("x"))
@@ -1684,30 +1705,28 @@ async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
 # --- the handlers -----------------------------------------------------------
 
 def group_update(msg=None, chat_type: str = "supergroup"):
-    return SimpleNamespace(
-        effective_chat=SimpleNamespace(type=chat_type),
-        message=msg,
-        effective_user=SimpleNamespace(id=5),
-        callback_query=None,
-    )
+    """Without a message — somebody's status in the chat has changed."""
+    chat, user = SimpleNamespace(id=GROUP, type=chat_type), SimpleNamespace(id=5)
+    return SimpleNamespace(message=msg, my_chat_member=None, callback_query=None,
+                           chat_member=None if msg else SimpleNamespace(chat=chat, from_user=user))
 
 
 async def test_group_traffic_never_reaches_the_owner_handlers(group_bot, config, db, verdicts, make_context):
     context = make_context()
     verdicts.queue.append(dangerous())
-    with pytest.raises(ApplicationHandlerStop):
+    with pytest.raises(Stop):
         await handlers.on_group_update(group_update(message("x")), context)
-    await asyncio.gather(*context.application.tasks)
+    await asyncio.gather(*context.app.tasks)
     assert len(group_bot.messages) == 1 and group_bot.messages[0].startswith("🔴 Комментарии")
 
-    with pytest.raises(ApplicationHandlerStop):                                # a channel post: stopped, not reviewed
+    with pytest.raises(Stop):                                # a channel post: stopped, not reviewed
         await handlers.on_group_update(group_update(None, "channel"), context)
-    with pytest.raises(ApplicationHandlerStop):                                # a group without a message (a member joined)
+    with pytest.raises(Stop):                                # a group without a message (a member joined)
         await handlers.on_group_update(group_update(None), context)
-    assert len(context.application.tasks) == 2                                 # the review and the replies bookkeeping of the first one
+    assert len(context.app.tasks) == 2                                 # the review and the replies bookkeeping of the first one
 
     # A private chat passes through to the owner-only handlers untouched.
-    assert await handlers.on_group_update(SimpleNamespace(effective_chat=SimpleNamespace(type="private")), context) is None
+    assert await handlers.on_group_update(group_update(None, "private"), context) is None
 
 
 async def test_card_buttons_edit_the_card_in_place(group_bot, config, db, verdicts, make_context, make_update):
@@ -1800,12 +1819,11 @@ async def test_an_edited_first_comment_is_still_the_authors_first(group_bot, con
 
 
 async def test_a_card_telegram_did_not_take_comes_the_next_minute(group_bot, config, db, verdicts):
-    from telegram.error import RetryAfter
 
     verdicts.queue.append(dangerous())
 
     async def flood(*args, **kwargs):
-        raise RetryAfter(60)
+        raise retry_after(31)
 
     sent = group_bot.send_message
     group_bot.send_message = flood                                       # a spam wave hit the flood limit
@@ -1819,21 +1837,18 @@ async def test_a_card_telegram_did_not_take_comes_the_next_minute(group_bot, con
 
 
 async def test_edits_reach_the_review_and_never_the_owner_handlers(group_bot, config, db, verdicts, make_context):
-    from telegram import Update
-
-    assert Update.EDITED_MESSAGE in handlers.ALLOWED_UPDATES
+    assert "edited_message" in handlers.ALLOWED_UPDATES
     context = make_context()
     verdicts.queue.append(dangerous())
-    edit = SimpleNamespace(effective_chat=SimpleNamespace(type="supergroup"), message=None,
-                           edited_message=message("мефф"))
-    with pytest.raises(ApplicationHandlerStop):
+    edit = SimpleNamespace(message=None, edited_message=message("мефф"))
+    with pytest.raises(Stop):
         await handlers.on_group_update(edit, context)
-    await asyncio.gather(*context.application.tasks)
+    await asyncio.gather(*context.app.tasks)
     assert "✏️ отредактирован после публикации" in group_bot.messages[0]
     # The owner fixing a typo in an old /settime: not a new command.
-    private_edit = SimpleNamespace(effective_chat=SimpleNamespace(type="private"), message=None,
-                                   edited_message=SimpleNamespace(text="/settime 09:00"))
-    with pytest.raises(ApplicationHandlerStop):
+    private_edit = SimpleNamespace(message=None, edited_message=SimpleNamespace(
+        text="/settime 09:00", chat=SimpleNamespace(id=5, type="private"), from_user=SimpleNamespace(id=5)))
+    with pytest.raises(Stop):
         await handlers.on_group_update(private_edit, context)
 
 
@@ -1843,7 +1858,7 @@ async def test_a_card_waits_for_an_owner_who_blocked_the_bot(group_bot, config, 
 
     async def maybe(*args, **kwargs):
         if blocked[0]:
-            raise Forbidden("bot was blocked by the user")
+            raise forbidden()
         return await send(*args, **kwargs)
 
     monkeypatch.setattr(group_bot, "send_message", maybe)
@@ -1872,7 +1887,7 @@ async def test_no_card_is_pushed_out_while_the_chat_is_closed(bot, config, db, m
     monkeypatch.setattr("bot.letters.OUTBOX_MAX", 2)
 
     async def blocked(*args, **kwargs):
-        raise Forbidden("bot was blocked by the user")
+        raise forbidden()
     monkeypatch.setattr(bot, "send_message", blocked)
     for n in range(4):
         review = {**await _any_review(db, n)}

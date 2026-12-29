@@ -38,7 +38,7 @@ from datetime import date, datetime, timedelta
 from types import ModuleType
 
 import aiohttp
-from telegram import Bot
+from aiogram import Bot
 
 from bot import callbacks, monitors, notifier
 from bot.config import Config

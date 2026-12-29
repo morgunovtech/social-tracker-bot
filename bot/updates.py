@@ -27,9 +27,10 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import aiohttp
+from aiogram import Bot
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from botkit import osv
 from botkit.deps import is_dependabot, is_major_bump, short_bump
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot import monitors, notifier
 from bot.callbacks import with_home
@@ -116,9 +117,9 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
 
     rows = []
     if failed["log"].startswith("https://"):
-        rows.append([InlineKeyboardButton(t("📄 Лог сборки"), url=failed["log"])])
+        rows.append([InlineKeyboardButton(text=t("📄 Лог сборки"), url=failed["log"])])
     if failed["url"].startswith("https://"):
-        rows.append([InlineKeyboardButton(t("🔗 Что в этой версии"), url=failed["url"])])
+        rows.append([InlineKeyboardButton(text=t("🔗 Что в этой версии"), url=failed["url"])])
     if not await notifier.send(
         bot, config, db,
         t(
@@ -128,7 +129,7 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
             "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
             "Быстрый выход — откатить этот коммит в GitHub (Revert)."
         ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
-        reply_markup=with_home(InlineKeyboardMarkup(rows)), kind=monitors.DEV_NOTICES,
+        reply_markup=with_home(InlineKeyboardMarkup(inline_keyboard=rows)), kind=monitors.DEV_NOTICES,
     ):
         return
     await db.set_setting(DEPLOY_ALERTED_KEY, failed["sha"])

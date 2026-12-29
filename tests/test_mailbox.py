@@ -17,7 +17,6 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from botkit.delivery import Outcome, State
 from conftest import buttons
-from telegram.ext import ConversationHandler
 
 from bot import connections, handlers, mailbox, monitors, ui
 from bot.monitors import mail
@@ -308,31 +307,31 @@ async def test_a_mailbox_is_connected_in_two_steps_and_the_password_leaves_the_c
     server.add(12, make_mail())
     cfg = ctx.bot_data["config"]
     (address, password), state = await _send(make_update, ctx, "mail:box", ADDRESS, "abcd efgh ijkl mnop")
-    assert "Шаг 2 из 2" in address.effective_chat.sent[0] and not address.message.deleted
-    assert state == ConversationHandler.END and password.message.deleted
+    assert "Шаг 2 из 2" in address.message.replies[0] and not address.message.deleted
+    assert state == handlers.END and password.message.deleted
     assert (cfg.mailbox_address, cfg.mailbox_password) == (ADDRESS, PASSWORD)
     assert await db.get_setting(mailbox.UID_KEY) == "7:12"            # the mail already there is the past
     assert password.message.replies[0].startswith("✅ Ящик my.alerts.bot@gmail.com подключён")
-    assert PASSWORD not in "".join(password.message.replies + password.effective_chat.sent)
+    assert PASSWORD not in "".join(password.message.replies + password.message.replies)
 
 
 async def test_a_wrong_password_keeps_the_step_open(make_update, ctx, server):
     (_, password), state = await _send(make_update, ctx, "mail:box", "me@yandex.ru", "wrong")
     assert state == handlers.AWAITING_INPUT and password.message.deleted
-    assert "не принял пароль" in password.effective_chat.sent[0] and "Яндекс" in password.effective_chat.sent[0]
+    assert "не принял пароль" in password.message.replies[0] and "Яндекс" in password.message.replies[0]
     assert ctx.bot_data["config"].mailbox_password is None
 
 
 async def test_a_provider_the_bot_cannot_read_is_said_plainly(make_update, ctx, server):
     (address,), state = await _send(make_update, ctx, "mail:box", "me@mail.ru")
-    assert state == handlers.AWAITING_INPUT and "только Gmail и Яндекс" in address.effective_chat.sent[0]
+    assert state == handlers.AWAITING_INPUT and "только Gmail и Яндекс" in address.message.replies[0]
 
 
 async def test_a_dash_disconnects_the_mailbox(make_update, ctx, db, server):
     await _send(make_update, ctx, "mail:box", ADDRESS, PASSWORD)
     (dash,), state = await _send(make_update, ctx, "mail:box", "-")
     cfg = ctx.bot_data["config"]
-    assert state == ConversationHandler.END and cfg.mailbox_address is None and cfg.mailbox_password is None
+    assert state == handlers.END and cfg.mailbox_address is None and cfg.mailbox_password is None
     assert await db.get_setting(mailbox.UID_KEY) == ""
 
 
@@ -357,10 +356,10 @@ async def test_a_worker_is_connected_with_a_live_check(make_update, ctx, monkeyp
     url = "https://socialbot-mail.me.workers.dev"
     cfg = ctx.bot_data["config"]
     (_, wrong), state = await _send(make_update, ctx, "mail:wk", url + "/", "nope")
-    assert state == handlers.AWAITING_INPUT and wrong.message.deleted and "не принял токен" in wrong.effective_chat.sent[0]
+    assert state == handlers.AWAITING_INPUT and wrong.message.deleted and "не принял токен" in wrong.message.replies[0]
     assert cfg.security_mail_url is None                                # nothing kept until the pair works
     (_, good), state = await _send(make_update, ctx, "mail:wk", url, "s3cret")
-    assert state == ConversationHandler.END and good.message.deleted
+    assert state == handlers.END and good.message.deleted
     assert (cfg.security_mail_url, cfg.security_mail_token) == (url, "s3cret") and asked[-1] == (url, "s3cret")
     assert monitors.BY_ID["mail"].requires(cfg)
 

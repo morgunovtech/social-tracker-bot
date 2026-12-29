@@ -11,13 +11,13 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import aiohttp
+from aiogram import Bot
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from botkit.redact import redact, without_query
 from botkit.text import esc
-from telegram import Bot
 
 from bot import (
     backup_link,
@@ -427,10 +427,10 @@ async def _send_backup(bot: Bot, config: Config, db: Database) -> None:
         logger.exception("DB backup failed")
 
 
-def _bot_username(bot) -> str | None:
+async def _bot_username(bot) -> str | None:
     try:
-        return bot.username if bot is not None else None
-    except (RuntimeError, AttributeError):   # not initialised yet (early start) or a stand-in bot
+        return (await bot.me()).username if bot is not None else None      # aiogram asks Telegram once
+    except Exception:   # Telegram did not answer, or a stand-in bot
         return None
 
 
@@ -462,7 +462,7 @@ async def _ping_healthcheck(config: Config, db: Database | None = None, bot=None
     if not address:
         return
     if db is not None and tofs_status.is_tofs_url(address):
-        payload = await tofs_status.build(db, config, errors, _bot_username(bot))
+        payload = await tofs_status.build(db, config, errors, await _bot_username(bot))
         delivery = await tofs_status.send(address, payload, mark=True)
         error = None if delivery.landed else "tofs"
         # The lines are what TofsDevOps shows: a day of refused lines is told
@@ -684,7 +684,7 @@ async def _profile_job(bot: Bot, config: Config, db: Database) -> None:
     # within half an hour, not at tomorrow's collection; not a mark.
     address = await watchdog.url(db, config)
     if tofs_status.is_tofs_url(address):
-        payload = await tofs_status.build(db, config, None, _bot_username(bot))
+        payload = await tofs_status.build(db, config, None, await _bot_username(bot))
         delivery = await tofs_status.send(address, payload, mark=False)
         await outgoing.record(bot, config, db, outgoing.TOFS, delivery.lines_error)
 

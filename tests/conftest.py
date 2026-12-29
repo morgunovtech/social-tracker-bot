@@ -5,6 +5,7 @@ Optional integrations are set to "" on purpose: no test may push to a real
 site, ping a real watchdog or use a real cookie."""
 
 import os
+import pathlib
 import re
 
 os.environ.update({
@@ -46,6 +47,7 @@ os.environ.update({
 
 import asyncio  # noqa: E402
 import dataclasses  # noqa: E402
+import io  # noqa: E402
 import json  # noqa: E402
 import sqlite3  # noqa: E402
 from contextlib import closing  # noqa: E402
@@ -53,10 +55,20 @@ from datetime import UTC, datetime, timedelta  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 import pytest  # noqa: E402
+from aiogram.exceptions import (  # noqa: E402
+    ClientDecodeError,
+    TelegramBadRequest,
+    TelegramConflictError,
+    TelegramForbiddenError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+    TelegramUnauthorizedError,
+)
+from aiogram.methods import GetMe  # noqa: E402
 from botkit.noise import KEY  # noqa: E402
-from telegram.error import BadRequest  # noqa: E402
 
 from bot import handlers, humanize, i18n, notifier  # noqa: E402
+from bot.app import Context  # noqa: E402
 from bot.config import Config  # noqa: E402
 from bot.db import Database, utcnow  # noqa: E402
 from bot.letters import Letters  # noqa: E402
@@ -66,6 +78,41 @@ from bot.scheduler import setup_scheduler  # noqa: E402
 ADMIN_ID = 42
 STRANGER_ID = 7
 COOKIE = "AQEDA" + "x" * 80
+
+
+# What Telegram answers instead of doing it, worded as the Bot API words it.
+
+def bad_request(says: str) -> TelegramBadRequest:
+    return TelegramBadRequest(GetMe(), f"Bad Request: {says[0].lower()}{says[1:]}")
+
+
+def forbidden(says: str = "bot was blocked by the user") -> TelegramForbiddenError:
+    return TelegramForbiddenError(GetMe(), f"Forbidden: {says}")
+
+
+def timed_out() -> TelegramNetworkError:
+    """No answer came: the request may have been done. aiogram keeps the cause in .original."""
+    error = TelegramNetworkError(GetMe(), "Request timeout error")
+    error.original = TimeoutError()
+    return error
+
+
+def unreadable() -> ClientDecodeError:
+    """A gateway's page came instead of Telegram's answer: aiogram reads the body before it looks at the code."""
+    return ClientDecodeError("Failed to decode object", ValueError(), "<html>502 Bad Gateway</html>")
+
+
+def retry_after(seconds: int) -> TelegramRetryAfter:
+    """Up to 30 s are waited out on the spot (botkit.delivery), in a test too: more than that in one that sends."""
+    return TelegramRetryAfter(GetMe(), "Too Many Requests", seconds)
+
+
+def refused_token() -> TelegramUnauthorizedError:
+    return TelegramUnauthorizedError(GetMe(), "Unauthorized")
+
+
+def conflict() -> TelegramConflictError:
+    return TelegramConflictError(GetMe(), "Conflict: terminated by other getUpdates request")
 
 
 # The tags Telegram's HTML mode knows; outside it they reach the chat as they are.
@@ -114,13 +161,13 @@ class FakeBot:
     async def send_photo(self, chat_id, photo, caption=None, **kwargs):
         if kwargs.get("parse_mode") is None:
             assert not _HTML_TAG.search(caption or ""), f"HTML in a plain caption: {caption[:80]!r}"
-        self.photos.append({"photo": photo, "caption": caption, "silent": bool(kwargs.get("disable_notification")),
+        self.photos.append({"photo": photo.data, "caption": caption, "silent": bool(kwargs.get("disable_notification")),
                             "markup": kwargs.get("reply_markup")})
         return SimpleNamespace(message_id=10_000 + len(self.photos))
 
-    async def send_document(self, chat_id, document, filename=None, caption=None, **kwargs):
+    async def send_document(self, chat_id, document, caption=None, **kwargs):
         self.documents.append({
-            "document": document, "filename": filename, "caption": caption,
+            "document": document.data, "filename": document.filename, "caption": caption,
             "silent": bool(kwargs.get("disable_notification")),
         })
 
@@ -138,12 +185,16 @@ class FakeBot:
         return SimpleNamespace(status=self.member_status)
 
     async def get_file(self, file_id):
-        data = self.files[file_id]
+        return SimpleNamespace(file_size=len(self.files[file_id]), file_path=file_id)
 
-        async def download_as_bytearray():
-            return bytearray(data)
+    async def download_file(self, file_path):
+        return io.BytesIO(self.files[file_path])
 
-        return SimpleNamespace(file_size=len(data), download_as_bytearray=download_as_bytearray)
+    async def download(self, document, destination=None):
+        """A document of a test carries its bytes in .content (fake_document)."""
+        if destination is None:
+            return io.BytesIO(document.content)
+        pathlib.Path(destination).write_bytes(document.content)
 
     async def delete_message(self, chat_id, message_id):
         if self.fail_with:
@@ -152,7 +203,7 @@ class FakeBot:
 
     async def edit_message_reply_markup(self, chat_id, message_id, reply_markup=None):
         """Somebody else's message: Telegram always refuses, and how it refuses tells whether it is there."""
-        raise self.probe_error or BadRequest(
+        raise self.probe_error or bad_request(
             "Message to edit not found" if (chat_id, message_id) in self.gone else "Message can't be edited")
 
     async def ban_chat_member(self, chat_id, user_id, **kwargs):
@@ -209,26 +260,37 @@ async def counted(db, *said: tuple, since: int = 60) -> None:
     await db.set_setting(KEY, json.dumps({"since": day(since), "days": days}))
 
 
+def fake_document(content: bytes, name: str | None = None, size: int | None = None) -> SimpleNamespace:
+    return SimpleNamespace(file_size=len(content) if size is None else size, file_name=name,
+                           mime_type="application/octet-stream", content=content)
+
+
 class FakeMessage:
-    """An incoming message; replies and later edits of a reply land in .replies,
+    """An incoming message; what is said below it and later edits of that land in .replies,
     their inline keyboards in .markups."""
 
-    def __init__(self, text: str = ""):
+    def __init__(self, text: str = "", chat=None, user=None):
         self.text = text
+        self.caption = None
+        self.entities = self.caption_entities = self.reply_markup = None
+        self.date = None
+        self.message_id = 1
+        self.chat = chat or SimpleNamespace(id=ADMIN_ID, type="private")
+        self.from_user = user
         self.document = None
         self.reply_to_message = None
         self.replies: list[str] = []
         self.markups: list = []
         self.photos: list[bytes] = []
+        self.previews: list = []                    # link_preview_options of the edits
         self.deleted = False
 
-    async def reply_text(self, text, **kwargs):
+    async def answer(self, text, **kwargs):
         self.replies.append(text)
         self.markups.append(kwargs.get("reply_markup"))
         return FakeSent(self)
 
-    async def reply_photo(self, photo, **kwargs):
-        self.photos.append(photo)
+    reply = answer
 
     async def delete(self):
         self.deleted = True
@@ -242,33 +304,32 @@ class FakeSent:
 
     async def edit_text(self, text, **kwargs):
         self.parent.replies.append(text)
+        self.parent.previews.append(kwargs.get("link_preview_options"))
         self.parent.markups.append(kwargs.get("reply_markup"))
 
 
-class FakeApplication:
-    """application.create_task as the handlers use it: the coroutine runs as a
-    task on the loop, and a test awaits .tasks[-1] to see its effect."""
+class FakeApp:
+    """App.spawn as the handlers use it: the coroutine runs as a task on the
+    loop, and a test awaits .tasks[-1] to see its effect."""
 
-    def __init__(self):
+    def __init__(self, bot=None, bot_data=None):
+        self.bot, self.bot_data = bot, bot_data
         self.tasks: list[asyncio.Task] = []
 
-    def create_task(self, coroutine, update=None):
+    def spawn(self, coroutine, update=None):
         task = asyncio.ensure_future(coroutine)
         self.tasks.append(task)
         return task
 
 
-class FakeChat:
-    def __init__(self):
-        self.sent: list[str] = []
-
-    async def send_message(self, text, **kwargs):
-        self.sent.append(text)
-
-
 class FakeQuery:
-    def __init__(self, data: str):
+    """A press on a button under message 1 of the chat; the edits of that message land here."""
+
+    def __init__(self, data: str, chat=None, user=None):
         self.data = data
+        self.from_user = user
+        self.message = SimpleNamespace(chat=chat or SimpleNamespace(id=ADMIN_ID, type="private"), message_id=1)
+        self.bot = SimpleNamespace(edit_message_text=self._edit)
         self.answers: list[dict] = []
         self.edits: list[str] = []
         self.markups: list = []
@@ -276,7 +337,7 @@ class FakeQuery:
     async def answer(self, text=None, show_alert=False):
         self.answers.append({"text": text, "show_alert": show_alert})
 
-    async def edit_message_text(self, text, **kwargs):
+    async def _edit(self, text, chat_id, message_id, **kwargs):
         self.edits.append(text)
         self.markups.append(kwargs.get("reply_markup"))
 
@@ -377,25 +438,19 @@ def make_update():
     """Build a fake Update for a command, a plain message or a button press."""
 
     def _make(user_id: int = ADMIN_ID, text: str = "", callback: str | None = None):
-        query = FakeQuery(callback) if callback is not None else None
-        return SimpleNamespace(
-            effective_user=SimpleNamespace(id=user_id),
-            effective_chat=FakeChat(),
-            message=None if query else FakeMessage(text),
-            callback_query=query,
-        )
+        user, chat = SimpleNamespace(id=user_id), SimpleNamespace(id=user_id, type="private")
+        query = FakeQuery(callback, chat, user) if callback is not None else None
+        return SimpleNamespace(message=None if query else FakeMessage(text, chat, user), callback_query=query)
 
     return _make
 
 
 @pytest.fixture
 def make_context(bot, config, db):
-    def _make(*args: str, scheduler=None):
+    def _make(scheduler=None):
         bot_data = {"config": config, "db": db}
         if scheduler is not None:
             bot_data["scheduler"] = scheduler
-        return SimpleNamespace(
-            bot=bot, bot_data=bot_data, args=list(args), application=FakeApplication(), user_data={}
-        )
+        return Context(FakeApp(bot, bot_data))
 
     return _make

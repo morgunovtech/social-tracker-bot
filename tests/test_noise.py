@@ -58,11 +58,11 @@ def test_the_way_home_and_the_way_to_silence_are_no_reaction(button, counts):
 
 
 def _update(user=ADMIN_ID, chat=ADMIN_ID, button=None, reply_to=None):
-    message = SimpleNamespace(message_id=1)
+    message, sender = SimpleNamespace(message_id=1, chat=SimpleNamespace(id=chat)), SimpleNamespace(id=user)
     return SimpleNamespace(
-        effective_user=SimpleNamespace(id=user), effective_chat=SimpleNamespace(id=chat),
-        callback_query=SimpleNamespace(data=button, message=message) if button else None,
-        message=SimpleNamespace(reply_to_message=SimpleNamespace(message_id=reply_to)) if reply_to else None)
+        callback_query=SimpleNamespace(data=button, message=message, from_user=sender) if button else None,
+        message=SimpleNamespace(reply_to_message=SimpleNamespace(message_id=reply_to), chat=message.chat, from_user=sender)
+        if reply_to else None)
 
 
 async def test_a_press_or_a_reply_of_the_owner_counts(bot, config, db, make_context):

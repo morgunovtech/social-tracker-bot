@@ -348,12 +348,12 @@ async def test_connections_and_instagram_screen(config, db):
 async def test_igtoken_command(graph, config, make_update, make_context, db):
     update = make_update()
     await handlers._store_token(update, make_context(), "short")
-    assert update.message.deleted and "слишком короткое" in update.effective_chat.sent[-1]
+    assert update.message.deleted and "слишком короткое" in update.message.replies[-1]
 
     graph["assigned"] = [{"id": "1", "username": "someone_else"}]
     update = make_update()
     await handlers._store_token(update, make_context(), TOKEN)
-    assert "токен выдан не для @semyon" in update.effective_chat.sent[-1]
+    assert "токен выдан не для @semyon" in update.message.replies[-1]
     assert await db.get_setting(ig.TOKEN_KEY) is None
 
     graph["assigned"] = [{"id": USER_ID, "username": "Semyon"}]
@@ -361,12 +361,12 @@ async def test_igtoken_command(graph, config, make_update, make_context, db):
     await db.set_setting("instagram_token_alerted", "1")
     update = make_update()
     await handlers._store_token(update, make_context(), TOKEN)
-    assert update.message.deleted and "✅ Токен сохранён" in update.effective_chat.sent[-1]
-    assert "@Semyon, 1 234 подписчиков" in update.effective_chat.sent[-1]
+    assert update.message.deleted and "✅ Токен сохранён" in update.message.replies[-1]
+    assert "@Semyon, 1 234 подписчиков" in update.message.replies[-1]
     assert await db.get_setting(ig.TOKEN_KEY) == TOKEN and await db.get_setting(ig.USER_ID_KEY) == USER_ID
     assert await db.get_setting("instagram_token_alerted") == "0"
     assert (await db.get_latest("instagram"))["count"] == 1234
-    assert await ig.get_expiry(db) == ig.NEVER and "По данным Meta, срока у токена нет" in update.effective_chat.sent[-1]
+    assert await ig.get_expiry(db) == ig.NEVER and "По данным Meta, срока у токена нет" in update.message.replies[-1]
 
     # A token with a term: its date is on the screen at once, and the week-ahead alert is re-armed.
     at = _stamp(59.5)
@@ -375,13 +375,13 @@ async def test_igtoken_command(graph, config, make_update, make_context, db):
     update = make_update()
     await handlers._store_token(update, make_context(), TOKEN)
     date = ui._dated(datetime.fromtimestamp(at, await get_report_tz(db, config)))
-    assert f"Действует до {date}" in update.effective_chat.sent[-1]
+    assert f"Действует до {date}" in update.message.replies[-1]
     assert await db.get_setting(ig.EXPIRY_ALERTED_KEY) == "0"
 
     graph["status"] = 190
     update = make_update()
     await handlers._store_token(update, make_context(), "EAAdead" + "z" * 100)
-    assert "Instagram отклонил токен" in update.effective_chat.sent[-1]
+    assert "Instagram отклонил токен" in update.message.replies[-1]
     assert await db.get_setting(ig.TOKEN_KEY) == TOKEN  # the working one stays
 
 
