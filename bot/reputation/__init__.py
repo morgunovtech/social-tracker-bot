@@ -19,7 +19,7 @@ earlier, since they fill a day in two or three. Each source is a monitor of
 its own (bot/monitors/__init__.py: rep_google, rep_yandex, rep_ai), on once
 the owner sent its key in the chat (⚙️ → 🔌 Подключения → 🔎 Репутация) and
 switched off in /modules. The keys never reach a screen, a log line or the
-Sunday backup.
+backup.
 
 While no source is connected the numbers are invisible, so the bot says
 once that they exist (offer_once): a week after the first collection, never

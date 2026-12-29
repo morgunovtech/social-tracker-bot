@@ -642,7 +642,7 @@ class Database:
                     """
                 )
                 # A secret and its dates travel together. A live secret keeps its
-                # own; a backup without the secret (every Sunday backup: the
+                # own; a backup without the secret (every backup: the
                 # secrets are wiped from it) brings no dates either, or the
                 # LinkedIn screen would age a cookie the bot does not have.
                 skip: tuple[str, ...] = ()

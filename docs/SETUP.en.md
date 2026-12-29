@@ -173,7 +173,7 @@ Connect what you need, when you feel like it: each is a button in ⚙️ → �
 | [▶️ YouTube](connect/youtube.en.md) | 5 minutes, a free Google key |
 | [📸 Instagram](connect/instagram.en.md) | about 15 minutes in Meta's dashboard |
 | [💼 LinkedIn](connect/linkedin.en.md) | a minute: the number by hand |
-| [🐙 GitHub](connect/github.en.md) | a minute, no key: followers, stars, achievements |
+| [🐙 GitHub](connect/github.en.md) | a minute, no key: followers, stars, forks |
 | [✉️ Security emails](connect/mail.en.md) | about 15 minutes, a separate mailbox |
 | [🛡 Check for dangerous ones](connect/comments.en.md) | 5 minutes, a paid Claude key |
 | [💬 Comments](connect/replies.en.md) | works at once for the connected networks; reply drafts with a Claude key |
@@ -186,7 +186,7 @@ Good to know beforehand:
 
 - **LinkedIn** offers no official way to read a personal profile's follower count. So by default you type the number in yourself, once a week or whenever it suits you. Automatic collection with a cookie is possible, but LinkedIn's User Agreement prohibits automated access: the account may be restricted — that is at your own risk.
 - **Instagram** is the longest connection: it needs an app in Meta's dashboard. Meta's token can expire; the bot warns you a week ahead but cannot renew it by itself.
-- **Comments** go to the Claude API for the check — the text, the picture and the text of the post or message it answers, without the authors' names or ids. The bot deletes nothing by itself, it only sends a card with buttons; instant removal of child sexualization is yours to switch on.
+- **Comments** go to the Claude API for the check — the text, the picture and the text of the post or message it answers, without the authors' names or ids. The bot deletes nothing by itself, it only sends a card with buttons; deleting danger to children and newcomers' fraud at once is yours to switch on.
 - **Networks change their APIs.** If a connection stops working, the bot tells you — but only a new version of the bot can fix it, and I can't promise when one comes out.
 
 ## If something went wrong
@@ -200,8 +200,8 @@ Good to know beforehand:
 
 ## Updates and removal
 
-- **Updates.** The project doesn't move to a new version by itself. On Railway: the service → **Settings** → **Source** → **Upstream Repo** → **Check for updates**; when it says «New version of the upstream repo available!» — **Update** → **Yes**. After the restart the bot says «🔄 The bot has been updated». The history stays.
-- **Backup.** Every Sunday the bot sends the database file to the chat — without keys or tokens. To bring the history back: `/restore`.
+- **Updates.** The project doesn't move to a new version by itself. On Railway: the service → **Settings** → **Source** → **Upstream Repo** → **Check for updates**; when it says «New version of the upstream repo available!» — **Update** → **Yes**. The bot does not write about an update: the version that runs is the last line of ⚙️ Settings. The history stays.
+- **Backup.** ⚙️ Settings → «📦 Backup now» sends the database file to the chat — without keys or tokens. The bot does not send it by itself: press it now and then, or let [a server of yours take the copy every night](FEATURES.en.md#railway). To bring the history back: `/restore`.
 - **How to remove it.** Delete the project on Railway (the project's settings → delete; the database goes with it) and the bot at @BotFather with `/deletebot`. Delete the keys you made for the connections where you made them — each `connect/` page says how.
 
 ## Help from Claude
