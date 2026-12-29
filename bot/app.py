@@ -14,6 +14,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.session.middlewares.base import BaseRequestMiddleware
 from aiogram.exceptions import (
     AiogramError,
+    TelegramConflictError,
     TelegramNotFound,
     TelegramUnauthorizedError,
 )
@@ -49,6 +50,14 @@ class Stop(Exception):
     """This update is dealt with: no handler after this one sees it."""
 
 
+async def take_webhook_off(bot: Bot) -> None:
+    """A webhook left on the bot would keep every update from it; what was sent while the bot was down for a deploy is kept."""
+    try:
+        await bot.delete_webhook(drop_pending_updates=False)
+    except AiogramError as e:       # getUpdates says it stayed, and Polling tries again
+        logger.warning("The webhook was not taken off: %s", type(e).__name__)
+
+
 class Polling(BaseRequestMiddleware):
     """What became of getUpdates. aiogram asks again for ever and tells nobody
     but its log; the health endpoint and the watch over the contact bot need
@@ -74,6 +83,8 @@ class Polling(BaseRequestMiddleware):
             if not (self.failing and type(e) is type(self.error)):
                 logger.warning("Polling: %s — trying again", type(e).__name__)
             self.failing, self.error, self.error_at = True, e, time.monotonic()
+            if isinstance(e, TelegramConflictError) and "webhook" in e.message.lower():
+                await take_webhook_off(bot)         # aiogram asks for updates again, never for this
             raise
         if self.failing:
             logger.info("Polling works again")
@@ -132,13 +143,9 @@ class App:
 
     async def poll(self, allowed_updates: Sequence[str], *, at_once: int, signals: bool = False) -> None:
         """Until stopped; at_once updates are handled at a time (1 keeps their
-        order). A webhook left on the bot would keep every update from it; what
-        was sent while the bot was down for a deploy is kept."""
+        order)."""
         try:
-            try:
-                await self.bot.delete_webhook(drop_pending_updates=False)
-            except AiogramError as e:       # with a webhook left, getUpdates says so itself: a conflict
-                logger.warning("The webhook was not taken off: %s", type(e).__name__)
+            await take_webhook_off(self.bot)
             await self.dp.start_polling(self.bot, allowed_updates=list(allowed_updates), handle_signals=signals,
                                         close_bot_session=False, tasks_concurrency_limit=at_once,
                                         tasks_shutdown_timeout=DRAIN)

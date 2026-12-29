@@ -131,8 +131,7 @@ async def on_start(message: Message, app: App) -> None:
     if user is None:
         return
     config, visitors = app.bot_data["config"], app.bot_data["visitors"]
-    _, _, label = (message.text or "").partition(" ")
-    label = (label.split() or [""])[0]
+    label = [*(message.text or "").split(), "", ""][1]
     if LABEL.match(label):
         visitors.labels[user.id] = label.lower()
     lang = lang_of(user.language_code)

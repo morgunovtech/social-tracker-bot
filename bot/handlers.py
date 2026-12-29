@@ -2320,15 +2320,18 @@ def _in_dialog(*states: int):
     return check
 
 
-def _step(handler):
-    """A step of a dialog: the handler returns what the next message is, or END."""
+def _step(handler, opens: bool = False):
+    """A step of a dialog: the handler returns what the next message is, or
+    END. Only a button that opens a dialog takes over from one opened or
+    ended while it was working."""
     @functools.wraps(handler)
     async def step(update: Update, context: Context) -> None:
         before = context.user_data.get(DIALOG)
         state = await handler(update, context)
-        if state != END:
+        mine = context.user_data.get(DIALOG) is before
+        if state != END and (mine or opens):
             context.user_data[DIALOG] = (state, time.monotonic() + LI_CONV_TIMEOUT)
-        elif context.user_data.get(DIALOG) is before:       # not a dialog opened while this step was working
+        elif state == END and mine:
             context.user_data.pop(DIALOG, None)
     return step
 
@@ -2398,8 +2401,8 @@ def register_handlers(app: App, config: Config, db: Database) -> None:
     # Text, and a forwarded message or a captioned photo: a link in it is checked (🔗 Проверка ссылок).
     _on(dp.message, on_unknown_text, F.text | F.caption | F.forward_origin)
 
-    _on(dp.callback_query, _step(li_conv_start), F.data == cb.LI_ENTER)
-    _on(dp.callback_query, _step(input_conv_start), F.data.in_(INPUT_KINDS))
+    _on(dp.callback_query, _step(li_conv_start, opens=True), F.data == cb.LI_ENTER)
+    _on(dp.callback_query, _step(input_conv_start, opens=True), F.data.in_(INPUT_KINDS))
     _on(dp.callback_query, _step(li_conv_cancel), F.data == cb.LI_CANCEL, _in_dialog(LI_AWAITING_NUMBER))
     _on(dp.callback_query, _step(input_conv_cancel), F.data == cb.INPUT_CANCEL, _in_dialog(AWAITING_INPUT))
     _on(dp.callback_query, _step(li_conv_other_button), either)

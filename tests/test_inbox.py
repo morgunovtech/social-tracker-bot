@@ -422,6 +422,8 @@ async def test_start_greets_like_a_person_and_keeps_the_label(bot, config, db):
     await inbox_bot.on_start(update, context)
     assert update.replies == [inbox_bot.TEXTS["en"]["hello"]]          # no AI line without a key
     assert context.bot_data["visitors"].labels == {7001: "consulting"}
+    await inbox_bot.on_start(written("/start\nthanks now"), context)
+    assert context.bot_data["visitors"].labels == {7001: "thanks"}
     context = contact_app(bot, keyed(config), db)
     update = written("/start ../../etc")
     await inbox_bot.on_start(update, context)

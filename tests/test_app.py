@@ -13,6 +13,7 @@ import pytest
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
 from aiogram.enums import ContentType
+from aiogram.exceptions import TelegramConflictError
 from aiogram.methods import DeleteWebhook, EditMessageText, GetMe, GetUpdates, SendMessage
 from aiogram.types import (
     CallbackQuery,
@@ -198,6 +199,24 @@ async def test_a_dialog_ends_with_its_last_step_and_with_silence(seen, app, monk
     assert seen[-1] == "on_unknown_text"
 
 
+async def test_a_slow_step_does_not_take_over_the_dialog_opened_meanwhile(app, telegram, db, monkeypatch):
+    await app.dp.feed_update(app.bot, pressed(cb.TZ_OTHER))
+    real, at_work, go_on = telegram.make_request, asyncio.Event(), asyncio.Event()
+
+    async def slow(bot, method, timeout=None):
+        if isinstance(method, SendMessage) and not at_work.is_set():
+            at_work.set()
+            await go_on.wait()
+        return await real(bot, method, timeout)
+    monkeypatch.setattr(telegram, "make_request", slow)
+    step = asyncio.create_task(app.dp.feed_update(app.bot, written("Нигде")))         # asks again, slowly
+    await asyncio.wait_for(at_work.wait(), 2)
+    await app.dp.feed_update(app.bot, pressed(cb.LI_ENTER))
+    go_on.set()
+    await step
+    assert app.user_data[ADMIN_ID][handlers.DIALOG][0] == handlers.LI_AWAITING_NUMBER
+
+
 async def test_a_stranger_leaves_nothing_behind(seen, app, telegram):
     stranger = User(id=STRANGER_ID, first_name="S", is_bot=False)
     await app.dp.feed_update(app.bot, written("x", user=stranger))
@@ -324,6 +343,23 @@ async def test_a_failed_poll_is_said_once_and_its_end_too(app, telegram, caplog)
     assert lines == ["Polling: TelegramConflictError — trying again", "Polling: TelegramNetworkError — trying again",
                      "Polling works again"]
     assert "Traceback" not in caplog.text and telegram.said() == []
+
+
+async def test_a_webhook_that_stayed_is_taken_off_while_polling(seen, app, telegram):
+    """Taking it off failed at the start: every getUpdates is a conflict until somebody does it."""
+    telegram.answers[DeleteWebhook] = [timed_out(), timed_out()]
+    left = "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first"
+    telegram.answers[GetUpdates] = [TelegramConflictError(GetUpdates(), left)] * 2 + [[written("/menu")]]
+    ask = GetUpdates()
+    app.start(["message"], at_once=1)
+    await _until(lambda: seen)
+    await app.close()
+    removals = [m for m in telegram.asked if isinstance(m, DeleteWebhook)]
+    assert len(removals) == 3 and not any(m.drop_pending_updates for m in removals)
+    telegram.answers[GetUpdates] = [conflict()]
+    with pytest.raises(TelegramConflictError):
+        await app.bot(ask)
+    assert isinstance(telegram.asked[-1], GetUpdates)                   # another instance: no webhook to take off
 
 
 async def test_a_token_revoked_while_the_bot_runs_is_not_healthy(app, telegram):
