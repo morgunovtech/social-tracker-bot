@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -217,11 +216,6 @@ async def home_lines(db: Database, platforms: list[str], manual_days: int = 7,
     return lines
 
 
-# The weekly report names the next milestone only when it is this close: a
-# forecast half a year out is noise.
-FORECAST_WEEKS = 4
-
-
 @dataclass(frozen=True)
 class NetworkWeek:
     """One network over the week, as «🧾 Итоги недели» shows it."""
@@ -230,10 +224,6 @@ class NetworkWeek:
     label: str
     count: int
     delta: int | None          # against the week-ago count; None without one
-    pct: float | None
-    milestone: int | None      # a round number crossed within the week (🎯)
-    since: datetime | None     # when the week-ago count was collected …
-    until: datetime | None     # … and the latest: the window the channel's joins are counted in
 
 
 @dataclass(frozen=True)
@@ -241,9 +231,6 @@ class AudienceWeek:
     networks: list[NetworkWeek]   # the most grown first, by followers gained
     total: int
     delta: int | None             # None unless every network has a week-ago count
-    pct: float | None
-    previous: int | None          # the week before's change, when every network has both counts
-    forecast: str                 # the nearest milestone within FORECAST_WEEKS, or ''
 
 
 async def audience_week(db: Database, platforms: list[str], manual_days: int = 7) -> AudienceWeek | None:
@@ -252,59 +239,22 @@ async def audience_week(db: Database, platforms: list[str], manual_days: int = 7
     of the old report). Networks in the order of followers gained — absolute,
     not %: a large network gains people a small one cannot. None before any data."""
     now = utcnow()
-    today = now.date()
     found: list[NetworkWeek] = []
-    week_total = fortnight_total = 0
-    complete = fortnight_complete = True
-    nearest: tuple[int, str] | None = None
     for platform in PLATFORM_IDS:
         if platform not in platforms:
             continue
         latest = await db.get_latest(platform)
         if latest is None:
             continue
-        count = latest["count"]
         end = latest if fresh(latest, now, manual_days) else None
-        week_row = await _week_baseline(db, platform, today - timedelta(days=7), end)
-        fortnight_row = await _week_baseline(db, platform, today - timedelta(days=14), week_row)
-        week = week_row["count"] if week_row else None
-        if week is None:
-            complete = False
-        else:
-            week_total += week
-        if fortnight_row is None:
-            fortnight_complete = False
-        else:
-            fortnight_total += fortnight_row["count"]
-        delta = count - week if week is not None else None
-        pct = delta / week * 100 if delta is not None and week else None
-        if delta and delta > 0:
-            goal = next((m for m in MILESTONES if m > count), None)
-            weeks = math.ceil((goal - count) / delta) if goal else None
-            if weeks is not None and weeks <= FORECAST_WEEKS and (nearest is None or weeks < nearest[0]):
-                nearest = (weeks, t("🔮 {label}: {goal} через ~{weeks} нед.").format(
-                    label=LABELS[platform], goal=_fmt(goal), weeks=weeks))
-        found.append(NetworkWeek(platform, LABELS[platform], count, delta, pct, _crossed_milestone(week, count),
-                                 measured_at(week_row), measured_at(latest)))
+        week = await _week_baseline(db, platform, now.date() - timedelta(days=7), end)
+        found.append(NetworkWeek(platform, LABELS[platform], latest["count"],
+                                 latest["count"] - week["count"] if week else None))
     if not found:
         return None
     found.sort(key=lambda n: (n.delta is None, -(n.delta or 0), -n.count))
-    total = sum(n.count for n in found)
-    delta = total - week_total if complete else None
-    previous = week_total - fortnight_total if complete and fortnight_complete else None
-    pct = delta / week_total * 100 if delta is not None and week_total else None
-    return AudienceWeek(found, total, delta, pct, previous, nearest[1] if nearest else "")
-
-
-def round_examples() -> str:
-    """«1 000, 5 000, 10 000…» in the chat language: what a round number is."""
-    return ", ".join(_fmt(n) for n in (1000, 5000, 10000)) + "…"
-
-
-def mark_legend() -> str:
-    """What 🎯 means, said once under the audience of «🧾 Итоги недели» and
-    kept on «❓ Значки»: one sentence for both."""
-    return t("🎯 — сеть перешагнула круглое число на этой неделе: {examples}").format(examples=round_examples())
+    deltas = [n.delta for n in found]
+    return AudienceWeek(found, sum(n.count for n in found), None if None in deltas else sum(deltas))
 
 
 def change(delta: int | None, pct: float | None) -> str:

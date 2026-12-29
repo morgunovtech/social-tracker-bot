@@ -22,6 +22,7 @@ from bot import (
     inbox,
     mailbox,
     monitors,
+    noise,
     notifier,
     platforms,
     reputation,
@@ -289,36 +290,39 @@ async def _month_due(db: Database, config: Config) -> tuple[str, tuple[str, list
 
 
 async def send_report(bot: Bot, config: Config, db: Database, asked: bool = False) -> None:
-    """The weekly report (bot/summary.py): on the report days, and at any
-    moment by «🧾 Итоги недели» (asked) — the same message, then
-    the 30-day chart. «Коротко без изменений» turns a quiet week into one line
-    on schedule; asked for, the report is whole. A report held by a mute goes
-    out with the digest, and the chart, which a digest can't hold, stays out;
-    asked for, nothing waits."""
+    """The weekly report (bot/summary.py) under the 30-day chart, one message:
+    on the report days, and at any moment by «🧾 Итоги недели» (asked). A report
+    too long for a picture's caption, or one Telegram did not take with the
+    picture, goes as text alone. «Коротко без изменений» turns a quiet week into
+    one line on schedule; asked for, the report is whole. A report held by a mute
+    goes out with the digest, as text; asked for, nothing waits."""
     # The month that ended rides along with the first scheduled report after it (1.35.0).
     month = None if asked else await _month_due(db, config)
     if not asked and await is_quiet_mode(db, config) and await summary.is_quiet(db, config):
         text = t(NO_CHANGE)
         if month:
             text = "\n\n".join([text, "\n".join([month[1][0], *month[1][1]])])
-        if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(STATUS, DYNAMICS)) and month:
+        if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(STATUS, DYNAMICS),
+                               kind=noise.REPORT) and month:
             await db.set_setting(MONTH_SENT_KEY, month[0])
         logger.info("Quiet mode: sent no-change one-liner")
         return
-    held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
-    explain = not await db.get_setting(summary.MARK_EXPLAINED_KEY)
-    text = await summary.build(db, config, explain=explain)
+    offer = [] if asked else await noise.useless(db, config)
+    text = await summary.build(db, config, offer=noise.offer_line(offer))
     if month:
         text += "\n\n" + "\n".join([f"<b>{esc(month[1][0])}</b>", *(esc(line) for line in month[1][1])])
-    sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=await _report_actions(db, config),
-                               no_preview=True, asked=asked, html=True)
+    actions = await _report_actions(db, config)
+    held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
+    chart = await _build_chart_png(db) if not held and notifier.fits_caption(text) else None
+    sent = chart is not None and await notifier.send_photo(bot, config, db, chart, text, actions=actions,
+                                                           asked=asked, kind=noise.REPORT)
+    if not sent:
+        sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=actions, no_preview=True,
+                                   asked=asked, html=True, kind=noise.REPORT)
     if sent and month:
         await db.set_setting(MONTH_SENT_KEY, month[0])
-    if sent and explain and summary.MARK in text:
-        await db.set_setting(summary.MARK_EXPLAINED_KEY, "1")    # 🎯 is said once, then 📖 Как я работаю has it
-    chart = None if held else await _build_chart_png(db)
-    if chart:
-        await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))
+    if sent:
+        await noise.mark_offered(db, offer)
 
 
 async def _report_actions(db: Database, config: Config) -> tuple[str, ...]:

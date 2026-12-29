@@ -35,16 +35,19 @@ which priority:
               🟠 a deploy that failed; 🟠 a profile link that does not open
               and its ✅; 🟠 a day of outgoing deliveries that
               did not land (the site, TofsDevOps, the watchdog) and its ✅.
-    DIGEST    the weekly report and its chart, the «без изменений» one-liner,
+    DIGEST    the weekly report, the «без изменений» one-liner,
               ℹ️ profile links that go through a redirect or a technical host,
               the weekly OSV / Dependabot notice.
 
 Replies to the owner's own actions (a tap, a command, the error notice after
 one) are not notifications: they answer right away, whatever the hour.
 
-Files (the chart, the backup) and the note that takes the old reply
-keyboard away are sent silently and never deferred: a digest cannot hold them. The scheduler skips the chart while the report itself is
-held; the «🖼 График» button has it any time.
+Every message that goes out is counted, with whether the owner reacted to it
+(bot/noise.py): kind — the check it came from, or what else it is.
+
+Files (the weekly report on its chart, the backup) and the note that takes the old reply
+keyboard away are sent silently and never deferred: a digest cannot hold them. A report held by
+a mute waits as text, without the chart; the «🖼 График» button has it any time.
 
 send() returns True when the message was delivered or queued and lets a
 Telegram error propagate, so the callers that retry on failure (profile,
@@ -92,7 +95,7 @@ from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeybo
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
 
-from bot import humanize
+from bot import humanize, noise
 from bot.callbacks import DIGEST as DIGEST_CALLBACK
 from bot.callbacks import HOME_BELOW, actions_markup, more_button
 from bot.config import Config
@@ -255,12 +258,14 @@ async def send(
     asked: bool = False,
     html: bool = False,
     mine: int | None = None,
+    kind: str | None = None,
 ) -> bool:
     """Deliver now, silently unless CRITICAL, or queue for the digest.
     asked: the owner's own press asked for it («🧾 Итоги недели») — an answer,
     not a notification, so it never waits for quiet hours or /mute. html:
     the text is Telegram HTML (the weekly report); everything else is plain.
     keep: once queued, the message is never dropped to make room for newer ones.
+    kind: what the message is counted as (bot/noise.py), its monitor unless said otherwise.
     True when delivered or queued; a Telegram error propagates — unless
     hold_on_error: then the message waits in the queue and goes out with the
     next flush, with the time it happened above it (a comment card has no
@@ -280,6 +285,7 @@ async def send(
         return False
     short = text.short if isinstance(text, humanize.Brief) and priority is not Priority.CRITICAL else None
     text = str(text)
+    kind = kind or monitor or ""
     spec = _actions(priority, actions, monitor, html, mine)
     if reply_markup is None:
         stored = json.dumps(spec)
@@ -288,12 +294,12 @@ async def send(
         stored = reply_markup.to_json()
         markup = reply_markup
     if not asked and await deferred(db, config, priority):
-        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep)
+        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep, kind=kind)
         logger.info("Queued (quiet hours / mute)")
         return True
     shown, markup = await _short(db, text, short, markup) if short and short.strip() != text.strip() else (text, markup)
     try:
-        await bot.send_message(
+        sent = await bot.send_message(
             chat_id=config.admin_chat_id,
             text=shown,
             reply_markup=markup,
@@ -305,7 +311,10 @@ async def send(
         if not hold_on_error:
             raise
         logger.warning("Telegram did not take the message — held for the next flush")
-        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep)
+        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep, kind=kind)
+        return True
+    if not asked:
+        await noise.sent(db, sent, kind)
     return True
 
 
@@ -332,16 +341,34 @@ async def _short(
     return short, InlineKeyboardMarkup([*rows, [more_button(details_id, details_tag(full))], *home])
 
 
+# A picture's text, in Telegram's units (UTF-16) and without the tags.
+CAPTION_LIMIT = 1024
+
+
+def fits_caption(html: str) -> bool:
+    plain = html_lib.unescape(re.sub(r"<[^>]+>", "", html))
+    return len(plain.encode("utf-16-le")) // 2 <= CAPTION_LIMIT
+
+
 async def send_photo(
-    bot: Bot, config: Config, db: Database, photo: bytes, caption: str, priority: Priority = Priority.DIGEST
-) -> None:
-    """A picture: silent unless CRITICAL, never deferred (see the module docstring)."""
+    bot: Bot, config: Config, db: Database, photo: bytes, caption: str, *,
+    actions: Iterable[str] = (), asked: bool = False, kind: str = "",
+) -> bool:
+    """A picture with Telegram HTML under it (fits_caption): silent, never deferred (see
+    the module docstring). False when nobody is there to get it or Telegram did not take it."""
     if config.admin_chat_id is None:
-        return
-    await bot.send_photo(
-        chat_id=config.admin_chat_id, photo=photo, caption=caption, reply_markup=actions_markup(()),
-        disable_notification=priority is not Priority.CRITICAL,
-    )
+        return False
+    try:
+        sent = await bot.send_photo(
+            chat_id=config.admin_chat_id, photo=photo, caption=caption, reply_markup=actions_markup(actions),
+            parse_mode=ParseMode.HTML, disable_notification=True,
+        )
+    except TelegramError as e:
+        logger.warning("Telegram did not take the picture: %s", type(e).__name__)
+        return False
+    if not asked:
+        await noise.sent(db, sent, kind)
+    return True
 
 
 async def remove_keyboard(bot: Bot, config: Config, text: str) -> None:
@@ -485,10 +512,11 @@ async def _flush(bot: Bot, config: Config, db: Database) -> int:
     async def send_batch() -> None:
         nonlocal delivered, text, batch, specs, details
         body = text + (hint if details else "")
-        await bot.send_message(
+        sent = await bot.send_message(
             chat_id=config.admin_chat_id, text=body.rstrip(), reply_markup=_details_kb(details, _union(specs)),
             disable_notification=True, link_preview_options=NO_PREVIEW,
         )
+        await noise.sent(db, sent, noise.DIGEST)
         # Telegram has the headlines: what has more behind it is kept for «ℹ️ N», the rest is done with.
         opened = {row_id for _, row_id in details}
         await db.mark_shown([r["id"] for r in batch if r["id"] in opened], utcnow())
@@ -521,10 +549,11 @@ async def _flush(bot: Bot, config: Config, db: Database) -> int:
                 continue
             stamp = _stamp(row.get("created_at"), tz)
             alone = f"🕒 {stamp}\n{row['text']}" if stamp and len(row["text"]) + 20 < SAFE_LIMIT else row["text"]
-            await bot.send_message(
+            sent = await bot.send_message(
                 chat_id=config.admin_chat_id, text=alone, reply_markup=markup,
                 disable_notification=True, link_preview_options=NO_PREVIEW,
             )
+            await noise.sent(db, sent, row.get("kind"))
             await db.delete_notifications([row["id"]])
             delivered += 1
     except Exception:

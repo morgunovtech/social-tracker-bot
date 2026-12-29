@@ -654,13 +654,28 @@ async def test_one_reminder_a_day_for_what_crossed_8_hours(bot, config, db):
     assert text.startswith("🟠 Без ответа дольше 8 ч: 1 комментарий")
     assert "hxxps://evil[.]example/x &lt;b&gt;" in text                            # someone else's link, defanged
     assert '<a href="https://www.youtube.com/watch?v=v&amp;lc=late">открыть</a>' in text
-    assert "рано" not in text and "И ещё 1 ждут с прошлых напоминаний." in text
+    assert "рано" not in text and "давний" not in text and "ещё" not in text        # each named once, no tail (1.47.0)
     assert not await replies.remind(bot, config, db)                                # the same ones: no second message
     assert len(bot.messages) == 1
 
     await monitors.toggle(db, replies.MONITOR_ID)
     await db.add_awaiting("youtube", "late2", now - timedelta(hours=10), text="ещё")
     assert not await replies.remind(bot, config, db)                                # switched off
+
+
+async def test_the_old_tail_is_dropped_once(bot, config, db):
+    """Seventeen comments nobody was going to answer hung under every reminder (1.47.0)."""
+    for item, days in (("old", 9), ("recent", 3)):
+        await db.add_awaiting("youtube", item, utcnow() - timedelta(days=days), text="x")
+    await db.mark_reminded([row["id"] for row in await db.awaiting()])
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
+        conn.execute("UPDATE awaiting_replies SET reminded_at = datetime('now', '-8 days') WHERE item_id = 'old'")
+    assert not await replies.remind(bot, config, db) and bot.messages == []
+    assert [row["item_id"] for row in await db.awaiting()] == ["recent"]
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
+        conn.execute("UPDATE awaiting_replies SET reminded_at = datetime('now', '-8 days')")
+    await replies.remind(bot, config, db)
+    assert [row["item_id"] for row in await db.awaiting()] == ["recent"]             # once: later ones wait
 
 
 async def test_before_the_first_start_the_reminder_waits(bot, config, db):

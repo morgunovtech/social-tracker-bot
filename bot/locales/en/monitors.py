@@ -385,8 +385,6 @@ STRINGS: dict[str, str] = {
         "💼 LinkedIn → «🔢 Enter count by hand», I collect it myself from then on"
     ),
     # bot/monitors/channel.py — life of the channel
-    "Лучший пост": "Best post",
-    "Постов не было": "No posts",
     "Жизнь канала": "Life of the channel",
     "подписки и отписки, откуда пришли, посты и реакции: экран 📣 Канал и строка в отчёте": (
         "joins and leaves, where they came from, posts and reactions — the 📣 Channel screen and a line in the report"
@@ -808,7 +806,6 @@ STRINGS: dict[str, str] = {
     "токен бота — 📥 Входящие → 🔑 Подключить бота": "the bot's token — 📥 Inbox → 🔑 Connect the bot",
     "открыть": "open",
     "{icon} Без ответа дольше {hours} ч: {n} {comments}": "{icon} Unanswered for more than {hours} h: {n} {comments}",
-    "И ещё {n} ждут с прошлых напоминаний.": "And {n} more are waiting since earlier reminders.",
     "Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — на экране «💬 Комментарии».": (
         "Reply or react — the comment leaves the list by itself. Reply drafts in your style are on the «💬 Comments» screen."
     ),

@@ -550,8 +550,6 @@ STRINGS: dict[str, str] = {
     "Число подписчиков на сайте": "The follower count on the site",
     "Сторож {who}": "Watchdog {who}",
     "Сторожа нет: мой сбой никто не заметит": "No watchdog: nobody will notice if I stop",
-    "↳ — подробности строки над ней: кто пришёл и ушёл, за какие дни данные":
-        "↳ — details of the line above: who joined and left, which days the data covers",
     "без пропусков": "no gaps",
     "сбор {when}": "collected {when}",
     ", правок: {n}": ", changes: {n}",
@@ -594,8 +592,6 @@ STRINGS: dict[str, str] = {
     "Сторож — не подключён: если я остановлюсь, никто не скажет":
         "Watchdog — not connected: if I stop, nobody will say so",
     # 1.27.0: each thing said one way
-    "{icon} Сейчас всё в порядке": "{icon} All is well now",
-    "{icon} Посмотри «🛡 Безопасность» ниже": "{icon} See «🛡 Security» below",
     "<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}": "<b>🔢 LinkedIn by hand</b>\n\nSend the follower count in one message, e.g. 4520.{current}",
     "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения {prev}. Возможно, это опечатка.": "<b>🔢 Check the number</b>\n\n{count} differs a lot from the previous value {prev}. It may be a typo.",
     "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:": "Without keys I check the address itself: whether it poses as a known service, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
@@ -735,12 +731,12 @@ STRINGS: dict[str, str] = {
         "• 🩺 Checks — every check, when it last ran, and its switch.",
     "<b>Значки</b>":
         "<b>Icons</b>",
-    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nГлавный экран — «{home}» под моими сообщениями и в меню ☰ слева от поля ввода; там же «{about}» — что звонит, что я делаю и что значат значки.":
-        "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nThe home screen is «{home}» under my messages and in the ☰ menu, left of the input field; «{about}» is there too — what rings, what I do and what the icons mean.",
     "Сети и ключи, к которым я подключён. Включить или выключить проверку — ⚙️ Настройки → 🩺 Проверки.":
         "The networks and keys I am connected to. To switch a check on or off — ⚙️ Settings → 🩺 Checks.",
     "✉️ Письма":
         "✉️ Emails",
+    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели».\n\nГлавный экран — «{home}» под моими сообщениями и в меню ☰ слева от поля ввода; там же «{about}» — что звонит, что я делаю и что значат значки.":
+        "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule.\n\nThe home screen is «{home}» under my messages and in the ☰ menu, left of the input field; «{about}» is there too — what rings, what I do and what the icons mean.",
     "🔓 Утечки":
         "🔓 Breaches",
     "🔗 Ссылки":

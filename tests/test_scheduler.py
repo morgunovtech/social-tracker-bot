@@ -88,7 +88,7 @@ async def test_first_collect_records_everything_but_an_unconfirmed_linkedin_numb
     # The page carries other profiles' counters: the first cookie value is confirmed by hand, not stored.
     assert outcome.errors == {"linkedin_baseline_needed": 4520} and not outcome.drops and not outcome.milestones
     report = await summary.build(db, config)                           # the weekly report says it first
-    assert report.split("\n\n")[1].startswith("🟠 LinkedIn: по cookie получено 4") and "💼 LinkedIn" in report
+    assert report.splitlines()[1].startswith("🟠 LinkedIn: по cookie получено 4") and "💼 LinkedIn" in report
     alerts = await _build_alerts(db, config, outcome)
     assert alerts and "«🔢 Ввести число вручную»" in alerts[0] and await _build_alerts(db, config, outcome) == []   # said once
 
@@ -244,8 +244,9 @@ async def test_report_day_sends_report_and_chart(bot, config, db, insert, fake_c
     insert("telegram", 1010, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>")
-    assert bot.photos and bot.photos[0]["photo"][:4] == b"\x89PNG"
+    (photo,) = bot.photos                                               # one message: the text under the chart
+    assert photo["caption"].startswith("<b>🧾 Итоги недели</b>") and photo["photo"][:4] == b"\x89PNG"
+    assert not any("🧾" in m for m in bot.messages)
     assert await db.get_setting("last_daily_run") == utcnow().date().isoformat()
 
 
@@ -374,15 +375,14 @@ async def test_a_retry_after_a_run_that_raised_does_the_rest_of_the_day_once(bot
     assert bot.messages == [] and not reminders and not pings and await db.get_setting("last_daily_run") is None
 
     await _scheduled_job(bot, config, db, job_scheduler, **retry.kwargs)     # an hour later it works
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and len(bot.photos) == 1      # the report
+    assert len(bot.photos) == 1 and bot.photos[0]["caption"].startswith("<b>🧾 Итоги недели</b>")      # the report
     assert reminders == [1] and pings == [None]                         # the reminder, the closing ping
     assert await db.get_review_by_message(1, 1) is None                 # the prune
     assert await db.get_setting("last_daily_run") == today
 
-    reports = [m for m in bot.messages if m.startswith("<b>🧾")]
     await _scheduled_job(bot, config, db, job_scheduler)                # one more run the same day: data only
     await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day=today)
-    assert [m for m in bot.messages if m.startswith("<b>🧾")] == reports and len(bot.photos) == 1
+    assert not any(m.startswith("<b>🧾") for m in bot.messages) and len(bot.photos) == 1
     assert reminders == [1] and pings == [None]
 
 
@@ -774,7 +774,7 @@ async def test_alerts_are_silent_and_the_report_is_a_digest(bot, config, db, ins
     outcome = CollectOutcome(drops={"telegram": (1000, 950)})
     await send_alerts(bot, config, db, outcome)
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("🟠 Telegram: −50") and bot.silent == [True, True]
+    assert bot.messages[0].startswith("🟠 Telegram: −50") and all(bot.silent)
     assert bot.photos[0]["silent"]
 
 
@@ -803,10 +803,11 @@ async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_
     await notifier.set_quiet_hours(db, "0-23")                      # all day long, for the test
     assert await notifier.in_quiet_hours(db, config)
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and bot.photos
+    assert bot.photos[0]["caption"].startswith("<b>🧾 Итоги недели</b>")
+    sent = len(bot.messages)
     # …but a collection alert at the same hour waits for the digest.
     await send_alerts(bot, config, db, CollectOutcome(drops={"telegram": (1000, 950)}))
-    assert len(bot.messages) == 1 and len(await db.peek_notifications()) == 1
+    assert len(bot.messages) == sent and len(await db.peek_notifications()) == 1
 
 
 async def test_flush_job_is_scheduled(bot, config, db):

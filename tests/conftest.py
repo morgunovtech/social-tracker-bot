@@ -103,7 +103,11 @@ class FakeBot:
         return SimpleNamespace(message_id=len(self.messages))
 
     async def send_photo(self, chat_id, photo, caption=None, **kwargs):
-        self.photos.append({"photo": photo, "caption": caption, "silent": bool(kwargs.get("disable_notification"))})
+        if kwargs.get("parse_mode") is None:
+            assert not _HTML_TAG.search(caption or ""), f"HTML in a plain caption: {caption[:80]!r}"
+        self.photos.append({"photo": photo, "caption": caption, "silent": bool(kwargs.get("disable_notification")),
+                            "markup": kwargs.get("reply_markup")})
+        return SimpleNamespace(message_id=10_000 + len(self.photos))
 
     async def send_document(self, chat_id, document, filename=None, caption=None, **kwargs):
         self.documents.append({

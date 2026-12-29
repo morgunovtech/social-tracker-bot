@@ -522,7 +522,7 @@ async def _api_recovered(bot: Bot, config: Config, db: Database) -> None:
         how_long = humanize.lasted(since, None, utcnow(), await notifier.owner_tz(db, config))
         await notifier.send(
             bot, config, db, humanize.recovery(t("✅ Комментарии: проверка снова работает"), how_long, "Не работала"),
-            Priority.NORMAL,
+            Priority.NORMAL, kind=MONITOR_ID,
         )
 
 
@@ -861,7 +861,7 @@ async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: In
     """The card of a removal, to Telegram and, unless hold, not to the queue; False when it was not taken."""
     try:
         return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                                        no_preview=True, hold_on_error=hold, keep=True))
+                                        no_preview=True, hold_on_error=hold, keep=True, kind=MONITOR_ID))
     except TelegramError as e:
         logger.warning("The card of a removal was not taken, it goes out again later: %s", type(e).__name__)
         return False

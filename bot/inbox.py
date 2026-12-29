@@ -52,7 +52,7 @@ from botkit.text import esc
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from bot import callbacks, classifier, drafts, humanize, monitors, notifier
+from bot import callbacks, classifier, drafts, humanize, monitors, noise, notifier
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
@@ -174,7 +174,7 @@ async def over_daily_limit(bot: Bot, config: Config, db: Database) -> bool:
                     t("🟠 Входящие: дневной лимит сортировки ({limit}) исчерпан").format(limit=limit), "inbox_limit",
                     f"limit={limit}",
                 ),
-                Priority.NORMAL, actions=(callbacks.INBOX,),
+                Priority.NORMAL, actions=(callbacks.INBOX,), kind=noise.INBOX,
             )
         except Exception:      # the notice must not cost the message that is being taken in
             logger.exception("Inbox limit notice not sent")
@@ -447,6 +447,7 @@ async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: s
     except Exception:
         logger.exception("Inbox follow-up not delivered")
         return False
+    await noise.sent(db, sent, noise.INBOX)
     await db.link_inbox_message(sent.message_id, item["id"])
     return True
 
@@ -472,6 +473,8 @@ async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: 
     sent = await bot.send_message(config.admin_chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
                                   link_preview_options=monitors.NO_PREVIEW,
                                   disable_notification=force or not rings(item))
+    if not force:
+        await noise.sent(db, sent, noise.INBOX)
     await db.link_inbox_message(sent.message_id, item_id)
     await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
     now_item = await db.inbox_item(item_id)

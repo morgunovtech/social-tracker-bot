@@ -197,7 +197,7 @@ async def test_the_buttons_of_the_old_row_answer_and_take_it_away(make_update, m
     text = update.message.replies[1]
     assert text.startswith("<b>📖 Как я работаю</b>") and buttons(update.message.markups[1]) == {"home": "🏠 Главная"}
     assert "/" not in text.replace("</b>", "")                                 # no commands: all by button
-    assert "🔴 звонит сразу" in text and "🔴 нужно действие сейчас" in text and "🎯 — сеть перешагнула" in text
+    assert "🔴 звонит сразу" in text and "🔴 нужно действие сейчас" in text
 
     for old in ("📖 Что я умею", "❓ Значки"):                                  # the keyboard of 1.5.0–1.34.0
         update = make_update(text=old)

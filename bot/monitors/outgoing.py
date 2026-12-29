@@ -188,7 +188,7 @@ async def record(bot: Bot | None, config: Config, db: Database, target: str, err
                     message = humanize.recovery(t(spec.back).format(where=where), how_long, spec.verb)
                 await notifier.send(
                     bot, config, db, message,
-                    Priority.NORMAL, actions=(spec.screen,),
+                    Priority.NORMAL, actions=(spec.screen,), kind=MONITOR_ID,
                 )
             except Exception:
                 logger.exception("Outgoing recovery notice failed")

@@ -10,7 +10,6 @@ STRINGS: dict[str, str] = {
     "{delta} за неделю": "{delta} this week",
     "🟠 Instagram подключён, но токена нет — пришли его: ⚙️ → 🔌 Подключения → 📸 Instagram":
         "🟠 Instagram is connected but there is no token — send it: ⚙️ → 🔌 Connections → 📸 Instagram",
-    "🔮 {label}: {goal} через ~{weeks} нед.": "🔮 {label}: {goal} in ~{weeks} wk.",
     "Данных пока нет — нажми «🔄 Обновить».":
         'No data yet — tap "🔄 Refresh".',
     "🎯 {label} перешагнул {milestone}!": "🎯 {label} passed {milestone}!",
@@ -66,10 +65,6 @@ STRINGS: dict[str, str] = {
     "{label} — пока нет данных": "{label} — no data yet",
     "Всего: {change}": "Total: {change}",
     # --- bot/summary.py: «🧾 Итоги недели» (and reporter.audience_week)
-    "💬 Комментарии: {checked}, отмечено {flagged}": "💬 Comments: {checked}, flagged {flagged}",
-    "{icon} Ссылки в профилях: {parts}": "{icon} Profile links: {parts}",
-    "{n} через переадресацию": "{n} through a redirect",
-    "{n} на технический адрес": "{n} to a technical address",
     "строки в TofsDevOps": "lines to TofsDevOps",
     "цифры на сайт": "counts to the site",
     # --- bot/reputation/: the reputation numbers and their details
@@ -109,31 +104,27 @@ STRINGS: dict[str, str] = {
     "Поиски — за {period}: поисковики отдают данные с задержкой в {n} дня":
         "Searches — for {period}: the search engines give their data {n} days late",
     # --- bot/summary.py: the weekly summary, 1.22
-    "👥 Аудитория": "👥 Audience",
     "Всего — {total}": "Total — {total}",
-    "Неделей раньше: {delta}": "The week before: {delta}",
-    "🎯 — сеть перешагнула круглое число на этой неделе: {examples}":
-        "🎯 — a network passed a round number this week: {examples}",
     "пришли {joins}, ушли {leaves}": "joined {joins}, left {leaves}",
     ", ещё {n} без уведомления": ", {n} more without a notice",
-    "💬 Комментариев не было": "💬 No comments",
-    "за {period}: поисковики отдают данные с задержкой": "for {period}: the search engines give their data late",
-    "за {period}": "for {period}",
-    "Событий не было": "No events",
-    "Ссылки в профилях: все {n} открываются": "Profile links: all {n} open",
-    "🤖 Как я работал": "🤖 How I worked",
-    "{icon} Собирал данные каждый день": "{icon} Collected every day",
     "{icon} Пропускал сбор: {missed}": "{icon} Missed collections: {missed}",
-    "{icon} Сторожа нет: мой сбой никто не заметит": "{icon} No watchdog: nobody will notice if I stop",
-    "{icon} Если я остановлюсь, {who} напишет": "{icon} If I stop, {who} will tell you",
-    "{icon} Сторож {who}: {reason}": "{icon} Watchdog {who}: {reason}",
-    "{icon} Сторож {who}: первая отметка впереди": "{icon} Watchdog {who}: the first ping is ahead",
-    "TofsDevOps показывает мои строки": "TofsDevOps shows my lines",
-    "TofsDevOps не получает мои строки": "TofsDevOps does not get my lines",
-    "TofsDevOps ещё не получал строк": "TofsDevOps has had no lines yet",
-    "Число подписчиков на сайте обновляется": "The follower count on the site is updated",
-    "Число подписчиков на сайте не обновляется": "The follower count on the site is not updated",
-    "Число подписчиков на сайт ещё не отправлялось": "The follower count has not been sent to the site yet",
+    # 1.47.0: a fact a line
+    "{icon} Ссылки в профилях: {n} {broken}": "{icon} Profile links: {n} {broken}",
+    "{n} с сайта": "{n} from the site",
+    "✉️ Кто написал: {parts}": "✉️ Who wrote: {parts}",
+    "✉️ Никто не написал": "✉️ Nobody wrote",
+    "💬 Ждут твоего ответа: {n}": "💬 Waiting for your answer: {n}",
+    "Удалил сам: {n}": "Removed by me: {n}",
+    "до меня: {n}": "before me: {n}",
+    "Удалили до меня: {n}": "Removed before me: {n}",
+    "🔎 Искали по имени и продуктам: {n}": "🔎 Searches for your name and products: {n}",
+    "🔎 ИИ-ассистенты: {n}": "🔎 AI assistants: {n}",
+    ", было {n}": ", was {n}",
+    " · ещё {n}": " · {n} more",
+    # --- bot/noise.py
+    "🔕 Писал тебе {n} {times}, ты отреагировал на {seen}": "🔕 I wrote to you {n} {times}, you reacted to {seen}",
+    "💡 «{check}»: {n} {messages} за месяц без твоей реакции. Выключить — 🩺 Проверки":
+        "💡 «{check}»: {n} {messages} in a month without your reaction. To switch it off — 🩺 Checks",
     # --- bot/updates.py: the bot's own updates
     "📄 Лог сборки": "📄 Build log",
     "🔗 Что в этой версии": "🔗 What is in this version",
@@ -204,4 +195,5 @@ PLURALS: dict[str, tuple[str, str]] = {
     "клик": ("click", "clicks"),
     "раз": ("time", "times"),
     "не открывается": ("doesn't open", "don't open"),
+    "живой комментарий": ("comment by a person", "comments by people"),
 }

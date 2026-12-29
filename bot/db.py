@@ -118,7 +118,30 @@ CREATE TABLE IF NOT EXISTS pending_notifications (
     markup TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     shown_at TIMESTAMP,
-    keep INTEGER NOT NULL DEFAULT 0
+    keep INTEGER NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL DEFAULT ''
+);
+"""
+# What the bot wrote to the owner by itself and whether the owner did anything about it
+# (bot/noise.py). Which message and of which check, never its words.
+# Since when both this and comment_arrivals are kept: a week before it cannot be counted.
+COUNTING_SINCE = "counting_since"
+_CREATE_SENT = """
+CREATE TABLE IF NOT EXISTS sent_messages (
+    message_id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL DEFAULT '',
+    sent_at TIMESTAMP NOT NULL,
+    reacted_at TIMESTAMP
+);
+"""
+# Comments as they came, for «✉️ Кто написал»: the hour and the network of each, nothing
+# that says which one it was — a closed comment keeps no time of its own (_CLEAR_REPLY).
+_CREATE_ARRIVALS = """
+CREATE TABLE IF NOT EXISTS comment_arrivals (
+    network TEXT NOT NULL,
+    hour TIMESTAMP NOT NULL,
+    n INTEGER NOT NULL,
+    PRIMARY KEY (network, hour)
 );
 """
 # The queue keeps the newest this many waiting rows: a long silence must not
@@ -435,6 +458,7 @@ HELD_KEEP_DAYS = 7                # full texts behind a digest's «ℹ️ N»: a
 API_USAGE_KEEP_DAYS = 90          # what the comment check spent: 💬 Комментарии reads 7 days
 AWAITING_KEEP_DAYS = 90           # a comment nobody answered for this long stops being asked about
 AWAITING_DONE_KEEP_DAYS = 365     # an answered one, text wiped: only so a rescan does not bring it back
+SENT_KEEP_DAYS = 60               # which messages got a reaction, how many comments came: the report reads a month
 INBOX_KEEP_DAYS = 90              # 📥: a closed item's text and the sender's name; a waiting one is given up on
 INBOX_DONE_KEEP_DAYS = 365        # 📥: the row itself — a blocked sender stays blocked this long
 
@@ -521,6 +545,10 @@ class Database:
                 await db.execute("ALTER TABLE pending_notifications ADD COLUMN shown_at TIMESTAMP")
             if "keep" not in pending:
                 await db.execute("ALTER TABLE pending_notifications ADD COLUMN keep INTEGER NOT NULL DEFAULT 0")
+            if "kind" not in pending:
+                await db.execute("ALTER TABLE pending_notifications ADD COLUMN kind TEXT NOT NULL DEFAULT ''")
+            await db.execute(_CREATE_SENT)
+            await db.execute(_CREATE_ARRIVALS)
             await db.execute(_CREATE_COMMENTS)
             reviews = {row[1] for row in await (await db.execute("PRAGMA table_info(comment_reviews)")).fetchall()}
             if "edited_at" not in reviews:
@@ -551,6 +579,8 @@ class Database:
             await db.execute(_CREATE_INBOX)
             await db.execute(_CREATE_INBOX_CARDS)
             await db.execute(_LEGACY_RESUME)
+            await db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+                             (COUNTING_SINCE, utc_stamp(utcnow())))
             await _honor_reply_pause(db)
             await _scrub_closed(db)
             await _scrub_retired(db)
@@ -572,6 +602,9 @@ class Database:
             # Held-back alerts and the full texts behind a digest's «ℹ️ N» are live state, not history.
             await db.execute("DELETE FROM pending_notifications")
             await db.execute("DELETE FROM alert_details")      # the whole of short alerts, the same
+            await db.execute("DELETE FROM sent_messages")      # and which messages the owner reacted to
+            await db.execute("DELETE FROM comment_arrivals")
+            await db.execute("DELETE FROM settings WHERE key = ?", (COUNTING_SINCE,))
             # Strangers' messages to 📥 Входящие are not the owner's history: no copy of them leaves the bot.
             await db.execute("DELETE FROM inbox_items")
             await db.execute("DELETE FROM inbox_cards")
@@ -969,14 +1002,15 @@ class Database:
 
     async def queue_notification(
         self, text: str, markup: str | None = None, created_at: str | None = None, keep: bool = False,
+        kind: str = "",
     ) -> None:
         """Hold a message for the digest, stamped with when it happened; the
         oldest waiting rows beyond PENDING_MAX are dropped, but never one with keep."""
         created_at = created_at or utcnow().strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             await db.execute(
-                "INSERT INTO pending_notifications (text, markup, created_at, keep) VALUES (?, ?, ?, ?)",
-                (text, markup, created_at, int(keep)),
+                "INSERT INTO pending_notifications (text, markup, created_at, keep, kind) VALUES (?, ?, ?, ?, ?)",
+                (text, markup, created_at, int(keep), kind),
             )
             await db.execute(
                 """
@@ -987,6 +1021,35 @@ class Database:
                 (PENDING_MAX,),
             )
             await db.commit()
+
+    # --- what the owner reacts to (bot/noise.py) ---------------------------
+
+    async def add_sent(self, message_id: int, kind: str) -> None:
+        await self._run("INSERT OR REPLACE INTO sent_messages (message_id, kind, sent_at) VALUES (?, ?, ?)",
+                        (message_id, kind, utc_stamp(utcnow())))
+
+    async def mark_reacted(self, message_id: int) -> None:
+        await self._run("UPDATE sent_messages SET reacted_at = ? WHERE message_id = ? AND reacted_at IS NULL",
+                        (utc_stamp(utcnow()), message_id))
+
+    async def mark_latest_reacted(self, kind: str, since: str, until: str) -> None:
+        """The last message of this kind sent between the two: the owner acted on it without touching it."""
+        await self._run(
+            "UPDATE sent_messages SET reacted_at = COALESCE(reacted_at, ?) WHERE message_id = "
+            "(SELECT message_id FROM sent_messages WHERE kind = ? AND sent_at BETWEEN ? AND ? ORDER BY sent_at DESC, message_id DESC LIMIT 1)",
+            (utc_stamp(utcnow()), kind, since, until))
+
+    async def counted_from(self, moment: datetime) -> bool:
+        """Were the sent messages and the comments already counted at this moment?"""
+        since = await self.get_setting(COUNTING_SINCE)
+        return bool(since) and since <= utc_stamp(moment)
+
+    async def sent_counts(self, since: datetime, until: datetime) -> dict[str, tuple[int, int]]:
+        """By kind: how many messages went out in [since, until), and how many got a reaction."""
+        rows = await self._rows(
+            "SELECT kind, COUNT(*) AS n, COUNT(reacted_at) AS reacted FROM sent_messages "
+            "WHERE sent_at >= ? AND sent_at < ? GROUP BY kind", (utc_stamp(since), utc_stamp(until)))
+        return {row["kind"]: (row["n"], row["reacted"]) for row in rows}
 
     async def save_alert_details(self, text: str) -> int:
         """Keep the whole text of a short alert; the newest DETAILS_MAX stay."""
@@ -1182,7 +1245,24 @@ class Database:
             (network, item_id, thread_id, author, text, context, link, utc_stamp(created_at),
              utc_stamp(utcnow()) if reminded else None),
         )
+        if cursor.rowcount == 1 and not reminded:
+            await self._run("INSERT INTO comment_arrivals (network, hour, n) VALUES (?, ?, 1) "
+                            "ON CONFLICT(network, hour) DO UPDATE SET n = n + 1",
+                            (network, utc_stamp(utcnow().replace(minute=0, second=0, microsecond=0))))
         return cursor.rowcount == 1
+
+    async def comments_arrived(self, since: datetime, until: datetime) -> int:
+        """The comments of living people in [since, until): all that came, without the Telegram ones
+        that were removed or flagged — those are in the list too, and _NOT_FOR_AN_ANSWER knows them."""
+        window = (utc_stamp(since), utc_stamp(until))
+        came = await self._value(
+            "SELECT COALESCE(SUM(n), 0) FROM comment_arrivals WHERE hour >= ? AND hour < ?", window)
+        flagged = await self._value(
+            "SELECT COUNT(*) FROM awaiting_replies AS a JOIN comment_reviews AS w "
+            "ON a.item_id = w.chat_id || ':' || w.message_id "
+            f"WHERE a.network = 'telegram' AND w.reviewed_at >= ? AND w.reviewed_at < ? AND NOT {_NOT_FOR_AN_ANSWER}",
+            window)
+        return max(0, came - flagged)
 
     async def resolve_awaiting(
         self, network: str, item_id: str, status: str = "answered", *, mark_unseen: bool = False,
@@ -1246,6 +1326,14 @@ class Database:
                 f"AND id IN ({','.join('?' * len(ids))})",
                 (utc_stamp(utcnow()), *ids),
             )
+
+    async def dismiss_reminded(self, before: datetime) -> int:
+        """The comments named in a reminder before this moment and still not answered stop waiting."""
+        now = utc_stamp(utcnow())
+        cursor = await self._run(
+            f"UPDATE awaiting_replies SET status = 'dismissed', {_CLEAR_REPLY}, created_at = ?, resolved_at = ? "
+            "WHERE status = 'waiting' AND reminded_at < ?", (now, now, utc_stamp(before)))
+        return cursor.rowcount
 
     async def resolve_all_awaiting(self, upto: int, status: str = "dismissed") -> int:
         """«✅ Все отвечены»: every comment waiting with an id up to upto — the
@@ -1319,6 +1407,16 @@ class Database:
             params.append(utc_stamp(since))
         return await self._rows(sql + " ORDER BY urgent DESC, created_at, id", params)
 
+    async def inbox_any(self) -> bool:
+        return bool(await self._value("SELECT EXISTS (SELECT 1 FROM inbox_items)"))
+
+    async def inbox_arrived(self, since: datetime, until: datetime) -> list[str]:
+        """Who opened a conversation in [since, until): the sender of each, without spam and service mail."""
+        rows = await self._rows(
+            "SELECT sender FROM inbox_items WHERE created_at >= ? AND created_at < ? "
+            "AND status NOT IN ('spam', 'service', 'blocked')", (utc_stamp(since), utc_stamp(until)))
+        return [row["sender"] for row in rows]
+
     async def link_inbox_message(self, message_id: int, item_id: int) -> None:
         await self._run("INSERT OR REPLACE INTO inbox_cards (message_id, item_id) VALUES (?, ?)", (message_id, item_id))
 
@@ -1371,6 +1469,8 @@ class Database:
                 (utc_stamp(now), before(INBOX_KEEP_DAYS)),
             )
             await db.execute("DELETE FROM inbox_cards WHERE item_id NOT IN (SELECT id FROM inbox_items)")
+            await db.execute("DELETE FROM sent_messages WHERE sent_at < ?", (before(SENT_KEEP_DAYS),))
+            await db.execute("DELETE FROM comment_arrivals WHERE hour < ?", (before(SENT_KEEP_DAYS),))
             await db.commit()
         return {
             "inbox_items": inbox_gone.rowcount + inbox_done.rowcount,
@@ -1519,27 +1619,25 @@ class Database:
             ).fetchone()
         return {"joins": joins, "leaves": leaves, "posts": posts, "reactions": reactions}
 
-    async def channel_sources(self, since: datetime, until: datetime | None = None) -> list[tuple[str, int]]:
-        """Where the joins of [since, until) came from: (via, count), most first."""
+    async def channel_sources(self, since: datetime) -> list[tuple[str, int]]:
+        """Where the joins since then came from: (via, count), most first."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             rows = await (
                 await db.execute(
                     """
                     SELECT via, COUNT(*) AS n FROM channel_events
-                    WHERE kind = 'join' AND occurred_at >= ? AND occurred_at < ?
+                    WHERE kind = 'join' AND occurred_at >= ?
                     GROUP BY via ORDER BY n DESC, via ASC
                     """,
-                    (stamp, end),
+                    (stamp,),
                 )
             ).fetchall()
         return [(row[0], row[1]) for row in rows]
 
-    async def channel_top_posts(self, since: datetime, limit: int, until: datetime | None = None) -> list[dict]:
-        """The posts of [since, until) — until now by default — with the most reactions."""
+    async def channel_top_posts(self, since: datetime, limit: int) -> list[dict]:
+        """The posts since then with the most reactions."""
         stamp = since.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
-        end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
             rows = await (
@@ -1547,10 +1645,10 @@ class Database:
                     """
                     SELECT * FROM channel_posts
                     WHERE reactions > 0
-                      AND ((posted_at >= ? AND posted_at < ?) OR (posted_at IS NULL AND reacted_at >= ? AND reacted_at < ?))
+                      AND (posted_at >= ? OR (posted_at IS NULL AND reacted_at >= ?))
                     ORDER BY reactions DESC, message_id DESC LIMIT ?
                     """,
-                    (stamp, end, stamp, end, limit),
+                    (stamp, stamp, limit),
                 )
             ).fetchall()
         return [dict(r) for r in rows]

@@ -49,6 +49,7 @@ from bot import (
     linkcheck,
     mailbox,
     monitors,
+    noise,
     notifier,
     platforms,
     reputation,
@@ -2309,6 +2310,19 @@ async def input_conv_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 # Registration
 # ---------------------------------------------------------------------------
 
+async def note_reaction(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The owner pressed a button under a message of the bot or replied to it: it was of use (bot/noise.py)."""
+    config, db = _deps(context)
+    if not _is_admin(update, config) or update.effective_chat is None or update.effective_chat.id != config.admin_chat_id:
+        return
+    query = update.callback_query
+    if query is not None:
+        if query.message is not None and noise.is_reaction(query.data or ""):
+            await noise.reacted(db, query.message.message_id)
+    elif update.message is not None and update.message.reply_to_message is not None:
+        await noise.reacted(db, update.message.reply_to_message.message_id)
+
+
 def register_handlers(app, config: Config, db: Database) -> None:
     app.bot_data["config"] = config
     app.bot_data["db"] = db
@@ -2316,6 +2330,7 @@ def register_handlers(app, config: Config, db: Database) -> None:
     # Before everything else, each in a group of its own (PTB runs one handler
     # per group): group and channel traffic goes to its monitors and stops
     # there; then messages that waited through a long outage are dropped.
+    app.add_handler(TypeHandler(Update, note_reaction), group=-3)
     app.add_handler(TypeHandler(Update, on_group_update), group=-2)
     app.add_handler(TypeHandler(Update, drop_stale_messages), group=-1)
 
