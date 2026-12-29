@@ -317,3 +317,10 @@ async def test_a_database_of_an_older_version_keeps_its_rows(db, tmp_path):
     con.close()
     await updated.init()
     assert len(list((old.parent / "backups").iterdir())) == 1      # nothing to update: no copy
+
+
+async def test_the_waiting_list_finds_a_review_by_the_index(db):
+    from bot.db import _NOT_FOR_AN_ANSWER
+    plan = await db._rows(f"EXPLAIN QUERY PLAN SELECT * FROM awaiting_replies AS a WHERE {_NOT_FOR_AN_ANSWER}")
+    review = [row["detail"] for row in plan if " r " in f"{row['detail']} "]
+    assert review and all("(chat_id=? AND message_id=?)" in detail for detail in review)

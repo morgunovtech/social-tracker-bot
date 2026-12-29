@@ -563,11 +563,28 @@ async def _discussions(session: aiohttp.ClientSession, config: Config, login: st
     return found, False
 
 
-async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, number: int, login: str) -> bool | None:
-    data = await github.api(session, config, f"/repos/{repo}/issues/{number}/reactions", per_page=100)
+async def _in_list(session: aiohttp.ClientSession, config: Config, path: str, login: str, **params) -> bool | None:
+    """Whether the owner is among the authors of a list (reactions, comments, reviews); None: GitHub did not say."""
+    data = await github.api(session, config, path, per_page=100, **params)
     if not isinstance(data, list):
         return None
     return any(str((r.get("user") or {}).get("login", "")).lower() == login.lower() for r in data)
+
+
+async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, number: int, login: str) -> bool | None:
+    return await _in_list(session, config, f"/repos/{repo}/issues/{number}/reactions", login)
+
+
+async def _took_part(session: aiohttp.ClientSession, config: Config, repo: str, number: str, pull: bool,
+                     since: str, login: str) -> bool | None:
+    """Whether the owner answered an item somebody else then closed: a comment after the reminder, a reaction, a review."""
+    item = f"/repos/{repo}/issues/{number}"
+    asked = [_in_list(session, config, f"{item}/comments", login, since=since.replace(" ", "T") + "Z"),
+             _in_list(session, config, f"{item}/reactions", login)]
+    if pull:
+        asked.append(_in_list(session, config, f"/repos/{repo}/pulls/{number}/reviews", login))
+    said = await asyncio.gather(*asked)
+    return True if True in said else None if None in said else False
 
 
 async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login: str) -> str | None:
@@ -589,7 +606,11 @@ async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login
     if not isinstance(issue, dict):
         return GONE if issue is False else None
     closed_by = str((issue.get("closed_by") or {}).get("login", "")).lower()
-    return ANSWERED if issue.get("state") == "open" or closed_by == login.lower() else GONE
+    if issue.get("state") == "open" or closed_by == login.lower():
+        return ANSWERED
+    # Closed by somebody else within the hour the owner may have answered in.
+    part = await _took_part(session, config, repo, number, "pull_request" in issue, row["reminded_at"], login)
+    return None if part is None else ANSWERED if part else GONE
 
 
 def _gh_id(item: dict) -> str:

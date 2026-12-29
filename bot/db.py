@@ -56,7 +56,9 @@ DETAILS_MAX = 500
 NOT_ANSWERED = ("drugs", "sexual", "csam", "extremism", "fraud", "spam", "promo_name")
 _NOT_FOR_AN_ANSWER = f"""NOT EXISTS (
     SELECT 1 FROM comment_reviews AS r
-    WHERE a.network = 'telegram' AND a.item_id = r.chat_id || ':' || r.message_id
+    WHERE a.network = 'telegram'   -- item_id is «chat:message»; compared by parts, so that the UNIQUE index is used
+      AND r.chat_id = CAST(substr(a.item_id, 1, instr(a.item_id, ':') - 1) AS INTEGER)
+      AND r.message_id = CAST(substr(a.item_id, instr(a.item_id, ':') + 1) AS INTEGER)
       AND (r.action != '' OR r.gone_at IS NOT NULL OR (r.label != 'false_positive' AND r.category IN ({", ".join(f"'{c}'" for c in NOT_ANSWERED)})))
 )"""
 _INBOX_CLEAR = "username = '', name = '', subject = '', text = ''"
@@ -693,7 +695,9 @@ class Database:
         return await self._row("SELECT * FROM signals WHERE id = ?", (signal_id,))
 
     async def drop_signal(self, uid: str) -> None:
-        await self._run("DELETE FROM signals WHERE uid = ?", (uid,))
+        """Forget a sign nobody was told about. One the owner marked «✅ Это я» through another
+        alert stays: his mark keeps the account quiet for a day (mine_since)."""
+        await self._run("DELETE FROM signals WHERE uid = ? AND label = ''", (uid,))
 
     async def signal_by_uid(self, uid: str) -> dict | None:
         return await self._row("SELECT * FROM signals WHERE uid = ?", (uid,))

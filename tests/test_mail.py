@@ -546,6 +546,17 @@ async def test_two_apps_at_once_are_two_alerts(bot, mail_config, db, worker):
     assert await _check(bot, mail_config, db) == 2
 
 
+async def test_dropping_a_sign_keeps_the_owners_mark(db):
+    for uid in ("mail:1", "mail:2"):
+        await db.add_signal(uid, "github", "password", True, "", "ask", [])
+    marked = await db.signal_by_uid("mail:1")
+    await db.label_signals([marked["id"]], "mine")
+    for uid in ("mail:1", "mail:2"):
+        await db.drop_signal(uid)
+    assert await db.signal_by_uid("mail:2") is None
+    assert [r["uid"] for r in await db.mine_since("github", utcnow() - timedelta(hours=1))] == ["mail:1"]
+
+
 async def test_a_twin_of_an_alert_that_did_not_go_out_is_told(bot, mail_config, db, worker, monkeypatch):
     worker["events"] += [verify("evt:1", BY_APP), verify("evt:2", BY_CODE)]
     real, failed = notifier.send, []
