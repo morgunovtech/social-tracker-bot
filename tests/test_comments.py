@@ -1866,7 +1866,7 @@ async def test_no_card_is_pushed_out_while_the_chat_is_closed(bot, config, db, m
     monkeypatch.setattr("bot.letters.OUTBOX_MAX", 2)
 
     async def blocked(*args, **kwargs):
-        raise Forbidden("bot was blocked by the user")
+        raise forbidden()
     monkeypatch.setattr(bot, "send_message", blocked)
     for n in range(4):
         review = {**await _any_review(db, n)}
