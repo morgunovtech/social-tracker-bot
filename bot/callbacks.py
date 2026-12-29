@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot.i18n import t
 
@@ -120,7 +120,7 @@ SCREEN_LABELS = {
 def more_button(data: str) -> InlineKeyboardButton:
     """«ℹ️ Подробнее» under a short 🟠 alert; data — MORE with the row of the
     whole text and a few hex digits of it (botkit.delivery)."""
-    return InlineKeyboardButton(t("ℹ️ Подробнее"), callback_data=data)
+    return InlineKeyboardButton(text=t("ℹ️ Подробнее"), callback_data=data)
 
 
 # «🏠 Главная» under a message the bot sent by itself: the home screen below it.
@@ -129,10 +129,15 @@ HOME_BELOW = f"{OPEN}:{HOME}"
 PER_ROW = 3
 
 
+def as_json(markup: InlineKeyboardMarkup) -> str:
+    """The keyboard as a letter keeps it (botkit.tg.keyboard reads it back)."""
+    return markup.model_dump_json(exclude_none=True)
+
+
 def with_home(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
     """The message's own buttons, with «🏠 Главная» under them."""
-    return InlineKeyboardMarkup([*markup.inline_keyboard,
-                                 [InlineKeyboardButton(t(SCREEN_LABELS[HOME]), callback_data=HOME_BELOW)]])
+    return InlineKeyboardMarkup(inline_keyboard=[*markup.inline_keyboard,
+                                 [InlineKeyboardButton(text=t(SCREEN_LABELS[HOME]), callback_data=HOME_BELOW)]])
 
 
 def actions_markup(
@@ -144,16 +149,16 @@ def actions_markup(
     «✅ Это я» first, on a row of its own, under a security 🔴 (mine: the sign's id).
     More than three buttons go two a row: four in one are cut on a phone."""
     row = [
-        InlineKeyboardButton(t(SCREEN_LABELS[screen]), callback_data=f"{OPEN}:{screen}")
+        InlineKeyboardButton(text=t(SCREEN_LABELS[screen]), callback_data=f"{OPEN}:{screen}")
         for screen in screens
         if screen in SCREEN_LABELS and screen != HOME
     ]
     if mute:
-        row.append(InlineKeyboardButton(t("🔕 Помолчать 8 ч"), callback_data=MUTE_QUICK))
+        row.append(InlineKeyboardButton(text=t("🔕 Помолчать 8 ч"), callback_data=MUTE_QUICK))
     rows = [row[i:i + 2] for i in range(0, len(row), 2)] if len(row) > PER_ROW else [row] if row else []
     if mine is not None:
-        rows.insert(0, [InlineKeyboardButton(t("✅ Это я"), callback_data=f"{MINE}:{mine}")])
+        rows.insert(0, [InlineKeyboardButton(text=t("✅ Это я"), callback_data=f"{MINE}:{mine}")])
     if monitor:
-        rows.append([InlineKeyboardButton(t("⚙️ Не присылать такие"), callback_data=f"{MONITORS}:{monitor}:off")])
-    rows.append([InlineKeyboardButton(t(SCREEN_LABELS[HOME]), callback_data=HOME_BELOW)])
-    return InlineKeyboardMarkup(rows)
+        rows.append([InlineKeyboardButton(text=t("⚙️ Не присылать такие"), callback_data=f"{MONITORS}:{monitor}:off")])
+    rows.append([InlineKeyboardButton(text=t(SCREEN_LABELS[HOME]), callback_data=HOME_BELOW)])
+    return InlineKeyboardMarkup(inline_keyboard=rows)

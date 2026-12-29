@@ -5,8 +5,7 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from conftest import COOKIE
-from telegram.error import BadRequest, TimedOut
+from conftest import COOKIE, bad_request, timed_out
 
 from bot.monitors import profile
 from bot.platforms import telegram, youtube
@@ -192,11 +191,11 @@ async def test_telegram_channel_profile():
 
 async def test_telegram_profile_without_admin_rights_keeps_the_other_fields():
     # What Telegram answers when the bot can't read the channel's admin list.
-    bot = ChannelBot(admins_error=BadRequest("Member list is inaccessible"))
+    bot = ChannelBot(admins_error=bad_request("Member list is inaccessible"))
     fields = await telegram.fetch_channel(bot, "@chan")
     assert fields["title"] == "Канал" and fields["admin_access"] == "нет" and "admins" not in fields
 
-    flaky = await telegram.fetch_channel(ChannelBot(admins_error=TimedOut()), "@chan")
+    flaky = await telegram.fetch_channel(ChannelBot(admins_error=timed_out()), "@chan")
     assert "admins" not in flaky and "admin_access" not in flaky   # unknown this time, not changed
 
 

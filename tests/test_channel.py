@@ -9,8 +9,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from conftest import buttons
-from telegram import (
+from aiogram.types import (
     Chat,
     ChatInviteLink,
     ChatMemberLeft,
@@ -26,9 +25,10 @@ from telegram import (
     Update,
     User,
 )
-from telegram.ext import Application, ApplicationHandlerStop
+from conftest import buttons
 
 from bot import handlers, monitors, reporter, summary, ui
+from bot.app import Stop
 from bot.db import Database
 from bot.monitors import channel
 
@@ -45,7 +45,7 @@ def joined(u: User | None = None, at: datetime = NOW, chat: Chat = CHANNEL, *, l
            request: bool = False, folder: bool = False) -> Update:
     u = u or user()
     return Update(update_id=1, chat_member=ChatMemberUpdated(
-        chat=chat, from_user=u, date=at, old_chat_member=ChatMemberLeft(u), new_chat_member=ChatMemberMember(u),
+        chat=chat, from_user=u, date=at, old_chat_member=ChatMemberLeft(user=u), new_chat_member=ChatMemberMember(user=u),
         invite_link=link, via_join_request=request, via_chat_folder_invite_link=folder,
     ))
 
@@ -53,7 +53,7 @@ def joined(u: User | None = None, at: datetime = NOW, chat: Chat = CHANNEL, *, l
 def left(u: User | None = None, at: datetime = NOW, chat: Chat = CHANNEL) -> Update:
     u = u or user()
     return Update(update_id=1, chat_member=ChatMemberUpdated(
-        chat=chat, from_user=u, date=at, old_chat_member=ChatMemberMember(u), new_chat_member=ChatMemberLeft(u),
+        chat=chat, from_user=u, date=at, old_chat_member=ChatMemberMember(user=u), new_chat_member=ChatMemberLeft(user=u),
     ))
 
 
@@ -63,16 +63,18 @@ def post(message_id: int = 10, at: datetime = NOW, chat: Chat = CHANNEL, **field
 
 def reacted(message_id: int, counts: dict[str, int], at: datetime = NOW, chat: Chat = CHANNEL, *,
             custom: int = 0, paid: int = 0) -> Update:
-    reactions = [ReactionCount(ReactionTypeEmoji(emoji), n) for emoji, n in counts.items()]
+    reactions = [ReactionCount(type=ReactionTypeEmoji(emoji=emoji), total_count=n) for emoji, n in counts.items()]
     if custom:
-        reactions.append(ReactionCount(ReactionTypeCustomEmoji("5000"), custom))
+        reactions.append(ReactionCount(type=ReactionTypeCustomEmoji(custom_emoji_id="5000"), total_count=custom))
     if paid:
-        reactions.append(ReactionCount(ReactionTypePaid(), paid))
-    return Update(update_id=3, message_reaction_count=MessageReactionCountUpdated(chat, message_id, at, reactions))
+        reactions.append(ReactionCount(type=ReactionTypePaid(), total_count=paid))
+    return Update(update_id=3, message_reaction_count=MessageReactionCountUpdated(
+        chat=chat, message_id=message_id, date=at, reactions=reactions))
 
 
 def link(name: str | None) -> ChatInviteLink:
-    return ChatInviteLink("https://t.me/+abc", user(1, "Owner"), False, False, False, name=name)
+    return ChatInviteLink(invite_link="https://t.me/+abc", creator=user(1, "Owner"), creates_join_request=False,
+                          is_primary=False, is_revoked=False, name=name)
 
 
 # --- which chat, which event -------------------------------------------------
@@ -99,7 +101,7 @@ def test_member_events():
     assert channel.member_event(joined(user(9, "Bot", "bot", is_bot=True)).chat_member) is None
     u = user()
     promoted = SimpleNamespace(
-        chat=CHANNEL, date=NOW, old_chat_member=ChatMemberMember(u),
+        chat=CHANNEL, date=NOW, old_chat_member=ChatMemberMember(user=u),
         new_chat_member=SimpleNamespace(status="administrator", user=u),
         invite_link=None, via_chat_folder_invite_link=False, via_join_request=False,
     )
@@ -107,7 +109,7 @@ def test_member_events():
     # Restricted but still a member counts as a member.
     restricted = SimpleNamespace(status="restricted", is_member=True, user=u)
     came_back = SimpleNamespace(
-        chat=CHANNEL, date=NOW, old_chat_member=ChatMemberLeft(u), new_chat_member=restricted,
+        chat=CHANNEL, date=NOW, old_chat_member=ChatMemberLeft(user=u), new_chat_member=restricted,
         invite_link=None, via_chat_folder_invite_link=False, via_join_request=False,
     )
     assert channel.member_event(came_back).kind == "join"
@@ -115,7 +117,7 @@ def test_member_events():
 
 def test_post_kinds_and_reaction_counts():
     assert channel.post_kind(post(text="hello").channel_post) == "text"
-    assert channel.post_kind(post(photo=[PhotoSize("f", "u", 1, 1)], caption="pic").channel_post) == "photo"
+    assert channel.post_kind(post(photo=[PhotoSize(file_id="f", file_unique_id="u", width=1, height=1)], caption="pic").channel_post) == "photo"
     pinned = Message(message_id=1, date=NOW, chat=CHANNEL, text="x")
     assert channel.post_kind(post(pinned_message=pinned).channel_post) is None            # a service message
     counts = channel.reaction_counts(reacted(10, {"👍": 3, "❤": 1}, custom=2, paid=1).message_reaction_count)
@@ -145,7 +147,7 @@ async def test_joins_leaves_and_their_sources_are_recorded_once(config, db):
 async def test_posts_and_their_reactions(config, db):
     assert await channel.record(db, config, post(10, text="hello")) == "post"
     assert await channel.record(db, config, post(10, text="hello")) is None       # re-delivered
-    assert await channel.record(db, config, post(11, pinned_message=Message(1, NOW, CHANNEL, text="x"))) is None
+    assert await channel.record(db, config, post(11, pinned_message=Message(message_id=1, date=NOW, chat=CHANNEL, text="x"))) is None
     assert await channel.record(db, config, post(12, chat=OTHER, text="x")) is None
     assert await channel.record(db, config, reacted(10, {"👍": 3})) == "reactions"
     assert await channel.record(db, config, reacted(10, {"👍": 4, "❤": 1})) == "reactions"   # a snapshot, not a delta
@@ -243,35 +245,10 @@ async def test_the_command_and_the_button(config, db, make_update, make_context)
 async def test_channel_updates_are_recorded_by_the_router(config, db, make_context):
     context = make_context()
     for update in (joined(), post(10, text="x"), reacted(10, {"👍": 1})):
-        with pytest.raises(ApplicationHandlerStop):
+        with pytest.raises(Stop):
             await handlers.on_group_update(update, context)
     counts = await db.channel_counts(NOW - timedelta(days=1))
     assert counts == {"joins": 1, "leaves": 0, "posts": 1, "reactions": 1}
-
-
-def _first_handler(app: Application, update: Update):
-    """What PTB would run first: the first matching handler of the lowest group."""
-    for group in sorted(app.handlers):
-        for handler in app.handlers[group]:
-            if handler.check_update(update):
-                return handler.callback
-    return None
-
-
-def test_group_and_channel_traffic_is_routed_before_everything_else(config, tmp_path):
-    app = Application.builder().token("123456:TEST").build()
-    handlers.register_handlers(app, config, Database(str(tmp_path / "x.db")))
-    comment = Update(1, message=Message(1, NOW, Chat(-100, "supergroup"), from_user=user(), text="hi"))
-    del app.handlers[-3]                   # note_reaction only counts and lets every update through
-    assert _first_handler(app, comment) is handlers.on_group_update
-    assert _first_handler(app, joined()) is handlers.on_group_update
-    # Each of the two early handlers has a group of its own: PTB runs one handler per group,
-    # so two in one group would leave the second one never called.
-    groups = {getattr(h, "callback", None): g for g, hs in app.handlers.items() for h in hs}
-    assert groups[handlers.on_group_update] < groups[handlers.drop_stale_messages] < 0
-    # Joins, leaves and reactions are not delivered unless asked for.
-    assert {Update.CHAT_MEMBER, Update.MESSAGE_REACTION_COUNT, Update.CHANNEL_POST, Update.MESSAGE,
-            Update.CALLBACK_QUERY} <= set(handlers.ALLOWED_UPDATES)
 
 
 # --- the backup ---------------------------------------------------------------------

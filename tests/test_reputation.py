@@ -357,7 +357,7 @@ async def test_the_screen_and_the_keys_from_the_chat(make_update, make_context, 
     update = make_update(text="good-key")
     await handlers.input_conv_value(update, context)
     assert await db.get_setting("rep_cloudflare_token") == "good-key"
-    assert any("✅ Cloudflare подключён: seen" in text for text in update.effective_chat.sent)
+    assert any("✅ Cloudflare подключён: seen" in text for text in update.message.replies)
     screen = await ui.reputation_screen(db, config)
     assert "✅ ИИ-ассистенты — Cloudflare" in screen.text and "🔄 Обновить" in str(screen.keyboard)
 

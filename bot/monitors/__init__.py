@@ -10,9 +10,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from aiogram.types import LinkPreviewOptions
 from botkit.text import clean as clean  # re-exported for the monitors
 from botkit.text import defang as defang
-from telegram import LinkPreviewOptions
 
 from bot import platforms
 from bot.config import Config

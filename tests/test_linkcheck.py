@@ -13,6 +13,8 @@ from types import SimpleNamespace
 
 import aiohttp
 import pytest
+from aiogram.types import MessageEntity
+from conftest import ADMIN_ID, STRANGER_ID, FakeMessage
 
 from bot import callbacks as cb
 from bot import handlers, i18n, linkcheck, ui
@@ -473,43 +475,20 @@ async def test_a_shortener_is_not_green(db, no_network):
 
 # --- in the chat ----------------------------------------------------------------------------
 
-class Entity:
-    """A MessageEntity: hashable, as Telegram's are."""
-
-    def __init__(self, kind, url=None):
-        self.type = kind
-        self.url = url
-
-
-class LinkMessage:
+class LinkMessage(FakeMessage):
     """A message with links: Telegram's entities, text links and URL buttons."""
 
-    def __init__(self, text="", urls=(), text_links=(), buttons=()):
-        self.text = text
-        self.caption = None
-        self.replies: list[str] = []
-        self.previews: list = []
-        self.deleted = False
-        self._entities = {Entity("url"): u for u in urls}
-        self._entities |= {Entity("text_link", u): shown for u, shown in text_links}
+    def __init__(self, text="", urls=(), text_links=(), buttons=(), user_id=ADMIN_ID):
+        entities = []
+        for shown, url in [(u, None) for u in urls] + [(shown, u) for u, shown in text_links]:
+            text = text if shown in text else f"{text} {shown}"
+            before = text[:text.index(shown)]
+            entities.append(MessageEntity(                  # Telegram counts in UTF-16
+                type="text_link" if url else "url", url=url, offset=len(before.encode("utf-16-le")) // 2,
+                length=len(shown.encode("utf-16-le")) // 2))
+        super().__init__(text, user=SimpleNamespace(id=user_id))
+        self.entities = entities
         self.reply_markup = SimpleNamespace(inline_keyboard=[[SimpleNamespace(url=u, text=s) for u, s in buttons]])
-
-    def parse_entities(self, types):
-        return self._entities
-
-    def parse_caption_entities(self, types):
-        return {}
-
-    async def reply_text(self, text, **kwargs):
-        self.replies.append(text)
-        return SimpleNamespace(edit_text=self._edit)
-
-    async def _edit(self, text, **kwargs):
-        self.replies.append(text)
-        self.previews.append(kwargs.get("link_preview_options"))
-
-    async def delete(self):
-        self.deleted = True
 
 
 def test_links_of_a_message():
@@ -536,10 +515,8 @@ async def test_text_without_a_link_is_still_not_understood(make_update, make_con
 
 
 async def test_a_stranger_gets_no_check(make_update, make_context, no_network):
-    from tests.conftest import STRANGER_ID
-
     update = make_update(user_id=STRANGER_ID, text="https://example.com")
-    update.message = LinkMessage("https://example.com", urls=["https://example.com"])
+    update.message = LinkMessage("https://example.com", urls=["https://example.com"], user_id=STRANGER_ID)
     await handlers.on_unknown_text(update, make_context())
     assert no_network.asked == [] and not any("Проверяю" in r for r in update.message.replies)
 
@@ -560,11 +537,11 @@ async def test_the_screen_the_step_and_the_keys(make_update, make_context, db, c
     update = make_update(text="bad")
     assert await handlers.input_conv_value(update, context) == handlers.AWAITING_INPUT
     assert update.message.deleted and await db.get_setting(linkcheck.KEYS["virustotal"]) is None
-    assert any("❌ VirusTotal не принял ключ: ключ не подходит" in s for s in update.effective_chat.sent)
+    assert any("❌ VirusTotal не принял ключ: ключ не подходит" in s for s in update.message.replies)
     update = make_update(text=" good ")
     await handlers.input_conv_value(update, context)
     assert await db.get_setting(linkcheck.KEYS["virustotal"]) == "good"
-    assert any("✅ VirusTotal подключён" in s for s in update.effective_chat.sent)
+    assert any("✅ VirusTotal подключён" in s for s in update.message.replies)
     screen = await ui.linkcheck_screen(db, config)
     assert "✅ VirusTotal" in screen.text and f"{cb.LINKCHECK}:off:virustotal" in str(screen.keyboard)
     # «🔗 Проверить ссылку»: a message without a link keeps the step open.

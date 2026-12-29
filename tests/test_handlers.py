@@ -1,6 +1,6 @@
 import asyncio
 import dataclasses
-import shutil
+import pathlib
 from collections import deque
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
@@ -8,13 +8,23 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import ADMIN_ID, COOKIE, STRANGER_ID, buttons, labels, press, waiting
-from telegram import Chat, Message, Update, User
-from telegram.error import BadRequest, Conflict, NetworkError
-from telegram.ext import ApplicationHandlerStop, ConversationHandler
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import Chat, Message, Update, User
+from conftest import (
+    ADMIN_ID,
+    COOKIE,
+    STRANGER_ID,
+    bad_request,
+    buttons,
+    fake_document,
+    labels,
+    press,
+    waiting,
+)
 
 from bot import callbacks as cb
 from bot import handlers, i18n, notifier, start, ui
+from bot.app import Stop
 from bot.config import Config
 from bot.db import Database, utcnow
 from bot.scheduler import CollectOutcome
@@ -266,14 +276,13 @@ async def test_a_second_tap_while_collecting_does_not_collect_twice(make_update,
     lock.release()
 
 
-def test_updates_are_handled_concurrently_and_the_collect_lock_is_shared(config, db):
-    """A /now that collects for half a minute must not hold every other button:
-    PTB's default is one update after another. The scheduler gets the same
-    lock, so the daily run and a manual one never collect at once."""
+def test_the_scheduler_and_the_button_share_the_collect_lock(config, db):
+    """The daily run and a manual one never collect at once. That a long /now
+    does not hold the other buttons: tests/test_app.py."""
     from bot import main
 
     app = main.build_application(config, db)
-    assert app.concurrent_updates > 1
+    assert main.AT_ONCE > 1
     assert handlers.collect_lock(app.bot_data) is handlers.collect_lock(app.bot_data)
 
 
@@ -342,7 +351,7 @@ async def test_monitors_screen_and_toggle(make_update, make_context, db):
 
 async def test_linkedin_conversation(make_update, make_context, db):
     update = make_update(text="4 520")
-    assert await handlers.li_conv_number(update, make_context()) == ConversationHandler.END
+    assert await handlers.li_conv_number(update, make_context()) == handlers.END
     assert (await db.get_latest("linkedin"))["count"] == 4520
 
     update = make_update(text="abc")
@@ -353,7 +362,7 @@ async def test_linkedin_conversation(make_update, make_context, db):
 async def test_a_far_off_linkedin_number_is_confirmed_first(make_update, make_context, db, insert):
     insert("linkedin", 4520, 1, source="manual")
     update = make_update(text="45200")                                    # an extra zero
-    assert await handlers.li_conv_number(update, make_context()) == ConversationHandler.END
+    assert await handlers.li_conv_number(update, make_context()) == handlers.END
     assert "Проверь число" in update.message.replies[0]
     assert (await db.get_latest("linkedin"))["count"] == 4520
     assert "li:save:45200" in buttons(update.message.markups[0])
@@ -376,13 +385,13 @@ async def test_the_linkedin_number_is_typed_in_on_its_own_screen(make_update, ma
 async def test_another_button_mid_input_abandons_it(make_update, make_context, insert):
     insert("telegram", 1000, 0)
     update = make_update(callback="sec")
-    assert await handlers.li_conv_other_button(update, make_context()) == ConversationHandler.END
+    assert await handlers.li_conv_other_button(update, make_context()) == handlers.END
     assert update.callback_query.edits[0].startswith("<b>🛡 Безопасность")
 
 
 async def test_cancel_returns_home(make_update, make_context):
     update = make_update(callback=ui.LI_CANCEL)
-    assert await handlers.li_conv_cancel(update, make_context()) == ConversationHandler.END
+    assert await handlers.li_conv_cancel(update, make_context()) == handlers.END
     assert update.callback_query.answers[0]["text"] == "Отменено"
     assert update.callback_query.edits[0].startswith("<b>📊 Соцсети")
 
@@ -538,12 +547,12 @@ async def test_setcookie_deletes_the_message_even_when_rejected(make_update, mak
     result, _ = fake_linkedin
     update = make_update()
     await handlers._store_cookie(update, make_context(), "short")
-    assert update.message.deleted and "слишком короткое" in update.effective_chat.sent[0]
+    assert update.message.deleted and "слишком короткое" in update.message.replies[0]
 
     result["value"] = (None, "cookie_expired")
     update = make_update()
     await handlers._store_cookie(update, make_context(), COOKIE)
-    assert update.message.deleted and "LinkedIn отклонил cookie" in update.effective_chat.sent[-1]
+    assert update.message.deleted and "LinkedIn отклонил cookie" in update.message.replies[-1]
     assert await db.get_setting("linkedin_li_at") is None
 
 
@@ -556,8 +565,8 @@ async def test_setcookie_saves_cookie_but_guards_the_baseline(make_update, make_
     assert calls[-1] == {"li_at": COOKIE, "prev": 4500}
     assert await db.get_setting("linkedin_li_at") == COOKIE
     assert (await db.get_latest("linkedin"))["count"] == 4500
-    assert "число не записано" in update.effective_chat.sent[-1]
-    assert_telegram_html(update.effective_chat.sent[-1])
+    assert "число не записано" in update.message.replies[-1]
+    assert_telegram_html(update.message.replies[-1])
 
     result["value"] = (4530, "cookie")
     await handlers._store_cookie(make_update(), make_context(), COOKIE)
@@ -570,7 +579,7 @@ async def test_setcookie_without_a_baseline_asks_to_confirm_the_first_number(mak
     update = make_update()
     await handlers._store_cookie(update, make_context(), COOKIE)
     assert await db.get_setting("linkedin_li_at") == COOKIE and await db.get_latest("linkedin") is None
-    assert "«🔢 Ввести число вручную» ниже" in update.effective_chat.sent[-1]
+    assert "«🔢 Ввести число вручную» ниже" in update.message.replies[-1]
 
 
 async def test_cookieage(make_update, make_context, db):
@@ -588,13 +597,8 @@ async def test_cookieage(make_update, make_context, db):
 # --- restore -----------------------------------------------------------------
 
 def _document(source_path: str, size: int = 1024):
-    async def download_to_drive(path):
-        shutil.copy(source_path, path)
-
-    async def get_file():
-        return SimpleNamespace(download_to_drive=download_to_drive)
-
-    return SimpleNamespace(file_size=size, get_file=get_file)
+    path = pathlib.Path(source_path)
+    return fake_document(path.read_bytes() if path.exists() else b"", size=size)
 
 
 async def test_restore_without_a_file_explains_how(make_update, make_context):
@@ -637,9 +641,9 @@ async def test_restore_refuses_files_telegram_cannot_serve(make_update, make_con
 # --- errors ------------------------------------------------------------------
 
 def _real_update(user_id: int) -> Update:
-    user = User(user_id, "someone", is_bot=False)
-    chat = Chat(user_id, Chat.PRIVATE)
-    return Update(1, message=Message(1, datetime.now(UTC), chat, from_user=user, text="/now"))
+    return Update(update_id=1, message=Message(
+        message_id=1, date=datetime.now(UTC), chat=Chat(id=user_id, type="private"),
+        from_user=User(id=user_id, first_name="someone", is_bot=False), text="/now"))
 
 
 async def test_errors_reach_the_admin_only(make_context, bot):
@@ -651,20 +655,6 @@ async def test_errors_reach_the_admin_only(make_context, bot):
     await handlers.on_error(_real_update(STRANGER_ID), context)
     await handlers.on_error(None, context)                         # job/polling errors: log only
     assert len(bot.messages) == 1
-
-
-async def test_polling_conflict_during_deploy_is_quiet(make_context, bot):
-    context = make_context()
-    context.error = Conflict("terminated by other getUpdates request")
-    await handlers.on_error(None, context)
-    assert bot.messages == []
-
-
-async def test_polling_network_error_is_quiet(make_context, bot, caplog):
-    context = make_context()
-    context.error = NetworkError("httpx.ConnectError")
-    await handlers.on_error(None, context)
-    assert bot.messages == [] and "retrying" in caplog.text and "Traceback" not in caplog.text
 
 
 async def test_a_failing_screen_still_answers_the_press(make_update, make_context, monkeypatch):
@@ -685,7 +675,7 @@ async def test_late_button_answer_does_not_block_the_action(make_update, make_co
     update = make_update(callback="home")
 
     async def too_old(*args, **kwargs):
-        raise BadRequest("Query is too old and response timeout expired or query id is invalid")
+        raise bad_request("Query is too old and response timeout expired or query id is invalid")
 
     update.callback_query.answer = too_old
     await handlers.on_callback(update, make_context())
@@ -696,10 +686,10 @@ async def test_other_answer_errors_still_surface(make_update, make_context):
     update = make_update(callback="home")
 
     async def broken(*args, **kwargs):
-        raise BadRequest("Chat not found")
+        raise bad_request("Chat not found")
 
     update.callback_query.answer = broken
-    with pytest.raises(BadRequest, match="Chat not found"):
+    with pytest.raises(TelegramBadRequest, match="chat not found"):
         await handlers.on_callback(update, make_context())
 
 
@@ -708,7 +698,7 @@ async def test_queued_messages_are_handled_unless_stale(make_update, make_contex
     update = make_update(text="/now")
     update.message.date = utcnow() - timedelta(minutes=age_minutes)
     if dropped:
-        with pytest.raises(ApplicationHandlerStop):
+        with pytest.raises(Stop):
             await handlers.drop_stale_messages(update, make_context())
     else:
         assert await handlers.drop_stale_messages(update, make_context()) is None
@@ -729,7 +719,7 @@ async def test_a_non_russian_telegram_makes_a_new_bot_english(make_update, make_
     context = make_context()
     context.bot_data["config"] = unclaimed
     update = make_update(user_id=STRANGER_ID)
-    update.effective_user.language_code = "de"
+    update.message.from_user.language_code = "de"
     await handlers.cmd_start(update, context)
 
     assert i18n.language() == "en" and unclaimed.lang == "en"

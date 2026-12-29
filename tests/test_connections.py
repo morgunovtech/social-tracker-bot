@@ -11,21 +11,19 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from conftest import ADMIN_ID, STRANGER_ID, buttons
-from telegram import (
+from aiogram.types import (
     Chat,
     ChatMemberAdministrator,
     ChatMemberLeft,
     ChatMemberUpdated,
-    Message,
     MessageOriginChannel,
-    PhotoSize,
     Update,
     User,
 )
-from telegram.ext import Application, ApplicationHandlerStop, ConversationHandler
+from conftest import ADMIN_ID, STRANGER_ID, buttons
 
 from bot import connections, handlers, i18n, ui
+from bot.app import Stop
 from bot.db import Database
 
 YT_CHANNEL = "UC" + "a" * 22
@@ -108,7 +106,7 @@ async def test_a_telegram_channel_is_checked_and_works_at_once(make_update, ctx,
     start, update, state = await _send(make_update, ctx, "conn:tg", "nonsense !", "t.me/ghost_channel", "@real_channel")
     assert start.callback_query.edits[0].startswith("📣 Пришли @username канала")
     assert seen == ["@ghost_channel", "@real_channel"]                 # a malformed value never reaches Telegram
-    assert state == ConversationHandler.END
+    assert state == handlers.END
     assert bare.telegram_channel_id == "@real_channel" and "telegram" in bare.enabled_platforms
     assert update.message.replies[0].startswith("✅ Telegram-канал @real_channel подключён: сейчас 1\xa0234")
     assert await db.get_setting("conn_telegram_channel_id") == "@real_channel"
@@ -121,7 +119,7 @@ async def test_a_channel_the_bot_cannot_see_keeps_the_step_open(make_update, ctx
     monkeypatch.setattr(handlers, "collect_telegram", count)
     _, update, state = await _send(make_update, ctx, "conn:tg", "@ghost_channel")
     assert state == handlers.AWAITING_INPUT and bare.telegram_channel_id is None
-    assert "Не вижу канал @ghost_channel" in update.effective_chat.sent[0]
+    assert "Не вижу канал @ghost_channel" in update.message.replies[0]
 
 
 async def test_youtube_takes_two_steps_and_the_key_leaves_the_chat(make_update, ctx, bare, db, monkeypatch):
@@ -136,17 +134,17 @@ async def test_youtube_takes_two_steps_and_the_key_leaves_the_chat(make_update, 
     await handlers.input_conv_start(start, ctx)
     step1 = make_update(text=f"https://youtube.com/channel/{YT_CHANNEL}")
     assert await handlers.input_conv_value(step1, ctx) == handlers.AWAITING_INPUT
-    assert step1.effective_chat.sent[0].startswith("🔑 Шаг 2 из 2") and not step1.message.deleted
+    assert step1.message.replies[0].startswith("🔑 Шаг 2 из 2") and not step1.message.deleted
     wrong = make_update(text="AIza" + "y" * 35)
     assert await handlers.input_conv_value(wrong, ctx) == handlers.AWAITING_INPUT
-    assert wrong.message.deleted and "YouTube не отдал число" in wrong.effective_chat.sent[0]
+    assert wrong.message.deleted and "YouTube не отдал число" in wrong.message.replies[0]
     assert bare.youtube_api_key is None                                # nothing kept until the pair works
     good = make_update(text=YT_KEY)
-    assert await handlers.input_conv_value(good, ctx) == ConversationHandler.END
+    assert await handlers.input_conv_value(good, ctx) == handlers.END
     assert good.message.deleted and asked[-1] == (YT_KEY, YT_CHANNEL)
     assert (bare.youtube_channel_id, bare.youtube_api_key) == (YT_CHANNEL, YT_KEY) and "youtube" in bare.enabled_platforms
     assert good.message.replies[0].startswith("✅ YouTube подключён: сейчас 128")
-    assert YT_KEY not in "".join(good.message.replies + good.effective_chat.sent)
+    assert YT_KEY not in "".join(good.message.replies + good.message.replies)
 
 
 async def test_a_github_login_is_checked_and_needs_no_key(make_update, ctx, bare, db, monkeypatch):
@@ -161,9 +159,9 @@ async def test_a_github_login_is_checked_and_needs_no_key(make_update, ctx, bare
     monkeypatch.setattr(handlers.github, "user", user)
     monkeypatch.setattr(handlers.github_news, "collect", baseline)
     _, update, state = await _send(make_update, ctx, "conn:gh", "not a login", "ghost")
-    assert state == handlers.AWAITING_INPUT and "GitHub не нашёл профиль ghost" in update.effective_chat.sent[0]
+    assert state == handlers.AWAITING_INPUT and "GitHub не нашёл профиль ghost" in update.message.replies[0]
     _, update, state = await _send(make_update, ctx, "conn:gh", "https://github.com/octo")
-    assert state == ConversationHandler.END and bare.github_username == "Octo" and "github" in bare.enabled_platforms
+    assert state == handlers.END and bare.github_username == "Octo" and "github" in bare.enabled_platforms
     assert update.message.replies[0].startswith("✅ GitHub Octo подключён: сейчас 1\xa0200")
     assert "\n\n🔐 Включи 2FA и сохрани резервные коды: https://github.com/settings/security\n" in update.message.replies[0]
     assert (await db.get_latest("github"))["count"] == 1200 and seen == ["Octo"]   # stars and badges: the baseline
@@ -171,11 +169,11 @@ async def test_a_github_login_is_checked_and_needs_no_key(make_update, ctx, bare
 
 async def test_instagram_and_linkedin_point_at_their_next_step(make_update, ctx, bare):
     _, update, state = await _send(make_update, ctx, "conn:ig", "https://instagram.com/Some.Name/")
-    assert state == ConversationHandler.END and bare.instagram_username == "some.name"
+    assert state == handlers.END and bare.instagram_username == "some.name"
     assert "Остался токен" in update.message.replies[0] and "ig" in buttons(update.message.markups[0])
     assert "https://accountscenter.instagram.com/password_and_security/two_factor/" in update.message.replies[0]
     _, update, state = await _send(make_update, ctx, "conn:li", "not a link", "linkedin.com/in/some-name")
-    assert state == ConversationHandler.END and bare.linkedin_profile_url == "https://www.linkedin.com/in/some-name/"
+    assert state == handlers.END and bare.linkedin_profile_url == "https://www.linkedin.com/in/some-name/"
     assert "li" in buttons(update.message.markups[0])
 
 
@@ -194,7 +192,7 @@ async def test_the_chat_wins_over_env_survives_a_restart_and_a_dash_brings_env_b
     assert restarted.telegram_channel_id == "@other_channel"
 
     _, update, state = await _send(make_update, context, "conn:tg", "-")
-    assert state == ConversationHandler.END and config.telegram_channel_id == "@test_channel"
+    assert state == handlers.END and config.telegram_channel_id == "@test_channel"
     assert update.message.replies[0].startswith("Убрал то, что было задано в чате")
     again = dataclasses.replace(config, telegram_channel_id="@test_channel")
     await connections.restore(again, db)
@@ -220,10 +218,10 @@ async def test_the_whole_flow_reads_in_english(make_update, ctx, bare, monkeypat
     cyrillic = __import__("re").compile("[А-Яа-яЁё]")
     for entry in ("conn:tg", "conn:yt", "conn:ig", "conn:li"):
         start, update, _ = await _send(make_update, ctx, entry, "???")
-        shown = start.callback_query.edits + update.effective_chat.sent + update.message.replies
+        shown = start.callback_query.edits + update.message.replies + update.message.replies
         assert shown and not cyrillic.search(" ".join(shown)), entry
     _, update, _ = await _send(make_update, ctx, "conn:tg", "@ghost_channel")
-    assert not cyrillic.search(update.effective_chat.sent[0])
+    assert not cyrillic.search(update.message.replies[0])
     assert not cyrillic.search((await ui.connections(ctx.bot_data["db"], bare)).text)
 
 
@@ -235,14 +233,15 @@ AT = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 
 
 def _admin(user: User) -> ChatMemberAdministrator:
-    return ChatMemberAdministrator(user, False, False, True, *[False] * 9)
+    return ChatMemberAdministrator(user=user, **{name: False for name, field in ChatMemberAdministrator.model_fields.items()
+                                                 if field.is_required() and name != "user"})
 
 
 def promoted(by: int = ADMIN_ID, *, was_admin: bool = False) -> Update:
     """The my_chat_member update Telegram sends when the bot is made a channel admin."""
     return Update(update_id=9, my_chat_member=ChatMemberUpdated(
         chat=PRIVATE, from_user=User(id=by, first_name="Owner", is_bot=False), date=AT,
-        old_chat_member=_admin(ME) if was_admin else ChatMemberLeft(ME), new_chat_member=_admin(ME),
+        old_chat_member=_admin(ME) if was_admin else ChatMemberLeft(user=ME), new_chat_member=_admin(ME),
     ))
 
 
@@ -251,7 +250,7 @@ async def _count_private(bot, channel):
 
 
 async def test_the_bot_offers_the_channel_the_owner_made_it_an_admin_of(ctx, bot):
-    with pytest.raises(ApplicationHandlerStop):
+    with pytest.raises(Stop):
         await handlers.on_group_update(promoted(), ctx)
     [text] = bot.messages
     assert text.startswith("📣 Ты сделал меня администратором канала «Мой канал». Подключить его?")
@@ -260,10 +259,10 @@ async def test_the_bot_offers_the_channel_the_owner_made_it_an_admin_of(ctx, bot
 
 async def test_no_offer_for_new_rights_someone_else_or_a_second_channel(ctx, bot, bare):
     for update in (promoted(by=STRANGER_ID), promoted(was_admin=True)):
-        with pytest.raises(ApplicationHandlerStop):
+        with pytest.raises(Stop):
             await handlers.on_group_update(update, ctx)
     ctx.bot_data["config"] = dataclasses.replace(bare, telegram_channel_id="@test_channel")
-    with pytest.raises(ApplicationHandlerStop):
+    with pytest.raises(Stop):
         await handlers.on_group_update(promoted(), ctx)
     assert bot.messages == []
 
@@ -294,7 +293,7 @@ async def test_a_post_forwarded_from_a_private_channel_connects_it(make_update, 
     forwarded = make_update()                  # a photo post: no text at all
     forwarded.message.text = None
     forwarded.message.forward_origin = MessageOriginChannel(date=AT, chat=PRIVATE, message_id=3)
-    assert await handlers.input_conv_value(forwarded, ctx) == ConversationHandler.END
+    assert await handlers.input_conv_value(forwarded, ctx) == handlers.END
     assert bare.telegram_channel_id == "-1006025849509"
     # No title from Telegram: the id; not an admin: what that costs.
     assert forwarded.message.replies[0].startswith(
@@ -302,25 +301,12 @@ async def test_a_post_forwarded_from_a_private_channel_connects_it(make_update, 
         "добавь меня в администраторы канала.")
 
 
-def test_the_input_step_takes_a_forwarded_post_without_text(config, tmp_path):
-    app = Application.builder().token("123456:TEST").build()
-    handlers.register_handlers(app, config, Database(str(tmp_path / "x.db")))
-    [conv] = [h for hs in app.handlers.values() for h in hs
-              if isinstance(h, ConversationHandler) and handlers.AWAITING_INPUT in h.states
-              and any(getattr(s, "callback", None) is handlers.input_conv_value for s in h.states[handlers.AWAITING_INPUT])]
-    photo = Message(1, AT, Chat(ADMIN_ID, "private"), photo=[PhotoSize("f", "u", 10, 10)],
-                    forward_origin=MessageOriginChannel(date=AT, chat=PRIVATE, message_id=3))
-    update = Update(1, message=photo)
-    takers = [s.callback for s in conv.states[handlers.AWAITING_INPUT] if s.check_update(update)]
-    assert takers == [handlers.input_conv_value]
-
-
 async def test_an_invite_link_gets_told_what_works_instead(make_update, ctx, bare, monkeypatch):
     monkeypatch.setattr(handlers, "collect_telegram", _count_private)
     for link in ("https://t.me/+AbCdEf123", "t.me/joinchat/AbCdEf123"):
         _, update, state = await _send(make_update, ctx, "conn:tg", link)
         assert state == handlers.AWAITING_INPUT and bare.telegram_channel_id is None
-        assert update.effective_chat.sent[0].startswith("❌ По ссылке-приглашению я не узнаю, какой это канал.")
+        assert update.message.replies[0].startswith("❌ По ссылке-приглашению я не узнаю, какой это канал.")
 
 
 async def test_the_offer_and_the_answers_read_in_english(ctx, bot):

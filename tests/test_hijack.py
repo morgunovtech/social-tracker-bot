@@ -3,15 +3,14 @@ window, at least one strong, are «похоже на взлом»; one strong si
 «это ты?»; «✅ Это я» quiets the same sign and counts as a false alarm."""
 
 import json
-from datetime import timedelta
-from types import SimpleNamespace
+from datetime import UTC, datetime, timedelta
 
 import aiohttp
 import pytest
+from aiogram.types import Chat, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import FakeBot, press
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot import callbacks as cb
 from bot import hijack, humanize
@@ -203,8 +202,9 @@ async def test_the_button_labels_the_sign_and_leaves_the_alert(make_update, make
     update = make_update(callback=f"{cb.MINE}:{row['id']}")
     rows = cb.actions_markup((cb.SECURITY,), mine=row["id"]).inline_keyboard
     assert rows[0][0].text == "✅ Это я" and rows[0][0].callback_data == f"me:{row['id']}"
-    update.callback_query.message = SimpleNamespace(text="🔴 GitHub: пароль изменён — это ты?",
-                                                    reply_markup=InlineKeyboardMarkup(rows))
+    update.callback_query.message = Message(
+        message_id=1, date=datetime.now(UTC), chat=Chat(id=1, type="private"),
+        text="🔴 GitHub: пароль изменён — это ты?", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     from bot import handlers
     await handlers.on_callback(update, make_context())
     query = update.callback_query

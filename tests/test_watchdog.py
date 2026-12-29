@@ -10,7 +10,6 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from conftest import buttons
-from telegram.ext import ConversationHandler
 
 from bot import callbacks as cb
 from bot import handlers, main, scheduler, ui, watchdog
@@ -135,17 +134,17 @@ async def test_a_link_by_message_is_tested_before_it_is_kept(make_update, make_c
 
     deleted = make_update(text=f"&& curl -fsS {_url(server, '/gone')}")
     assert await handlers.input_conv_value(deleted, context) == handlers.AWAITING_INPUT    # the step stays open
-    assert deleted.message.deleted and "check не найден" in deleted.effective_chat.sent[-1]
+    assert deleted.message.deleted and "check не найден" in deleted.message.replies[-1]
     assert await db.get_setting(watchdog.URL_KEY) is None
 
     plain = make_update(text="http://hc-ping.com/nope")
     assert await handlers.input_conv_value(plain, context) == handlers.AWAITING_INPUT
-    assert plain.effective_chat.sent[-1].startswith("❌ Нужна ссылка https://")
+    assert plain.message.replies[-1].startswith("❌ Нужна ссылка https://")
 
     good = make_update(text=_url(server, "/ok"))
-    assert await handlers.input_conv_value(good, context) == ConversationHandler.END
+    assert await handlers.input_conv_value(good, context) == handlers.END
     assert good.message.deleted and await db.get_setting(watchdog.URL_KEY) == _url(server, "/ok")
-    assert "✅ Сторож подключён и на связи (127.0.0.1)" in good.effective_chat.sent[-1]
+    assert "✅ Сторож подключён и на связи (127.0.0.1)" in good.message.replies[-1]
     assert pings == ["/gone", "/ok"]
 
 

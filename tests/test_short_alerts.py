@@ -8,8 +8,8 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
+from aiogram.types import Chat, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from conftest import labels, opened, press
-from telegram import Chat, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot import db as db_module
 from bot import humanize, i18n, notifier
@@ -39,8 +39,9 @@ async def test_a_short_alert_goes_with_details_last_and_the_tap_grows_it(bot, co
     assert labels(bot.markups[-1])[-2:] == ["ℹ️ Подробнее", "🏠 Главная"]   # what to do comes first
     data = _more(bot.markups[-1])
     update = make_update(callback=data)
-    update.callback_query.message = Message(1, datetime.now(UTC), Chat(1, "private"), text=ORANGE.short,
-                                            reply_markup=bot.markups[-1])
+    update.callback_query.message = Message(
+        message_id=1, date=datetime.now(UTC), chat=Chat(id=1, type="private"), text=ORANGE.short,
+        reply_markup=bot.markups[-1])
     from bot import handlers
     await handlers.on_callback(update, make_context())
     query = update.callback_query
@@ -83,7 +84,7 @@ async def test_old_details_and_a_button_from_before_a_restore_say_they_are_gone(
 
 
 async def test_a_messages_own_buttons_stay_above_details(bot, config, db):
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("a", callback_data="open:st")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="a", callback_data="open:st")]])
     assert await notifier.send(bot, config, db, humanize.Brief("полно", "коротко"), reply_markup=kb)
     assert bot.messages == ["коротко"] and labels(bot.markups[0]) == ["a", "ℹ️ Подробнее"]
 

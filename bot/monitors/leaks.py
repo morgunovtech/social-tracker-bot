@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 import aiohttp
-from telegram import Bot
+from aiogram import Bot
 
 from bot import callbacks, humanize, monitors, notifier
 from bot.config import Config

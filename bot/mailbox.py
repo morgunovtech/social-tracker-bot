@@ -26,7 +26,7 @@ import re
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 
-from telegram import Bot
+from aiogram import Bot
 
 from bot import connections, humanize, notifier
 from bot.callbacks import MAIL

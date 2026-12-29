@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
+import signal
 
 from botkit.run import setup_logging, step
 from botkit.schema import StartRefused
-from telegram.error import InvalidToken
-from telegram.ext import Application
 
 from bot import __version__, connections, health, inbox_bot, noise, start
+from bot.app import TOKEN_REFUSED, App
 from bot.config import Config
 from bot.db import Database, known_secrets
 from bot.handlers import (
@@ -23,6 +25,8 @@ from bot.i18n import set_language
 from bot.monitors import outgoing
 from bot.scheduler import setup_scheduler
 from bot.updates import adopt_dev_notices
+
+AT_ONCE = 50     # updates handled side by side; a storm of taps waits its turn
 
 _config: Config | None = None
 
@@ -43,7 +47,7 @@ def secret_values() -> list[str]:
 logger = logging.getLogger(__name__)
 
 
-async def _post_init(app: Application) -> None:
+async def _post_init(app: App) -> None:
     config: Config = app.bot_data["config"]
     db: Database = app.bot_data["db"]
 
@@ -86,7 +90,7 @@ async def _post_init(app: Application) -> None:
     logger.info("Bot ready: scheduler + DB initialized")
 
 
-async def _post_shutdown(app: Application) -> None:
+async def _post_shutdown(app: App) -> None:
     logger.info("Bot stopping: SocialTracker %s", __version__)
     scheduler = app.bot_data.get("scheduler")
     if scheduler is not None:
@@ -97,36 +101,48 @@ async def _post_shutdown(app: Application) -> None:
         await runner.cleanup()
 
 
-def build_application(config: Config, db: Database) -> Application:
-    """The bot with its handlers. Updates are handled concurrently: by default
-    python-telegram-bot awaits one update after another, so a «🔄 Обновить
-    данные» that collects for half a minute (every network, each with a timeout)
-    held every other button until it was done. The collection itself is
-    behind one lock (handlers.collect_lock), shared with the scheduler's daily
-    run, so two collections never overlap."""
-    app = (
-        Application.builder()
-        .token(config.bot_token)
-        .concurrent_updates(True)
-        .post_init(_post_init)
-        .post_shutdown(_post_shutdown)
-        .build()
-    )
+def build_application(config: Config, db: Database) -> App:
+    """The bot with its handlers."""
+    app = App.of(config.bot_token)
     register_handlers(app, config, db)
     return app
+
+
+async def run(config: Config, db: Database) -> None:
+    """From the first call to Telegram to the last job finished. Updates are
+    handled side by side: a «🔄 Обновить данные» that collects for half a minute
+    (every network, each with a timeout) must not hold up every other button.
+    The collection itself is behind one lock (handlers.collect_lock), shared
+    with the scheduler's daily run, so two collections never overlap."""
+    # SIGTERM (a redeploy) while the bot is still starting: python is the first
+    # process of the container, where a signal nobody handles is ignored and the
+    # stop ends in SIGKILL. The polling puts handlers of its own over these.
+    loop, task = asyncio.get_running_loop(), asyncio.current_task()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        with contextlib.suppress(NotImplementedError):          # Windows
+            loop.add_signal_handler(sig, task.cancel)
+    app = build_application(config, db)
+    try:
+        await app.bot.me()          # first: a refused token stops the start before anything runs
+        await _post_init(app)
+        # Joins, leaves and reactions in the channel only come when asked for (ALLOWED_UPDATES);
+        # what waited too long is dropped by handlers.drop_stale_messages.
+        await app.poll(ALLOWED_UPDATES, at_once=AT_ONCE, signals=True)
+    finally:
+        await app.drain()
+        await _post_shutdown(app)
+        await app.close()
 
 
 def main() -> None:
     """Start the bot. What it cannot run without stops it with one readable
     log line, not a traceback: an empty or placeholder BOT_TOKEN, an
     ADMIN_CHAT_ID that is not a number, a token Telegram refuses, a database
-    of a newer version or a folder it cannot write to. python-telegram-bot puts
-    the refused token into its exception text, and an uncaught exception is
-    printed past the log formatter that would mask it."""
+    of a newer version or a folder it cannot write to. Anything else is logged
+    here too: an uncaught exception is printed past the log formatter that
+    masks the secrets."""
     global _config
-    # httpx logs every request URL at INFO — the Bot API URL with the token
-    # on each call. The formatter would mask it; the line is still noise.
-    setup_logging(secret_values, quiet=("httpx",))
+    setup_logging(secret_values)
     try:
         config = Config.from_env()
     except RuntimeError as e:
@@ -137,22 +153,20 @@ def main() -> None:
         logger.error("%s is not usable — going on with %s", x.name, x.used or "nothing, as if it were not set")
     set_language(config.lang)
     db = Database(config.db_path)
-    app = build_application(config, db)
-
     logger.info("Bot starting: SocialTracker %s (commit %s)", __version__, config.app_commit or "unknown")
-    # Keep what was sent while the bot was down for a deploy; stale messages are
-    # dropped by handlers.drop_stale_messages. Joins, leaves and reactions in
-    # the channel only come when asked for (ALLOWED_UPDATES). SIGTERM (a
-    # redeploy) stops it cleanly — one of run_polling's default stop signals;
-    # Railway sends SIGKILL after the service's draining time.
     try:
-        app.run_polling(drop_pending_updates=False, allowed_updates=list(ALLOWED_UPDATES))
+        asyncio.run(run(config, db))
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        logger.info("Stopped while starting")
     except StartRefused as e:
         logger.critical("%s", e)
         raise SystemExit(1) from None
-    except InvalidToken:
+    except TOKEN_REFUSED:
         logger.error("Telegram refused BOT_TOKEN: revoked or mistyped? Copy it again from @BotFather "
                      "(/mybots → the bot → API Token) into .env or the Railway variables")
+        raise SystemExit(1) from None
+    except Exception:
+        logger.exception("The bot stopped on an error")
         raise SystemExit(1) from None
 
 

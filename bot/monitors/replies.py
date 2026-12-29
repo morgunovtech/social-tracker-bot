@@ -37,8 +37,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 import aiohttp
+from aiogram import Bot
+from aiogram.types import Message, MessageReactionUpdated
 from botkit.text import esc
-from telegram import Bot, Message, MessageReactionUpdated
 
 from bot import callbacks, classifier, drafts, monitors, noise, notifier
 from bot.config import Config

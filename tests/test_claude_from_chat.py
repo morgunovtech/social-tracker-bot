@@ -12,7 +12,6 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import buttons
-from telegram.ext import ConversationHandler
 
 from bot import classifier, connections, handlers, monitors, ui, updates
 from bot.classifier import Sample, Usage
@@ -64,11 +63,11 @@ async def test_a_key_that_works_is_kept_secret_and_used_at_once(make_update, ctx
 
     monkeypatch.setattr(classifier, "check_key", check)
     update, state = await _send(make_update, ctx, KEY)
-    assert state == ConversationHandler.END and update.message.deleted
+    assert state == handlers.END and update.message.deleted
     assert checked == [(KEY, keyless.comments_model)] and keyless.anthropic_api_key == KEY
     assert update.message.replies[0].startswith("✅ Ключ Claude принят")
     assert "🔑 Ключ Claude: задан в чате" in update.message.replies[0]
-    assert KEY not in "".join(update.message.replies + update.effective_chat.sent)
+    assert KEY not in "".join(update.message.replies + update.message.replies)
 
     restarted = dataclasses.replace(keyless)
     await connections.restore(restarted, db)
@@ -88,7 +87,7 @@ async def test_a_key_that_does_not_work_is_not_kept(make_update, ctx, keyless, m
     monkeypatch.setattr(classifier, "check_key", check)
     update, state = await _send(make_update, ctx, KEY)
     assert state == handlers.AWAITING_INPUT and update.message.deleted
-    assert said in update.effective_chat.sent[0] and keyless.anthropic_api_key is None
+    assert said in update.message.replies[0] and keyless.anthropic_api_key is None
 
 
 async def test_not_a_key_is_not_even_checked(make_update, ctx, keyless, monkeypatch):
@@ -97,7 +96,7 @@ async def test_not_a_key_is_not_even_checked(make_update, ctx, keyless, monkeypa
 
     monkeypatch.setattr(classifier, "check_key", check)
     update, state = await _send(make_update, ctx, "hello")
-    assert state == handlers.AWAITING_INPUT and "sk-ant-" in update.effective_chat.sent[0]
+    assert state == handlers.AWAITING_INPUT and "sk-ant-" in update.message.replies[0]
 
 
 async def test_a_dash_brings_the_hosting_key_back(make_update, make_context, config, db, monkeypatch):
@@ -110,7 +109,7 @@ async def test_a_dash_brings_the_hosting_key_back(make_update, make_context, con
     await _send(make_update, context, OTHER_KEY)
     assert config.anthropic_api_key == OTHER_KEY
     update, state = await _send(make_update, context, "-")
-    assert state == ConversationHandler.END and config.anthropic_api_key == env_key
+    assert state == handlers.END and config.anthropic_api_key == env_key
     assert update.message.replies[0].startswith("Убрал ключ, заданный в чате")
 
 

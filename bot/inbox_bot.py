@@ -2,7 +2,7 @@
 instead of the owner's personal Telegram.
 
 A second bot (its own @BotFather token, INBOX_BOT_TOKEN or sent in the chat)
-run inside this process next to SocialTracker: its own Application, polled
+run inside this process next to SocialTracker: an App of its own (bot/app.py), polled
 in the same event loop, started at boot and again the moment the token is
 connected. watch() starts it again when Telegram did not let it start and
 tells the owner once: until 1.46.0 a refused start was only a line in the log,
@@ -26,11 +26,14 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from telegram import Bot, Update
-from telegram.error import Conflict, Forbidden, InvalidToken, TelegramError
-from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
+from aiogram import Bot, F
+from aiogram.enums import ChatType
+from aiogram.exceptions import AiogramError, TelegramConflictError, TelegramForbiddenError
+from aiogram.filters import CommandStart
+from aiogram.types import ErrorEvent, Message
 
 from bot import callbacks, humanize, inbox, monitors, notifier
+from bot.app import TOKEN_REFUSED, App, is_command, is_written
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
@@ -43,16 +46,16 @@ APP_KEY = "inbox_app"      # the running contact bot in SocialTracker's bot_data
 USERNAME_KEY = "inbox_bot_username"   # its @username as Telegram gave it at the last start (settings)
 ERROR_KEY = "inbox_app_error"         # in SocialTracker's bot_data: why the last start failed (an exception's name)
 LOCK_KEY = "inbox_app_lock"           # one start, stop or look at a time: the owner may change the token during a look
-POLL_KEY = "inbox_app_poll_error"     # the last error of its polling: (an exception's name, time.monotonic())
 # The outage as watch() keeps it (settings; «fail» in the name keeps it out of a restored backup).
 FAILS, FAIL_SINCE, FAIL_LAST = "inbox_bot_fails", "inbox_bot_fail_since", "inbox_bot_fail_last"
 FAIL_ERROR = "inbox_bot_fail_error"       # why it does not work; empty again when the owner's token started it
 FAIL_ALERTED = "inbox_bot_fail_alerted"   # what the owner was told (_kind); the recovery is owed
 WATCH_EVERY = timedelta(minutes=5)
 ALERT_AFTER = 3            # failed looks in a row (~10 min) before the owner hears; a refused token — the first one
-REFUSED = InvalidToken.__name__
-TAKEN = Conflict.__name__  # somebody else reads this bot with the same token, or it has a webhook
-POLL_ERROR_LASTS = 90      # seconds: the library tries again every 30 at most, so an older error is over
+# Kept in the settings since 1.46.0 under these names, whatever the library calls its exceptions (_name).
+REFUSED = "InvalidToken"
+TAKEN = "Conflict"         # somebody else reads this bot with the same token, or it has a webhook
+POLL_ERROR_LASTS = 90      # seconds: the library tries again every few, so an older error is over
 LABEL = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 RATE = 5                   # a visitor's messages posted to the owner per RATE_WINDOW; more are only kept
 RATE_WINDOW = 10 * 60
@@ -116,36 +119,39 @@ class Visitors:
         return True
 
 
-def _deps(context: ContextTypes.DEFAULT_TYPE) -> tuple[Config, Database, Bot, Visitors]:
-    data = context.bot_data
-    return data["config"], data["db"], data["owner_bot"], data["visitors"]
+def _name(error: BaseException) -> str:
+    if isinstance(error, TOKEN_REFUSED):
+        return REFUSED
+    return TAKEN if isinstance(error, TelegramConflictError) else type(error).__name__
 
 
-async def on_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def on_start(message: Message, app: App) -> None:
     """/start, with the label of the link that brought the visitor (t.me/<bot>?start=consulting)."""
-    config, _, _, visitors = _deps(context)
-    user, message = update.effective_user, update.effective_message
-    if user is None or message is None:
+    user = message.from_user
+    if user is None:
         return
-    if context.args and LABEL.match(context.args[0]):
-        visitors.labels[user.id] = context.args[0].lower()
+    config, visitors = app.bot_data["config"], app.bot_data["visitors"]
+    _, _, label = (message.text or "").partition(" ")
+    label = (label.split() or [""])[0]
+    if LABEL.match(label):
+        visitors.labels[user.id] = label.lower()
     lang = lang_of(user.language_code)
     text = say(lang, "hello")
     if config.anthropic_api_key:
         text += "\n\n" + say(lang, "ai")
-    await message.reply_text(text)
+    await message.answer(text)
 
 
-async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def on_message(message: Message, app: App) -> None:
     """A visitor's text (or a caption): an item of 📥 Входящие, or added to their open one."""
-    config, db, owner_bot, visitors = _deps(context)
-    user, message = update.effective_user, update.effective_message
-    if user is None or message is None:
+    user = message.from_user
+    if user is None:
         return
+    config, db, owner_bot, visitors = (app.bot_data[key] for key in ("config", "db", "owner_bot", "visitors"))
     lang = lang_of(user.language_code)
     text = (message.text or message.caption or "").strip()
     if not text:
-        await message.reply_text(say(lang, "text_only"))
+        await message.answer(say(lang, "text_only"))
         return
     now = time.monotonic()
     item_id = await inbox.receive(
@@ -154,27 +160,32 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         label=visitors.labels.pop(user.id, ""), quiet=visitors.over_limit(user.id, now),
     )
     if item_id is not None and visitors.should_ack(user.id, now):
-        await message.reply_text(say(lang, "ack"))
+        await message.answer(say(lang, "ack"))
 
 
-async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-    logger.error("Contact bot: %s", type(context.error).__name__, exc_info=context.error)
+async def on_error(event: ErrorEvent) -> None:
+    logger.error("Contact bot: %s", type(event.exception).__name__, exc_info=event.exception)
 
 
-def build(config: Config, db: Database, owner_bot: Bot) -> Application:
-    """The contact bot's Application. Updates one after another, so a
-    visitor's messages keep their order. Private chats only: in a group it
-    answers nobody."""
-    app = Application.builder().token(config.inbox_bot_token).build()
+def build(config: Config, db: Database, owner_bot: Bot) -> App:
+    """The contact bot. Private chats only: in a group it answers nobody.
+    Raises TokenValidationError for a token of the wrong shape."""
+    app = App.of(config.inbox_bot_token)
     app.bot_data.update(config=config, db=db, owner_bot=owner_bot, visitors=Visitors())
-    private = filters.ChatType.PRIVATE
-    app.add_handler(CommandHandler("start", on_start, filters=private))
-    app.add_handler(MessageHandler(private & ~filters.COMMAND & ~filters.StatusUpdate.ALL, on_message))
-    app.add_error_handler(on_error)
+    app.dp["app"] = app
+    app.dp.message.filter(F.chat.type == ChatType.PRIVATE)
+    app.dp.message.register(on_start, F.text, CommandStart(ignore_case=True))
+    app.dp.message.register(on_message, _written)
+    app.dp.errors.register(on_error)
     return app
 
 
-async def start(owner_app: Application) -> str | None:
+async def _written(message: Message) -> bool:
+    """What a person wrote or sent: no other command, no service message (a pin, a timer)."""
+    return not is_command(message) and is_written(message)
+
+
+async def start(owner_app: App) -> str | None:
     """Run the contact bot beside SocialTracker (a running one is stopped
     first): its @username, or None without a token or when Telegram refuses it."""
     async with _lock(owner_app):
@@ -184,66 +195,54 @@ async def start(owner_app: Application) -> str | None:
         return username
 
 
-async def stop(owner_app: Application) -> None:
+async def stop(owner_app: App) -> None:
     async with _lock(owner_app):
         await _stop(owner_app)
 
 
-def _lock(owner_app: Application) -> asyncio.Lock:
+def _lock(owner_app: App) -> asyncio.Lock:
     return owner_app.bot_data.setdefault(LOCK_KEY, asyncio.Lock())
 
 
-async def _start(owner_app: Application) -> str | None:
+async def _start(owner_app: App) -> str | None:
     config: Config = owner_app.bot_data["config"]
     db: Database = owner_app.bot_data["db"]
     await _stop(owner_app)
     owner_app.bot_data.pop(ERROR_KEY, None)
-    owner_app.bot_data.pop(POLL_KEY, None)
     if not config.inbox_bot_token:
         await _forget_outage(db)
         return None
-    app = build(config, owner_app.bot_data["db"], owner_app.bot)
-
-    def polling_failed(error: TelegramError) -> None:
-        logger.warning("Contact bot polling: %s", type(error).__name__)
-        owner_app.bot_data[POLL_KEY] = (type(error).__name__, time.monotonic())
-
+    app = None
     try:
-        await app.initialize()
-        await app.start()
-        await app.updater.start_polling(allowed_updates=[Update.MESSAGE], drop_pending_updates=False,
-                                        error_callback=polling_failed)
-    except (InvalidToken, TelegramError) as e:
+        app = build(config, owner_app.bot_data["db"], owner_app.bot)
+        username = (await app.bot.me()).username or ""
+    except (*TOKEN_REFUSED, AiogramError) as e:
         logger.error("Contact bot not started: %s", type(e).__name__)
-        owner_app.bot_data[ERROR_KEY] = type(e).__name__
-        try:   # a running Application refuses shutdown(): stop it first, or it lingers
-            if app.running:
-                await app.stop()
-            await app.shutdown()
-        except Exception:
-            logger.exception("Contact bot not cleaned up after a failed start")
+        owner_app.bot_data[ERROR_KEY] = _name(e)
+        if app is not None:
+            await _close(app)
         return None
+    app.start(["message"], at_once=1)       # one after another: a visitor's messages keep their order
     owner_app.bot_data[APP_KEY] = app
-    await db.set_setting(USERNAME_KEY, app.bot.username or "")
+    await db.set_setting(USERNAME_KEY, username)
     logger.info("Contact bot running")
-    return app.bot.username
+    return username
 
 
-async def _stop(owner_app: Application) -> None:
-    app: Application | None = owner_app.bot_data.pop(APP_KEY, None)
-    if app is None:
-        return
+async def _stop(owner_app: App) -> None:
+    app: App | None = owner_app.bot_data.pop(APP_KEY, None)
+    if app is not None:
+        await _close(app)
+
+
+async def _close(app: App) -> None:
     try:
-        if app.updater and app.updater.running:
-            await app.updater.stop()
-        if app.running:
-            await app.stop()
-        await app.shutdown()
+        await app.close()
     except Exception:
         logger.exception("Contact bot did not stop cleanly")
 
 
-def running(bot_data: dict) -> Application | None:
+def running(bot_data: dict) -> App | None:
     return bot_data.get(APP_KEY)
 
 
@@ -262,10 +261,10 @@ async def down(db: Database, config: Config) -> str | None:
     return await db.get_setting(FAIL_ERROR) or None
 
 
-async def _look(owner_app: Application) -> str | None:
+async def _look(owner_app: App) -> str | None:
     """None when the contact bot works, else the error's name. One that is not
     running is started; a running one is asked who it is: a token revoked
-    since the start ends its polling without a word. get_me alone is not
+    since the start leaves its polling asking in vain. get_me alone is not
     enough: with the token in use elsewhere it answers, and the messages do
     not come — the polling's own last error tells."""
     app = running(owner_app.bot_data)
@@ -279,16 +278,16 @@ async def _look(owner_app: Application) -> str | None:
         return owner_app.bot_data.get(ERROR_KEY, "error")
     try:
         await app.bot.get_me()
-    except InvalidToken as e:
-        await _stop(owner_app)      # its polling has ended: the next look starts it anew
-        return type(e).__name__
-    except TelegramError as e:      # the polling itself goes on trying
-        return type(e).__name__
-    if not app.updater.running:
+    except TOKEN_REFUSED as e:
+        await _stop(owner_app)      # nothing will come to it: the next look starts it anew
+        return _name(e)
+    except AiogramError as e:       # the polling itself goes on trying
+        return _name(e)
+    if not app.running:
         await _stop(owner_app)
         return "error"
-    error, at = owner_app.bot_data.get(POLL_KEY, ("", 0.0))
-    return error if error and time.monotonic() - at < POLL_ERROR_LASTS else None
+    error = app.polling.error
+    return _name(error) if error is not None and time.monotonic() - app.polling.error_at < POLL_ERROR_LASTS else None
 
 
 def _kind(error: str) -> str:
@@ -296,7 +295,7 @@ def _kind(error: str) -> str:
     return {REFUSED: "refused", TAKEN: "taken"}.get(error, "silent")
 
 
-async def watch(owner_app: Application) -> None:
+async def watch(owner_app: App) -> None:
     """At the start and every WATCH_EVERY: the contact bot works, or it is
     started again and the owner hears once that it does not — and once that it
     works again. 🟠, not 🔴: Telegram keeps what people wrote for a day.
@@ -306,7 +305,7 @@ async def watch(owner_app: Application) -> None:
         await _watch(owner_app)
 
 
-async def _watch(owner_app: Application) -> None:
+async def _watch(owner_app: App) -> None:
     config, db = owner_app.bot_data["config"], owner_app.bot_data["db"]
     token = config.inbox_bot_token
     if not token:
@@ -378,9 +377,9 @@ async def send(bot_data: dict, item: dict, text: str) -> str:
         return OFF
     try:
         await app.bot.send_message(int(item["sender"]), text)
-    except Forbidden:
+    except TelegramForbiddenError:
         return BLOCKED
-    except TelegramError as e:
+    except AiogramError as e:
         logger.warning("Answer to a visitor not delivered: %s", type(e).__name__)
         return FAILED
     return SENT

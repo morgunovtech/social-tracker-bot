@@ -9,10 +9,10 @@ import json
 import logging
 from collections.abc import Callable
 
+from aiogram import Bot
 from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from botkit.run import JobStreaks
-from telegram import Bot
 
 from bot import notifier
 from bot.config import Config

@@ -48,11 +48,13 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from aiogram import Bot
+from aiogram.enums import ParseMode
+from aiogram.exceptions import AiogramError
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, ReplyParameters
 from botkit.delivery import Got
 from botkit.text import esc
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.constants import ParseMode
-from telegram.error import TelegramError
+from botkit.tg import answer_of
 
 from bot import callbacks, classifier, drafts, humanize, monitors, notifier
 from bot.config import Config
@@ -60,7 +62,6 @@ from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
 from bot.monitors import replies
 from bot.notifier import Priority
-from bot.ptb import answer_of
 
 logger = logging.getLogger(__name__)
 
@@ -288,23 +289,23 @@ def buttons(item: dict, has_key: bool) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     first = []
     if item["source"] == TG:
-        first.append(InlineKeyboardButton(t("✍️ Ответить"), callback_data=f"{CALLBACK}:r:{n}"))
+        first.append(InlineKeyboardButton(text=t("✍️ Ответить"), callback_data=f"{CALLBACK}:r:{n}"))
     if has_key:
-        first.append(InlineKeyboardButton(t("💬 Черновик"), callback_data=f"{CALLBACK}:d:{n}"))
+        first.append(InlineKeyboardButton(text=t("💬 Черновик"), callback_data=f"{CALLBACK}:d:{n}"))
     if first:
         rows.append(first)
     last = []
     if item["source"] == TG:
         if item["username"]:
-            last.append(InlineKeyboardButton(t("👤 Написать лично"), url=f"https://t.me/{item['username']}"))
+            last.append(InlineKeyboardButton(text=t("👤 Написать лично"), url=f"https://t.me/{item['username']}"))
         else:
-            last.append(InlineKeyboardButton(t("🤝 Позвать в личку"), callback_data=f"{CALLBACK}:i:{n}"))
-        last.append(InlineKeyboardButton(t("✅ Готово"), callback_data=f"{CALLBACK}:k:{n}"))
+            last.append(InlineKeyboardButton(text=t("🤝 Позвать в личку"), callback_data=f"{CALLBACK}:i:{n}"))
+        last.append(InlineKeyboardButton(text=t("✅ Готово"), callback_data=f"{CALLBACK}:k:{n}"))
     else:
-        last.append(InlineKeyboardButton(t("✅ Ответил"), callback_data=f"{CALLBACK}:k:{n}"))
-    last.append(InlineKeyboardButton(t("🚫 Спам"), callback_data=f"{CALLBACK}:s:{n}"))
+        last.append(InlineKeyboardButton(text=t("✅ Ответил"), callback_data=f"{CALLBACK}:k:{n}"))
+    last.append(InlineKeyboardButton(text=t("🚫 Спам"), callback_data=f"{CALLBACK}:s:{n}"))
     rows += [last[:2], last[2:]] if len(last) > 2 else [last]
-    return InlineKeyboardMarkup(rows)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def row_line(item: dict) -> str:
@@ -448,7 +449,8 @@ async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: s
     body = f"{esc(line)}\n«{esc(monitors.defang(text[:TEXT_LEN]))}»"
     try:
         sent = await bot.send_message(config.admin_chat_id, body, parse_mode=ParseMode.HTML,
-                                      reply_to_message_id=item["card_id"], allow_sending_without_reply=True,
+                                      reply_parameters=ReplyParameters(message_id=item["card_id"],
+                                                                       allow_sending_without_reply=True),
                                       link_preview_options=monitors.NO_PREVIEW,
                                       disable_notification=not rings(item))
     except Exception:
@@ -499,7 +501,7 @@ async def flush(bot: Bot, config: Config, db: Database) -> int:
                 sent += await deliver(bot, config, db, item["id"])
             except Exception as e:
                 logger.exception("Held inbox card not delivered — next minute")
-                if not isinstance(e, TelegramError) or answer_of(e).got is Got.REFUSED:
+                if not isinstance(e, AiogramError) or answer_of(e).got is Got.REFUSED:
                     raise            # start.watch_jobs tells the owner after three in a row
                 break                # Telegram is away or the chat is closed: nothing here is broken
     return sent

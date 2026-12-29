@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import aiohttp
-from telegram import Bot
+from aiogram import Bot
 
 from bot import hijack, humanize, notifier
 from bot.callbacks import SECURITY

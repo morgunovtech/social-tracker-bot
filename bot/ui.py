@@ -17,8 +17,8 @@ from datetime import datetime, timedelta
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, available_timezones
 
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from botkit.text import esc
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from bot import (
     __version__,
@@ -247,7 +247,7 @@ class Screen:
 
 
 def _button(text: str, data: str) -> InlineKeyboardButton:
-    return InlineKeyboardButton(text, callback_data=data)
+    return InlineKeyboardButton(text=text, callback_data=data)
 
 
 def _back(data: str, label: str) -> list[InlineKeyboardButton]:
@@ -529,7 +529,7 @@ async def home(db: Database, config: Config) -> Screen:
     else:
         silence_button = _button(t("🔕 Помолчать…"), MUTE)
     rows.append([silence_button, _button(t("⚙️ Настройки"), SETTINGS)])
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def checks_screen(db: Database, config: Config) -> Screen:
@@ -553,7 +553,7 @@ async def checks_screen(db: Database, config: Config) -> Screen:
         if m.requires(config) and await monitors.is_connected(db, m.id):
             switches.append(_button(f"{_check(await monitors.is_switched_on(db, m.id))} {t(m.label)}", f"{MONITORS}:{m.id}"))
     look = [_button(t(_SCREEN_LABELS[screen]), screen) for screen in status.fixes(found) if screen in _SCREEN_LABELS]
-    return Screen("\n".join(lines), InlineKeyboardMarkup([*_rows(switches), *_rows(look), _home()]))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=[*_rows(switches), *_rows(look), _home()]))
 
 
 # The screens a line of «🩺 Проверки» may lead to, by their buttons' words elsewhere.
@@ -575,7 +575,7 @@ def mute_picker() -> Screen:
         t("Тихие часы на каждую ночь — ⚙️ Настройки → 🔔 Когда писать."),
     ])
     presets = [_button(f"🔕 {_duration_label(choice)}", f"{MUTE}:{choice}:{HOME}") for choice in MUTE_CHOICES]
-    return Screen(text, InlineKeyboardMarkup([*_rows(presets), _home()]))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=[*_rows(presets), _home()]))
 
 
 async def connections(db: Database, config: Config) -> Screen:
@@ -640,7 +640,7 @@ async def connections(db: Database, config: Config) -> Screen:
     lines += ["", t("Кнопка сети с ➖ подключает её, с другим значком — меняет или убирает."),
               t("Письма безопасности, утечки и проверка ссылок — в 🛡 Безопасность.")]
     rows = _rows(grid) + [_back(SETTINGS, t("Настройки")), _home()]
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 def _when(at: datetime, tz: ZoneInfo) -> str:
@@ -720,7 +720,7 @@ async def watchdog_screen(db: Database, config: Config) -> Screen:
     if where == "chat":
         rows.append([_button(t("⏏ Отключить"), f"{WATCHDOG}:off")])
     rows.append(_back(CONNECTIONS, t("Подключения")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 # Where each source's numbers come from, as the 🔎 Репутация screen says it.
@@ -783,7 +783,7 @@ async def reputation_screen(db: Database, config: Config) -> Screen:
     if shown:
         rows.append([_button(t("🔄 Обновить"), f"{REPUTATION}:now")])
     rows.append(_back(CONNECTIONS, t("Подключения")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def _mailbox_state(db: Database, config: Config) -> str:
@@ -874,7 +874,7 @@ async def leaks_screen(db: Database, config: Config) -> Screen:
     if key and addresses:
         rows.append([_button(t("🔄 Обновить"), f"{LEAKS}:now")])
     rows.append(_back(SECURITY, t("Безопасность")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 _LC_LEAVES = {
@@ -916,7 +916,7 @@ async def linkcheck_screen(db: Database, config: Config) -> Screen:
     if off:
         rows.append(off)
     rows.append(_back(SECURITY, t("Безопасность")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def mail_screen(db: Database, config: Config) -> Screen:
@@ -962,7 +962,7 @@ async def mail_screen(db: Database, config: Config) -> Screen:
     if off:
         rows.append(off)
     rows.append(_back(SECURITY, t("Безопасность")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 def mail_off_confirm(which: str) -> Screen:
@@ -978,7 +978,7 @@ def mail_off_confirm(which: str) -> Screen:
             "<b>⏏ Отключить воркер?</b>\n\nЯ перестану забирать письма у воркера, заданного в чате. Если воркер "
             "задан в настройках хостинга — буду забирать у него."
         )
-    return Screen(text, InlineKeyboardMarkup([[_button(t("✅ Да, отключить"), f"{MAIL}:off:{which}:yes"), _cancel(MAIL)]]))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=[[_button(t("✅ Да, отключить"), f"{MAIL}:off:{which}:yes"), _cancel(MAIL)]]))
 
 
 def watchdog_off_confirm(fallback: bool = False) -> Screen:
@@ -990,7 +990,7 @@ def watchdog_off_confirm(fallback: bool = False) -> Screen:
     )
     if fallback:
         text += " " + t("Буду отмечаться по ссылке из настроек хостинга.")
-    return Screen(text, InlineKeyboardMarkup([[_button(t("✅ Да, отключить"), f"{WATCHDOG}:off:yes"), _cancel(WATCHDOG)]]))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=[[_button(t("✅ Да, отключить"), f"{WATCHDOG}:off:yes"), _cancel(WATCHDOG)]]))
 
 
 def channel_offer(title: str, chat_id: int) -> Screen:
@@ -1001,7 +1001,7 @@ def channel_offer(title: str, chat_id: int) -> Screen:
         "📣 Ты сделал меня администратором канала «{title}». Подключить его? Я буду считать подписчиков "
         "и записывать вступления, посты и реакции."
     ).format(title=esc(title))
-    return Screen(text, InlineKeyboardMarkup([[_button(t("✅ Подключить канал"), f"{CHANNEL_PICK}:{chat_id}")], _home()]))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=[[_button(t("✅ Подключить канал"), f"{CHANNEL_PICK}:{chat_id}")], _home()]))
 
 
 def loading() -> Screen:
@@ -1015,7 +1015,7 @@ async def dynamics(db: Database, config: Config) -> Screen:
         [_button(t("🖼 График за 30 дней"), CHART), _button(t("📋 По дням"), f"{TABLE}:all:30")],
         _home(),
     ]
-    return Screen(t("<b>📈 За 30 дней</b>\n\nГрафик и таблица по дням — кнопками ниже."), InlineKeyboardMarkup(rows))
+    return Screen(t("<b>📈 За 30 дней</b>\n\nГрафик и таблица по дням — кнопками ниже."), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def channel_screen(db: Database, config: Config) -> Screen:
@@ -1026,7 +1026,7 @@ async def channel_screen(db: Database, config: Config) -> Screen:
     monitor = monitors.BY_ID[channel.MONITOR_ID]
     if not monitor.requires(config):
         lines.append(t("Не подключено — нужно: {needs}.").format(needs=esc(t(monitor.needs))))
-        return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
+        return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=[_home()]))
     on = await monitors.is_switched_on(db, channel.MONITOR_ID)
     if not on:
         lines.append(t("⬜ Выключено — события не записываются. Включить: ⚙️ Настройки → 🩺 Проверки."))
@@ -1037,7 +1037,7 @@ async def channel_screen(db: Database, config: Config) -> Screen:
         t("Просмотры, пересылки и цитирование Telegram боту не сообщает — они в статистике канала "
           "(в канале: ⋮ → Статистика)."),
     ]
-    return Screen("\n".join(lines), InlineKeyboardMarkup([_home()]))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=[_home()]))
 
 
 async def table(db: Database, config: Config, platform_id: str = "all", days: int = 7) -> Screen:
@@ -1053,7 +1053,7 @@ async def table(db: Database, config: Config, platform_id: str = "all", days: in
     period = [
         _button(_picked(d == days, f"{d} {_days(d)}"), f"{TABLE}:{platform_id}:{d}") for d in TABLE_PERIODS
     ]
-    return Screen(text, InlineKeyboardMarkup(_rows(which) + [period, _back(DYNAMICS, t("За 30 дней"))]))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=_rows(which) + [period, _back(DYNAMICS, t("За 30 дней"))]))
 
 
 # ---------------------------------------------------------------------------
@@ -1113,7 +1113,7 @@ async def security(db: Database, config: Config) -> Screen:
         lines += ["", esc(stats)]
     sources, buttons = await _security_sources(db, config)
     lines += ["", t("<b>Откуда узнаю</b>"), *sources]
-    return Screen("\n".join(lines), InlineKeyboardMarkup(_rows([*buttons, _home()[0]])))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=_rows([*buttons, _home()[0]])))
 
 
 COMMENTS_STATS_DAYS = 30
@@ -1206,7 +1206,7 @@ async def removed_screen(db: Database, config: Config, offset: int = 0, review_i
               t("<i>Это другой бот группы или сам автор: кто удалил, Telegram не говорит. Смотрю один раз, через "
                 "2 минуты после комментария.</i>")]
     rows.append(_back(REPLIES, t("Комментарии")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def comments_screen(db: Database, config: Config) -> Screen:
@@ -1313,7 +1313,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
             else:
                 lines.append(t("Отмечай карточки кнопками — из отметок складывается точность."))
     rows.append(_back(REPLIES, t("Комментарии")))
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 # «💬 Комментарии»: the comments waiting for an answer listed on one page, as many as fit in a message; «Следующие →» pages on.
@@ -1461,7 +1461,7 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
     else:
         rows.append([_button(t("Удалить примеры ответов"), f"{REPLIES}:voice")])
     rows.append(_home())
-    return Screen("\n".join([*lines, *tail]), InlineKeyboardMarkup(rows))
+    return Screen("\n".join([*lines, *tail]), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 INBOX_SHOWN = 10            # items listed on 📥 Входящие, a button each
@@ -1514,13 +1514,13 @@ async def inbox_screen(db: Database, config: Config) -> Screen:
     rows.append([_button(t("🔑 Сменить токен бота") if config.inbox_bot_token else t("🔑 Подключить бота"),
                          INBOX_TOKEN)])
     rows.append(_home())
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 def voice_clear_confirm() -> Screen:
     return Screen(t("Удалить все примеры для черновиков и остановить их сбор? "
                     "Комментарии в очереди и ранее отправленные копии останутся. "
-                    "Сбор можно снова включить здесь."), InlineKeyboardMarkup([
+                    "Сбор можно снова включить здесь."), InlineKeyboardMarkup(inline_keyboard=[
         [_button(t("Удалить и остановить сбор"), f"{REPLIES}:voice:off")],
         _back(REPLIES, t("Комментарии")),
     ]))
@@ -1534,7 +1534,7 @@ async def replies_clear_confirm(db: Database) -> Screen:
         n=n, comments=plural(n, "комментарий", "комментария", "комментариев"))
     # «Yes» covers the comments counted here: one that comes while the owner reads stays on the list.
     upto = max((row["id"] for row in waiting), default=0)
-    return Screen(text, InlineKeyboardMarkup([
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=[
         [_button(t("✅ Да, все отвечены"), f"{REPLIES}:clear:yes:{upto}")],
         _back(REPLIES, t("Комментарии")),
     ]))
@@ -1566,7 +1566,7 @@ def drafts_screens(written: list[tuple[dict, str]]) -> list[Screen]:
             pages.append(block[1:])
         else:
             pages[-1] += block
-    keyboard = InlineKeyboardMarkup([_back(REPLIES, t("Комментарии")), _home()])
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[_back(REPLIES, t("Комментарии")), _home()])
     return [Screen("\n".join(page), keyboard if n == len(pages) else None) for n, page in enumerate(pages, 1)]
 
 
@@ -1577,7 +1577,7 @@ def drafts_screens(written: list[tuple[dict, str]]) -> list[Screen]:
 def language_note() -> Screen:
     """Once, right after a claim that switched the bot to English."""
     return Screen(t("🗣 Говорю по-английски, как твой Telegram. Перейти на русский — кнопка ниже."),
-                  InlineKeyboardMarkup([[_button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")]]))
+                  InlineKeyboardMarkup(inline_keyboard=[[_button(t("🗣 Язык / Language"), f"{SETTINGS}:lang")]]))
 
 
 # Each language by its own name, so it can be found in either.
@@ -1598,7 +1598,7 @@ def language_screen(config: Config) -> Screen:
         [_button(_picked(code == config.lang, name), f"{SETTINGS}:lang:{code}") for code, name in LANG_CHOICES],
         _back(SETTINGS, t("Настройки")),
     ]
-    return Screen(text, InlineKeyboardMarkup(rows))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def settings(db: Database, config: Config) -> Screen:
@@ -1623,7 +1623,7 @@ async def settings(db: Database, config: Config) -> Screen:
         [_button(t("📥 Входящие"), INBOX), _button(t("📦 Бэкап сейчас"), BACKUP)],
         _home(),
     ]
-    return Screen(text, InlineKeyboardMarkup(rows))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 def backup_address(address: str) -> Screen:
@@ -1632,7 +1632,7 @@ def backup_address(address: str) -> Screen:
         "🖥 <b>Копия на твой сервер</b>\n\nПо этому адресу сервер может сам забирать свежую базу, например каждую ночь:\n"
         "<code>{url}</code>\n\nКлючей и токенов в копии нет, но адрес сам как ключ: кто его знает, скачает базу. "
         "Сменить его — выпустить новый токен бота в @BotFather."
-    ).format(url=esc(address)), InlineKeyboardMarkup([_home()]))
+    ).format(url=esc(address)), InlineKeyboardMarkup(inline_keyboard=[_home()]))
 
 
 async def _outgoing_lines(db: Database, config: Config) -> list[str]:
@@ -1711,7 +1711,7 @@ async def when_to_write(db: Database, config: Config) -> Screen:
         quiet_row,
         _back(SETTINGS, t("Настройки")),
     ]
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 def _duration_label(choice: str) -> str:
@@ -1738,7 +1738,7 @@ async def report_days(db: Database, config: Config) -> Screen:
         _button(_picked(dow_days(expr) == days, t(label)), f"{SETTINGS}:days:{expr}") for label, expr in _DAY_PRESETS
     ]
     rows = [toggles[:4], toggles[4:], presets, _back(f"{SETTINGS}:when", t("Когда писать"))]
-    return Screen(text, InlineKeyboardMarkup(rows))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def report_time(db: Database, config: Config) -> Screen:
@@ -1755,7 +1755,7 @@ async def report_time(db: Database, config: Config) -> Screen:
     hours = [_button(_picked(h == hour, f"{h:02d}:00"), f"{SETTINGS}:hour:{h}") for h in range(24)]
     minutes = [_button(_picked(m == minute, f":{m:02d}"), f"{SETTINGS}:minute:{m}") for m in MINUTE_CHOICES]
     rows = _rows(hours, 4) + [minutes, _back(f"{SETTINGS}:when", t("Когда писать"))]
-    return Screen(text, InlineKeyboardMarkup(rows))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def timezone(db: Database, config: Config) -> Screen:
@@ -1771,7 +1771,7 @@ async def timezone(db: Database, config: Config) -> Screen:
         label = name if key == "UTC" else f"{t(name)} {utc_offset(ZoneInfo(key)).removeprefix('UTC')}"
         picks.append(_button(_picked(key == tz.key, label), f"{SETTINGS}:tz:{key}"))
     rows = _rows(picks) + [[_button(t("✏️ Другой пояс…"), TZ_OTHER)], _back(f"{SETTINGS}:when", t("Когда писать"))]
-    return Screen(text, InlineKeyboardMarkup(rows))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def linkedin(db: Database, config: Config) -> Screen:
@@ -1828,7 +1828,7 @@ async def linkedin(db: Database, config: Config) -> Screen:
         [_button(t("✏️ Сменить профиль"), CONN_ADD["linkedin"])],
         _back(CONNECTIONS, t("Подключения")),
     ]
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def instagram(db: Database, config: Config) -> Screen:
@@ -1903,7 +1903,7 @@ async def instagram(db: Database, config: Config) -> Screen:
     ]
     rows = [[_button(t("🔑 Прислать токен"), IG_TOKEN), _button(t("✏️ Сменить аккаунт"), CONN_ADD["instagram"])],
             _back(CONNECTIONS, t("Подключения"))]
-    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 async def linkedin_prompt(db: Database) -> Screen:
@@ -1913,7 +1913,7 @@ async def linkedin_prompt(db: Database) -> Screen:
         t("<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}").format(
             current=current
         ),
-        InlineKeyboardMarkup([[_cancel(LI_CANCEL)]]),
+        InlineKeyboardMarkup(inline_keyboard=[[_cancel(LI_CANCEL)]]),
     )
 
 
@@ -2070,25 +2070,25 @@ def input_prompt(kind: str, current: str | None = None) -> Screen:
     text = esc(prompt_text(kind))
     if current:
         text = esc(t("Сейчас: {current}").format(current=current)) + "\n\n" + text
-    return Screen(text, InlineKeyboardMarkup([[_cancel(INPUT_CANCEL)]]))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=[[_cancel(INPUT_CANCEL)]]))
 
 
 def input_retry(note: str) -> Screen:
     """A step's value was not taken: why, and the way out; the step stays open."""
-    return Screen(esc(note), InlineKeyboardMarkup([[_cancel(INPUT_CANCEL)]]))
+    return Screen(esc(note), InlineKeyboardMarkup(inline_keyboard=[[_cancel(INPUT_CANCEL)]]))
 
 
 def input_retry_tz() -> Screen:
     return Screen(
         t("Не знаю такой пояс. Пришли город по-английски (Berlin) или название вида Europe/Berlin — "
           "или нажми «✖️ Отмена»."),
-        InlineKeyboardMarkup([[_cancel(INPUT_CANCEL)]]),
+        InlineKeyboardMarkup(inline_keyboard=[[_cancel(INPUT_CANCEL)]]),
     )
 
 
 def restore_prompt() -> InlineKeyboardMarkup:
     """Under a .db file sent without a caption: restore, or not."""
-    return InlineKeyboardMarkup([[
+    return InlineKeyboardMarkup(inline_keyboard=[[
         _button(t("✅ Восстановить"), f"{RESTORE}:yes"), _cancel(f"{RESTORE}:no"),
     ]])
 
@@ -2096,7 +2096,7 @@ def restore_prompt() -> InlineKeyboardMarkup:
 def linkedin_retry() -> Screen:
     return Screen(
         t("Это не похоже на число. Пришли только цифры, например 4520, или нажми «✖️ Отмена»."),
-        InlineKeyboardMarkup([[_cancel(LI_CANCEL)]]),
+        InlineKeyboardMarkup(inline_keyboard=[[_cancel(LI_CANCEL)]]),
     )
 
 
@@ -2107,7 +2107,7 @@ def linkedin_confirm(prev: int, count: int) -> Screen:
             "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения "
             "{prev}. Возможно, это опечатка."
         ).format(count=_fmt(count), prev=_fmt(prev)),
-        InlineKeyboardMarkup([
+        InlineKeyboardMarkup(inline_keyboard=[
             [_button(t("Сохранить {count}").format(count=_fmt(count)), f"{LINKEDIN}:save:{count}")],
             [_button(t("🔢 Ввести заново"), LI_ENTER)],
             [_cancel(HOME)],
@@ -2185,4 +2185,4 @@ def how_screen() -> Screen:
         t("<b>Значки</b>"),
         *icon_legend(),
     ])
-    return Screen(text, InlineKeyboardMarkup([_home()]))
+    return Screen(text, InlineKeyboardMarkup(inline_keyboard=[_home()]))

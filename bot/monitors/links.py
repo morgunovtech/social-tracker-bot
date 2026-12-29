@@ -43,8 +43,8 @@ from datetime import datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
+from aiogram import Bot
 from botkit import net
-from telegram import Bot
 
 from bot import callbacks, humanize, monitors, notifier, platforms
 from bot.config import Config

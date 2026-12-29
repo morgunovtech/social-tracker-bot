@@ -51,7 +51,7 @@ in the outbox and comes with «⏳ Задержалось с …»; what the sil
 as one numbered digest of headlines, 🔴 then 🟠 then the rest, with «ℹ️ N» for
 item N whole; the end of a trouble that did not ring is written into the
 message about it (opens, closes). Here is what is this bot's own: when to be
-silent, what its buttons are (_Desk), and Telegram's side of it (bot/ptb.py).
+silent, what its buttons are (_Desk), and Telegram's side of it (botkit.tg).
 
 send() never raises: its Outcome is true when the message is taken care of —
 delivered, waiting here, or impossible to deliver and said so — and false when
@@ -83,6 +83,9 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from aiogram import Bot
+from aiogram.exceptions import AiogramError
+from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, ReplyKeyboardRemove
 from botkit.delivery import Answer, Brief, Courier, Desk, Got, Letter, Outcome, State
 from botkit.delivery import details_tag as details_tag  # re-exported for «ℹ️ Подробнее» (bot/handlers.py)
 from botkit.notify import Priority, held, in_hours
@@ -90,17 +93,15 @@ from botkit.notify import parse_duration as parse_duration  # re-exported for /m
 from botkit.notify import parse_hour_range as parse_quiet_hours
 from botkit.text import TG_CAPTION_LIMIT as CAPTION_LIMIT
 from botkit.text import TG_MESSAGE_LIMIT as TELEGRAM_LIMIT  # noqa: F401 — re-exported (bot/handlers.py)
-from telegram import Bot, InlineKeyboardMarkup, ReplyKeyboardRemove
-from telegram.error import TelegramError
+from botkit.tg import AiogramTransport, keyboard
 
 from bot import noise
-from bot.callbacks import HOME_BELOW, actions_markup, more_button
+from bot.callbacks import HOME_BELOW, actions_markup, as_json, more_button
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
 from bot.letters import Letters
 from bot.monitors import CRITICAL
-from bot.ptb import PtbTransport, keyboard
 from bot.reporter import stamp
 
 logger = logging.getLogger(__name__)
@@ -246,8 +247,8 @@ class _Desk(Desk):
             rows = [list(row) for row in markup.inline_keyboard]
             home = [row for row in rows if row[0].callback_data == HOME_BELOW]
             rows = [row for row in rows if row not in home]
-            markup = InlineKeyboardMarkup([*rows, [more_button(letter.more)], *home])
-        return markup.to_json()
+            markup = InlineKeyboardMarkup(inline_keyboard=[*rows, [more_button(letter.more)], *home])
+        return as_json(markup)
 
     async def stamp(self, at: datetime) -> str:
         try:
@@ -261,7 +262,7 @@ class _Desk(Desk):
         """Every screen the lines lead to, «🔕» if any of them may wait; no
         switch-off, which belongs to a single message."""
         screens = dict.fromkeys(screen for x in letters for screen in x.extra.get("actions") or [])
-        return actions_markup(screens, mute=any(x.extra.get("mute") for x in letters)).to_json()
+        return as_json(actions_markup(screens, mute=any(x.extra.get("mute") for x in letters)))
 
     def apart(self, letter: Letter) -> bool:
         """Only the card of a comment: its buttons act on the text above them."""
@@ -288,7 +289,7 @@ def _action_row(spec: dict) -> InlineKeyboardMarkup:
                           mine=spec.get("mine"))
 
 
-class _Chat(PtbTransport):
+class _Chat(AiogramTransport):
     """A closed chat — the owner blocked the bot, or has not opened it yet — is taken for Telegram being
     away: the message waits in the outbox. Many are told once and marked at once (an expired token, a drop in
     followers, the card of a comment): no check would tell them again."""
@@ -357,7 +358,7 @@ async def send(
         spec["mine"] = mine
     kind = kind or monitor
     letter = Letter(
-        str(text), priority, buttons=reply_markup.to_json() if reply_markup else None, html=html,
+        str(text), priority, buttons=as_json(reply_markup) if reply_markup else None, html=html,
         preview=not no_preview, short=text.short if isinstance(text, Brief) else None,
         kinds=(kind,) if kind else (), counts=counts, keep=keep, opens=opens, extra={} if reply_markup else spec)
     outcome = await _courier(bot, config, db).send(letter, photo=photo, closes=closes, asked=asked)
@@ -412,7 +413,7 @@ async def remove_keyboard(bot: Bot, config: Config, text: str) -> None:
                                   disable_notification=True)
     try:
         await bot.delete_message(chat_id=config.admin_chat_id, message_id=sent.message_id)
-    except TelegramError:
+    except AiogramError:
         logger.info("The note that took the old keyboard away stays in the chat")
 
 
@@ -424,7 +425,7 @@ async def send_document(
     if config.admin_chat_id is None:
         return
     await bot.send_document(
-        chat_id=config.admin_chat_id, document=document, filename=filename, caption=caption,
+        chat_id=config.admin_chat_id, document=BufferedInputFile(document, filename), caption=caption,
         reply_markup=actions_markup(()),
         disable_notification=priority is not Priority.CRITICAL,
     )

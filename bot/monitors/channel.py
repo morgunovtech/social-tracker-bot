@@ -21,9 +21,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from aiogram.enums import ChatMemberStatus
+from aiogram.types import ChatMemberUnion, ChatMemberUpdated, Message, MessageReactionCountUpdated, Update
 from botkit.text import esc
-from telegram import ChatMember, ChatMemberUpdated, Message, MessageReactionCountUpdated, Update
-from telegram.constants import ChatMemberStatus
 
 from bot import callbacks, monitors
 from bot.config import Config
@@ -86,8 +86,8 @@ def is_channel(chat, config: Config) -> bool:
 
 # ── From an update to an event ──────────────────────────────────────────────
 
-def _is_member(member: ChatMember) -> bool:
-    if member.status in (ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER):
+def _is_member(member: ChatMemberUnion) -> bool:
+    if member.status in (ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR):
         return True
     return member.status == ChatMemberStatus.RESTRICTED and bool(getattr(member, "is_member", False))
 

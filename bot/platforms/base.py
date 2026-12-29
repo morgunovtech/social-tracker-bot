@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import aiohttp
-    from telegram import Bot
+    from aiogram import Bot
 
     from bot.config import Config
     from bot.db import Database
