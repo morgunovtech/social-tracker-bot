@@ -128,7 +128,7 @@ async def test_weekly_check_tells_each_change_once(bot, config, db, web_hosts):
     answers["gone.example"] = (200, None)                                   # the page is back
     async with Session() as session:
         assert await links.check(bot, config, db, session, retry_after=0) == 1
-    assert bot.messages[-1].startswith("✅ Telegram, описание канала: ссылка снова открывается — gone[.]example/x.")
+    assert bot.edits[-1][1].startswith("✅ Telegram, описание канала: ссылка снова открывается — gone[.]example/x.")
 
 
 async def test_a_dead_network_is_not_a_dead_site(bot, config, db, web_hosts):

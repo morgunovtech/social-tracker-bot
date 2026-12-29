@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import ADMIN_ID, COOKIE, STRANGER_ID, buttons, labels, press
+from conftest import ADMIN_ID, COOKIE, STRANGER_ID, buttons, labels, press, waiting
 from telegram import Chat, Message, Update, User
 from telegram.error import BadRequest, Conflict, NetworkError
 from telegram.ext import ApplicationHandlerStop, ConversationHandler
@@ -95,11 +95,11 @@ async def test_the_owner_is_restored_from_the_db_unless_pinned(config, db):
 
 async def test_nothing_is_sent_or_queued_before_the_owner_exists(bot, config, db):
     unclaimed = dataclasses.replace(config, admin_chat_id=None)
-    assert await notifier.send(bot, unclaimed, db, "hello") is False
-    await notifier.send_photo(bot, unclaimed, db, b"png", "chart")
+    assert not await notifier.send(bot, unclaimed, db, "hello")
+    assert not await notifier.send(bot, unclaimed, db, "chart", photo=b"png")
     await notifier.send_document(bot, unclaimed, db, b"db", "backup.db", "backup")
     assert bot.messages == [] and bot.photos == [] and bot.documents == []
-    assert await db.peek_notifications() == []
+    assert await db.peek_notifications() == [] and await waiting(db) == []
     assert await notifier.flush_queue(bot, unclaimed, db) == 0
 
 

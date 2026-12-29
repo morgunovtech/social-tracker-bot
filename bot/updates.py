@@ -133,20 +133,17 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
         rows.append([InlineKeyboardButton(t("📄 Лог сборки"), url=failed["log"])])
     if failed["url"].startswith("https://"):
         rows.append([InlineKeyboardButton(t("🔗 Что в этой версии"), url=failed["url"])])
-    try:
-        await notifier.send(
-            bot, config, db,
-            t(
-                "🟠 Новая версия бота не запустилась\n"
-                "Railway не смог выкатить «{title}» ({sha}). Я работаю на прежней "
-                "версии ({running}), но и следующие обновления не встанут, пока сборка падает.\n\n"
-                "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
-                "Быстрый выход — откатить этот коммит в GitHub (Revert)."
-            ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
-            reply_markup=with_home(InlineKeyboardMarkup(rows)), kind=monitors.DEV_NOTICES,
-        )
-    except Exception:
-        logger.exception("Deploy alert send failed")
+    if not await notifier.send(
+        bot, config, db,
+        t(
+            "🟠 Новая версия бота не запустилась\n"
+            "Railway не смог выкатить «{title}» ({sha}). Я работаю на прежней "
+            "версии ({running}), но и следующие обновления не встанут, пока сборка падает.\n\n"
+            "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
+            "Быстрый выход — откатить этот коммит в GitHub (Revert)."
+        ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
+        reply_markup=with_home(InlineKeyboardMarkup(rows)), kind=monitors.DEV_NOTICES,
+    ):
         return
     await db.set_setting(DEPLOY_ALERTED_KEY, failed["sha"])
 
@@ -247,10 +244,7 @@ async def run_dependency_watch(bot: Bot, config: Config, db: Database) -> None:
 
     if not parts:
         return
-    try:
-        await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST, kind=monitors.DEV_NOTICES)
-    except Exception:
-        logger.exception("Dependency watch send failed")
+    if not await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST, kind=monitors.DEV_NOTICES):
         return
     if new_signature is not None:
         await db.set_setting(VULNS_ALERTED_KEY, new_signature)

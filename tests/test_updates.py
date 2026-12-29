@@ -6,7 +6,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from bot import monitors, updates
+from bot import monitors, noise, updates
 from bot.platforms import github as github_api
 from bot.updates import (
     DEPLOY_ALERTED_KEY,
@@ -109,7 +109,7 @@ async def test_failed_deploy_is_alerted_once_per_commit(bot, watch_config, db, g
     assert "Новая версия бота не запустилась" in bot.messages[0] and "bbbbbbb" in bot.messages[0]
     assert bot.markups[0].inline_keyboard[-1][0].text == "🏠 Главная"
     assert await db.get_setting(DEPLOY_ALERTED_KEY) == "bbbbbbb"
-    assert await db._value("SELECT kind FROM sent_messages") == monitors.DEV_NOTICES     # counted, so it can be offered off
+    assert await noise.counter(db).by_kind(1) == {monitors.DEV_NOTICES: (1, 0)}     # counted, so it can be offered off
 
 
 @pytest.mark.parametrize(

@@ -832,7 +832,7 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
         actions.append(callbacks.INBOX)
     text = _fit(lines)
     sent = await notifier.send(bot, config, db, text, Priority.NORMAL, actions=actions,
-                               monitor=MONITOR_ID if fresh else None, kind=MONITOR_ID if fresh else noise.INBOX,
+                               monitor=MONITOR_ID if fresh else None, counts=bool(fresh),
                                no_preview=True, html=True,
                                keep=bool(also))   # 📥 lines are named once: a full night queue must not drop them
     if sent and fresh:   # before the first /start nothing goes out: these wait for the next reminder

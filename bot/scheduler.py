@@ -303,7 +303,7 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
         if month:
             text = "\n\n".join([text, "\n".join([month[1][0], *month[1][1]])])
         if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(STATUS, DYNAMICS),
-                               kind=noise.REPORT) and month:
+                               counts=False) and month:
             await db.set_setting(MONTH_SENT_KEY, month[0])
         logger.info("Quiet mode: sent no-change one-liner")
         return
@@ -314,11 +314,8 @@ async def send_report(bot: Bot, config: Config, db: Database, asked: bool = Fals
     actions = await _report_actions(db, config)
     held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
     chart = await _build_chart_png(db) if not held and notifier.fits_caption(text) else None
-    sent = chart is not None and await notifier.send_photo(bot, config, db, chart, text, actions=actions,
-                                                           asked=asked, kind=noise.REPORT)
-    if not sent:
-        sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=actions, no_preview=True,
-                                   asked=asked, html=True, kind=noise.REPORT)
+    sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=actions, no_preview=True, asked=asked,
+                               html=True, counts=False, photo=chart)
     if sent and month:
         await db.set_setting(MONTH_SENT_KEY, month[0])
     if sent:
@@ -351,7 +348,8 @@ async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOu
         if outcome.news and await monitors.is_on(db, config, "github"):
             batch.append(("\n".join(outcome.news), "github", DYNAMICS))
         for text, monitor, screen in batch:
-            await notifier.send(bot, config, db, text, notifier.priority_for(text), actions=(screen,), monitor=monitor)
+            await notifier.send(bot, config, db, text, notifier.priority_for(text), actions=(screen,), monitor=monitor,
+                                **collection.trouble(text))
         if batch:
             logger.info("Sent %d proactive alert(s)", len(batch))
     except Exception:
@@ -553,13 +551,10 @@ async def _scheduled_job(
             _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config))
         if attempt == 1:
             try:
-                lines = await collection.run_failed(db)
-                if lines and await monitors.is_on(db, config, "collection"):
-                    await notifier.send(
-                        # One alert goes as it is: a 🟠 keeps its short form (humanize.Brief).
-                        bot, config, db, lines[0] if len(lines) == 1 else "\n".join(lines),
-                        notifier.priority_for(lines), monitor="collection",
-                    )
+                for text in await collection.run_failed(db):
+                    if await monitors.is_on(db, config, "collection"):
+                        await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
+                                            **collection.trouble(text))
             except Exception:
                 logger.exception("Collection failure notice failed")
         return
@@ -839,6 +834,16 @@ async def setup_scheduler(
         trigger=IntervalTrigger(minutes=1, timezone=UTC),
         args=[bot, config, db],
         id="flush_queue",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+    # Every minute: what Telegram did not take goes out once it is back.
+    scheduler.add_job(
+        notifier.flush_outbox,
+        trigger=IntervalTrigger(minutes=1, timezone=UTC),
+        args=[bot, config, db],
+        id="flush_outbox",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

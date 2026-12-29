@@ -43,30 +43,27 @@ Replies to the owner's own actions (a tap, a command, the error notice after
 one) are not notifications: they answer right away, whatever the hour.
 
 Every message that goes out is counted, with whether the owner reacted to it
-(bot/noise.py): kind — the check it came from, or what else it is.
+(bot/noise.py): kind — the check it came from.
 
-Files (the weekly report on its chart, the backup) and the note that takes the old reply
-keyboard away are sent silently and never deferred: a digest cannot hold them. A report held by
-a mute waits as text, without the chart; the «🖼 График» button has it any time.
+How a message travels is the same for both of the owner's bots and lives in
+botkit.delivery (Courier): nothing is lost when Telegram is away — it waits
+in the outbox and comes with «⏳ Задержалось с …»; what the silence held comes
+as one numbered digest of headlines, 🔴 then 🟠 then the rest, with «ℹ️ N» for
+item N whole; the end of a trouble that did not ring is written into the
+message about it (opens, closes). Here is what is this bot's own: when to be
+silent, what its buttons are (_Desk), and Telegram's side of it (bot/ptb.py).
 
-send() returns True when the message was delivered or queued and lets a
-Telegram error propagate, so the callers that retry on failure (profile,
-mail) keep working; while muted or in quiet hours a NORMAL message is queued,
-and deferred() tells a caller in advance whether a priority would wait.
-flush_queue() runs every minute from the scheduler and right after «🔔 Снова писать»:
-when the silence is over it delivers the queue as one numbered digest of
-headlines (BOT_PRINCIPLES §3) — the first line of each held message, its
-icon first, 🔴 then 🟠 then the rest, each with the time it happened in the
-owner's zone. «ℹ️ N» under the digest sends item N whole, below it, with the
-buttons it would have had (held_item); a longer backlog, or more than
-DIGEST_BUTTONS such items, continues in the next message. A card — a message
-with buttons of its own, which act on its text — comes after the digest,
-whole, with its time above.
+send() never raises: its Outcome is true when the message is taken care of —
+delivered, waiting here, or impossible to deliver and said so — and false when
+there is nobody to write to; a caller marks «told» only on a true one.
+flush_queue() and flush_outbox() run every minute from the scheduler, the
+first also right after «🔔 Снова писать».
 
-Nothing held is lost: a row leaves the queue only once Telegram took the
-digest with its headline; then its full text stays for «ℹ️ N» for
-HELD_KEEP_DAYS (bot/db.py) — a row with nothing behind its headline is
-deleted at once. Everything lives in the DB, so a restart changes nothing.
+A card — a message with buttons of its own, which act on its text — comes
+after the digest, whole, with its time above. The backup and the note that
+takes the old reply keyboard away are sent silently and never deferred: a
+digest cannot hold them. A report held by a mute waits as text, without the
+chart; the «🖼 График» button has it any time.
 
 Action rows (`actions`, `monitor`): the screens an alert leads to, «🔕 Тихо
 8 ч» under what may wait, «⚙️ Не присылать такие» under a 🟠 one, «🏠 Главная» last. They are
@@ -77,46 +74,42 @@ brings back the item's own row, switch-off included.
 
 from __future__ import annotations
 
-import hashlib
 import html as html_lib
-import json
 import logging
 import re
-import sqlite3
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from botkit.delivery import Brief, Courier, Desk, Letter, Outcome, StoreRefused
+from botkit.delivery import details_tag as details_tag  # re-exported for «ℹ️ Подробнее» (bot/handlers.py)
 from botkit.notify import Priority, held, in_hours
 from botkit.notify import parse_duration as parse_duration  # re-exported for /mute and its tests
 from botkit.notify import parse_hour_range as parse_quiet_hours
-from botkit.text import TG_MESSAGE_LIMIT as TELEGRAM_LIMIT
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove
-from telegram.constants import ParseMode
+from botkit.text import TG_CAPTION_LIMIT as CAPTION_LIMIT
+from botkit.text import TG_MESSAGE_LIMIT as TELEGRAM_LIMIT  # noqa: F401 — re-exported (bot/handlers.py)
+from telegram import Bot, InlineKeyboardMarkup, ReplyKeyboardRemove
 from telegram.error import TelegramError
 
-from bot import humanize, noise
-from bot.callbacks import DIGEST as DIGEST_CALLBACK
+from bot import noise
 from bot.callbacks import HOME_BELOW, actions_markup, more_button
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import t
-from bot.monitors import CRITICAL, NO_PREVIEW, WARNING
+from bot.letters import Letters
+from bot.monitors import CRITICAL
+from bot.ptb import PtbTransport, keyboard
 from bot.reporter import stamp
 
 logger = logging.getLogger(__name__)
 
 QUIET_HOURS_KEY = "quiet_hours"      # "23-8" or absent = off
 MUTE_UNTIL_KEY = "mute_until"        # ISO UTC deadline
+CARDS = "comments"                   # the monitor whose cards come after the digest, whole
 # What the screen offers is what a button may set.
 QUIET_PRESETS = ("23-8", "0-9")
-# Telegram's limit is 4096; the digest keeps a margin for the header and numbering.
-SAFE_LIMIT = 4000
-# The digest: one line per held message, at most this long; «ℹ️ N» buttons
-# under one message — two rows of four, as in TofsDevOps — and a longer
-# backlog continues in the next message.
-HEADLINE_MAX = 300
-DIGEST_BUTTONS = 8
+# A screen built of whole lines stops here: some room is left for what Telegram counts differently.
+SAFE_LIMIT = TELEGRAM_LIMIT - 100
 
 
 def priority_for(lines: list[str] | str) -> Priority:
@@ -223,23 +216,73 @@ async def deferred(db: Database, config: Config, priority: Priority) -> bool:
     return held(priority, await mute_until(db) is not None, await in_quiet_hours(db, config))
 
 
-def _actions(priority: Priority, actions: Iterable[str], monitor: str | None, html: bool = False,
-             mine: int | None = None) -> dict:
-    """The action row as stored and built: the screens, whether «🔕» belongs
-    (anything but the digest), the monitor of a 🟠 message (a 🔴 one is not
-    offered a switch-off), the sign «✅ Это я» labels — and, kept with it,
-    whether the text is Telegram HTML, so a held message comes back as it
-    was written."""
-    spec = {
-        "actions": list(actions),
-        "mute": priority is not Priority.DIGEST,
-        "monitor": monitor if priority is Priority.NORMAL else None,
-    }
-    if html:
-        spec["html"] = True
-    if mine is not None:
-        spec["mine"] = mine
-    return spec
+class _Desk(Desk):
+    """This bot's side of the delivery. bot and config: those of the last call."""
+
+    bot: Bot
+    config: Config
+
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    def ready(self) -> bool:
+        return self.config.admin_chat_id is not None
+
+    async def holds(self, priority: Priority) -> bool:
+        return await deferred(self.db, self.config, priority)
+
+    async def dress(self, letter: Letter) -> str:
+        """A card's own buttons, or the action row (module docstring); «ℹ️
+        Подробнее» after what to do and above «🏠 Главная»."""
+        markup = keyboard(letter.buttons) or _action_row(letter.extra)
+        if letter.more:
+            rows = [list(row) for row in markup.inline_keyboard]
+            home = [row for row in rows if row[0].callback_data == HOME_BELOW]
+            rows = [row for row in rows if row not in home]
+            markup = InlineKeyboardMarkup([*rows, [more_button(letter.more)], *home])
+        return markup.to_json()
+
+    async def stamp(self, at: datetime) -> str:
+        tz = await owner_tz(self.db, self.config)
+        return stamp(at.astimezone(tz), utcnow().astimezone(tz).date())
+
+    async def under_digest(self, letters: list[Letter]) -> str:
+        """Every screen the lines lead to, «🔕» if any of them may wait; no
+        switch-off, which belongs to a single message."""
+        screens = dict.fromkeys(screen for x in letters for screen in x.extra.get("actions") or [])
+        return actions_markup(screens, mute=any(x.extra.get("mute") for x in letters)).to_json()
+
+    def apart(self, letter: Letter) -> bool:
+        """Only the card of a comment: its buttons act on the text above them."""
+        return bool(letter.buttons) and CARDS in letter.kinds
+
+    def more_behind(self, letter: Letter) -> bool:
+        return bool(letter.extra.get("monitor"))      # «⚙️ Не присылать такие», which the shared row leaves out
+
+    def logged(self, letter: Letter) -> str:
+        """Its check, not its words: a headline may carry an address or a stranger's name."""
+        return ", ".join(letter.kinds) or "a message"
+
+    def store_failed(self, error: StoreRefused) -> None:
+        logger.error("The database refused the delivery: %s", error)
+
+
+def _action_row(spec: dict) -> InlineKeyboardMarkup:
+    return actions_markup(spec.get("actions") or (), mute=bool(spec.get("mute")), monitor=spec.get("monitor"),
+                          mine=spec.get("mine"))
+
+
+def _courier(bot: Bot, config: Config, db: Database) -> Courier:
+    """One per database: it remembers what the database could not take."""
+    courier = db.helpers.get("courier")
+    if courier is None:
+        desk = _Desk(db)
+        courier = db.helpers["courier"] = Courier(
+            PtbTransport(lambda: desk.bot, lambda: desk.config.admin_chat_id), Letters(db), desk,
+            noise.counter(db, config), now=lambda: utcnow())
+    courier.desk.bot, courier.desk.config = bot, config
+    noise.counter(db, config)
+    return courier
 
 
 async def send(
@@ -253,126 +296,68 @@ async def send(
     no_preview: bool = False,
     actions: Iterable[str] = (),
     monitor: str | None = None,
-    hold_on_error: bool = False,
     keep: bool = False,
     asked: bool = False,
     html: bool = False,
     mine: int | None = None,
     kind: str | None = None,
-) -> bool:
-    """Deliver now, silently unless CRITICAL, or queue for the digest.
+    counts: bool = True,
+    photo: bytes | None = None,
+    opens: str | None = None,
+    closes: str | None = None,
+) -> Outcome:
+    """Deliver now, silently unless CRITICAL, or keep it here until it can be
+    delivered (module docstring). Before the first /start there is nobody to
+    write to: a false Outcome, and nothing is queued.
+
     asked: the owner's own press asked for it («🧾 Итоги недели») — an answer,
     not a notification, so it never waits for quiet hours or /mute. html:
     the text is Telegram HTML (the weekly report); everything else is plain.
-    keep: once queued, the message is never dropped to make room for newer ones.
-    kind: what the message is counted as (bot/noise.py), its monitor unless said otherwise.
-    True when delivered or queued; a Telegram error propagates — unless
-    hold_on_error: then the message waits in the queue and goes out with the
-    next flush, with the time it happened above it (a comment card has no
-    other way back: Telegram does not send the comment again). Before the
-    first /start there is nobody to write to: False, and nothing is queued.
+    keep: while it waits, it is never dropped to make room for newer ones.
+    kind: what the message is counted as (bot/noise.py), its monitor unless said
+    otherwise; counts=False — a planned report. photo: the text is its caption.
+    opens: the key of the trouble this message is about; closes: of the one it ends.
 
     reply_markup is a keyboard of the message's own (a card); actions and
-    monitor describe the action row (module docstring) and are ignored when
-    a reply_markup is given; mine — the security sign «✅ Это я» labels
-    (bot/hijack.py).
+    monitor describe the action row and are ignored when a reply_markup is
+    given: «🔕» under anything but the digest, «⚙️ Не присылать такие» under a
+    🟠 one only; mine — the security sign «✅ Это я» labels (bot/hijack.py).
 
-    A humanize.Brief that does not ring goes out short (BOT_PRINCIPLES §3):
-    its headline and «Что делать», the whole behind «ℹ️ Подробнее» (_short).
-    A held one waits whole: the digest shows its headline, «ℹ️ N» the rest."""
-    if config.admin_chat_id is None:
-        logger.info("No owner yet — not sent")
-        return False
-    short = text.short if isinstance(text, humanize.Brief) and priority is not Priority.CRITICAL else None
-    text = str(text)
-    kind = kind or monitor or ""
-    spec = _actions(priority, actions, monitor, html, mine)
-    if reply_markup is None:
-        stored = json.dumps(spec)
-        markup = actions_markup(spec["actions"], mute=spec["mute"], monitor=spec["monitor"], mine=mine)
-    else:
-        stored = reply_markup.to_json()
-        markup = reply_markup
-    if not asked and await deferred(db, config, priority):
-        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep, kind=kind)
-        logger.info("Queued (quiet hours / mute)")
-        return True
-    shown, markup = await _short(db, text, short, markup) if short and short.strip() != text.strip() else (text, markup)
-    try:
-        sent = await bot.send_message(
-            chat_id=config.admin_chat_id,
-            text=shown,
-            reply_markup=markup,
-            disable_notification=priority is not Priority.CRITICAL,
-            link_preview_options=NO_PREVIEW if no_preview else None,
-            parse_mode=ParseMode.HTML if html else None,
-        )
-    except Exception:
-        if not hold_on_error:
-            raise
-        logger.warning("Telegram did not take the message — held for the next flush")
-        await db.queue_notification(text, stored, utcnow().strftime("%Y-%m-%d %H:%M:%S"), keep=keep, kind=kind)
-        return True
-    if not asked:
-        await noise.sent(db, sent, kind)
-    return True
+    A Brief that does not ring goes out short (BOT_PRINCIPLES §3): its
+    headline and «Что делать», the whole behind «ℹ️ Подробнее»."""
+    spec = {"actions": list(actions), "mute": priority is not Priority.DIGEST,
+            "monitor": monitor if priority is Priority.NORMAL else None}
+    if mine is not None:
+        spec["mine"] = mine
+    kind = kind or monitor
+    letter = Letter(
+        str(text), priority, buttons=reply_markup.to_json() if reply_markup else None, html=html,
+        preview=not no_preview, short=text.short if isinstance(text, Brief) else None,
+        kinds=(kind,) if kind else (), counts=counts, keep=keep, opens=opens, extra={} if reply_markup else spec)
+    return await _courier(bot, config, db).send(letter, photo=photo, closes=closes, asked=asked)
 
 
-def details_tag(text: str) -> str:
-    """A few hex digits of the whole text, carried by «ℹ️ Подробнее»: a
-    restored backup gives the row numbers out again, and a button from
-    before must not open the details of a later alert that got its number."""
-    return hashlib.sha256(text.encode()).hexdigest()[:8]
+async def flush_queue(bot: Bot, config: Config, db: Database) -> int:
+    """What the silence held, once it is over; how many messages were delivered."""
+    return await _courier(bot, config, db).flush_queue()
 
 
-async def _short(
-    db: Database, full: str, short: str, markup: InlineKeyboardMarkup | None
-) -> tuple[str, InlineKeyboardMarkup | None]:
-    """The short form with «ℹ️ Подробнее» under it — after what to do, above «🏠 Главная» —, or the whole when the database cannot keep it: a long alert
-    beats a lost one."""
-    try:
-        details_id = await db.save_alert_details(full)
-    except sqlite3.Error as e:
-        logger.warning("Could not keep the whole of an alert — sending it whole: %s", e)
-        return full, markup
-    rows = [list(row) for row in markup.inline_keyboard] if markup else []
-    home = [row for row in rows if row[0].callback_data == HOME_BELOW]
-    rows = [row for row in rows if row not in home]
-    return short, InlineKeyboardMarkup([*rows, [more_button(details_id, details_tag(full))], *home])
+async def flush_outbox(bot: Bot, config: Config, db: Database) -> None:
+    """What Telegram did not take, once it is back."""
+    await _courier(bot, config, db).flush_outbox()
 
 
-# A picture's text, in Telegram's units (UTF-16) and without the tags.
-CAPTION_LIMIT = 1024
-PHOTO_TIMEOUT = 60    # seconds: a slow upload is waited for, not sent again
+async def open_line(bot: Bot, config: Config, db: Database, row_id: int) -> bool | None:
+    """«ℹ️ N» under a digest: the held message whole, below it, with its time
+    and the buttons it would have had. None once its full text is gone
+    (HELD_KEEP_DAYS after the digest); False — Telegram did not take it."""
+    letter = await Letters(db).shelved(row_id)
+    return await _courier(bot, config, db).open(letter) if letter else None
 
 
 def fits_caption(html: str) -> bool:
     plain = html_lib.unescape(re.sub(r"<[^>]+>", "", html))
     return len(plain.encode("utf-16-le")) // 2 <= CAPTION_LIMIT
-
-
-async def send_photo(
-    bot: Bot, config: Config, db: Database, photo: bytes, caption: str, *,
-    actions: Iterable[str] = (), asked: bool = False, kind: str = "",
-) -> bool:
-    """A picture with Telegram HTML under it (fits_caption): silent, never deferred (see
-    the module docstring). False when nobody is there to get it or Telegram did not take it. No answer
-    within PHOTO_TIMEOUT counts as not taken: the report then comes as text, and twice at worst —
-    better than a week without one."""
-    if config.admin_chat_id is None:
-        return False
-    try:
-        sent = await bot.send_photo(
-            chat_id=config.admin_chat_id, photo=photo, caption=caption, reply_markup=actions_markup(actions),
-            parse_mode=ParseMode.HTML, disable_notification=True,
-            read_timeout=PHOTO_TIMEOUT, write_timeout=PHOTO_TIMEOUT,
-        )
-    except TelegramError as e:
-        logger.warning("Telegram did not take the picture: %s", type(e).__name__)
-        return False
-    if not asked:
-        await noise.sent(db, sent, kind)
-    return True
 
 
 async def remove_keyboard(bot: Bot, config: Config, text: str) -> None:
@@ -402,182 +387,3 @@ async def send_document(
         reply_markup=actions_markup(()),
         disable_notification=priority is not Priority.CRITICAL,
     )
-
-
-# ── The digest after the silence ─────────────────────────────────────────────
-
-def _stamp(created_at: str | None, tz: ZoneInfo) -> str:
-    try:
-        at = parse_utc(created_at).astimezone(tz) if created_at else None
-    except ValueError:
-        return ""
-    if at is None:
-        return ""
-    now = utcnow().astimezone(tz)
-    return stamp(at, now.date())
-
-
-def _stored(raw: str | None) -> tuple[InlineKeyboardMarkup | None, dict | None]:
-    """What a queued row carries: a keyboard of its own, or an action-row spec."""
-    if not raw:
-        return None, None
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return None, None
-    if isinstance(data, dict) and "actions" in data:
-        return None, data
-    try:
-        return InlineKeyboardMarkup.de_json(data, None), None
-    except (ValueError, TypeError, KeyError):
-        return None, None
-
-
-def _union(specs: list[dict]) -> InlineKeyboardMarkup:
-    """One action row for a batch: every screen its items lead to, «🔕» if any
-    of them may wait; no switch-off, which belongs to a single message."""
-    screens: list[str] = []
-    for spec in specs:
-        for screen in spec.get("actions") or []:
-            if screen not in screens:
-                screens.append(screen)
-    return actions_markup(screens, mute=any(spec.get("mute") for spec in specs))
-
-
-# A flush in progress: the minute job and «🔔 Снова писать» may call flush_queue at the
-# same moment, and both would read the queue before either deleted a row.
-_flushing = False
-
-
-async def flush_queue(bot: Bot, config: Config, db: Database) -> int:
-    """Deliver the deferred messages as one digest of headlines once the
-    silence is over; returns how many were delivered. More messages when the
-    backlog is long, and a card after the digest; a row stops waiting only
-    once Telegram took the message with it, so a Telegram error leaves the
-    rest for the next minute. A second call while one runs returns 0 — the
-    running one has the whole queue."""
-    global _flushing
-    if _flushing:
-        return 0
-    _flushing = True
-    try:
-        return await _flush(bot, config, db)
-    finally:
-        _flushing = False
-
-
-def _rank(text: str) -> int:
-    """🔴 first, then 🟠, then the rest — a recovery, a fact, a report."""
-    if text.startswith(CRITICAL):
-        return 0
-    return 1 if text.startswith(WARNING) else 2
-
-
-def _head(text: str, html: bool = False) -> str:
-    """The item's line in the digest: the first line of the message, its icon
-    first (BOT_PRINCIPLES §3: a digest shows the headline only). The digest is
-    plain text: an HTML message's headline loses its tags."""
-    head = humanize.headline(text).rstrip().rstrip(":")
-    if html:
-        head = html_lib.unescape(re.sub(r"<[^>]+>", "", head))
-    return head if len(head) <= HEADLINE_MAX else head[: HEADLINE_MAX - 1] + "…"
-
-
-def _has_more(row: dict, spec: dict | None) -> bool:
-    """Is there anything behind the headline: more lines, a first line too
-    long for the digest, or a «⚙️ Не присылать такие» of its own, which the
-    digest's shared row leaves out."""
-    first = humanize.headline(row["text"]).strip()
-    return first != row["text"].strip() or len(first) > HEADLINE_MAX or bool(spec and spec.get("monitor"))
-
-
-def _details_kb(details: list[tuple[int, int]], shared: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:
-    """«ℹ️ N» buttons, four in a row, above the digest's shared action row."""
-    buttons = [InlineKeyboardButton(f"ℹ️ {n}", callback_data=f"{DIGEST_CALLBACK}:{row_id}") for n, row_id in details]
-    rows = [buttons[i:i + 4] for i in range(0, len(buttons), 4)]
-    rows += list(shared.inline_keyboard) if shared else []
-    return InlineKeyboardMarkup(rows) if rows else None
-
-
-async def _flush(bot: Bot, config: Config, db: Database) -> int:
-    if config.admin_chat_id is None or await deferred(db, config, Priority.NORMAL):
-        return 0
-    rows = await db.peek_notifications()
-    if not rows:
-        return 0
-    tz = await owner_tz(db, config)
-    # Oldest first within a level: rows come in the order they were held.
-    rows = sorted(rows, key=lambda row: _rank(row["text"]))
-    held = [(row, *_stored(row.get("markup"))) for row in rows]
-    hint = "\n" + t("ℹ️ N — пункт целиком, с его кнопками.")
-    delivered, number = 0, 0
-    text, batch, specs, details = t("🌙 Накопилось, пока было тихо:") + "\n\n", [], [], []
-
-    async def send_batch() -> None:
-        nonlocal delivered, text, batch, specs, details
-        body = text + (hint if details else "")
-        sent = await bot.send_message(
-            chat_id=config.admin_chat_id, text=body.rstrip(), reply_markup=_details_kb(details, _union(specs)),
-            disable_notification=True, link_preview_options=NO_PREVIEW,
-        )
-        await noise.sent(db, sent, noise.DIGEST)
-        # Telegram has the headlines: what has more behind it is kept for «ℹ️ N», the rest is done with.
-        opened = {row_id for _, row_id in details}
-        await db.mark_shown([r["id"] for r in batch if r["id"] in opened], utcnow())
-        await db.delete_notifications([r["id"] for r in batch if r["id"] not in opened])
-        delivered += len(batch)
-        text, batch, specs, details = t("🌙 (продолжение)") + "\n\n", [], [], []
-
-    try:
-        for row, markup, spec in held:
-            if markup is not None:
-                continue                   # a card: after the digest, with its buttons
-            stamp = _stamp(row.get("created_at"), tz)
-            number += 1
-            head = _head(row["text"], bool(spec and spec.get("html")))
-            line = f"{number}. {stamp} · {head}" if stamp else f"{number}. {head}"
-            more = _has_more(row, spec)
-            if batch and (len(text) + len(line) + len(hint) + 2 > SAFE_LIMIT or (more and len(details) >= DIGEST_BUTTONS)):
-                await send_batch()
-            batch.append(row)
-            if spec:
-                specs.append(spec)
-            if more:
-                details.append((number, row["id"]))
-            text += line + "\n"
-        if batch:
-            await send_batch()
-        # A card's buttons act on its text (delete a comment, open a build log): it comes whole, on its own.
-        for row, markup, _ in held:
-            if markup is None:
-                continue
-            stamp = _stamp(row.get("created_at"), tz)
-            alone = f"🕒 {stamp}\n{row['text']}" if stamp and len(row["text"]) + 20 < SAFE_LIMIT else row["text"]
-            sent = await bot.send_message(
-                chat_id=config.admin_chat_id, text=alone, reply_markup=markup,
-                disable_notification=True, link_preview_options=NO_PREVIEW,
-            )
-            await noise.sent(db, sent, row.get("kind"))
-            await db.delete_notifications([row["id"]])
-            delivered += 1
-    except Exception:
-        logger.exception("Digest delivery failed — the rest waits for the next minute")
-    return delivered
-
-
-async def held_item(
-    db: Database, config: Config, row_id: int
-) -> tuple[str, InlineKeyboardMarkup | None, bool] | None:
-    """«ℹ️ N» under a digest: the held message whole, with the time it
-    happened above, the buttons it would have had and whether it is Telegram
-    HTML; None once its full text is gone (HELD_KEEP_DAYS after the digest)."""
-    row = await db.held(row_id, utcnow())
-    if row is None:
-        return None
-    markup, spec = _stored(row.get("markup"))
-    if spec:
-        markup = actions_markup(spec.get("actions") or [], mute=bool(spec.get("mute")), monitor=spec.get("monitor"),
-                                mine=spec.get("mine"))
-    stamp = _stamp(row.get("created_at"), await owner_tz(db, config))
-    text = f"🕒 {stamp}\n{row['text']}" if stamp and len(row["text"]) + 20 < SAFE_LIMIT else row["text"]
-    return (text if len(text) <= TELEGRAM_LIMIT else text[: TELEGRAM_LIMIT - 1] + "…"), markup, bool(spec and spec.get("html"))

@@ -155,7 +155,7 @@ async def test_restore_twice_adds_nothing(db, tmp_path):
 async def test_restore_rejects_foreign_files(db, tmp_path):
     text = tmp_path / "notes.db"
     text.write_text("definitely not sqlite " * 100)
-    with pytest.raises(ValueError, match="SQLite"):
+    with pytest.raises(ValueError, match="файл повреждён|не читается"):
         await db.restore_from(str(text))
 
     other = tmp_path / "other.db"
@@ -263,7 +263,7 @@ async def test_prune_drops_what_no_screen_reads(db):
                 "INSERT INTO pending_notifications (text, created_at, shown_at) VALUES (?, ?, ?)",
                 (text, old(days), old(days)),
             )
-    await db.queue_notification("still waiting", created_at=old(30))     # waiting rows never expire
+    await db._run("INSERT INTO pending_notifications (text, created_at) VALUES ('still waiting', ?)", (old(30),))   # never expire
     assert await db.prune(now) == {"comment_reviews": 2, "channel_events": 1, "pending_notifications": 1, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
     assert await db.prune(now) == {"comment_reviews": 0, "channel_events": 0, "pending_notifications": 0, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
     assert [r["text"] for r in await db.peek_notifications()] == ["still waiting"]

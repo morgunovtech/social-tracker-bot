@@ -340,7 +340,7 @@ async def _watch(owner_app: Application) -> None:
         "taken": (t("🟠 Бот для сайтов не работает: его токен использует другая программа"), "contact_bot_taken"),
         "silent": (t("🟠 Бот для сайтов не работает: не получается связаться с Telegram"), "contact_bot_silent"),
     }[kind]
-    if await _tell(owner_app.bot, config, db, humanize.alert(title, key, error)):
+    if await _tell(owner_app.bot, config, db, humanize.alert(title, key, error), opens=MONITOR_ID):
         await db.set_setting(FAIL_ALERTED, kind)
 
 
@@ -350,22 +350,20 @@ async def _back(bot: Bot, config: Config, db: Database, now: datetime) -> None:
         since, last = await db.get_setting(FAIL_SINCE), await db.get_setting(FAIL_LAST)
         how_long = humanize.lasted(parse_utc(since) if since else None, parse_utc(last) if last else None, now,
                                    await notifier.owner_tz(db, config), WATCH_EVERY)
-        if not await _tell(bot, config, db, humanize.recovery(t("✅ Бот для сайтов снова работает"), how_long)):
+        if not await _tell(bot, config, db, humanize.recovery(t("✅ Бот для сайтов снова работает"), how_long),
+                           closes=MONITOR_ID):
             return
     await _forget_outage(db)
 
 
-async def _tell(bot: Bot, config: Config, db: Database, text: str) -> bool:
+async def _tell(bot: Bot, config: Config, db: Database, text: str, *, opens: str | None = None,
+                closes: str | None = None) -> bool:
     """False when it did not go out: the next look tries again. Switched off in
     🩺 Проверки, it counts as told: the screens show the outage, no message comes."""
     if not await monitors.is_on(db, config, MONITOR_ID):
         return True
-    try:
-        return await notifier.send(bot, config, db, text, Priority.NORMAL, actions=(callbacks.INBOX,),
-                                   monitor=MONITOR_ID)
-    except Exception:
-        logger.warning("Contact bot notice not sent — the next look tries again", exc_info=True)
-        return False
+    return bool(await notifier.send(bot, config, db, text, Priority.NORMAL, actions=(callbacks.INBOX,),
+                                    monitor=MONITOR_ID, opens=opens, closes=closes))
 
 
 # ── The owner's side: what goes to a visitor ────────────────────────────────

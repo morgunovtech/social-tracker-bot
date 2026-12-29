@@ -9,23 +9,16 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from conftest import ADMIN_ID, STRANGER_ID
+from conftest import ADMIN_ID, STRANGER_ID, counted
 
 from bot import handlers, monitors, noise, notifier
-from bot.db import COUNTING_SINCE, utc_stamp, utcnow
+from bot.db import COUNTING_SINCE, Database, utcnow
 from bot.monitors import replies
 from bot.notifier import Priority
 
-EVER = timedelta(days=400)
-
 
 async def _counts(db) -> dict:
-    return await db.sent_counts(utcnow() - EVER, utcnow() + timedelta(minutes=1))
-
-
-def _age(db, days: int) -> None:
-    with closing(sqlite3.connect(db._db_path)) as conn, conn:
-        conn.execute("UPDATE sent_messages SET sent_at = datetime(sent_at, ?)", (f"-{days} days",))
+    return await noise.counter(db).by_kind(noise.MONTH)
 
 
 async def test_what_goes_out_by_itself_is_counted_by_its_check(bot, config, db):
@@ -33,9 +26,9 @@ async def test_what_goes_out_by_itself_is_counted_by_its_check(bot, config, db):
     await notifier.send(bot, config, db, "🔴 b", Priority.CRITICAL, monitor="profile")
     await notifier.send(bot, config, db, "c", Priority.NORMAL, kind="links")
     await notifier.send(bot, config, db, "d", Priority.NORMAL, asked=True)             # an answer is no noise
-    await notifier.send_photo(bot, config, db, b"png", "e", kind=noise.REPORT)
-    await notifier.send_photo(bot, config, db, b"png", "f", asked=True, kind=noise.REPORT)
-    assert await _counts(db) == {"followers": (1, 0), "profile": (1, 0), "links": (1, 0), "report": (1, 0)}
+    await notifier.send(bot, config, db, "e", photo=b"png", counts=False)              # the report he ordered
+    assert await _counts(db) == {"followers": (1, 0), "profile": (1, 0), "links": (1, 0)}
+    assert (await noise.counter(db).lately(1)).said == 3
 
 
 async def test_a_held_message_is_counted_when_it_goes_out(bot, config, db):
@@ -45,13 +38,14 @@ async def test_a_held_message_is_counted_when_it_goes_out(bot, config, db):
     await notifier.send(bot, config, db, "🟠 b", Priority.NORMAL, monitor="links")
     await notifier.set_mute(db, None)
     await notifier.flush_queue(bot, config, db)
-    assert await _counts(db) == {noise.DIGEST: (1, 0)}                                 # two in one message: one
+    assert (await noise.counter(db).lately(1)).said == 1                               # two in one message: one
+    assert await _counts(db) == {"followers": (1, 0), "links": (1, 0)}
 
 
 async def test_a_message_is_never_lost_to_the_count(bot, config, db, monkeypatch):
     async def broken(*args):
         raise sqlite3.OperationalError("disk full")
-    monkeypatch.setattr(db, "add_sent", broken)
+    monkeypatch.setattr(db, "set_setting", broken)
     assert await notifier.send(bot, config, db, "🟠 a", Priority.NORMAL) and len(bot.messages) == 1
 
 
@@ -87,12 +81,11 @@ async def test_a_press_or_a_reply_of_the_owner_counts(bot, config, db, make_cont
 async def test_an_answered_comment_makes_its_reminder_useful(bot, config, db):
     await db.add_awaiting("youtube", "a", utcnow() - timedelta(hours=9), text="x")
     assert await replies.remind(bot, config, db)
-    _age(db, 1)                                                                        # yesterday's reminder…
     await db.add_awaiting("youtube", "b", utcnow() - timedelta(hours=9), text="y")
     assert await replies.remind(bot, config, db)
     assert await _counts(db) == {"replies": (2, 0)}
     await noise.answered(db, await db.resolve_awaiting("youtube", "b"))
-    assert await _counts(db) == {"replies": (2, 1)}                                    # …is not the one that named it
+    assert await _counts(db) == {"replies": (2, 1)}                                    # the last one, which named it
     await db.add_awaiting("youtube", "c", utcnow(), text="z")
     await noise.answered(db, await db.resolve_awaiting("youtube", "c"))                # never named
     await noise.answered(db, None)
@@ -104,60 +97,91 @@ async def test_a_reminder_held_for_the_morning_is_credited_and_a_scan_is_not(bot
     await notifier.set_mute(db, timedelta(hours=1))
     assert await replies.remind(bot, config, db) and bot.messages == []
     await db._run("UPDATE awaiting_replies SET reminded_at = datetime('now', '-3 hours'), seen_at = datetime('now', '-9 hours')")
+    await counted(db, (1, "replies", 2, False))                                        # the reminder of another day
     await notifier.set_mute(db, None)
-    assert await notifier.flush_queue(bot, config, db) == 1                            # out at last, in the digest
-    await db.add_sent(900, "replies")                                                  # the next one did not name it
+    await notifier.flush_queue(bot, config, db)                                        # out at last
+    await noise.counter(db).said(900, ["replies"], False)                              # the next one did not name it
     await db.add_awaiting("github", "old", utcnow() - timedelta(days=3), text="z", reminded=True)
     await noise.answered(db, await db.resolve_awaiting("github", "old"))               # found by the scan
-    assert await _counts(db) == {"digest": (1, 0), "replies": (1, 0)}
+    assert await _counts(db) == {"replies": (3, 0)}
     await noise.answered(db, await db.resolve_awaiting("youtube", "a"))
-    assert await _counts(db) == {"digest": (1, 1), "replies": (1, 0)}
+    assert await _counts(db) == {"replies": (3, 1)}
+    [today] = [rows for day, rows in (await noise.counter(db)._read())["days"].items() if len(rows) == 2]
+    assert [bool(row[3]) for row in today] == [True, False]                            # the one that named it
 
 
-async def test_the_week_line_waits_for_a_whole_week(db):
-    since, until = utcnow() - timedelta(days=7), utcnow() + timedelta(minutes=1)
-    await db.add_sent(1, "followers")
-    assert await noise.week_line(db, since, until) == ""
-    await db.set_setting(COUNTING_SINCE, utc_stamp(since - timedelta(hours=1)))
-    assert await noise.week_line(db, since, until) == "🔕 Писал тебе 1 раз, ты отреагировал на 0"
+async def test_the_number_under_a_digest_is_a_reaction_to_its_own_line(bot, config, db, make_context):
+    await notifier.set_mute(db, timedelta(hours=1))
+    for monitor in ("followers", "links"):
+        await notifier.send(bot, config, db, "🟠 a\n\nb", Priority.NORMAL, monitor=monitor)
+    await notifier.set_mute(db, None)
+    await notifier.flush_queue(bot, config, db)
+    button = next(b.callback_data for row in bot.markups[0].inline_keyboard for b in row if b.text == "ℹ️ 2")
+    await handlers.note_reaction(_update(button=button), make_context())
+    assert await _counts(db) == {"followers": (1, 0), "links": (1, 1)}
+
+
+async def test_the_week_line_waits_for_a_whole_week(db, config):
+    await counted(db, (1, "followers", 1, False), since=6)
+    assert await noise.week_line(db, config) == ""
+    await counted(db, (1, "followers", 1, False), (2, "followers", 0, True), (3, "links", 8, True), since=8)
+    assert await noise.week_line(db, config) == "🔕 Писал тебе 1 раз, ты отреагировал на 0"    # the week that ended yesterday
+    await counted(db)
+    assert await noise.week_line(db, config) == ""
 
 
 async def test_a_check_nobody_needs_is_offered_once(db, config):
     config = dataclasses.replace(config, anthropic_api_key="k")
-    for i in range(3):
-        await db.add_sent(i, "followers")
-        await db.add_sent(10 + i, "profile")                                           # a guard: never
-        await db.add_sent(20 + i, "links")
-        await db.add_sent(30 + i, noise.INBOX)                                         # not a check
-    await db.add_sent(40, "collection")                                                # one message says nothing
-    await db.mark_reacted(20)
-    assert await noise.useless(db, config) == []                                       # counting for a minute only
-    await db.set_setting(COUNTING_SINCE, utc_stamp(utcnow() - timedelta(days=31)))
+    said = [(10 * n + i, kind, 2, False) for n, kind in enumerate(("followers", "profile", "links")) for i in range(3)]
+    said += [(40, "collection", 2, False), (20, "links", 1, True)]                     # profile is a guard; one says nothing
+    await counted(db, *said, since=5)
+    assert await noise.useless(db, config) == []                                       # counting for five days only
+    await counted(db, *said, since=31)
     found = await noise.useless(db, config)
     assert found == [("followers", 3)]
     assert noise.offer_line(found).startswith("💡 «") and "3 сообщения" in noise.offer_line(found)
     await noise.mark_offered(db, found)
     assert await noise.useless(db, config) == [] and noise.offer_line([]) == ""
     # A report every day: the next check waits a week for its turn.
-    for i in range(3):
-        await db.add_sent(50 + i, "links")
-    await db.add_sent(60, "links")
-    await db._run("UPDATE sent_messages SET reacted_at = NULL")
+    await counted(db, *((i, "links", 2, False) for i in range(4)), since=31)
     now = utcnow()
     assert await noise.useless(db, config, now + timedelta(days=1)) == []
-    assert [kind for kind, _ in await noise.useless(db, config, now + timedelta(days=7))] == ["links"]
+    assert await noise.useless(db, config, now + timedelta(days=7)) == [("links", 4)]
 
 
-def test_every_guard_is_a_check():
-    assert set(monitors.BY_ID) >= noise.GUARDS
+async def test_what_the_older_version_counted_goes_on(tmp_path):
+    path = str(tmp_path / "old.db")
+    db = Database(path)
+    await db.init()
+    day = (utcnow() - timedelta(days=2)).strftime("%Y-%m-%d 10:00:00")
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.executescript("DROP TABLE outbox; PRAGMA user_version = 0;")
+        conn.execute("DELETE FROM settings WHERE key = ?", (noise.KEY,))
+        conn.execute("UPDATE settings SET value = ? WHERE key = ?", (day, COUNTING_SINCE))
+        conn.executemany("INSERT INTO sent_messages (message_id, kind, sent_at, reacted_at) VALUES (?, ?, ?, ?)", [
+            (1, "followers", day, None), (2, "links", day, day), (3, "digest", day, day), (4, "report", day, None),
+            (5, "inbox", day, None)])
+    db = Database(path)
+    await db.init()
+    count = noise.counter(db)
+    assert await count.by_kind(30) == {"followers": (1, 0), "links": (1, 1)}
+    found = await count.lately(30)
+    assert (found.said, found.reacted, found.since.isoformat()) == (3, 2, day[:10])
+    with closing(sqlite3.connect(path)) as conn:                                       # the previous version still reads its own
+        assert conn.execute("SELECT COUNT(*) FROM sent_messages").fetchone() == (5,)
+    assert len(list((tmp_path / "backups").glob("schema-v000-*.db"))) == 1
 
 
 async def test_the_counts_do_not_travel_with_a_backup(db, tmp_path):
-    await db.add_sent(1, "followers")
+    await counted(db, (1, "followers", 0, False))
     await db.add_awaiting("youtube", "a", utcnow(), text="x")
     copy = str(tmp_path / "copy.db")
     await db.snapshot_without_secrets(copy)
     with closing(sqlite3.connect(copy)) as conn:
         for table in ("sent_messages", "comment_arrivals"):
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
-        assert not conn.execute("SELECT 1 FROM settings WHERE key = ?", (COUNTING_SINCE,)).fetchone()
+        assert not conn.execute("SELECT 1 FROM settings WHERE key IN (?, ?)", (COUNTING_SINCE, noise.KEY)).fetchone()
+
+
+def test_every_guard_is_a_check():
+    assert set(monitors.BY_ID) >= noise.GUARDS

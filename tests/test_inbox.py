@@ -17,7 +17,7 @@ from bot import attention, classifier, connections, handlers, i18n, inbox, inbox
 from bot import callbacks as cb
 from bot.db import utc_stamp, utcnow
 from bot.monitors import leaks, mail, replies
-from tests.conftest import ADMIN_ID, FakeBot, FakeMessage, buttons, press
+from tests.conftest import ADMIN_ID, FakeBot, FakeMessage, buttons, press, refuse_everything, waiting
 
 CYRILLIC = re.compile(r"[А-Яа-яЁё]")
 
@@ -27,16 +27,12 @@ class CardBot(FakeBot):
 
     def __init__(self):
         super().__init__()
-        self.edits: list[tuple[int, str, object]] = []
         self.replied_to: list[int | None] = []
         self.chats[ADMIN_ID] = SimpleNamespace(username="owner_name")
 
     async def send_message(self, chat_id, text, **kwargs):
         self.replied_to.append(kwargs.get("reply_to_message_id"))
         return await super().send_message(chat_id, text, **kwargs)
-
-    async def edit_message_text(self, text, chat_id=None, message_id=None, **kwargs):
-        self.edits.append((message_id, text, kwargs.get("reply_markup")))
 
 
 class ContactBot:
@@ -970,8 +966,9 @@ async def test_a_refused_token_is_told_once_and_the_recovery_too(bot, config, db
     assert any("Бот для сайтов не работает" in i.text for i in await attention.items(db, contact.config))
     contact.error = None
     await contact.watch(2)
-    assert contact.starts == 4 and len(bot.messages) == 2          # it runs: the next look only asks who it is
-    assert bot.messages[1].startswith("✅ Бот для сайтов снова работает")
+    assert contact.starts == 4 and len(bot.messages) == 1          # it runs: the next look only asks who it is
+    [(message_id, text, _)] = bot.edits                            # the end is written into the notice itself
+    assert message_id == 1 and text.startswith("✅ Бот для сайтов снова работает") and "\nБыло:\n🟠 Бот для" in text
     assert "@morgunovtech_bot" in (await ui.inbox_screen(db, contact.config)).text
     assert await inbox_bot.down(db, contact.config) is None
 
@@ -999,7 +996,7 @@ async def test_a_token_used_elsewhere_is_an_outage_though_the_bot_answers(bot, c
     assert "другая программа" in (await ui.inbox_screen(db, contact.config)).text
     monkeypatch.setattr(inbox_bot, "POLL_ERROR_LASTS", 0)          # no error for a while: over
     await contact.watch()
-    assert len(bot.messages) == 2 and contact.starts == 1
+    assert (len(bot.messages), len(bot.edits), contact.starts) == (1, 1, 1)
 
 
 async def test_a_refused_token_is_told_after_a_lost_connection_too(bot, config, db, monkeypatch):
@@ -1070,24 +1067,21 @@ async def test_a_token_revoked_while_running_is_noticed_and_the_bot_starts_anew(
     assert inbox_bot.running(contact.app.bot_data) is None and len(bot.messages) == 1
     contact.error = None
     await contact.watch()                                          # started: the ✅ waits for the next look
-    assert len(bot.messages) == 1 and "не принимает" in (await ui.inbox_screen(db, contact.config)).text
+    assert bot.edits == [] and "не принимает" in (await ui.inbox_screen(db, contact.config)).text
     await contact.watch()
-    assert inbox_bot.running(contact.app.bot_data) is not None and len(bot.messages) == 2
+    assert inbox_bot.running(contact.app.bot_data) is not None and len(bot.edits) == 1
 
 
-async def test_a_notice_telegram_did_not_take_goes_with_the_next_look(bot, config, db, monkeypatch):
+async def test_a_notice_telegram_did_not_take_waits_for_it(bot, config, db, monkeypatch):
     contact = Contact(monkeypatch, bot, config, db)
     contact.error = InvalidToken()
-    send = notifier.send
-
-    async def refused(*args, **kwargs):
-        raise TimedOut()
-    monkeypatch.setattr(notifier, "send", refused)
-    await contact.watch()
-    assert await inbox_bot.down(db, contact.config) is None
-    monkeypatch.setattr(notifier, "send", send)
-    await contact.watch()
-    assert len(bot.messages) == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(bot, "send_message", refuse_everything)
+        await contact.watch(2)
+    assert await inbox_bot.down(db, contact.config) and len(await waiting(db)) == 1
+    await notifier.flush_outbox(bot, config, db)
+    [text] = bot.messages
+    assert text.startswith("⏳ Задержалось с ") and "🟠 Бот для сайтов не работает" in text
 
 
 async def test_a_bot_switched_off_by_the_owner_is_not_an_outage(bot, config, db, monkeypatch):
@@ -1114,7 +1108,8 @@ async def test_the_outage_and_the_filed_mail_render_in_english(bot, config, db, 
             assert not CYRILLIC.search((await ui.inbox_screen(db, contact.config)).text)
             contact.error = None
             await contact.watch(2)
-        assert len(bot.messages) == 6 and not CYRILLIC.search(" ".join(bot.messages))
+        texts = bot.messages + [text for _, text, _ in bot.edits]
+        assert len(texts) == 6 and not CYRILLIC.search(" ".join(texts))
     finally:
         i18n.set_language("ru")
 

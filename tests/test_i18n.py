@@ -10,7 +10,9 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import COOKIE, FakeBot, mail_event
+from botkit import delivery, schema
+from botkit import watchdog as botkit_watchdog
+from conftest import COOKIE, FakeBot, counted, mail_event
 
 from bot import (
     handlers,
@@ -73,6 +75,13 @@ def test_layer():
     assert plural(22, "подписчик", "подписчика", "подписчиков") == "подписчика"
     with pytest.raises(ValueError):
         i18n.set_language("de")
+
+
+def test_the_shared_library_speaks_english_too():
+    for phrase in (*delivery.PHRASES, *schema.PHRASES, *botkit_watchdog.PHRASES):
+        english_only(t(phrase))
+    for forms in delivery.PLURALS:
+        english_only(plural(2, *forms))
 
 
 def test_numbers_use_the_english_decimal_point():
@@ -366,8 +375,9 @@ async def test_alerts(config, db):
     sorting = dataclasses.replace(config, anthropic_api_key="sk-ant-" + "x" * 30, inbox_daily_limit=1)
     await db.bump_setting(inbox.SORTED_KEY, utcnow().date().isoformat())
     assert await inbox.over_daily_limit(bot, sorting, db)
-    assert len(bot.messages) == 6
-    for text in bot.messages:
+    texts = bot.messages + [text for _, text, _ in bot.edits]
+    assert len(texts) == 6
+    for text in texts:
         english_only(text)
 
     mails = [
@@ -574,13 +584,12 @@ async def test_weekly_summary(config, db, insert):
         if action == "deleted":
             await db.update_review(rid, action=action)
     await db.set_setting(COUNTING_SINCE, "2026-01-01 00:00:00")
+    await counted(db, (1, "followers", 2, False))
     for i in range(2):
         await db.add_awaiting("youtube", f"c{i}", day, text="x")
-    await db.add_sent(1, "followers")
     with closing(sqlite3.connect(db._db_path)) as conn, conn:                                   # in the report's week
         conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
         conn.execute("UPDATE comment_reviews SET gone_at = reviewed_at WHERE message_id = 2")
-        conn.execute("UPDATE sent_messages SET sent_at = datetime('now', '-2 days')")
         conn.execute("UPDATE comment_arrivals SET quarter = datetime('now', '-1 day')")
     await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900,     # a model with a price: «≈ $…»
                            (utcnow() - timedelta(days=2)).date())

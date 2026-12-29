@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from botkit.delivery import Outcome, State
 from conftest import buttons
 from telegram.ext import ConversationHandler
 
@@ -221,7 +222,7 @@ async def test_a_mail_whose_alert_did_not_go_out_is_read_again(bot, box_config, 
     server.add(2, make_mail())
 
     async def down(*args, **kwargs):
-        raise RuntimeError("Telegram is down")
+        return Outcome(State.NOBODY)
 
     monkeypatch.setattr(mail.notifier, "send", down)
     assert await mailbox.check(bot, box_config, db) == 0
@@ -260,7 +261,8 @@ async def test_a_refused_password_is_told_once_and_its_return_once(bot, box_conf
     server.password = PASSWORD
     await mailbox.check(bot, box_config, db)
     await mailbox.check(bot, box_config, db)
-    assert len(bot.messages) == 2 and bot.messages[1].startswith("✅ Ящик my.alerts.bot@gmail.com снова принимает")
+    [(_, text, _)] = bot.edits                         # the end is written into the message about it
+    assert len(bot.messages) == 1 and text.startswith("✅ Ящик my.alerts.bot@gmail.com снова принимает")
 
 
 async def test_a_silent_server_is_could_not_check_once(bot, box_config, db, server):
@@ -272,7 +274,7 @@ async def test_a_silent_server_is_could_not_check_once(bot, box_config, db, serv
     assert bot.silent == [True]                        # ⚠️ is not a problem level: it never rings
     server.down.clear()
     await mailbox.check(bot, box_config, db)
-    assert bot.messages[1].startswith("✅ Ящик my.alerts.bot@gmail.com снова отвечает")
+    assert len(bot.messages) == 1 and bot.edits[0][1].startswith("✅ Ящик my.alerts.bot@gmail.com снова отвечает")
 
 
 async def test_the_monitor_works_with_the_mailbox_alone(config, box_config):

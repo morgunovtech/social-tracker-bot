@@ -46,17 +46,20 @@ os.environ.update({
 
 import asyncio  # noqa: E402
 import dataclasses  # noqa: E402
+import json  # noqa: E402
 import sqlite3  # noqa: E402
 from contextlib import closing  # noqa: E402
 from datetime import UTC, datetime, timedelta  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 import pytest  # noqa: E402
+from botkit.noise import KEY  # noqa: E402
 from telegram.error import BadRequest  # noqa: E402
 
-from bot import handlers, humanize, i18n  # noqa: E402
+from bot import handlers, humanize, i18n, notifier  # noqa: E402
 from bot.config import Config  # noqa: E402
 from bot.db import Database, utcnow  # noqa: E402
+from bot.letters import Letters  # noqa: E402
 from bot.monitors.mail import Mail, headline  # noqa: E402
 from bot.scheduler import setup_scheduler  # noqa: E402
 
@@ -77,6 +80,7 @@ class FakeBot:
         self.messages: list[str] = []
         self.silent: list[bool] = []
         self.markups: list = []
+        self.edits: list[tuple] = []        # (message id, text, keyboard)
         self.photos: list[dict] = []
         self.documents: list[dict] = []
         # The discussion group (tests/test_comments.py): what the bot did there.
@@ -101,6 +105,11 @@ class FakeBot:
         self.silent.append(bool(kwargs.get("disable_notification")))
         self.markups.append(kwargs.get("reply_markup"))
         return SimpleNamespace(message_id=len(self.messages))
+
+    async def edit_message_text(self, text, chat_id=None, message_id=None, **kwargs):
+        if kwargs.get("parse_mode") is None:
+            assert not _HTML_TAG.search(text), f"HTML in a plain-text message: {text[:80]!r}"
+        self.edits.append((message_id, text, kwargs.get("reply_markup")))
 
     async def send_photo(self, chat_id, photo, caption=None, **kwargs):
         if kwargs.get("parse_mode") is None:
@@ -172,6 +181,32 @@ class FakeBot:
 
     async def set_chat_menu_button(self, **kwargs):
         self.calls = [*getattr(self, "calls", []), "set_chat_menu_button"]
+
+
+async def refuse_everything(*args, **kwargs):
+    """Telegram is not reachable: bot.send_message = refuse_everything."""
+    raise RuntimeError("Telegram is down")
+
+
+async def waiting(db) -> list[str]:
+    """What Telegram has not taken yet, the oldest first."""
+    return [letter.text for letter in await Letters(db).outbox_peek()]
+
+
+async def opened(bot, config, db, row_id: int) -> tuple[str, object]:
+    """«ℹ️ N» under a digest: the text and the keyboard that come."""
+    assert await notifier.open_line(bot, config, db, row_id)
+    return bot.messages[-1], bot.markups[-1]
+
+
+async def counted(db, *said: tuple, since: int = 60) -> None:
+    """The noise counter as if it had run for `since` days; said: (message id, kind, days ago, reacted)."""
+    def day(ago: int) -> str:
+        return (utcnow().date() - timedelta(days=ago)).isoformat()
+    days: dict[str, list] = {}
+    for message_id, kind, ago, reacted in said:
+        days.setdefault(day(ago), []).append([message_id, [kind], 0, [kind] if reacted else []])
+    await db.set_setting(KEY, json.dumps({"since": day(since), "days": days}))
 
 
 class FakeMessage:

@@ -277,7 +277,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, offer
         await _security(db, since, until),
         *await _reputation(db, config, week),
         *await _faults(db, config),
-        await noise.week_line(db, since, until),
+        await noise.week_line(db, config),
         offer,
     ]
     return "\n".join([title, *(esc(line) for line in lines if line)])

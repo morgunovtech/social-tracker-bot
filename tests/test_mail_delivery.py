@@ -23,6 +23,10 @@ async def test_retry_outage_and_recovery_after_restart(bot, config, db, source, 
     async def offline(**kwargs):
         raise RuntimeError("simulated interruption")
 
+    async def back():
+        bot.send_message = send
+        await notifier.flush_outbox(bot, cfg, db)
+
     async def poll(error=True):
         if source == "worker":
             await mail._track_reachability(bot, cfg, db, "HTTP 500" if error else None)
@@ -35,16 +39,18 @@ async def test_retry_outage_and_recovery_after_restart(bot, config, db, source, 
     bot.send_message = offline
     await poll()
     db = Database(cfg.db_path)
-    bot.send_message = send
     await poll()
+    assert not bot.messages                            # it waits on the disk, also over a restart
+    await back()
     await poll()
+    assert len(bot.messages) == 1 and bot.messages[0].startswith("⏳ Задержалось с ")
     assert len(bot.messages) == 1 and bot.silent == [source != "worker"]
     bot.send_message = offline
+    bot.edit_message_text = offline
     await poll(False)
-    bot.send_message = send
+    await back()
     await poll(False)
-    await poll(False)
-    assert len(bot.messages) == 2 and bot.messages[-1].startswith("✅")
+    assert len(bot.messages) == 2 and "\n✅" in bot.messages[-1]
     assert not await db.peek_notifications()
 
 
@@ -139,8 +145,9 @@ async def test_new_failure_before_recovery_delivery_keeps_the_first_outage(bot, 
     await poll(True)
     now += mail.POLL_INTERVAL
     await poll()
-    assert len(bot.messages) == 2 and bot.messages[-1].startswith("✅")
-    assert "30 мин" in bot.messages[-1]
+    end = (bot.messages[1:] or [text for _, text, _ in bot.edits])[0]       # a 🟠 or ⚠️ gets its end written into it
+    assert end.startswith("✅")
+    assert "30 мин" in end.split("\n")[0]
 
 
 @pytest.mark.parametrize("worker", [True, False])
@@ -173,8 +180,9 @@ async def test_a_later_outage_reports_its_own_length(bot, config, db, monkeypatc
         await poll(True)
         now += mail.POLL_INTERVAL
     await poll()
-    assert len(bot.messages) == 2 and bot.messages[-1].startswith("✅")
-    assert "1 ч" in bot.messages[-1] and "30 мин" not in bot.messages[-1]
+    end = (bot.messages[1:] or [text for _, text, _ in bot.edits])[0]       # a 🟠 or ⚠️ gets its end written into it
+    assert end.startswith("✅")
+    assert "1 ч" in end.split("\n")[0] and "30 мин" not in end.split("\n")[0]
 
 
 async def test_restore_excludes_mail_delivery_state(db, tmp_path):

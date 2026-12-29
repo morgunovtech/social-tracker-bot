@@ -2,8 +2,11 @@
 
 An audit of two weeks (December 2026) found 76 messages, half of them about
 the bot itself. So the bot counts its own noise: every message it sends by
-itself (bot/notifier.py, the 📥 cards) is written down — which one, of which
-check, when; not its words. The weekly summary says «Писал тебе 6 раз, ты
+itself (bot/notifier.py) is written down — which one, of which check, on which
+day of the owner; not its words. The counting is the same for both of the
+owner's bots (botkit.noise): a digest is one message, about every check that
+has a line in it; a planned report, an answer to a press and a 📥 card, which
+is somebody's words and not the bot's, are not counted. The weekly summary says «Писал тебе 6 раз, ты
 отреагировал на 4», and a check that got no reaction for a month is offered
 for switching off, once.
 
@@ -21,33 +24,58 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+
+from botkit.delivery import StoreRefused
+from botkit.noise import KEY as KEY  # re-exported
+from botkit.noise import Noise
 
 from bot import monitors
-from bot.callbacks import HOME_BELOW, MONITORS, MUTE
+from bot.callbacks import DIGEST, HOME_BELOW, MONITORS, MUTE
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
+from bot.letters import Letters
 
 logger = logging.getLogger(__name__)
 
-# The kinds that are not a check of bot/monitors.
-DIGEST, INBOX, REPORT = "digest", "inbox", "report"
+REPLIES = "replies"
 GUARDS = frozenset({"profile", "mail", "leaks", "comments", "contact_bot"})
-MONTH = timedelta(days=30)
+MONTH = 30            # days
 AT_LEAST = 3          # one unanswered message says nothing about a check
 OFFERED_KEY = "noise_offered"
 OFFERED_AT_KEY = "noise_offered_at"
 OFFER_EVERY = timedelta(days=7) - timedelta(hours=1)   # the report of the same hour a week later is not «too early»
 
 
-async def sent(db: Database, message: object, kind: str | None) -> None:
-    """A message went out. The count is never worth a message: what fails here is only logged."""
-    try:
-        await db.add_sent(message.message_id, kind or "")
-    except (sqlite3.Error, AttributeError):
-        logger.warning("A sent message was not counted", exc_info=True)
+class Counter(Noise):
+    """botkit's counter over this bot's database; the day is the owner's."""
+
+    def __init__(self, db: Database) -> None:
+        super().__init__(Letters(db), self._day)
+        self.config: Config | None = None
+
+    async def _day(self, at: datetime | None = None) -> date:
+        at = at or utcnow()
+        if self.config is None:
+            return at.date()
+        from bot.scheduler import get_report_tz  # the scheduler imports this module
+        return at.astimezone(await get_report_tz(self._store.db, self.config)).date()
+
+    async def first(self, kind: str, since: datetime) -> int | None:
+        """The first message about this check on the owner's day of `since` or later."""
+        day = (await self._day(since)).isoformat()
+        return next((row[0] for on, rows in sorted((await self._read())["days"].items()) if on >= day
+                     for row in rows if kind in row[1]), None)
+
+
+def counter(db: Database, config: Config | None = None) -> Counter:
+    """One per database: its lock keeps two messages sent at once from losing a count."""
+    found = db.helpers.get("counter")
+    if found is None:
+        found = db.helpers["counter"] = Counter(db)
+    found.config = config or found.config
+    return found
 
 
 def is_reaction(button: str) -> bool:
@@ -55,36 +83,43 @@ def is_reaction(button: str) -> bool:
         button.startswith(f"{MONITORS}:") and button.endswith(":off"))
 
 
-async def reacted(db: Database, message_id: int) -> None:
+async def pressed(db: Database, message_id: int, button: str = "") -> None:
+    """The owner pressed this button under a message, or replied to it. «ℹ️ N»
+    is about its own line of the digest, not about the others."""
+    if button and not is_reaction(button):
+        return
+    action, _, row_id = button.partition(":")
     try:
-        await db.mark_reacted(message_id)
-    except sqlite3.Error:
+        letter = await Letters(db).shelved(int(row_id)) if action == DIGEST and row_id.isdigit() else None
+        await counter(db).reacted(message_id, letter.kinds[0] if letter and letter.kinds else None)
+    except StoreRefused:
         logger.warning("A reaction was not counted", exc_info=True)
 
 
 async def answered(db: Database, row: dict | None) -> None:
-    """The owner answered a comment: the message that named it was of use. A reminder sent at once goes out a
-    moment before reminded_at is written; one held for the morning, after it and inside the digest. A comment the
-    scan of the past found was in no reminder: its reminded_at is before the bot saw it (db.add_awaiting)."""
-    if row and row["reminded_at"]:
-        try:
-            at = parse_utc(row["reminded_at"])
-            if row["seen_at"] and at < parse_utc(row["seen_at"]):
-                return
-            minute = timedelta(minutes=1)
-            if not await db.mark_first_reacted("replies", at - 10 * minute, at + minute):
-                await db.mark_first_reacted(DIGEST, at, utcnow() + minute)
-        except sqlite3.Error:
-            logger.warning("A reaction was not counted", exc_info=True)
+    """The owner answered a comment: the reminder that named it was of use. There is one a day, and one held
+    for the morning goes out after reminded_at is written. A comment the scan of the past found was in no
+    reminder: its reminded_at is before the bot saw it (db.add_awaiting)."""
+    if not row or not row["reminded_at"]:
+        return
+    at = parse_utc(row["reminded_at"])
+    if row["seen_at"] and at < parse_utc(row["seen_at"]):
+        return
+    try:
+        message_id = await counter(db).first(REPLIES, at)
+        if message_id is not None:
+            await counter(db).reacted(message_id, REPLIES)
+    except StoreRefused:
+        logger.warning("A reaction was not counted", exc_info=True)
 
 
-async def week_line(db: Database, since: datetime, until: datetime) -> str:
-    """'' for a week with no message, and for one the count does not cover whole."""
-    if not await db.counted_from(since):
-        return ""
-    counts = (await db.sent_counts(since, until)).values()
-    n, seen = sum(c[0] for c in counts), sum(c[1] for c in counts)
-    if not n:
+async def week_line(db: Database, config: Config) -> str:
+    """The report's week, the seven days that ended yesterday. '' for a week
+    with no message, and for one the count does not cover whole."""
+    count = counter(db, config)
+    whole, today = await count.lately(8), await count.lately(1)
+    n, seen = whole.said - today.said, whole.reacted - today.reacted
+    if whole.since or not n:
         return ""
     return t("🔕 Писал тебе {n} {times}, ты отреагировал на {seen}").format(
         n=n, times=plural(n, "раз", "раза", "раз"), seen=seen)
@@ -100,14 +135,15 @@ async def _offered(db: Database) -> list[str]:
 async def useless(db: Database, config: Config, now: datetime | None = None) -> list[tuple[str, int]]:
     """The checks to offer for switching off: (id, messages in the month), the noisiest first."""
     now = now or utcnow()
-    if not await db.counted_from(now - MONTH):
+    count = counter(db, config)
+    if (await count.lately(MONTH)).since:
         return []
     last = await db.get_setting(OFFERED_AT_KEY)
     if last and now - parse_utc(last) < OFFER_EVERY:
         return []
     skip = GUARDS | set(await _offered(db))
     found = []
-    for kind, (n, seen) in (await db.sent_counts(now - MONTH, now + timedelta(minutes=1))).items():
+    for kind, (n, seen) in (await count.by_kind(MONTH)).items():
         if kind in monitors.BY_ID and kind not in skip and n >= AT_LEAST and not seen \
                 and await monitors.is_on(db, config, kind):
             found.append((kind, n))
