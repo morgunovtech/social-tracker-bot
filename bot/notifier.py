@@ -15,8 +15,8 @@ dictionary is bot/monitors/__init__.py (LEVEL_ICONS). Which message gets
 which priority:
 
     CRITICAL  🛡 profile alerts with a 🔴 line — «похоже на взлом»: a new
-              admin or owner, a link in the description; a drop in videos,
-              posts or repositories («это ты?»); or the profile stopped being
+              admin or owner, a link in the description; a drop in videos
+              or posts («это ты?»); or the profile stopped being
               readable (deleted, hidden, the bot lost its rights); security
               emails of a critical kind («похоже на взлом»: a changed or reset
               password, a changed email, phone or 2FA, a new token, key or app,

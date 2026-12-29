@@ -15,6 +15,7 @@ TEXT = "text"        # title, username, description: old → new
 IMAGE = "image"      # avatar: an opaque id, only "changed" is reported
 ADMINS = "admins"    # JSON list of {"id", "name", "status"}
 COUNT = "count"      # number of posts/videos: only a sharp drop is reported
+TIDY_COUNT = "tidy_count"   # the same, but the owner deletes these when tidying up: a drop is 🟠, unless nothing is left
 STATE = "state"      # a state the bot names in its own words («есть» / «нет»): old → new, translated
 # The account itself, read with the owner's token (GitHub): only a change toward a hijack is reported.
 KEYS = "keys"        # JSON {key id: title}: a key added

@@ -43,6 +43,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -115,6 +116,9 @@ SEP = "\n\n— "            # between a visitor's messages in one item
 # verdict, so a person filed wrongly is looked at again the next day.
 FILED_AFTER = 2
 FILED = timedelta(hours=24)
+# A mailbox nobody reads: a filed mail from one is no lost client, so the daily message leaves it out (1.47.0).
+_MACHINE = re.compile(r"^(?:[\w.+-]*[._+-])?(?:no|not|do[-_.]?not|donot)[-_.]?reply(?:[-_.+][\w.+-]*)?@"
+                      r"|^(?:mailer-daemon|postmaster|newsletters?|notifications?)@", re.IGNORECASE)
 FILED_NAMED = timedelta(days=30)      # a filed mail older than this is not named in the daily message any more
 SORTED_KEY = "inbox_sorted"                    # «<UTC day>:<n>» — the day's calls to Claude (db.bump_setting)
 LIMIT_NOTIFIED_KEY = "inbox_limit_notified"    # the UTC day the owner was told the limit is reached
@@ -560,10 +564,19 @@ class Daily:
     filed: list[tuple[str, list[int]]]    # a line of filed mail and its items: marked shown if the line went out
 
 
+async def own_addresses(db: Database, config: Config) -> set[str]:
+    """The owner's addresses the bot knows: the ones looked up for breaches and the
+    mailbox of the security mail. A mail from one is his own test, not a client."""
+    from bot.monitors import leaks  # here: it reads the callbacks this module is read by
+
+    return {a.lower() for a in (*await leaks.emails(db), config.mailbox_address or "") if a}
+
+
 async def daily(db: Database, config: Config, now: datetime | None = None) -> Daily:
     """The 📥 part of the daily message: new items that got no card (questions,
     thanks), the ones that waited past OVERDUE and were not named before, and
-    the mail the model filed as spam or service — each once."""
+    the mail the model filed as spam or service — each once, without the no-reply
+    senders and the owner's own tests (they stay on the 📥 screen)."""
     now = now or utcnow()
     waiting = await db.inbox()
     new = [i for i in waiting if not i["shown_at"] and not i["urgent"]]   # urgent ones wait for their card
@@ -587,7 +600,9 @@ async def daily(db: Database, config: Config, now: datetime | None = None) -> Da
     filed = [i for i in await db.inbox((SPAM, SERVICE), since=now - FILED_NAMED)
              if i["source"] == MAIL and not i["shown_at"]]
     blocked = {s for s in {i["sender"] for i in filed} if await db.inbox_blocked(MAIL, s)}
-    filed = [i for i in filed if i["sender"] not in blocked]
+    own = await own_addresses(db, config)
+    filed = [i for i in filed if i["sender"] not in blocked and i["sender"] not in own
+             and not _MACHINE.match(i["sender"])]
     named: list[tuple[str, list[int]]] = []
     if filed:
         if lines:

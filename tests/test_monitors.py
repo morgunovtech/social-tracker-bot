@@ -129,6 +129,16 @@ def test_video_drop(was, now, alerted):
     assert bool(lines) is alerted
 
 
+@pytest.mark.parametrize(("now", "strong", "line"), [
+    (22, False, "🟠 GitHub: публичные репозитории — было 27, стало 22 (−5)"),       # the owner tidying up (16 Dec 2026)
+    (0, True, "🔴 GitHub: публичные репозитории — было 27, стало 0 (−27), это ты?"),
+])
+def test_fewer_repositories_is_no_hijack_unless_none_is_left(now, strong, line):
+    github, old, new = BY_ID["github"], {"repos": "27"}, {"repos": str(now)}
+    assert profile.diff(github, old, new) == [line]
+    assert [c.strong for c in profile.changes(github, old, new)] == [strong]
+
+
 def test_field_missing_on_one_side_is_ignored():
     assert profile.diff(TELEGRAM, {"title": "a"}, {"title": "a", "photo": "p"}) == []
 

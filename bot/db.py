@@ -846,6 +846,12 @@ class Database:
     async def has_event(self, uid: str) -> bool:
         return await self._row("SELECT 1 FROM security_events WHERE uid = ?", (uid,)) is not None
 
+    async def event_twin(self, platform: str, detail: str, since: datetime) -> bool:
+        """The security log has a mail with exactly this line since then."""
+        return await self._row(
+            "SELECT 1 FROM security_events WHERE uid LIKE 'mail:%' AND platform = ? AND detail = ? AND occurred_at >= ?",
+            (platform, detail, utc_stamp(since))) is not None
+
     async def recent_events(self, limit: int = 5) -> list[dict]:
         return await self._rows(
             "SELECT * FROM security_events WHERE kind != 'info' ORDER BY occurred_at DESC, id DESC LIMIT ?",

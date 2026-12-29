@@ -21,7 +21,7 @@ import logging
 
 import aiohttp
 
-from bot.platforms.base import COUNT, EMAILS, KEYS, TEXT, TWO_FA, Context, Platform, Snapshot
+from bot.platforms.base import EMAILS, KEYS, TEXT, TIDY_COUNT, TWO_FA, Context, Platform, Snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +147,7 @@ class GitHub(Platform):
         "name": ("имя профиля", TEXT),
         "bio": ("описание профиля", TEXT),
         "blog": ("ссылка в профиле", TEXT),
-        "repos": ("публичные репозитории", COUNT),
+        "repos": ("публичные репозитории", TIDY_COUNT),
         # The account itself, only with the owner's token (account()).
         "ssh_keys": ("SSH-ключи", KEYS),
         "emails": ("почта аккаунта", EMAILS),

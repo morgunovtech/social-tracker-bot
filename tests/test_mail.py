@@ -1,5 +1,6 @@
 import dataclasses
 import re
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import aiohttp
@@ -447,3 +448,74 @@ async def test_two_signs_of_one_account_add_up_to_a_hijack(bot, mail_config, db,
     assert "✅ Это я" in buttons(bot.markups[1]).values()
     events = {e["kind"] for e in await db.recent_events()}
     assert {"new_login", "password_changed"} <= events
+
+
+# --- what the mail names, and the same mail twice (1.47.0) -------------------
+
+GOOGLE = "no-reply@accounts.google.com"
+SUBJECT = "Оповещение системы безопасности"
+SIGN_IN = ("[image: Google]\nВход в аккаунт на устройстве Mac OS\n\nuser@example.com\nМы заметили, что в ваш аккаунт "
+           "Google выполнен вход на устройстве Mac OS.\nЕсли это вы, ничего делать не нужно.")
+ACCESS = ('[image: Google]\nУ приложения "{app}" есть доступ к некоторым данным\nвашего аккаунта Google\n\n'
+          'user@example.com\n\nЕсли вы не разрешали приложению "{app}" использовать данные вашего\nаккаунта Google, '
+          'возможно, кто-то ещё пытается получить к ним доступ.')
+
+
+def test_googles_mail_says_what_happened_and_on_which_device():
+    text, kind, _, _ = describe(_mail(GOOGLE, SUBJECT, SIGN_IN))
+    assert kind.id == "new_login"
+    assert text.split("\n")[:2] == ["🟠 Google: новый вход в аккаунт — Mac OS", "«Вход в аккаунт на устройстве Mac OS»"]
+    text, kind, _, _ = describe(_mail(GOOGLE, SUBJECT, ACCESS.format(app="rclone")))
+    assert kind.id == "app_access"
+    assert text.split("\n")[:2] == ["🟠 Google: приложению открыт доступ к данным — rclone",
+                                    "«У приложения \"rclone\" есть доступ к некоторым данным вашего аккаунта Google»"]
+
+
+def test_a_mail_of_google_in_other_words_quotes_its_first_paragraph():
+    text, kind, _, _ = describe(_mail(GOOGLE, "Security alert", "Something new\nhappened\n\nuser@example.com\nMore."))
+    assert kind.id == "security_alert" and text.split("\n")[1] == "«Something new happened»"
+    text, *_ = describe(_mail("x@evil.example", SUBJECT, SIGN_IN))            # not Google: its text is not quoted
+    assert text.split("\n")[1] == f"«{SUBJECT}»" and "Mac OS" not in text
+
+
+def test_a_name_in_the_mail_is_no_link_and_no_novel():
+    head = describe(_mail(GOOGLE, SUBJECT, ACCESS.format(app="evil.example")))[0].split("\n")[0]
+    assert head.endswith("— evil[.]example")
+    head = describe(_mail(GOOGLE, SUBJECT, ACCESS.format(app="a" * 200)))[0].split("\n")[0]
+    assert len(head) < 120 and head.endswith("…")
+
+
+async def test_the_same_mail_twice_is_one_alert_and_one_event(bot, mail_config, db, worker):
+    twin = {"from": "security-noreply@linkedin.com", "subject": "New sign-in to your account", "text": ""}
+    worker["events"] += [{"id": "evt:1", **twin}, {"id": "evt:2", **twin}]
+    assert await _check(bot, mail_config, db) == 1
+    worker["events"].append({"id": "evt:3", **twin})                           # the pair split by a poll
+    assert await _check(bot, mail_config, db) == 0
+    assert len(bot.messages) == 1 and sorted(worker["acked"]) == ["evt:1", "evt:2", "evt:3"]
+    assert len(await db.recent_events()) == 1
+    with sqlite3.connect(db._db_path) as conn:
+        conn.execute("UPDATE security_events SET occurred_at = datetime('now', '-11 minutes')")
+    worker["events"].append({"id": "evt:4", **twin})                           # later: another sign-in
+    assert await _check(bot, mail_config, db) == 1
+
+
+async def test_two_apps_at_once_are_two_alerts(bot, mail_config, db, worker):
+    worker["events"] += [{"id": f"evt:{app}", "from": GOOGLE, "subject": SUBJECT, "text": ACCESS.format(app=app)}
+                         for app in ("Mail helper", "Calendar helper")]
+    assert await _check(bot, mail_config, db) == 2
+
+
+async def test_a_twin_of_an_alert_that_did_not_go_out_is_told(bot, mail_config, db, worker, monkeypatch):
+    twin = {"from": "security-noreply@linkedin.com", "subject": "Your password was changed", "text": ""}
+    worker["events"] += [{"id": "evt:1", **twin}, {"id": "evt:2", **twin}]
+    real, failed = notifier.send, []
+
+    async def once(*args, **kwargs):
+        if not failed:
+            failed.append(1)
+            raise RuntimeError("Telegram is down")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(notifier, "send", once)
+    assert await _check(bot, mail_config, db) == 1 and len(bot.messages) == 1
+    assert await _check(bot, mail_config, db) == 0 and len(bot.messages) == 1  # the first of the pair: told already

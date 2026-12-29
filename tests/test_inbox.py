@@ -16,7 +16,7 @@ from telegram.error import Conflict, Forbidden, InvalidToken, TimedOut
 from bot import attention, classifier, connections, handlers, i18n, inbox, inbox_bot, monitors, notifier, ui
 from bot import callbacks as cb
 from bot.db import utc_stamp, utcnow
-from bot.monitors import mail, replies
+from bot.monitors import leaks, mail, replies
 from tests.conftest import ADMIN_ID, FakeBot, FakeMessage, buttons, press
 
 CYRILLIC = re.compile(r"[А-Яа-яЁё]")
@@ -793,6 +793,20 @@ async def test_mail_filed_by_the_model_is_named_once_in_the_daily_message(bot, c
     assert "из почты" in text and "открой карточку" not in text         # nothing here is answered with a card
     await inbox.mark_daily(db, part, await replies.remind(bot, config, db, also=part.lines))
     assert (await inbox.daily(db, config)).lines == []
+
+
+async def test_filed_newsletters_and_the_owners_own_tests_are_not_named(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch, "service")
+    config = dataclasses.replace(keyed(config), mailbox_address="Me@box.example")
+    await db.set_setting(leaks.EMAILS_KEY, "own@b.org")
+    for n, sender in enumerate(("no-reply@mail.proton.me", "noreply@x.org", "news-noreply@google.com", "no-reply+a1@x.org",
+                                "donotreply@x.org", "newsletter@x.org", "me@box.example", "own@b.org")):
+        await inbox.from_mail(bot, config, db, {"id": f"evt:{n}", "from": sender, "subject": "Hi", "text": "x"})
+    assert (await inbox.daily(db, config)).lines == []
+    assert len(await db.inbox((inbox.SERVICE,))) == 8                    # still on the 📥 screen
+    for n, sender in enumerate(("noreen@x.org", "reply@x.org", "anna.noreplyova@x.org")):       # people
+        await inbox.from_mail(bot, config, db, {"id": f"evt:p{n}", "from": sender, "subject": "Hi", "text": "x"})
+    assert (await inbox.daily(db, config)).lines[0] == "🟠 Письма, которые я отложил как спам или служебные: 3"
 
 
 async def test_filed_mail_that_did_not_fit_is_named_the_next_day(bot, config, db, monkeypatch):
