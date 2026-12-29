@@ -71,7 +71,7 @@ class CollectOutcome:
     drops: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
     spikes: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
     milestones: list[tuple[str, int]] = field(default_factory=list)  # (platform, milestone)
-    news: list[str] = field(default_factory=list)  # GitHub's new stars, forks, achievements (bot/monitors/github.py)
+    news: list[str] = field(default_factory=list)  # GitHub's new stars and forks (bot/monitors/github.py)
 
 
 def _today_matches_dow(dow_expr: str, now: datetime | None = None) -> bool:
@@ -140,7 +140,7 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
             try:
                 outcome.news = await github_news.collect(session, config, db)
             except Exception:
-                logger.exception("GitHub stars and achievements check failed")
+                logger.exception("GitHub stars check failed")
 
         # Push finalized counts to the website (reuses the open session).
         await _push_subscribers(session, config, db, bot)
@@ -402,23 +402,21 @@ async def _build_chart_png(db: Database, days: int = 30) -> bytes | None:
     return await asyncio.to_thread(render_chart, series)
 
 
-async def _send_backup(bot: Bot, config: Config, db: Database, today: date | None = None, weekly: bool = True) -> None:
-    """Weekly DB backup straight into the admin chat — free offsite storage;
-    today (the owner's local date) names the file.
+async def _send_backup(bot: Bot, config: Config, db: Database) -> None:
+    """The database as a file, by «📦 Бэкап сейчас» (until 1.47.0 also every
+    Sunday by itself: a server of yours can take the same copy every night,
+    bot/backup_link.py); the owner's local date names it.
 
     The LinkedIn cookie and the Instagram token are wiped from the copy:
     the message that brings either is deleted from the chat, so the backup must not
     bring them back.
     """
     try:
+        today = utcnow().astimezone(await get_report_tz(db, config)).date()
         data = await backup_link.copy_bytes(db)
         await notifier.send_document(
-            bot, config, db, data, f"followers-{(today or utcnow().date()).isoformat()}.db",
+            bot, config, db, data, f"followers-{today.isoformat()}.db",
             t(
-                "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
-                "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-                "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
-            ) if weekly else t(
                 "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
                 "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
                 "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
@@ -525,7 +523,7 @@ async def _scheduled_job(
 ) -> None:
     """Daily collect. Pushes the report only on configured report day(s); other
     daily outputs: instant problem alerts, retries for failed platforms, monthly
-    digest (1st), weekly DB backup (Sunday), watchdog ping.
+    digest (1st), watchdog ping.
 
     lock is handlers.collect_lock: a manual collection in progress is waited for, never
     doubled. day: for a retry, the owner's local date of the run it retries.
@@ -562,8 +560,8 @@ async def _scheduled_job(
                 logger.exception("Collection failure notice failed")
         return
 
-    # The report time and days, the 1st of the month and the Sunday of the
-    # backup are in the owner's zone; the follower rows stay on UTC days.
+    # The report time and days and the 1st of the month are in the owner's
+    # zone; the follower rows stay on UTC days.
     tz = await get_report_tz(db, config)
     local_now = utcnow().astimezone(tz)
     if day:
@@ -573,7 +571,7 @@ async def _scheduled_job(
         except ValueError:
             pass
     today = local_now.date()
-    # The rest of the day — prune, the reminder, the report, the backup, the
+    # The rest of the day — prune, the reminder, the report, the
     # closing ping, the weekly checks — goes once a day, with the first run
     # that collected: the scheduled one, or its retry when that one raised
     # (until 1.38.2 a retry never did it, and such a day lost its report).
@@ -636,9 +634,8 @@ async def _scheduled_job(
     else:
         logger.info("Today is not a report day (dow=%s) — collected, no push", dow)
 
-    # Weekly on Sundays: DB backup, then vulnerabilities / PRs waiting for a human
+    # Weekly on Sundays: vulnerabilities / PRs waiting for a human
     if today.weekday() == 6:
-        await _send_backup(bot, config, db, today)
         try:
             await run_dependency_watch(bot, config, db)
         except Exception:

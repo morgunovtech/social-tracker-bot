@@ -253,10 +253,6 @@ async def test_connections_screen_states(config, db):
 
 
 async def test_two_doors_in_the_menu_and_the_old_row_goes_once(bot, config, db, monkeypatch):
-    async def nothing(*args, **kwargs):
-        return None
-
-    monkeypatch.setattr(main, "report_startup_changes", nothing)
     await db.set_setting(handlers.KEYBOARD_SETTING, "3")                         # as 1.35.0–1.39.1 left it
     app = SimpleNamespace(bot=bot, bot_data={"config": config, "db": db})
     await main._post_init(app)
@@ -266,6 +262,7 @@ async def test_two_doors_in_the_menu_and_the_old_row_goes_once(bot, config, db, 
     assert bot.commands == ([("menu", "🏠 Главная"), ("how", "📖 Как я работаю")], config.admin_chat_id)
     assert len(bot.messages) == 1 and bot.messages[0].startswith("Кнопок под полем ввода больше нет")
     assert bot.markups[0].remove_keyboard and bot.silent == [True]
+    assert len(bot.deleted) == 1                                                 # the note goes too: nothing stays in the chat
     assert not await handlers.take_keyboard_away(bot, config, db)                # once
 
 

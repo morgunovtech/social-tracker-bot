@@ -79,7 +79,6 @@ from bot.monitors import (
     links,
     outgoing,
 )
-from bot.monitors import github as github_news
 from bot.reporter import (
     AudienceWeek,
     _fmt,
@@ -121,7 +120,7 @@ async def _problems(db: Database, config: Config) -> list[str]:
 async def _audience(db: Database, config: Config, audience: AudienceWeek | None, explain: bool) -> list[str]:
     """A network a line, the most grown first, with 🎯 on one that crossed a
     round number this week; under Telegram, who came and left in the same
-    window; under GitHub, the stars and the new achievements; the total and the week before; the nearest milestone within a month."""
+    window; the total and the week before; the nearest milestone within a month."""
     if audience is None:
         return []
     lines = []
@@ -135,8 +134,6 @@ async def _audience(db: Database, config: Config, audience: AudienceWeek | None,
         if network.id == "telegram":
             moves = await channel.week_moves(db, config, since, network.until, network.delta)
             lines += [esc(f"{SUB} {move}") for move in moves]
-        elif network.id == "github":
-            lines += [esc(f"{SUB} {line}") for line in await github_news.week_lines(db, config, since, network.until)]
     if len(audience.networks) > 1:
         total = change(audience.delta, audience.pct) or comparison_note(None)
         lines.append(esc(t("Всего — {total}").format(total=_fmt(audience.total)) + (f" · {total}" if total else "")))

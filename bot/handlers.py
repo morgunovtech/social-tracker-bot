@@ -235,7 +235,7 @@ KEYBOARD_GONE = ("Кнопок под полем ввода больше нет:
 
 
 async def take_keyboard_away(bot, config: Config, db: Database) -> bool:
-    """At startup, once: the old row goes, with one quiet note."""
+    """At startup, once: the old row goes. Only a message can take it, so one is sent and deleted at once."""
     if config.admin_chat_id is None or not await db.get_setting(KEYBOARD_SETTING):
         return False
     await notifier.remove_keyboard(bot, config, t(KEYBOARD_GONE))
@@ -984,7 +984,7 @@ async def _restore_document(context: ContextTypes.DEFAULT_TYPE, document) -> str
 
 @_admin_only
 async def cmd_restore(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Merge a weekly backup back in: reply /restore to the backup message,
+    """Merge a backup back in: reply /restore to the backup message,
     send the .db file with the caption /restore — or just send the file and
     confirm with the button (on_document)."""
     config, db = _deps(context)
@@ -995,7 +995,7 @@ async def cmd_restore(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if document is None:
         await message.reply_text(
             t(
-                "Чтобы вернуть историю, пришли файл бэкапа («📦 Еженедельный бэкап базы») и подтверди кнопкой, "
+                "Чтобы вернуть историю, пришли файл бэкапа (его даёт «📦 Бэкап сейчас») и подтверди кнопкой, "
                 "или ответь на него командой /restore.\n\n"
                 "Данные из бэкапа добавятся к текущим: уже собранное не перезапишется."
             )
@@ -1756,7 +1756,7 @@ async def _cb_backup(press: _Press, context, args: list[str]) -> None:
     """The database file now — before a migration or an experiment, not on Sunday."""
     config, db = _deps(context)
     await press.answer(t("📦 Отправляю бэкап…"))
-    await _send_backup(context.bot, config, db, weekly=False)
+    await _send_backup(context.bot, config, db)
     # On its own, not in the file's caption: the file may be forwarded, the address is a key.
     if address := backup_link.url(config.bot_token):
         screen = ui.backup_address(address)
@@ -2131,9 +2131,9 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
                                      "раз или нажми «✖️ Отмена».").format(login=login))
             login = found.get("login") or login       # as GitHub spells it
             await connections.save(config, db, github_username=login)
-            await github_news.collect(session, config, db)      # today's stars and badges: the baseline
+            await github_news.collect(session, config, db)      # today's stars: the baseline
         await _keep_first_count(db, "github", found["followers"])
-        await done(t("✅ GitHub {login} подключён: сейчас {count}. Звёзды и достижения начну сравнивать со "
+        await done(t("✅ GitHub {login} подключён: сейчас {count}. Звёзды и форки начну сравнивать со "
                      "следующего сбора.").format(login=login, count=_fmt(found["followers"])) + _tip("github"))
         await _offer_watchdog_now(context)
     return None

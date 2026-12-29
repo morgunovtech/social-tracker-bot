@@ -28,15 +28,12 @@ STRINGS: dict[str, str] = {
     ),
     "Telegram-канал, YouTube, Instagram или GitHub": "a Telegram channel, YouTube, Instagram or GitHub",
     "Звёзды GitHub": "GitHub stars",
-    "новые звёзды и форки твоих репозиториев, новые достижения — одним сообщением в день сбора":
-        "new stars and forks of your repositories, new achievements — one message on the day of the collection",
+    "новые звёзды и форки твоих репозиториев — одним сообщением в день сбора":
+        "new stars and forks of your repositories — one message on the day of the collection",
     "GitHub — ⚙️ → 🔌 Подключения → ➕ GitHub": "GitHub — ⚙️ → 🔌 Connections → ➕ GitHub",
     # bot/monitors/github.py
     "⭐ GitHub: +{n} {stars}": "⭐ GitHub: +{n} {stars}",
     "🍴 GitHub: +{n} {forks}": "🍴 GitHub: +{n} {forks}",
-    "🏅 GitHub: новое достижение — {badge}": "🏅 GitHub: a new achievement — {badge}",
-    "⭐ {n} {stars} в репозиториях": "⭐ {n} {stars} on the repositories",
-    "🏅 новые достижения: {badges}": "🏅 new achievements: {badges}",
     "⭐ {n}, сверены {when}": "⭐ {n}, compared {when}",
     "Отправки наружу": "Outgoing deliveries",
     "цифры на сайт, строки в TofsDevOps, отметки сторожу: сутки не доходят — скажу, где и почему":
@@ -822,8 +819,6 @@ STRINGS: dict[str, str] = {
         "🔐 Turn on 2FA and keep the backup codes: https://myaccount.google.com/signinoptions/two-step-verification",
     "🔐 Включи облачный пароль и укажи почту для восстановления: Настройки → Конфиденциальность → Облачный пароль":
         "🔐 Turn on the cloud password and add a recovery email: Settings → Privacy and Security → Two-Step Verification",
-    "• Чек-листа безопасности больше нет: при подключении сети даю один совет про 2FA и резервные коды. 🛡 Безопасность — события и откуда я о них узнаю.":
-        "• The security checklist is gone: when a network is connected I give one tip about 2FA and backup codes. 🛡 Security has the events and where I learn about them.",
     # Hijack detection (bot/hijack.py), 1.37.0
     "это ты?": "was it you?",
     "Тревоги за {days} дн.: {total}, из них «✅ Это я» — {mine}": "Alarms over {days} days: {total}, of them «✅ It was me» — {mine}",
@@ -885,8 +880,6 @@ STRINGS: dict[str, str] = {
     "SSH-ключи": "SSH keys",
     "почта аккаунта": "account email",
     "двухфакторная защита": "two-factor",
-    "• «Похоже на взлом» теперь пишу, только когда у одного аккаунта два признака за {hours} ч — например, новый вход и смена пароля. Один признак — смена пароля, почты, 2FA, новый ключ или админ — звонит как 🔴 «это ты?» с кнопкой «✅ Это я»; запрос сброса пароля — 🟠 без звука.":
-        "• «Looks like a hijack» now only when one account shows two signs within {hours} h — say, a new sign-in and a changed password. One sign — a changed password, email or 2FA, a new key or admin — rings as 🔴 «was it you?» with a «✅ It was me» button; a password reset request is 🟠, silent.",
 }
 
 PLURALS: dict[str, tuple[str, str]] = {

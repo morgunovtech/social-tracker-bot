@@ -7,7 +7,7 @@ from botkit.redact import RedactingFormatter
 from telegram.error import InvalidToken
 from telegram.ext import Application
 
-from bot import __version__, behavior, connections, health, inbox_bot
+from bot import __version__, connections, health, inbox_bot
 from bot.config import Config
 from bot.db import Database, known_secrets
 from bot.handlers import (
@@ -22,7 +22,7 @@ from bot.handlers import (
 from bot.i18n import set_language
 from bot.monitors import outgoing
 from bot.scheduler import setup_scheduler
-from bot.updates import SNAPSHOT_KEY, adopt_dev_notices, report_startup_changes
+from bot.updates import adopt_dev_notices
 
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 _config: Config | None = None
@@ -96,27 +96,10 @@ async def _post_init(app: Application) -> None:
     scheduler.add_job(menu, "interval", minutes=10, id="menu")
     await _step("menu", move_to_menu(app.bot, config, db))
 
-    # «🔄 Бот обновился» after a deploy, and what the update moved in how the
-    # bot behaves (bot/behavior.py); neither may block the start. The second
-    # needs to know whether the bot ran before — read before the first writes.
-    pending = None
     try:
-        await adopt_dev_notices(db)   # before the first snapshot is written
+        await adopt_dev_notices(db)
     except Exception:
         logger.exception("Developer notices switch failed")
-    try:
-        pending = await behavior.detect(db, config, ran_before=await db.get_setting(SNAPSHOT_KEY) is not None)
-    except Exception:
-        logger.exception("Behaviour snapshot failed")
-    try:
-        await report_startup_changes(app.bot, config, db)
-    except Exception:
-        logger.exception("Startup update notice failed")
-    if pending is not None:
-        try:
-            await behavior.announce(app.bot, config, db, pending)
-        except Exception:
-            logger.exception("Behaviour change notice failed")
 
     # 📥 Входящие: the contact bot runs beside this one when its token is set.
     # The same look every few minutes starts it again when Telegram refused, and tells the owner.

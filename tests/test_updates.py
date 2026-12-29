@@ -1,21 +1,17 @@
 import dataclasses
-import json
 from datetime import UTC, datetime, timedelta
 
 import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from telegram.error import NetworkError
 
-from bot import __version__, monitors, updates
+from bot import monitors, updates
 from bot.platforms import github as github_api
 from bot.updates import (
     DEPLOY_ALERTED_KEY,
-    SNAPSHOT_KEY,
     installed_versions,
     is_major_bump,
-    report_startup_changes,
     run_dependency_watch,
     run_deploy_watch,
     short_bump,
@@ -44,61 +40,6 @@ def test_installed_versions():
     # Everything installed, not a hand-kept list: anthropic and what it brought were missing from it.
     assert {"python-telegram-bot", "aiohttp", "matplotlib", "anthropic", "httpx2", "pydantic"} <= set(versions)
     assert all(v for v in versions.values())
-
-
-async def test_startup_notice_only_on_change(bot, watch_config, db):
-    assert await report_startup_changes(bot, watch_config, db) == []        # first boot: snapshot only
-    assert await report_startup_changes(bot, watch_config, db) == []        # nothing changed
-    assert bot.messages == []
-
-    snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
-    snapshot["packages"]["aiohttp"] = "3.14.3"
-    snapshot["commit"] = "0cccc5f00000"
-    await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
-
-    await report_startup_changes(bot, watch_config, db)
-    text = bot.messages[-1]
-    assert text.startswith("🔄 Бот обновился:")
-    assert "сборка 0cccc5f → aaaaaaa" in text and "aiohttp 3.14.3 →" in text
-
-
-async def test_an_owner_who_does_not_keep_the_code_hears_of_a_new_version_only(bot, config, db):
-    """Until 1.27.0 every merge sent everyone the commit hashes and the packages."""
-    await report_startup_changes(bot, config, db)
-    snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
-    snapshot.update(commit="0cccc5f00000", python="3.0")
-    await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
-    assert await report_startup_changes(bot, config, db) == [] and bot.messages == []
-    snapshot["version"] = "1.25.0"
-    await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
-    await report_startup_changes(bot, config, db)
-    assert bot.messages == [f"🔄 Бот обновился: 1.25.0 → {__version__}"]
-
-
-async def test_startup_notice_that_failed_to_send_is_told_at_the_next_start(bot, watch_config, db):
-    await report_startup_changes(bot, watch_config, db)                       # the snapshot
-    snapshot = json.loads(await db.get_setting(SNAPSHOT_KEY))
-    snapshot["commit"] = "0cccc5f00000"
-    await db.set_setting(SNAPSHOT_KEY, json.dumps(snapshot))
-
-    async def down(*args, **kwargs):
-        raise NetworkError("telegram is down")
-
-    sent = bot.send_message
-    bot.send_message = down                                                   # the first seconds after a deploy
-    with pytest.raises(NetworkError):
-        await report_startup_changes(bot, watch_config, db)
-    assert json.loads(await db.get_setting(SNAPSHOT_KEY))["commit"] == "0cccc5f00000"   # kept: nothing was told
-    bot.send_message = sent
-    await report_startup_changes(bot, watch_config, db)                       # the next start
-    assert "сборка 0cccc5f → aaaaaaa" in bot.messages[-1]
-    assert json.loads(await db.get_setting(SNAPSHOT_KEY))["commit"] == RUNNING[:12]
-
-
-async def test_startup_notice_survives_a_corrupt_snapshot(bot, watch_config, db):
-    await db.set_setting(SNAPSHOT_KEY, "{not json")
-    assert await report_startup_changes(bot, watch_config, db) == []
-    assert json.loads(await db.get_setting(SNAPSHOT_KEY))["commit"] == RUNNING[:12]
 
 
 def test_bump_titles():

@@ -34,11 +34,9 @@ which priority:
               within a week, 🟠 failure streak and its end;
               🟠 a deploy that failed; 🟠 a profile link that does not open
               and its ✅; 🟠 a day of outgoing deliveries that
-              did not land (the site, TofsDevOps, the watchdog) and its ✅;
-              «🔄 Бот обновился» and «ℹ️ После обновления я работаю иначе».
+              did not land (the site, TofsDevOps, the watchdog) and its ✅.
     DIGEST    the weekly report and its chart, the «без изменений» one-liner,
               ℹ️ profile links that go through a redirect or a technical host,
-              the weekly backup,
               the weekly OSV / Dependabot notice.
 
 Replies to the owner's own actions (a tap, a command, the error notice after
@@ -92,6 +90,7 @@ from botkit.notify import parse_hour_range as parse_quiet_hours
 from botkit.text import TG_MESSAGE_LIMIT as TELEGRAM_LIMIT
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove
 from telegram.constants import ParseMode
+from telegram.error import TelegramError
 
 from bot import humanize
 from bot.callbacks import DIGEST as DIGEST_CALLBACK
@@ -347,11 +346,17 @@ async def send_photo(
 
 async def remove_keyboard(bot: Bot, config: Config, text: str) -> None:
     """A message that takes the old row of buttons from under the input field
-    away (only a message can): silent and never deferred — a digest cannot carry it."""
+    away (only a message can): silent, never deferred, and gone from the chat
+    right after — the row does not come back with it. One Telegram did not
+    delete stays as a note."""
     if config.admin_chat_id is None:
         return
-    await bot.send_message(chat_id=config.admin_chat_id, text=text, reply_markup=ReplyKeyboardRemove(),
-                           disable_notification=True)
+    sent = await bot.send_message(chat_id=config.admin_chat_id, text=text, reply_markup=ReplyKeyboardRemove(),
+                                  disable_notification=True)
+    try:
+        await bot.delete_message(chat_id=config.admin_chat_id, message_id=sent.message_id)
+    except TelegramError:
+        logger.info("The note that took the old keyboard away stays in the chat")
 
 
 async def send_document(

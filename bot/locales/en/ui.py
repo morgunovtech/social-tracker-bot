@@ -175,7 +175,6 @@ STRINGS: dict[str, str] = {
     "🔔 Когда писать": "🔔 When to write",
     "тихие часы {start}–{end}": "quiet hours {start}–{end}",
     "<b>🔔 Когда писать</b>": "<b>🔔 When to write</b>",
-    "выключены": "off",
     "🌙 выкл": "🌙 off",
     "🔕 Молчу до {until}.": "🔕 Muted until {until}.",
     "🌙 Тихие часы до {end:02d}:00": "🌙 Quiet hours until {end:02d}:00",
@@ -292,9 +291,9 @@ STRINGS: dict[str, str] = {
     "💼 Пришли ссылку на свой профиль LinkedIn вида https://www.linkedin.com/in/имя/. Убрать профиль, заданный здесь, — пришли «-».":
         "💼 Send the link to your LinkedIn profile, like https://www.linkedin.com/in/name/. "
         "To remove a profile set here, send «-».",
-    "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики, звёзды и достижения открыты "
+    "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики и звёзды открыты "
     "всем. Убрать профиль, заданный здесь, — пришли «-».":
-        "🐙 Send your GitHub login or a github.com/login link. No key is needed: followers, stars and achievements "
+        "🐙 Send your GitHub login or a github.com/login link. No key is needed: followers and stars "
         "are public. To remove a profile set here, send «-».",
     "🟠 нужен токен": "🟠 a token is needed",
     "🟠 токен отклонён": "🟠 the token was rejected",
@@ -682,8 +681,8 @@ STRINGS: dict[str, str] = {
         "Quiet hours — ⚙️ Settings → 🔔 When to write; «⚙️ Stop sending these» under an alert switches such notifications off.",
     "• Каждый день собираю подписчиков подключённых сетей; «📈 За 30 дней» под итогами недели — график и таблица.":
         "• Every day I collect the followers of the connected networks; «📈 30 days» under the weekly summary has the chart and the table.",
-    "• GitHub: новые звёзды, форки и достижения — одним сообщением в день сбора.":
-        "• GitHub: new stars, forks and achievements — one message on the day of the collection.",
+    "• GitHub: новые звёзды и форки — одним сообщением в день сбора.":
+        "• GitHub: new stars and forks — one message on the day of the collection.",
     "• 📣 Канал — кто пришёл, ушёл и откуда, посты и реакции.":
         "• 📣 Channel — who joined, who left and from where, posts and reactions.",
     "• «🧾 Итоги недели» — по расписанию и кнопкой на главной; первые после конца месяца — и за месяц.":
@@ -706,8 +705,8 @@ STRINGS: dict[str, str] = {
         "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself; removing sexualization of minors at once can be switched on.",
     "• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали твои страницы.":
         "• 🔎 Reputation — how many times people searched for you on Google and Yandex, and how many times AI assistants opened your pages.",
-    "• ⏱ Сторож скажет, если я остановлюсь. По воскресеньям — бэкап базы. После обновления — «🔄 Бот обновился».":
-        "• ⏱ Watchdog tells you if I stop. On Sundays — a database backup. After an update — «🔄 The bot has been updated».",
+    "• ⏱ Сторож скажет, если я остановлюсь. Копия базы — по кнопке «📦 Бэкап сейчас».":
+        "• ⏱ Watchdog tells you if I stop. A copy of the database — the «📦 Backup now» button.",
     "• 🩺 Проверки — каждая проверка, когда она шла, и выключатель к ней.":
         "• 🩺 Checks — every check, when it last ran, and its switch.",
     "<b>Значки</b>":

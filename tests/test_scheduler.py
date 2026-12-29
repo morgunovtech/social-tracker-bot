@@ -197,7 +197,7 @@ async def test_github_news_is_one_message_that_follows_its_switch(bot, config, d
         return {"login": "octo", "followers": 5}
 
     async def news(session, config, db):
-        return ["⭐ GitHub: +1 звезда — a +1 (1)", "🏅 GitHub: новое достижение — YOLO"]
+        return ["⭐ GitHub: +1 звезда — a +1 (1)", "🍴 GitHub: +1 форк — a +1 (1)"]
 
     monkeypatch.setattr(github_platform, "user", user)
     monkeypatch.setattr(scheduler.github_news, "collect", news)
@@ -205,7 +205,7 @@ async def test_github_news_is_one_message_that_follows_its_switch(bot, config, d
     assert outcome.collected["github"][0] == 5
     await send_alerts(bot, config, db, outcome)
     sent = [m for m in bot.messages if "GitHub" in m]
-    assert sent == ["⭐ GitHub: +1 звезда — a +1 (1)\n🏅 GitHub: новое достижение — YOLO"]
+    assert sent == ["⭐ GitHub: +1 звезда — a +1 (1)\n🍴 GitHub: +1 форк — a +1 (1)"]
     await monitors.set_switch(db, "github", False)
     await send_alerts(bot, config, db, outcome)
     assert [m for m in bot.messages if "GitHub" in m] == sent
@@ -394,12 +394,12 @@ async def test_a_retry_past_midnight_belongs_to_the_day_of_its_run(bot, config, 
     await db.set_setting("report_dow", "sat")
     monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 8, 0, 30, tzinfo=UTC))
     await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day="2026-11-07")
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and not bot.documents     # a Saturday: no backup
+    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and not bot.documents
     assert await db.get_setting("last_daily_run") == "2026-11-07"
 
     monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 8, 23, 30, tzinfo=UTC))
     await _scheduled_job(bot, config, db, job_scheduler)                # Sunday's own run
-    assert await db.get_setting("last_daily_run") == "2026-11-08" and len(bot.documents) == 1
+    assert await db.get_setting("last_daily_run") == "2026-11-08" and bot.documents == []
 
 
 async def test_the_daily_run_prunes_old_rows(bot, config, db, fake_collect, job_scheduler):
@@ -413,15 +413,15 @@ async def test_the_daily_run_prunes_old_rows(bot, config, db, fake_collect, job_
     assert await db.get_review_by_message(1, 1) is None
 
 
-async def test_sunday_backup_and_no_message_of_its_own_on_the_1st(bot, config, db, insert, fake_collect, job_scheduler,
-                                                                   monkeypatch):
+async def test_no_backup_and_no_message_of_its_own_on_sunday_the_1st(bot, config, db, insert, fake_collect,
+                                                                     job_scheduler, monkeypatch):
     insert("telegram", 1000, 0)
     first_sunday = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
     monkeypatch.setattr(scheduler, "utcnow", lambda: first_sunday)
     monkeypatch.setattr(scheduler, "_today_matches_dow", lambda *_: False)
     await _scheduled_job(bot, config, db, job_scheduler)
     assert not any("🗓" in m for m in bot.messages)                   # the month rides with the report (1.35.0)
-    assert bot.documents and bot.documents[0]["filename"] == "followers-2026-11-01.db"
+    assert bot.documents == []                                        # the copy is the button's alone (1.47.0)
 
 
 async def test_the_month_rides_with_the_first_report_after_it(bot, config, db, insert, monkeypatch):
@@ -453,15 +453,14 @@ async def test_a_quiet_week_one_liner_carries_the_month(bot, config, db, insert,
     assert bot.messages[-1].startswith("😴 Без изменений за неделю — всё стабильно ✅\n\n🗓 И за ноябрь\nTelegram — ")
 
 
-async def test_the_backup_and_the_report_date_follow_the_owners_zone(bot, config, db, insert, fake_collect, job_scheduler, monkeypatch):
-    """Saturday 20:30 UTC is Sunday 01:30 in Tashkent: the backup goes out, and
+async def test_the_backup_and_the_report_date_follow_the_owners_zone(bot, config, db, insert, monkeypatch):
+    """Saturday 20:30 UTC is Sunday 01:30 in Tashkent: the backup has Sunday's date, and
     the report's week ends on the owner's Saturday — the follower rows alone
     stay on UTC days."""
     insert("telegram", 1000, 0)
     await db.set_setting("report_tz", "Asia/Tashkent")
-    await db.set_setting("report_dow", "*")
     monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 7, 20, 30, tzinfo=UTC))
-    await _scheduled_job(bot, config, db, job_scheduler)
+    await _send_backup(bot, config, db)
     assert bot.documents and bot.documents[0]["filename"] == "followers-2026-11-08.db"
     report = await summary.build(db, config, now=datetime(2026, 11, 7, 20, 30, tzinfo=UTC))
     assert report.startswith("<b>🧾 Итоги недели</b> · 1–7\xa0ноя")

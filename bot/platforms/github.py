@@ -1,12 +1,10 @@
 """GitHub: followers as the audience number, the public profile as the
 watched fields, and what the owner used to open the profile for — the stars
-and forks of their repositories and the achievements (bot/monitors/github.py
-turns those into news).
+and forks of their repositories (bot/monitors/github.py turns those into news).
 
 Everything here is public: the REST API answers without a token, 60 requests
 an hour per address (GITHUB_TOKEN lifts it to 5000; the bot asks about a
-dozen an hour together with bot/updates.py). The achievements have no API:
-they are read from the profile page, once a day.
+dozen an hour together with bot/updates.py).
 
 With the owner's own token (GITHUB_TOKEN of the watched login) the profile
 check also reads the account itself — its SSH keys, its email addresses
@@ -18,10 +16,8 @@ reads nothing of the account.
 
 from __future__ import annotations
 
-import html
 import json
 import logging
-import re
 
 import aiohttp
 
@@ -30,18 +26,11 @@ from bot.platforms.base import COUNT, EMAILS, KEYS, TEXT, TWO_FA, Context, Platf
 logger = logging.getLogger(__name__)
 
 API = "https://api.github.com"
-WEB = "https://github.com"
 # aiohttp's own default is five minutes: a hung request held the whole daily collect that long.
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
 # Repositories read in pages of 100; an account with more than this many pages is not read.
 MAX_PAGES = 5
 PER_PAGE = 100     # GitHub's largest page
-
-# A badge on the profile page: <a href="/login?achievement=pull-shark&amp;tab=achievements" …>
-# <img … alt="Achievement: Pull Shark" …><span … achievement-tier-label …>x3</span></a>.
-_BADGE = re.compile(r'<a href="/[^"?]+\?achievement=([a-z0-9-]+)&amp;tab=achievements"[^>]*>(.*?)</a>', re.S)
-_BADGE_NAME = re.compile(r'alt="Achievement: ([^"]+)"')
-_BADGE_TIER = re.compile(r"achievement-tier-label[^>]*>\s*x(\d+)\s*<")
 
 
 async def api(session: aiohttp.ClientSession, config, path: str, **params):
@@ -144,37 +133,6 @@ async def repos(session: aiohttp.ClientSession, config, login: str) -> dict[str,
         if len(data) < 100:
             return found
     return None     # more than MAX_PAGES pages: a part is not the account
-
-
-def parse_achievements(page: str) -> dict[str, tuple[str, int]]:
-    """slug → (name, tier) of the badges on a profile page; a badge without
-    a tier label is tier 1. The page shows each badge twice (the sidebar and
-    the list): the highest tier wins."""
-    found: dict[str, tuple[str, int]] = {}
-    for slug, inner in _BADGE.findall(page):
-        name = _BADGE_NAME.search(inner)
-        tier = _BADGE_TIER.search(inner)
-        level = int(tier.group(1)) if tier else 1
-        if slug not in found or level > found[slug][1]:
-            found[slug] = (html.unescape(name.group(1)) if name else slug, level)
-    return found
-
-
-async def achievements(session: aiohttp.ClientSession, login: str) -> dict[str, tuple[str, int]] | None:
-    """The badges of the profile page; None when the page did not open or
-    showed none — a page GitHub redrew reads as nothing, and nothing must
-    not read as «every badge is gone»."""
-    try:
-        async with session.get(f"{WEB}/{login}", params={"tab": "achievements"}, timeout=_TIMEOUT,
-                               headers={"User-Agent": "Mozilla/5.0 (social-tracker-bot)"}) as resp:
-            if resp.status != 200:
-                logger.warning("GitHub profile page: HTTP %d", resp.status)
-                return None
-            page = await resp.text()
-    except Exception as e:
-        logger.warning("GitHub profile page: %s", type(e).__name__)
-        return None
-    return parse_achievements(page) or None
 
 
 class GitHub(Platform):
