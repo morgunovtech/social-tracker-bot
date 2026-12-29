@@ -1008,8 +1008,7 @@ async def on_document(update: Update, context: Context) -> None:
         # if it was pasted into «🔑 Google».
         raw = (await context.bot.download(document)).read().decode("utf-8", errors="replace")
         if reputation.google.parse_key(raw) is not None:
-            if await _store_rep_key(update, context, "rep_google", raw) and context.user_data.get("awaiting") == "rep_google":
-                _end_dialog(context)            # the file was the value it waited for
+            await _google_key_file(update, context, raw)
             return
     if _looks_like_backup(update.message.document):
         await update.message.reply(
@@ -1020,6 +1019,24 @@ async def on_document(update: Update, context: Context) -> None:
     await update.message.answer(
         t("Не знаю, что делать с этим файлом. Бэкап базы (.db) я восстановлю — пришли его и подтверди кнопкой.")
     )
+
+
+async def _google_key_file(update: Update, context: Context, raw: str) -> None:
+    """The file is the value «🔑 Google» waits for, taken like any other: one
+    at a time. It is taken without the button too; refused, it is asked for
+    again, so the dialog is open then."""
+    before = context.user_data.get(DIALOG)
+    asked = before is not None and context.user_data.get("awaiting") == "rep_google"
+    dialog = before if asked else _Dialog()
+    async with dialog.at_work:
+        taken = await _store_rep_key(update, context, "rep_google", raw)
+    if context.user_data.get(DIALOG) is not before:     # another button meanwhile
+        return
+    if not taken:
+        context.user_data.update({DIALOG: dialog, "awaiting": "rep_google"})
+        dialog.wait_for(AWAITING_INPUT)
+    elif asked:
+        _end_dialog(context)
 
 
 async def _not_understood(update: Update, context: Context) -> None:

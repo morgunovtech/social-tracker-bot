@@ -358,20 +358,54 @@ async def test_a_long_check_is_no_silence_of_the_owner(app, checks, telegram):
     assert checks.keys == ["one", "two"] and len([m for m in telegram.asked if isinstance(m, DeleteMessage)]) == 2
 
 
-@pytest.mark.parametrize("taken", [True, False])
-async def test_a_key_sent_as_a_file_ends_the_dialog_that_asked_for_it(app, monkeypatch, taken):
+@pytest.fixture
+def key_file(app, monkeypatch):
+    """A key of Google as a file; .kept says what comes of a check, .meanwhile runs during one."""
+    seen = SimpleNamespace(keys=[], kept=False, meanwhile=None)
+
     async def download(document):
-        return io.BytesIO(b"{}")
+        return io.BytesIO(b"in a file")
 
     async def store(update, context, kind, value):
-        return taken
+        seen.keys.append((kind, value))
+        if seen.meanwhile:
+            await seen.meanwhile()
+        return seen.kept
     monkeypatch.setattr(app.bot, "download", download)
     monkeypatch.setattr(handlers.reputation.google, "parse_key", lambda raw: raw)
     monkeypatch.setattr(handlers, "_store_rep_key", store)
+    seen.update = written(document=Document(file_id="f", file_unique_id="u", file_name="key.json", file_size=2))
+    return seen
+
+
+@pytest.mark.parametrize("button", [cb.REP_KEYS["rep_google"], None])
+async def test_a_key_sent_as_a_file_and_refused_is_waited_for_again(app, key_file, button):
+    async def time_runs_out():
+        if dialog := app.user_data[ADMIN_ID].get(handlers.DIALOG):
+            dialog.until = 0.0
+    key_file.meanwhile = time_runs_out
+    if button:
+        await app.dp.feed_update(app.bot, pressed(button))
+    await app.dp.feed_update(app.bot, key_file.update)
+    key_file.meanwhile = None
+    await app.dp.feed_update(app.bot, written("as text"))
+    assert key_file.keys == [("rep_google", "in a file"), ("rep_google", "as text")]
+
+
+async def test_a_key_sent_as_a_file_and_taken_ends_its_dialog_and_no_other(app, key_file):
+    key_file.kept = True
     await app.dp.feed_update(app.bot, pressed(cb.REP_KEYS["rep_google"]))
-    key = Document(file_id="f", file_unique_id="u", file_name="key.json", file_size=2)
-    await app.dp.feed_update(app.bot, written(document=key))
-    assert (handlers.DIALOG in app.user_data[ADMIN_ID]) is not taken
+    await app.dp.feed_update(app.bot, key_file.update)
+    assert handlers.DIALOG not in app.user_data[ADMIN_ID]
+    await app.dp.feed_update(app.bot, pressed(cb.TZ_OTHER))
+    await app.dp.feed_update(app.bot, key_file.update)
+    assert app.user_data[ADMIN_ID]["awaiting"] == "tz"
+
+    async def another_button():
+        await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+    key_file.kept, key_file.meanwhile = False, another_button
+    await app.dp.feed_update(app.bot, key_file.update)
+    assert app.user_data[ADMIN_ID]["awaiting"] == "leak_key"
 
 
 async def test_a_second_link_is_checked_though_the_first_one_ended_the_dialog(app, monkeypatch):
