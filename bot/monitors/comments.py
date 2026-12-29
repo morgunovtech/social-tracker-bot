@@ -758,9 +758,8 @@ async def record_and_report(
     The card is kept when Telegram does not take it (a flood limit in a spam
     wave, a chat the owner has blocked for a while: notifier.send): the update
     is not sent again, so a lost card would be lost for good. One that nobody
-    could keep is tried again from its row (look_at). The card of a removal waits in its row instead: it stays
-    unreported, and report_interrupted sends it again. When an edit replaces the
-    row, the card goes to the queue as one that is never dropped."""
+    could keep is tried again from its row (look_at). A removal cut off
+    before its card went out stays unreported, and report_interrupted sends the card."""
     # Only a card needs the text and the name; a comment the model called fine
     # keeps its author's id alone.
     text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")

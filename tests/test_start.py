@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import sqlite3
 from datetime import timedelta
 
 import pytest
@@ -169,6 +170,25 @@ async def test_a_step_of_the_day_that_breaks_reaches_the_owner(bot, config, db, 
         jobs.shutdown(wait=False)
     assert done == [1]                                                                   # the steps after it still ran
     assert sum("«ежедневный сбор и отчёт»: KeyError" in text for text in bot.messages) == 1
+
+
+async def test_a_collection_whose_failure_cannot_even_be_counted_is_told(bot, config, db, monkeypatch):
+    """The disk is full: the notice of the second day would never come, because no day is ever counted."""
+    async def full(*args, **kwargs):
+        raise sqlite3.OperationalError("database or disk is full")
+    monkeypatch.setattr(scheduler, "collect_and_report", full)
+    monkeypatch.setattr(db, "set_setting", full)
+    jobs = AsyncIOScheduler(timezone="UTC")
+    start.watch_jobs(jobs, start.job_teller(bot, config, db))
+    jobs.start()
+    try:
+        for _ in range(2):
+            jobs.add_job(scheduler._scheduled_job, args=[bot, config, db, jobs], id="scheduled_report")
+            for _ in range(20):
+                await asyncio.sleep(0.05)
+    finally:
+        jobs.shutdown(wait=False)
+    assert [("«ежедневный сбор и отчёт»: OperationalError" in text) for text in bot.messages] == [True]
 
 
 async def test_a_retry_that_only_filled_data_does_not_end_the_streak(bot, config, db, monkeypatch):

@@ -138,7 +138,7 @@ The database lives in `./data` (on Railway, in the volume at `/app/data`). The c
 
 **When Telegram does not take a message**, it waits in the database and goes out once the connection is back, marked «⏳ Delayed since …»; one whose answer was lost comes with a warning that it may be a repeat.
 
-**When something scheduled inside the bot stops working** (the collection, the mail check, the profile check), one ⚠️ names it; the next comes only if it recovers and breaks again, or if the bot restarts and it is still broken.
+**When something scheduled inside the bot stops working** (a part of the daily collection, the mail check, the profile check), one ⚠️ names it; a collection that failed as a whole is a 🟠 on the second day in a row; the next comes only if it recovers and breaks again, or if the bot restarts and it is still broken.
 
 ## Menu
 

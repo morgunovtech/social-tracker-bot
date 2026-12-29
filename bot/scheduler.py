@@ -566,12 +566,11 @@ async def _scheduled_job(
                       and await db.get_setting(LAST_DAILY_RUN_KEY) == run_day):
             raise                # the day was done before, only this retry was not
         if attempt == 1:
-            with _step([], "Collection failure notice failed"):
-                lines = await collection.run_failed(db)
-                if await monitors.is_on(db, config, "collection"):
-                    for text in lines:
-                        await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
-                                            **collection.trouble(text))
+            lines = await collection.run_failed(db)      # what breaks here reaches the owner: no day is counted
+            if await monitors.is_on(db, config, "collection"):
+                for text in lines:
+                    await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
+                                        **collection.trouble(text))
         return False
 
     # The report time and days and the 1st of the month are in the owner's
