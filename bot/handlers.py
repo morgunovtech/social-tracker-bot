@@ -1014,9 +1014,11 @@ async def on_document(update: Update, context: Context) -> None:
     if _may_be_a_key(update.message):
         # The Search Console key comes as a file from Google Cloud: taken as
         # if it was pasted into «🔑 Google».
+        before = context.user_data.get(DIALOG)
+        asked = context.user_data.get("awaiting") == "rep_google" and await _in_dialog(AWAITING_INPUT)(update, context)
         raw = (await context.bot.download(update.message.document)).read().decode("utf-8", errors="replace")
         if reputation.google.parse_key(raw) is not None:
-            await _google_key_file(update, context, raw)
+            await _google_key_file(update, context, raw, before, asked)
             return
     if _looks_like_backup(update.message.document):
         await update.message.reply(
@@ -1035,16 +1037,22 @@ def _may_be_a_key(message: Message) -> bool:
     return name.endswith(".json") and (document.file_size or 0) <= KEY_FILE_MAX_BYTES
 
 
-async def _google_key_file(update: Update, context: Context, raw: str) -> None:
+async def _google_key_file(update: Update, context: Context, raw: str, before: _Dialog | None, asked: bool) -> None:
     """The file is the value «🔑 Google» waits for, taken like any other. Sent
-    without the button, it is the button and the value at once."""
-    if context.user_data.get("awaiting") != "rep_google" or not await _in_dialog(AWAITING_INPUT)(update, context):
-        _open_dialog(context, AWAITING_INPUT)
-        context.user_data["awaiting"] = "rep_google"
+    without the button, it is the button and the value at once. `before` was
+    open when the file came, and `asked` for it: another button may have been
+    pressed while it was read, and then the file is for nobody."""
+    dialog = before
+    if not asked:
+        if context.user_data.get(DIALOG) is before:
+            dialog = _open_dialog(context, AWAITING_INPUT)
+            context.user_data["awaiting"] = "rep_google"
+        else:
+            dialog = _Dialog(state=AWAITING_INPUT, over=True)
 
     async def store(update: Update, context: Context) -> int:
         return END if await _store_rep_key(update, context, "rep_google", raw) else AWAITING_INPUT
-    await _take(update, context, store)
+    await _take(update, context, store, dialog, "rep_google")
 
 
 async def _not_understood(update: Update, context: Context) -> None:
@@ -2331,8 +2339,9 @@ async def _command(message: Message) -> bool:
 
 
 DIALOG = "dialog"           # in user_data: the _Dialog that is open
-# What the next message of an input is when it is no secret: it stays in the chat.
-_NO_SECRETS = frozenset({"tz", "rep_words", "leak_emails", "lc_url"})
+# What the next message of an input is when it is no secret, nor is one asked for after it: it stays in the chat.
+_NO_SECRETS = frozenset({"tz", "rep_words", "leak_emails", "lc_url",
+                         "conn_telegram", "conn_instagram", "conn_linkedin", "conn_github"})
 
 
 @dataclasses.dataclass(eq=False)
@@ -2391,14 +2400,13 @@ def _leaves(handler):
     return step
 
 
-async def _take(update: Update, context: Context, handler) -> None:
-    """A message that is the value the open dialog waits for; the handler
+async def _take(update: Update, context: Context, handler, dialog: _Dialog, kind: str | None) -> None:
+    """A message that is the value the dialog waits for; the handler
     returns the next state. It works on a copy of what the dialog remembers,
     kept only if the dialog is still open afterwards. A second value waits for
     the check of the first; if the dialog is over by then, a secret goes to
     nobody and leaves the chat, and the rest is a message like any other."""
     kept = context.user_data
-    dialog, kind = kept[DIALOG], kept.get("awaiting")
     async with dialog.at_work:
         if dialog.over:
             if dialog.state == AWAITING_INPUT and kind not in _NO_SECRETS:
@@ -2422,10 +2430,11 @@ async def _take(update: Update, context: Context, handler) -> None:
 def _value(number, other):
     """One handler for both kinds of dialogs: what one of them does not take must not fall to the other."""
     async def value(update: Update, context: Context) -> None:
-        if context.user_data[DIALOG].state == AWAITING_INPUT:
-            await _take(update, context, other)
+        dialog, kind = context.user_data[DIALOG], context.user_data.get("awaiting")
+        if dialog.state == AWAITING_INPUT:
+            await _take(update, context, other, dialog, kind)
         elif await _words(update.message):
-            await _take(update, context, number)
+            await _take(update, context, number, dialog, kind)
         else:
             raise SkipHandler
     return value

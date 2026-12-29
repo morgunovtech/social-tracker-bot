@@ -361,9 +361,11 @@ async def test_a_long_check_is_no_silence_of_the_owner(app, checks, telegram):
 @pytest.fixture
 def key_file(app, monkeypatch):
     """A key of Google as a file; .kept says what comes of a check, .meanwhile runs during one."""
-    seen = SimpleNamespace(keys=[], kept=False, meanwhile=None)
+    seen = SimpleNamespace(keys=[], kept=False, meanwhile=None, while_read=None)
 
     async def download(document):
+        if seen.while_read:
+            await seen.while_read()
         return io.BytesIO(b"in a file")
 
     async def store(update, context, kind, value):
@@ -402,6 +404,18 @@ async def test_a_refused_file_is_waited_for_again_though_the_question_got_no_rep
     assert key_file.keys == [("rep_google", "in a file"), ("rep_google", "as text")]
 
 
+@pytest.mark.parametrize("button", [cb.REP_KEYS["rep_google"], cb.TZ_OTHER, None])
+async def test_a_button_pressed_while_a_file_is_read_wins(app, key_file, telegram, button):
+    async def another_button():
+        await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+    key_file.while_read = another_button
+    if button:
+        await app.dp.feed_update(app.bot, pressed(button))
+    await app.dp.feed_update(app.bot, key_file.update)
+    assert not key_file.keys and app.user_data[ADMIN_ID]["awaiting"] == "leak_key"
+    assert any(isinstance(m, DeleteMessage) for m in telegram.asked) and "ввод уже закончен" in telegram.said()[-1]
+
+
 async def test_a_forwarded_file_with_a_key_is_read(app, key_file):
     await app.dp.feed_update(app.bot, pressed(cb.REP_KEYS["rep_google"]))
     sent = key_file.update.message.model_copy(update={"forward_origin": FORWARDED})
@@ -435,6 +449,29 @@ async def test_a_key_sent_as_a_file_is_the_button_and_the_value_at_once(app, key
     key_file.kept, key_file.meanwhile = False, another_button
     await app.dp.feed_update(app.bot, key_file.update)
     assert app.user_data[ADMIN_ID]["awaiting"] == "leak_key"
+
+
+async def test_a_message_that_waited_for_a_public_name_is_a_message_like_any_other(app, telegram, monkeypatch):
+    links, at_work, go_on = [], asyncio.Event(), asyncio.Event()
+
+    async def store_connection(update, context, kind, value):
+        at_work.set()
+        async with asyncio.timeout(2):
+            await go_on.wait()
+
+    async def check_links(update, context):
+        links.append(update.message.text)
+        return True
+    monkeypatch.setattr(handlers, "_store_connection", store_connection)
+    monkeypatch.setattr(handlers, "_check_links", check_links)
+    await app.dp.feed_update(app.bot, pressed(cb.CONN_ADD["github"]))
+    first = asyncio.create_task(app.dp.feed_update(app.bot, written("octocat")))
+    await _until(at_work.is_set)
+    second = asyncio.create_task(app.dp.feed_update(app.bot, written("https://two.example")))
+    await asyncio.sleep(0.1)
+    go_on.set()
+    await asyncio.gather(first, second)
+    assert links == ["https://two.example"] and not any(isinstance(m, DeleteMessage) for m in telegram.asked)
 
 
 async def test_a_second_link_is_checked_though_the_first_one_ended_the_dialog(app, monkeypatch):
