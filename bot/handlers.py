@@ -168,6 +168,16 @@ async def _send(message, screen: ui.Screen):
     return await message.answer(screen.text, **_markup(screen))
 
 
+async def _ask_again(message, context: Context, screen: ui.Screen) -> None:
+    """The value was not taken: why, and the question again. If another button
+    ended the dialog meanwhile, an answer would go to that one's: said here."""
+    dialog = context.user_data.get(DIALOG)
+    if dialog is not None and dialog.over:
+        over = t("Но этот ввод уже закончен: чтобы прислать ещё раз, снова нажми его кнопку.")
+        screen = ui.Screen(f"{screen.text}\n\n{ui.esc(over)}")
+    await _send(message, screen)
+
+
 async def _out_of_chat(
     update: Update, sorry: str = "🟠 Удалить сообщение с ключом не получилось — удали его из чата вручную."
 ) -> str:
@@ -841,7 +851,7 @@ async def _store_watchdog(update: Update, context: Context, text: str) -> bool:
             t("❌ Нужна ссылка https://…, например https://hc-ping.com/… из healthchecks.io. "
               "Пришли её ещё раз или нажми «✖️ Отмена».") + note
         )
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return False
     await message.answer(t("⏳ Отмечаюсь у сторожа…"))
     error = await watchdog.probe(address)
@@ -850,7 +860,7 @@ async def _store_watchdog(update: Update, context: Context, text: str) -> bool:
             t("❌ Сторож не на связи: {reason}. Проверь, что ссылка скопирована целиком и check не удалён, "
               "и пришли её ещё раз — или нажми «✖️ Отмена».").format(reason=watchdog.reason(error)) + note
         )
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return False
     await watchdog.save(db, address)
     screen = (await ui.watchdog_screen(db, config)).noted(
@@ -878,7 +888,7 @@ async def _store_rep_key(update: Update, context: Context, monitor_id: str, valu
             t("❌ {source} не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
                 source=t(source.label), reason=reputation.reason(error, seen)) + note
         )
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return False
     await db.set_setting(monitors.BY_ID[monitor_id].secret, value.strip())
     await reputation.forget_failure(db, monitor_id)
@@ -904,7 +914,7 @@ async def _store_leak_key(update: Update, context: Context, value: str) -> bool:
             t("❌ HIBP не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
                 reason=leaks.reason(error)) + note
         )
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return False
     await db.set_setting(leaks.KEY, value.strip())
     await leaks.forget_failure(db)
@@ -930,7 +940,7 @@ async def _store_lc_key(update: Update, context: Context, source: str, value: st
             t("❌ {source} не принял ключ: {reason}. Пришли его ещё раз или нажми «✖️ Отмена».").format(
                 source=label, reason=linkcheck.reason(error)) + note
         )
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return False
     await db.set_setting(linkcheck.KEYS[source], value.strip())
     screen = (await ui.linkcheck_screen(db, config)).noted(
@@ -1001,12 +1011,10 @@ async def on_document(update: Update, context: Context) -> None:
     """A file without a caption: a database file is offered for a restore
     with one button (the file used to be ignored in silence); anything else
     gets a hint."""
-    document = update.message.document
-    name = (getattr(document, "file_name", None) or "").lower()
-    if name.endswith(".json") and (document.file_size or 0) <= KEY_FILE_MAX_BYTES:
+    if _may_be_a_key(update.message):
         # The Search Console key comes as a file from Google Cloud: taken as
         # if it was pasted into «🔑 Google».
-        raw = (await context.bot.download(document)).read().decode("utf-8", errors="replace")
+        raw = (await context.bot.download(update.message.document)).read().decode("utf-8", errors="replace")
         if reputation.google.parse_key(raw) is not None:
             await _google_key_file(update, context, raw)
             return
@@ -1021,22 +1029,22 @@ async def on_document(update: Update, context: Context) -> None:
     )
 
 
+def _may_be_a_key(message: Message) -> bool:
+    document = message.document
+    name = (getattr(document, "file_name", None) or "").lower()
+    return name.endswith(".json") and (document.file_size or 0) <= KEY_FILE_MAX_BYTES
+
+
 async def _google_key_file(update: Update, context: Context, raw: str) -> None:
-    """The file is the value «🔑 Google» waits for, taken like any other: one
-    at a time. It is taken without the button too; refused, it is asked for
-    again, so the dialog is open then."""
-    before = context.user_data.get(DIALOG)
-    asked = before is not None and context.user_data.get("awaiting") == "rep_google"
-    dialog = before if asked else _Dialog()
-    async with dialog.at_work:
-        taken = await _store_rep_key(update, context, "rep_google", raw)
-    if context.user_data.get(DIALOG) is not before:     # another button meanwhile
-        return
-    if not taken:
-        context.user_data.update({DIALOG: dialog, "awaiting": "rep_google"})
-        dialog.wait_for(AWAITING_INPUT)
-    elif asked:
-        _end_dialog(context)
+    """The file is the value «🔑 Google» waits for, taken like any other. Sent
+    without the button, it is the button and the value at once."""
+    if context.user_data.get("awaiting") != "rep_google" or not await _in_dialog(AWAITING_INPUT)(update, context):
+        _open_dialog(context, AWAITING_INPUT)
+        context.user_data["awaiting"] = "rep_google"
+
+    async def store(update: Update, context: Context) -> int:
+        return END if await _store_rep_key(update, context, "rep_google", raw) else AWAITING_INPUT
+    await _take(update, context, store)
 
 
 async def _not_understood(update: Update, context: Context) -> None:
@@ -1202,7 +1210,7 @@ async def _store_inbox_token(update: Update, context: Context, value: str) -> bo
     note = await _out_of_chat(update)
     token = connections.bot_token(value)
     if token is None or token == config.bot_token:
-        await _send(message, ui.input_retry(
+        await _ask_again(message, context, ui.input_retry(
             (t("❌ Это токен самого SocialTracker — нужен токен другого, нового бота.") if token
              else t("❌ Это не похоже на токен бота: он выглядит как 123456:AA… — его даёт @BotFather."))
             + note + "\n" + t("Пришли токен ещё раз или нажми «✖️ Отмена».")))
@@ -1216,7 +1224,7 @@ async def _store_inbox_token(update: Update, context: Context, value: str) -> bo
         else:
             await connections.remove(config, db, "inbox_bot_token")
         await inbox_bot.start(context.app)
-        await _send(message, ui.input_retry(t("❌ Telegram не принял токен: проверь, что он скопирован целиком и не "
+        await _ask_again(message, context, ui.input_retry(t("❌ Telegram не принял токен: проверь, что он скопирован целиком и не "
                                            "отозван.") + note + "\n" + t("Пришли токен ещё раз или нажми «✖️ Отмена».")))
         return False
     return await done(t("✅ Бот @{name} работает. Ссылка для сайтов: t.me/{name}").format(name=username) + note)
@@ -1849,7 +1857,7 @@ async def li_conv_number(update: Update, context: Context) -> int:
 
     count = _parse_count(update.message.text or "")
     if count is None:
-        await _reply(update, ui.linkedin_retry())
+        await _ask_again(update.message, context, ui.linkedin_retry())
         return LI_AWAITING_NUMBER
 
     prev_row = await db.get_latest("linkedin")
@@ -1931,7 +1939,7 @@ async def input_conv_value(update: Update, context: Context) -> int:
     elif kind == "tz":
         name = ui.zone_from_text(value)
         if name is None:
-            await _reply(update, ui.input_retry_tz())
+            await _ask_again(update.message, context, ui.input_retry_tz())
             return AWAITING_INPUT
         note = await _set_report_tz(context, ZoneInfo(name))
         await _reply(update, (await ui.when_to_write(db, config)).noted(note))
@@ -1954,7 +1962,7 @@ async def input_conv_value(update: Update, context: Context) -> int:
         await _reply(update, (await ui.leaks_screen(db, config)).noted(note))
     elif kind == "lc_url":
         if not await _check_links(update, context):
-            await _reply(update, ui.input_retry(t("В этом сообщении нет ссылки. Пришли ссылку или перешли "
+            await _ask_again(update.message, context, ui.input_retry(t("В этом сообщении нет ссылки. Пришли ссылку или перешли "
                                                    "сообщение с ней — или нажми «✖️ Отмена».")))
             return AWAITING_INPUT
     elif kind in LC_KEY_KINDS and not await _store_lc_key(update, context, LC_KEY_KINDS[kind], value):
@@ -2039,7 +2047,7 @@ async def _store_connection(update: Update, context: Context, kind: str, value: 
     async def again(note: str, step: str = kind) -> str:
         screen = ui.input_retry(note)
         context.user_data["awaiting"] = step        # before it is asked for: the answer to the request may be lost
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return step
 
     async def done(note: str) -> None:
@@ -2154,7 +2162,7 @@ async def _store_claude_key(update: Update, context: Context, value: str) -> str
 
     async def again(note: str) -> str:
         screen = ui.input_retry(note + "\n" + t("Пришли ключ ещё раз или нажми «✖️ Отмена»."))
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return "conn_anthropic"
 
     async def done(note: str) -> None:
@@ -2206,7 +2214,7 @@ async def _store_mail(update: Update, context: Context, kind: str, value: str) -
         if next_kind != kind and note:
             screen = screen.noted(note)
         step["awaiting"] = next_kind        # before it is asked for, as in _store_connection
-        await _send(message, screen)
+        await _ask_again(message, context, screen)
         return next_kind
 
     async def done(note: str) -> None:
@@ -2314,8 +2322,8 @@ async def _words(message: Message) -> bool:
 
 
 async def _said(message: Message) -> bool:
-    """Text, or a forwarded message that may carry none (a post for «➕ Telegram»)."""
-    return (message.text is not None or message.forward_origin is not None) and not is_command(message)
+    """Text, or a forwarded message that may carry none (a post for «➕ Telegram»); a file with a key is on_document's."""
+    return (message.text is not None or message.forward_origin is not None) and not (is_command(message) or _may_be_a_key(message))
 
 
 async def _command(message: Message) -> bool:
@@ -2333,6 +2341,7 @@ class _Dialog:
     the owner leaves it or is silent too long. Asking again is the same dialog."""
     state: int = END
     until: float = 0.0
+    over: bool = False
     at_work: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)     # its values are taken one at a time
 
     def wait_for(self, state: int) -> None:
@@ -2349,19 +2358,27 @@ def _in_dialog(*states: int):
 
 
 def _end_dialog(context: Context) -> None:
-    context.user_data.pop(DIALOG, None)
     context.user_data.pop("awaiting", None)
+    dialog = context.user_data.pop(DIALOG, None)
+    if dialog is not None:
+        dialog.over = True
+
+
+def _open_dialog(context: Context, state: int) -> _Dialog:
+    """In place of the one that is open."""
+    _end_dialog(context)
+    dialog = context.user_data[DIALOG] = _Dialog()
+    dialog.wait_for(state)
+    return dialog
 
 
 def _opens(handler, state: int):
-    """A button that opens a dialog, in place of the one that is open and at
-    once: the owner may answer the prompt before Telegram's reply to it comes,
-    and it stays open if that reply never does."""
+    """A button that opens a dialog, and at once: the owner may answer the
+    prompt before Telegram's reply to it comes, and it stays open if that
+    reply never does."""
     async def step(update: Update, context: Context) -> None:
-        _end_dialog(context)
-        dialog = context.user_data[DIALOG] = _Dialog()
-        dialog.wait_for(state)
-        if await handler(update, context) == END and context.user_data.get(DIALOG) is dialog:
+        dialog = _open_dialog(context, state)
+        if await handler(update, context) == END and not dialog.over:
             _end_dialog(context)
     return step
 
@@ -2374,37 +2391,43 @@ def _leaves(handler):
     return step
 
 
-def _value(steps: dict):
-    """A message that is the value the open dialog waits for: a handler for
-    each state, which returns the next one. It works on a copy of what the
-    dialog remembers, kept only if the dialog is still open afterwards. A
-    second value waits for the check of the first; if the dialog is over by
-    then, a secret goes to nobody and leaves the chat, and the rest is a
-    message like any other."""
+async def _take(update: Update, context: Context, handler) -> None:
+    """A message that is the value the open dialog waits for; the handler
+    returns the next state. It works on a copy of what the dialog remembers,
+    kept only if the dialog is still open afterwards. A second value waits for
+    the check of the first; if the dialog is over by then, a secret goes to
+    nobody and leaves the chat, and the rest is a message like any other."""
+    kept = context.user_data
+    dialog, kind = kept[DIALOG], kept.get("awaiting")
+    async with dialog.at_work:
+        if dialog.over:
+            if dialog.state == AWAITING_INPUT and kind not in _NO_SECRETS:
+                note = await _out_of_chat(update)
+                await update.message.answer(t("Это сообщение я не взял: ввод уже закончен.") + note)
+                return
+            raise SkipHandler       # to the handlers after this one
+        own, state = dict(kept), dialog.state
+        try:
+            state = await handler(update, dataclasses.replace(context, user_data=own))
+        finally:                    # a handler that failed leaves the dialog open, at the step it had come to
+            if not dialog.over:
+                kept.clear()
+                kept.update(own)
+                if state == END:
+                    _end_dialog(context)
+                else:
+                    dialog.wait_for(state)
+
+
+def _value(number, other):
+    """One handler for both kinds of dialogs: what one of them does not take must not fall to the other."""
     async def value(update: Update, context: Context) -> None:
-        kept = context.user_data
-        dialog, kind = kept[DIALOG], kept.get("awaiting")
-        async with dialog.at_work:
-            if kept.get(DIALOG) is not dialog:
-                if dialog.state == AWAITING_INPUT and kind not in _NO_SECRETS:
-                    note = await _out_of_chat(update)
-                    await update.message.answer(t("Это сообщение я не взял: ввод уже закончен.") + note)
-                    return
-                raise SkipHandler       # to the handlers after this one
-            fits, handler = steps[dialog.state]
-            if not await fits(update.message):
-                raise SkipHandler
-            own, state = dict(kept), dialog.state
-            try:
-                state = await handler(update, dataclasses.replace(context, user_data=own))
-            finally:                    # a handler that failed leaves the dialog open, at the step it had come to
-                if kept.get(DIALOG) is dialog:
-                    kept.clear()
-                    kept.update(own)
-                    if state == END:
-                        _end_dialog(context)
-                    else:
-                        dialog.wait_for(state)
+        if context.user_data[DIALOG].state == AWAITING_INPUT:
+            await _take(update, context, other)
+        elif await _words(update.message):
+            await _take(update, context, number)
+        else:
+            raise SkipHandler
     return value
 
 
@@ -2459,8 +2482,7 @@ def register_handlers(app: App, config: Config, db: Database) -> None:
     # over the number parser, or it swallows them with «not a number».
     _on(dp.message, _leaves(li_conv_menu), reply_button, either)
     _on(dp.message, _leaves(li_conv_command), F.text, menu, either)
-    _on(dp.message, _value({LI_AWAITING_NUMBER: (_words, li_conv_number), AWAITING_INPUT: (_said, input_conv_value)}),
-        _said, either)
+    _on(dp.message, _value(li_conv_number, input_conv_value), _said, either)
     _on(dp.message, cmd_start, F.text, Command("start", ignore_case=True))
     _on(dp.message, cmd_menu, F.text, menu)
     _on(dp.message, cmd_restore, F.text, Command("restore", ignore_case=True))

@@ -392,14 +392,43 @@ async def test_a_key_sent_as_a_file_and_refused_is_waited_for_again(app, key_fil
     assert key_file.keys == [("rep_google", "in a file"), ("rep_google", "as text")]
 
 
-async def test_a_key_sent_as_a_file_and_taken_ends_its_dialog_and_no_other(app, key_file):
-    key_file.kept = True
+async def test_a_refused_file_is_waited_for_again_though_the_question_got_no_reply(app, key_file):
+    async def lost():
+        raise timed_out()
+    key_file.meanwhile = lost
+    await app.dp.feed_update(app.bot, key_file.update)
+    key_file.meanwhile = None
+    await app.dp.feed_update(app.bot, written("as text"))
+    assert key_file.keys == [("rep_google", "in a file"), ("rep_google", "as text")]
+
+
+async def test_a_forwarded_file_with_a_key_is_read(app, key_file):
     await app.dp.feed_update(app.bot, pressed(cb.REP_KEYS["rep_google"]))
-    await app.dp.feed_update(app.bot, key_file.update)
-    assert handlers.DIALOG not in app.user_data[ADMIN_ID]
-    await app.dp.feed_update(app.bot, pressed(cb.TZ_OTHER))
-    await app.dp.feed_update(app.bot, key_file.update)
-    assert app.user_data[ADMIN_ID]["awaiting"] == "tz"
+    sent = key_file.update.message.model_copy(update={"forward_origin": FORWARDED})
+    await app.dp.feed_update(app.bot, Update(update_id=1, message=sent))
+    assert key_file.keys == [("rep_google", "in a file")]
+
+
+async def test_a_question_asked_again_by_an_ended_input_says_so(app, checks, telegram):
+    for meanwhile in (cb.IG_TOKEN, cb.INPUT_CANCEL, None):
+        await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+        slow = asyncio.create_task(app.dp.feed_update(app.bot, written("a mistyped key")))
+        await _until(checks.answer.locked)
+        await asyncio.sleep(0.05)
+        if meanwhile:
+            await app.dp.feed_update(app.bot, pressed(meanwhile))
+        checks.answer.release()
+        await slow
+        refused = [text for text in telegram.said() if "HIBP не принял ключ" in text][-1]
+        assert ("этот ввод уже закончен" in refused) is bool(meanwhile)
+
+
+async def test_a_key_sent_as_a_file_is_the_button_and_the_value_at_once(app, key_file):
+    key_file.kept = True
+    for button in (cb.REP_KEYS["rep_google"], cb.TZ_OTHER):
+        await app.dp.feed_update(app.bot, pressed(button))
+        await app.dp.feed_update(app.bot, key_file.update)
+        assert handlers.DIALOG not in app.user_data[ADMIN_ID]
 
     async def another_button():
         await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
