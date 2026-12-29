@@ -1169,7 +1169,7 @@ async def test_words_added_at_night_to_a_card_that_cannot_be_edited_come_after_i
     monkeypatch.setattr(notifier, "deferred", deferred)
 
     async def refused(*args, **kwargs):
-        raise TimedOut()
+        raise timed_out()
     monkeypatch.setattr(bot, "edit_message_text", refused)
     await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Вот как повторить")
     assert await inbox.flush(bot, config, db) == 0 and bot.messages == []
