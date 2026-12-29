@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import inspect
 import logging
@@ -15,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 from aiogram import F
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.enums import ChatMemberStatus, ChatType, MessageOriginType, ParseMode
 from aiogram.exceptions import AiogramError, TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command
@@ -1148,7 +1150,7 @@ async def _cb_inbox(press: _Press, context, args: list[str]) -> None:
         await inbox.close(context.bot, config, db, item["id"], status)
     elif action == "s" and message is not None:
         await press.answer()
-        await message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+        await context.bot.edit_message_reply_markup(chat_id=message.chat.id, message_id=message.message_id, reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text=t("🚫 Да, спам — больше не показывать"), callback_data=f"{cb.INBOX}:S:{item['id']}"),
             InlineKeyboardButton(text=t("← Назад"), callback_data=f"{cb.INBOX}:b:{item['id']}"),
         ]]))
@@ -1157,7 +1159,8 @@ async def _cb_inbox(press: _Press, context, args: list[str]) -> None:
         await inbox.close(context.bot, config, db, item["id"], inbox.BLOCKED)
     elif action == "b" and message is not None:
         await press.answer()
-        await message.edit_reply_markup(reply_markup=inbox.buttons(item, bool(config.anthropic_api_key)))
+        await context.bot.edit_message_reply_markup(chat_id=message.chat.id, message_id=message.message_id,
+                                                    reply_markup=inbox.buttons(item, bool(config.anthropic_api_key)))
     else:
         await press.answer(t(STALE_BUTTON))
 
@@ -2322,18 +2325,40 @@ def _in_dialog(*states: int):
 
 def _step(handler, opens: bool = False):
     """A step of a dialog: the handler returns what the next message is, or
-    END. Only a button that opens a dialog takes over from one opened or
-    ended while it was working."""
+    END. It works on a copy of what the dialog remembers, kept only if the
+    dialog is still the one the step began in: another button may have opened
+    or ended one meanwhile, and a slow check must not turn the next secret to
+    the wrong service. A button that opens a dialog always takes over."""
     @functools.wraps(handler)
     async def step(update: Update, context: Context) -> None:
-        before = context.user_data.get(DIALOG)
-        state = await handler(update, context)
-        mine = context.user_data.get(DIALOG) is before
-        if state != END and (mine or opens):
-            context.user_data[DIALOG] = (state, time.monotonic() + LI_CONV_TIMEOUT)
-        elif state == END and mine:
-            context.user_data.pop(DIALOG, None)
+        kept = context.user_data
+        before = kept.get(DIALOG)
+        own = dict(kept)
+        state = await handler(update, dataclasses.replace(context, user_data=own))
+        if kept.get(DIALOG) is not before and not (opens and state != END):
+            return
+        own.pop(DIALOG, None)
+        kept.clear()
+        kept.update(own)
+        if state != END:
+            kept[DIALOG] = (state, time.monotonic() + LI_CONV_TIMEOUT)
     return step
+
+
+def _value(number, other):
+    """A message that is the value a dialog waits for. One after another: a
+    second one sent while the first is being checked waits for what comes of
+    it, and is no value any more if that ended the dialog."""
+    at_work = asyncio.Lock()        # one owner, one dialog
+    steps = {LI_AWAITING_NUMBER: (_words, _step(number)), AWAITING_INPUT: (_said, _step(other))}
+
+    async def value(update: Update, context: Context) -> None:
+        async with at_work:
+            for state, (fits, step) in steps.items():
+                if await _in_dialog(state)(update, context) and await fits(update.message):
+                    return await step(update, context)
+        raise SkipHandler           # to the handlers after this one
+    return value
 
 
 def _on(observer, handler, *filters) -> None:
@@ -2387,8 +2412,7 @@ def register_handlers(app: App, config: Config, db: Database) -> None:
     # over the number parser, or it swallows them with «not a number».
     _on(dp.message, _step(li_conv_menu), reply_button, either)
     _on(dp.message, _step(li_conv_command), F.text, menu, either)
-    _on(dp.message, _step(li_conv_number), _words, _in_dialog(LI_AWAITING_NUMBER))
-    _on(dp.message, _step(input_conv_value), _said, _in_dialog(AWAITING_INPUT))
+    _on(dp.message, _value(li_conv_number, input_conv_value), _said, either)
     _on(dp.message, cmd_start, F.text, Command("start", ignore_case=True))
     _on(dp.message, cmd_menu, F.text, menu)
     _on(dp.message, cmd_restore, F.text, Command("restore", ignore_case=True))

@@ -8,13 +8,22 @@ from __future__ import annotations
 import asyncio
 import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
 from aiogram.enums import ContentType
 from aiogram.exceptions import TelegramConflictError
-from aiogram.methods import DeleteWebhook, EditMessageText, GetMe, GetUpdates, SendMessage
+from aiogram.methods import (
+    DeleteMessage,
+    DeleteWebhook,
+    EditMessageReplyMarkup,
+    EditMessageText,
+    GetMe,
+    GetUpdates,
+    SendMessage,
+)
 from aiogram.types import (
     CallbackQuery,
     Chat,
@@ -215,6 +224,67 @@ async def test_a_slow_step_does_not_take_over_the_dialog_opened_meanwhile(app, t
     go_on.set()
     await step
     assert app.user_data[ADMIN_ID][handlers.DIALOG][0] == handlers.LI_AWAITING_NUMBER
+
+
+@pytest.fixture
+def checks(monkeypatch):
+    """The keys sent for a check, in order; .answer lets one check go on, refused."""
+    said = SimpleNamespace(keys=[], answer=asyncio.Semaphore(0))
+
+    async def check_key(session, value):
+        said.keys.append(value)
+        async with asyncio.timeout(2):          # a test that fails must not hang
+            await said.answer.acquire()
+        return "key_invalid"
+    monkeypatch.setattr(handlers.leaks, "check_key", check_key)
+    return said
+
+
+async def test_a_secret_typed_after_another_button_goes_where_that_button_said(app, checks, monkeypatch):
+    tokens = []
+
+    async def store_token(update, context, value):
+        tokens.append(value)
+    monkeypatch.setattr(handlers, "_store_token", store_token)
+    await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+    slow = asyncio.create_task(app.dp.feed_update(app.bot, written("a mistyped key")))
+    await _until(lambda: checks.keys)
+    await app.dp.feed_update(app.bot, pressed(cb.IG_TOKEN))
+    checks.answer.release()
+    await slow
+    await app.dp.feed_update(app.bot, written("the token"))
+    assert tokens == ["the token"] and checks.keys == ["a mistyped key"]
+
+
+async def test_a_second_value_waits_for_the_check_of_the_first(app, checks, telegram):
+    await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+    first = asyncio.create_task(app.dp.feed_update(app.bot, written("one")))
+    await _until(lambda: checks.keys)
+    second = asyncio.create_task(app.dp.feed_update(app.bot, written("two")))
+    await asyncio.sleep(0.1)
+    assert checks.keys == ["one"] and not second.done()
+    checks.answer.release()
+    await _until(lambda: len(checks.keys) == 2)
+    checks.answer.release()
+    await asyncio.gather(first, second)
+    assert checks.keys == ["one", "two"] and len([m for m in telegram.asked if isinstance(m, DeleteMessage)]) == 2
+    assert app.user_data[ADMIN_ID][handlers.DIALOG][0] == handlers.AWAITING_INPUT       # and the third is awaited
+    third = asyncio.create_task(app.dp.feed_update(app.bot, written("three")))
+    await _until(lambda: len(checks.keys) == 3)
+    await app.dp.feed_update(app.bot, pressed(cb.INPUT_CANCEL))
+    checks.answer.release()
+    await third
+    assert handlers.DIALOG not in app.user_data[ADMIN_ID]                               # cancelled stays cancelled
+
+
+async def test_a_card_too_old_to_read_still_changes_its_buttons(app, telegram, config, db):
+    item = await handlers.inbox.receive(app.bot, config, db, source=handlers.inbox.TG, sender="7001", text="x",
+                                        username="", name="Анна", lang="ru")
+    old = InaccessibleMessage(chat=PRIVATE, message_id=5, date=0)
+    for action in ("s", "b"):
+        await app.dp.feed_update(app.bot, pressed(f"{cb.INBOX}:{action}:{item}", message=old))
+        edit = telegram.asked[-1]
+        assert isinstance(edit, EditMessageReplyMarkup) and edit.message_id == 5
 
 
 async def test_a_stranger_leaves_nothing_behind(seen, app, telegram):

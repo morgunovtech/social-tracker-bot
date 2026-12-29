@@ -261,13 +261,13 @@ async def test_the_visitor_writing_again_after_an_answer_reopens_the_card(bot, c
 
 
 async def card_press(make_update, make_context, data: str, context=None):
-    update = make_update(callback=data)
+    update, context = make_update(callback=data), context or make_context()
     marks = []
 
-    async def edit_reply_markup(reply_markup):
+    async def edit_message_reply_markup(chat_id, message_id, reply_markup):
         marks.append(reply_markup)
-    update.callback_query.message.edit_reply_markup = edit_reply_markup
-    await handlers.on_callback(update, context or make_context())
+    context.bot.edit_message_reply_markup = edit_message_reply_markup
+    await handlers.on_callback(update, context)
     return update.callback_query, marks
 
 
