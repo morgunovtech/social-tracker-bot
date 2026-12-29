@@ -989,9 +989,9 @@ matplotlib==3.11.2 \
     --hash=sha256:f2ac30cf5eb5dff1b584627ae0b0e1186551a4f69ae3c75073911da497a29170 \
     --hash=sha256:fea03cf56568cc1cba08b470be6a0559e71c3a5b688d54b7179bb35ba23d0821
     # via -r requirements.in
-morgunov-botkit==0.7.0 \
-    --hash=sha256:35bea0f327a617226b49cc904a92c76798e24f93b67779f9213bf2e18811083d \
-    --hash=sha256:8a36ff91d9192f468185c512e3fafbba9838672c2745f70c540bc3c4b5e2bc1a
+morgunov-botkit==0.7.1 \
+    --hash=sha256:14014b2db96d4aa3122560dee0c201130a5ea1255689a28d3a094bd89f7ff11a \
+    --hash=sha256:fe7711c66a39d31db4878d10ec93d82f4e84c2691e7ce20879720299b4d73441
     # via -r requirements.in
 multidict==7.2.1 \
     --hash=sha256:02009b402129a73e1f3da68f48eb999afbacd29f25aef0d5052b84ff5c2786a2 \

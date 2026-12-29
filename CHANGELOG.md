@@ -10,6 +10,9 @@ Nothing changes in what the bot says or when: it runs on another library for Tel
 - **python-telegram-bot is replaced by aiogram**, in the bot and in the contact bot of 📥 Inbox. The database stays as it is: going back to 1.48.0 needs nothing but its image.
 - **A button that asks for a value works while the bot waits for a LinkedIn number too.** Before, the first press only ended that wait, and the button had to be pressed again.
 
+### Fixed
+- **A message that waits in memory survives a restart.** When Telegram was away and the database refused the write at that very moment, the message was kept in memory only. It now moves to the database as soon as it takes writes again (botkit 0.7.1).
+
 ## 1.48.0 — 2026-12-29
 
 Nothing new to look at: messages stop getting lost, and an update of the database can be undone. The way messages travel, the start and the updates of the database now come from [botkit](https://github.com/morgunovtech/botkit), the library this bot shares with TofsDevOps.
