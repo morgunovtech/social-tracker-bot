@@ -565,6 +565,19 @@ async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, nu
     return any(str((r.get("user") or {}).get("login", "")).lower() == login.lower() for r in data)
 
 
+async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login: str) -> str:
+    """Why an issue left the unanswered: ANSWERED by the owner, or GONE — closed by somebody else or deleted.
+    Asked only about one a reminder named: the answer says whether the reminder was of use (bot/noise.py)."""
+    if not row["reminded_at"]:
+        return ANSWERED
+    repo, number = row["item_id"].rsplit("#", 1)
+    issue = await github.api(session, config, f"/repos/{repo}/issues/{number}")
+    if not isinstance(issue, dict):
+        return GONE
+    closed_by = str((issue.get("closed_by") or {}).get("login", "")).lower()
+    return ANSWERED if issue.get("state") == "open" or closed_by == login.lower() else GONE
+
+
 def _gh_id(item: dict) -> str:
     return f"{item['repository_url'].split('/repos/', 1)[-1]}#{item['number']}"
 
@@ -622,8 +635,10 @@ async def github_items(session: aiohttp.ClientSession, config: Config, db: Datab
     # Not among the unanswered any more: answered, closed or gone — said only by a whole list.
     # A discussion's id has no «#»; without a token its rows are left as they are.
     still = {f.item_id for f in seen.waiting} | set(seen.resolved)
-    seen.resolved |= {row["item_id"]: (ANSWERED, "") for row in waiting if row["item_id"] not in still
-                      and (complete if "#" in row["item_id"] else discussions_complete)}
+    for row in waiting:
+        issue = "#" in row["item_id"]
+        if row["item_id"] not in still and (complete if issue else discussions_complete):
+            seen.resolved[row["item_id"]] = (await _left(session, config, row, login) if issue else ANSWERED, "")
     return seen
 
 

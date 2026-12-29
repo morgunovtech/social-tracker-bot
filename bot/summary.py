@@ -265,7 +265,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, offer
             else t("Данных пока нет — нажми «🔄 Обновить».")
         # 📥 Входящие and the discussion group work without a network that counts followers.
         told = [*(item.line for item in problems), *await _people(db, config, since, until), await _removed(db, since, until),
-                await _security(db, since, until)]
+                await _security(db, since, until), offer]
         told = [esc(line) for line in told if line]
         return "\n\n".join([title, *(["\n".join(told)] if told else []), esc(empty)])
     lines = [

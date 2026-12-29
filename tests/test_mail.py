@@ -554,4 +554,6 @@ async def test_a_twin_of_an_alert_that_did_not_go_out_is_told(bot, mail_config, 
 
     monkeypatch.setattr(notifier, "send", once)
     assert await _check(bot, mail_config, db) == 1 and len(bot.messages) == 1
+    assert await db.signal_by_uid("mail:evt:1") is not None
     assert await _check(bot, mail_config, db) == 0 and len(bot.messages) == 1  # the first of the pair: told already
+    assert await db.signal_by_uid("mail:evt:1") is None and await db.signal_by_uid("mail:evt:2") is not None

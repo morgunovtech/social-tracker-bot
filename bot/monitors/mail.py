@@ -329,7 +329,7 @@ _ABOUT = (
     re.compile(r"вход в аккаунт на устройстве\s+(\S[^\n]*)", re.IGNORECASE),
     re.compile(r"у приложения\s+[\"«]([^\"»\n]+)[\"»]\s+есть доступ", re.IGNORECASE),
 )
-_ADDRESS_LINE = re.compile(r"^\S+@\S+$")
+_ADDRESS_LINE = re.compile(r"^[^\s@]+@\S+$")
 
 
 def about(mail: Mail) -> str:
@@ -656,6 +656,8 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         event = digest(mail)
         if event and await db.event_twin(event):
             # The owner was told about this very event: logged so that it is not looked at again, told once.
+            # The sign its own failed send left is the twin's: alone it would outlive the owner's «✅ Это я».
+            await db.drop_signal(uid)
             await db.add_event(uid, sender_of(mail)[0], "info", kept)
             handled.add(mail.id)
             continue

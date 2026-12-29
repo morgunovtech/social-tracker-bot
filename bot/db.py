@@ -1017,6 +1017,9 @@ class Database:
     async def signal(self, signal_id: int) -> dict | None:
         return await self._row("SELECT * FROM signals WHERE id = ?", (signal_id,))
 
+    async def drop_signal(self, uid: str) -> None:
+        await self._run("DELETE FROM signals WHERE uid = ?", (uid,))
+
     async def signal_by_uid(self, uid: str) -> dict | None:
         return await self._row("SELECT * FROM signals WHERE uid = ?", (uid,))
 

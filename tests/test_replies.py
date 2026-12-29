@@ -483,7 +483,11 @@ async def gh(monkeypatch):
     """A local GitHub: the issue search, an issue's reactions, GraphQL for discussions."""
     state = {"items": [], "reactions": {}, "queries": [], "status": 200, "discussions": [], "graphql": [],
              "total": None, "more_discussions": False, "graphql_errors": False, "reaction_reads": [],
-             "incomplete": False}
+             "incomplete": False, "issues": {}}
+
+    async def issue(request):
+        found = state["issues"].get(int(request.match_info["n"]))
+        return web.json_response(found) if found else web.Response(status=404)
 
     async def search(request):
         state["queries"].append(request.query["q"])
@@ -507,6 +511,7 @@ async def gh(monkeypatch):
 
     app = web.Application()
     app.router.add_get("/search/issues", search)
+    app.router.add_get("/repos/{owner}/{repo}/issues/{n}", issue)
     app.router.add_get("/repos/{owner}/{repo}/issues/{n}/reactions", issue_reactions)
     app.router.add_post("/graphql", graphql)
     server = TestServer(app)
@@ -514,6 +519,23 @@ async def gh(monkeypatch):
     monkeypatch.setattr(github, "API", str(server.make_url("")).rstrip("/"))
     yield state
     await server.close()
+
+
+async def test_only_the_owners_answer_on_github_makes_the_reminder_useful(gh, config, db, monkeypatch):
+    cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    for n in range(1, 6):
+        await db.add_awaiting("github", f"octo/a#{n}", utcnow() - timedelta(hours=9), text="x")
+    await db.mark_reminded([row["id"] for row in await db.awaiting() if row["item_id"] != "octo/a#5"])
+    gh["issues"] = {1: {"state": "open"}, 2: {"state": "closed", "closed_by": {"login": "Octo"}},
+                    3: {"state": "closed", "closed_by": {"login": "stranger"}}}         # 4 is deleted, 5 was never named
+    credited = []
+
+    async def answered(_db, row):
+        credited.append(row["item_id"])
+    monkeypatch.setattr(replies.noise, "answered", answered)
+    await replies.poll(cfg, db)
+    assert await db.awaiting() == [] and sorted(credited) == ["octo/a#1", "octo/a#2", "octo/a#5"]
 
 
 async def test_github_issues_wait_unless_reacted_to_and_leave_when_answered(gh, config, db):

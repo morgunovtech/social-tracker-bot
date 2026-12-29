@@ -204,7 +204,8 @@ async def test_without_followers_it_still_tells_who_wrote_and_what_was_removed(d
     rid = await db.add_review(-200, 1, 1, "x", "", "", "", "csam", 95, "", auto=True)
     await db.update_review(rid, action="deleted")
     _run(db, "UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 day')")
-    text = await summary.build(db, bare)
+    text = await summary.build(db, bare, offer="💡 <…>")
+    assert "💡 &lt;…&gt;" in text                # marked as offered once sent: it has to be there
     assert "✉️ Кто написал: 1 с сайта" in text and "🧹" in text and "сначала подключи сеть" in text
 
 
