@@ -143,7 +143,7 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
                 "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
                 "Быстрый выход — откатить этот коммит в GitHub (Revert)."
             ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
-            reply_markup=with_home(InlineKeyboardMarkup(rows)),
+            reply_markup=with_home(InlineKeyboardMarkup(rows)), kind=monitors.DEV_NOTICES,
         )
     except Exception:
         logger.exception("Deploy alert send failed")
@@ -248,7 +248,7 @@ async def run_dependency_watch(bot: Bot, config: Config, db: Database) -> None:
     if not parts:
         return
     try:
-        await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST)
+        await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST, kind=monitors.DEV_NOTICES)
     except Exception:
         logger.exception("Dependency watch send failed")
         return

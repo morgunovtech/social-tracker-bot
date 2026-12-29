@@ -65,8 +65,9 @@ async def _wrote(db: Database, config: Config, since: datetime, until: datetime)
     not watched. The comments are counted since 1.47.0: a week that began before is not told."""
     site = None
     if config.inbox_bot_token or await db.inbox_any():
-        own = await inbox.own_addresses(db, config)
-        site = len({sender.lower() for sender in await db.inbox_arrived(since, until)} - set(own))
+        # The owner's own tests of the way in: by mail and in the bot for the sites.
+        own = {*await inbox.own_addresses(db, config), str(config.admin_chat_id)}
+        site = len({sender.lower() for sender in await db.inbox_arrived(since, until)} - own)
     live = None
     if await monitors.is_on(db, config, replies.MONITOR_ID) and await db.counted_from(since):
         live = await db.comments_arrived(since, until)

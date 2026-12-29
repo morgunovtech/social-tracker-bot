@@ -125,7 +125,7 @@ async def test_who_wrote_through_the_site_without_the_owner(db, config, insert, 
             assert since.date() == week[0] and until.date() == week[1] + timedelta(days=1)
             return senders
         monkeypatch.setattr(db, "inbox_arrived", fake)
-    await arrived(["a@b.example", "Me@example.com", "A@b.example"])    # two emails of one person
+    await arrived(["a@b.example", "Me@example.com", str(config.admin_chat_id), "A@b.example"])    # two emails of one person
     assert "✉️ Кто написал: 1 с сайта" in await _lines(db, with_inbox)
     await arrived([])
     # The comments of a week the count does not cover are not told, and «nobody» is not claimed either.
