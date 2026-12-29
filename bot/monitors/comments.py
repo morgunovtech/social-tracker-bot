@@ -83,10 +83,9 @@ LIMIT_CHOICES = (100, 300, 1000, 0)   # 0 — no limit
 WAIT = timedelta(minutes=2)
 # So long the bot notes who writes in a group before it takes anyone for a newcomer.
 NEWCOMERS_AFTER = timedelta(days=30)
-WATCHED = "comments_watched"        # {"since", "last"}: the check has been on, without a break, from … to …
-WATCH_NOTED = timedelta(hours=1)    # how often «last» is written
-WATCH_BREAK = timedelta(days=1)     # off or down for longer: who wrote meanwhile is not known, the month starts anew
-REVIEWS_BREAK = timedelta(days=3)   # the same, read from the comments checked before 1.47.0
+WATCHED = "comments_watched"        # {"chat", "since", "last", "asked"}: the bot has seen this group without a break from … to …
+WATCH_NOTED = timedelta(hours=1)    # how often that is checked and written
+WATCH_BREAK = timedelta(days=1)     # not seen for longer: who wrote meanwhile is not known, the month starts anew
 LOOKS_AT_ONCE = 30      # comments asked about in one run of look_again: it runs twice a minute
 # From which confidence a comment that endangers children is removed without asking; 0 — never.
 AUTO_CATEGORY = "csam"
@@ -554,33 +553,57 @@ async def fraud_waits_until(db: Database, chat_id: int | None = None) -> datetim
     """While the bot has noted who writes in the group for less than NEWCOMERS_AFTER
     without a break, a regular looks like a newcomer, and no fraud is deleted
     without asking: the moment that ends; None — it is over."""
-    watched, now = _stamps(await db.get_setting(WATCHED)), utcnow()
-    if watched is None or now - watched[1] > WATCH_BREAK:
+    watched, now = _watched(await db.get_setting(WATCHED)), utcnow()
+    if watched is None or now - watched[2] > WATCH_BREAK or chat_id not in (None, watched[0]):
         return now + NEWCOMERS_AFTER
-    ready = max(watched[0], await db.group_known_since(chat_id) or now) + NEWCOMERS_AFTER
+    ready = watched[1] + NEWCOMERS_AFTER
     return ready if ready > now else None
 
 
-def _stamps(stored: str | None) -> tuple[datetime, datetime] | None:
+def _kept(stored: str | None) -> dict:
     try:
-        kept = json.loads(stored or "")
-        return parse_utc(kept["since"]), parse_utc(kept["last"])
+        kept = json.loads(stored or "{}")
+    except ValueError:
+        return {}
+    return kept if isinstance(kept, dict) else {}
+
+
+def _watched(stored: str | None) -> tuple[int, datetime, datetime] | None:
+    """The group, since when the bot has seen it and when it last did; None — not yet."""
+    kept = _kept(stored)
+    try:
+        return kept["chat"], parse_utc(kept["since"]), parse_utc(kept["last"])
     except (ValueError, KeyError, TypeError):
         return None
 
 
-async def note_watching(db: Database) -> None:
-    """The check is on now: called by a job that runs twice a minute, written once in WATCH_NOTED."""
-    watched, now = _stamps(await db.get_setting(WATCHED)), utcnow()
-    if watched is None:
-        since = await db.reviews_unbroken_since(REVIEWS_BREAK) or now
-    elif now - watched[1] > WATCH_BREAK:
-        since = now
-    elif now - watched[1] < WATCH_NOTED:
-        return
-    else:
-        since = watched[0]
-    await db.set_setting(WATCHED, json.dumps({"since": utc_stamp(since), "last": utc_stamp(now)}))
+async def note_watching(bot: Bot, config: Config, db: Database) -> None:
+    """Once in WATCH_NOTED (the job runs twice a minute): does the bot see what is written in the group? Only
+    an admin surely does: one that was removed, or lost its rights, hears nothing. What was before
+    1.47.0 does not count: the authors of comments nobody checked were not kept."""
+    stored, now = await db.get_setting(WATCHED), utcnow()
+    kept = _kept(stored)
+    try:
+        if now - parse_utc(kept["asked"]) < WATCH_NOTED:
+            return
+    except (ValueError, KeyError, TypeError):
+        pass
+    kept["asked"] = utc_stamp(now)
+    group = await group_id(bot, config, Watch())
+    if group is not None and await _sees(bot, group):
+        watched = _watched(stored)
+        if watched is None or watched[0] != group or now - watched[2] > WATCH_BREAK:
+            kept["since"] = utc_stamp(now)
+        kept.update(chat=group, last=utc_stamp(now))
+    await db.set_setting(WATCHED, json.dumps(kept))
+
+
+async def _sees(bot: Bot, chat_id: int) -> bool:
+    try:
+        return (await bot.get_chat_member(chat_id=chat_id, user_id=bot.id)).status == "administrator"
+    except TelegramError as e:
+        logger.warning("Not known whether the bot sees the group: %s", type(e).__name__)
+        return False
 
 
 async def _clear_danger(db: Database, comment: Comment, verdict: Verdict, first_message: bool) -> bool:
@@ -834,7 +857,7 @@ async def look_again(bot: Bot, config: Config, db: Database) -> int:
     too: how many somebody else deleted although the model called them ok is
     what tells whether the group still needs its other bot. Returns the cards sent."""
     if await monitors.is_on(db, config, MONITOR_ID):
-        await note_watching(db)
+        await note_watching(bot, config, db)
     due = await db.reviews_to_look_at(utcnow(), LOOKS_AT_ONCE)
     title, count = "", 0
     if any(review["category"] != "ok" for review in due):

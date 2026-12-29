@@ -1338,7 +1338,7 @@ def scam(confidence: int = 80) -> Verdict:
 async def watched_for(db, days: int) -> None:
     """The bot has noted who writes in the group for so many days: somebody else wrote then."""
     since, now = (utc_stamp(at) for at in (datetime.now(UTC) - timedelta(days=days), datetime.now(UTC)))
-    await db.set_setting(comments.WATCHED, json.dumps({"since": since, "last": now}))
+    await db.set_setting(comments.WATCHED, json.dumps({"chat": GROUP, "since": since, "last": now, "asked": now}))
     await db.note_author(GROUP, 999, 1)
     await db._run("UPDATE group_authors SET first_seen = datetime('now', ?) WHERE author_id = 999", (f"-{days} days",))
 
@@ -1366,38 +1366,64 @@ async def test_no_fraud_is_deleted_in_the_first_month(group_bot, config, db, ver
     assert group_bot.deleted == [(GROUP, 8)] and "Начну " not in (await ui.comments_screen(db, config)).text
 
 
-async def test_the_month_of_watching_starts_anew_after_a_break(config, db, monkeypatch):
+@pytest.fixture
+def day(group_bot, config, db, monkeypatch):
+    """The hourly look at the group, so many days from now: until when fraud is left alone (days from now), None — no longer."""
     now = datetime.now(UTC)
 
-    async def at(days: float) -> datetime | None:
+    async def at(days: float, look: bool = True) -> int | None:
         monkeypatch.setattr(comments, "utcnow", lambda: now + timedelta(days=days))
-        await comments.note_watching(db)
-        return await comments.fraud_waits_until(db)
-
-    await db.note_author(GROUP, 5, 1)
-    assert await at(0) is not None
-    for day in range(1, 31):                                    # on all the time
-        ready = await at(day * 0.99)
-    assert ready is not None and await at(30.5) is None
-    # Off for two days: known no more, whether or not it is on again yet.
-    monkeypatch.setattr(comments, "utcnow", lambda: now + timedelta(days=32.5))
-    assert await comments.fraud_waits_until(db) is not None
-    assert (await at(32.5) - now).days == 62
+        if look:
+            await comments.note_watching(group_bot, config, db)
+        ready = await comments.fraud_waits_until(db, GROUP)
+        return ready and round((ready - now) / timedelta(days=1))
+    return at
 
 
-async def test_the_watching_before_the_update_counts_up_to_a_pause(db):
-    for days in (40, 5, 3, 1):
-        rid = await db.add_review(GROUP, days, days, "", "", "", "", "ok", 90, "")
-        await db._run("UPDATE comment_reviews SET reviewed_at = datetime('now', ?) WHERE id = ?", (f"-{days} days", rid))
-    since = await db.reviews_unbroken_since(comments.REVIEWS_BREAK)
-    assert (datetime.now(UTC) - since).days == 5
-    assert await db.reviews_unbroken_since(timedelta(hours=1)) is None
-    await comments.note_watching(db)
-    assert json.loads(await db.get_setting(comments.WATCHED))["since"] == utc_stamp(since)
+async def test_the_month_of_watching_starts_with_the_update_and_anew_after_a_break(db, day):
+    rid = await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 90, "")
+    await db._run("UPDATE comment_reviews SET reviewed_at = datetime('now', '-60 days') WHERE id = ?", (rid,))
+    assert await day(0) == 30                    # checked for long, but not every author was kept
+    for n in range(1, 31):
+        assert await day(n * 0.99) == 30
+    assert await day(30.5) is None
+    assert await day(32, look=False) == 62       # switched off, or the bot was down
+    assert await day(32) == 62
+
+
+@pytest.mark.parametrize("status", ["left", "kicked", "member"])
+async def test_a_bot_that_does_not_see_the_group_is_not_watching(group_bot, db, day, status):
+    assert await day(0) == 30
+    group_bot.member_status = status
+    for n in range(1, 40):
+        await day(n * 0.99)
+    assert await day(40) == 70
+    group_bot.member_status = "administrator"
+    assert await day(40.1) == 70
+
+
+async def test_another_group_is_watched_anew(group_bot, db, day):
+    assert await day(0) == 30
+    group_bot.chats[OTHER_GROUP] = SimpleNamespace(title="Другая", username=None, linked_chat_id=CHANNEL_ID)
+    group_bot.chats[CHANNEL] = SimpleNamespace(linked_chat_id=OTHER_GROUP)
+    await day(0.9)
+    assert await comments.fraud_waits_until(db, GROUP) is not None
+    assert comments._watched(await db.get_setting(comments.WATCHED))[0] == OTHER_GROUP
+
+
+async def test_telegram_is_asked_about_the_group_once_an_hour(group_bot, config, db, monkeypatch):
+    asked = []
+
+    async def silent(**kwargs):
+        asked.append(kwargs)
+        raise TimedOut()
+    monkeypatch.setattr(group_bot, "get_chat_member", silent)
+    await comments.note_watching(group_bot, config, db)
+    await comments.note_watching(group_bot, config, db)
+    assert len(asked) == 1 and await comments.fraud_waits_until(db) is not None
 
 
 async def test_the_job_notes_the_watching_only_while_the_check_is_on(group_bot, config, db):
-    from bot import monitors
     await monitors.set_switch(db, comments.MONITOR_ID, False)
     await comments.look_again(group_bot, config, db)
     assert await db.get_setting(comments.WATCHED) is None

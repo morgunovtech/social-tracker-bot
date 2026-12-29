@@ -1557,25 +1557,6 @@ class Database:
             "SELECT message_id = ? FROM group_authors WHERE chat_id = ? AND author_id = ?",
             (message_id, chat_id, author_id)))
 
-    async def reviews_unbroken_since(self, gap: timedelta) -> datetime | None:
-        """The start of the run of checked comments that lasts until now, with no
-        pause longer than gap; None when the latest one is older than that."""
-        start, now = None, utcnow()
-        for row in await self._rows("SELECT reviewed_at FROM comment_reviews ORDER BY reviewed_at DESC"):
-            at = parse_utc(row["reviewed_at"])
-            if (start or now) - at > gap:
-                break
-            start = at
-        return start
-
-    async def group_known_since(self, chat_id: int | None = None) -> datetime | None:
-        """Since when the bot has been noting who writes in this group (None — the
-        group written in last); None before the first message."""
-        where, args = ("WHERE chat_id = ? ", (chat_id,)) if chat_id is not None else ("", ())
-        row = await self._row(
-            f"SELECT MIN(first_seen) AS at FROM group_authors {where}GROUP BY chat_id ORDER BY MAX(last_seen) DESC LIMIT 1", args)
-        return parse_utc(row["at"]) if row else None
-
     async def promo_settled(self, chat_id: int, user_id: int | None, sender_chat_id: int | None) -> bool:
         """Whether an advertising-name card about this author still waits for
         the owner, or he has said the author is fine: either way, not another one."""

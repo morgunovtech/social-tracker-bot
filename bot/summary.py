@@ -38,7 +38,7 @@ from bot.callbacks import REPLIES
 from bot.config import Config
 from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
-from bot.monitors import CRITICAL, UNCHECKED, WARNING, channel, comments, links, outgoing, replies
+from bot.monitors import CRITICAL, UNCHECKED, WARNING, channel, links, outgoing, replies
 from bot.reporter import _fmt, _signed, audience_week, changed, period, week_of
 
 DAYS = 7
@@ -108,11 +108,9 @@ async def _audience(db: Database, config: Config) -> str:
     return line + (f" ({', '.join(moved)})" if moved else "")
 
 
-async def _removed(db: Database, config: Config, since: datetime, until: datetime) -> str:
+async def _removed(db: Database, since: datetime, until: datetime) -> str:
     """The comments removed without the owner: by the bot, and before it by the group's other bot,
     an admin or the author (Telegram does not say who)."""
-    if not await monitors.is_on(db, config, comments.MONITOR_ID):
-        return ""
     stats = await db.review_stats(since=since, until=until)
     parts = [t("Удалил сам: {n}").format(n=stats["removed"])] if stats["removed"] else []
     if stats["gone"]:
@@ -270,7 +268,7 @@ async def build(db: Database, config: Config, now: datetime | None = None, offer
         *await _people(db, config, since, until),
         await _audience(db, config),
         await channel.week_line(db, config, since, until),
-        await _removed(db, config, since, until),
+        await _removed(db, since, until),
         await _security(db, since, until),
         *await _reputation(db, config, week),
         *await _faults(db, config),
