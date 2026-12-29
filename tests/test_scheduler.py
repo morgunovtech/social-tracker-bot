@@ -320,15 +320,28 @@ async def test_a_collect_that_raises_is_retried_and_counted_by_day(bot, config, 
     monkeypatch.setattr(scheduler, "collect_and_report", boom)
     await _scheduled_job(bot, config, db, job_scheduler)
     assert job_scheduler.get_job("collect_retry") is not None          # the whole run is retried like a platform
-    assert await db.get_setting("last_daily_run") is None and bot.messages == []   # day one: quiet
+    assert await db.get_setting("last_daily_run") is None and bot.messages == []   # a retry may still make it
 
-    await db.set_setting(collection.RUN_FAIL_DATE_KEY, (utcnow().date() - timedelta(days=1)).isoformat())
-    await _scheduled_job(bot, config, db, job_scheduler)
-    assert len(bot.messages) == 1 and bot.messages[0].startswith("🟠 Ежедневный сбор не выполнился 2 дн. подряд\n\n")
+    last = scheduler.COLLECT_MAX_ATTEMPTS
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
+    assert len(bot.messages) == 1 and bot.messages[0].startswith("🟠 Ежедневный сбор сегодня не выполнился\n\n")
 
     bot.messages.clear()
-    await _scheduled_job(bot, config, db, job_scheduler, attempt=2)    # a retry does not count twice
-    assert bot.messages == [] and await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "2"
+    for _ in range(2):                                                 # the next day, and a day counts once
+        await db.set_setting(collection.RUN_FAIL_DATE_KEY, (utcnow().date() - timedelta(days=1)).isoformat())
+        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
+        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
+        await db.set_setting(collection.RUN_FAIL_STREAK_KEY, "2")
+    assert bot.messages == []                                          # told already, once
+    await db.set_setting(collection.RUN_FAIL_STREAK_KEY, "6")
+    await db.set_setting(collection.RUN_FAIL_DATE_KEY, "")
+    await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
+    assert bot.messages[0].startswith("🟠 Ежедневный сбор не выполнился 7 дн. подряд\n\n")
+
+    await monitors.set_switch(db, "collection", False)                     # its own notice is off: the watch of the jobs tells
+    with pytest.raises(RuntimeError):
+        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
+    await monitors.set_switch(db, "collection", True)
     working = CollectOutcome(collected={"telegram": (1000, "api")})
     (back,) = await _build_alerts(db, config, working)
     assert await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "0"
@@ -740,7 +753,7 @@ async def test_profile_and_mail_jobs_respect_the_switch(bot, config, db, monkeyp
                                       mailbox_address="bot@gmail.com", mailbox_password="p")
     await scheduler._profile_job(bot, config, db)
     await scheduler._mail_job(bot, mail_config, db)
-    assert calls == [{}, {"security": True}, "mailbox"]
+    assert calls == [{}, {"security": True, "broken": []}, "mailbox"]
 
     calls.clear()
     await db.set_setting("monitor_profile", "off")
@@ -748,7 +761,7 @@ async def test_profile_and_mail_jobs_respect_the_switch(bot, config, db, monkeyp
     await scheduler._profile_job(bot, config, db)
     await scheduler._mail_job(bot, mail_config, db)
     # The worker is still asked — people's mail for 📥 Входящие comes through it —, for no security mail.
-    assert calls == [{"security": False}]
+    assert calls == [{"security": False, "broken": []}]
 
 
 async def test_collection_streak_stays_current_while_switched_off(config, db):

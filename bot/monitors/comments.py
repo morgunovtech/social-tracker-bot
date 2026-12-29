@@ -833,7 +833,7 @@ async def _send_card(bot: Bot, config: Config, db: Database, review: dict, title
     """False: there is no owner yet, or nothing could keep the card."""
     text, markup = card(review, title, first_message, problem)
     return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                                    no_preview=True, monitor=MONITOR_ID))
+                                    no_preview=True, keep=True, monitor=MONITOR_ID))
 
 
 async def still_there(bot: Bot, chat_id: int, message_id: int) -> bool | None:

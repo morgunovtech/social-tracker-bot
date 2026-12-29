@@ -53,6 +53,7 @@ ZONE = "часовой пояс, например Europe/Moscow"
 LANGUAGE = "язык: ru или en"
 CHAT = "число, например -1001234567890"
 SWITCH = "1 (да) или 0 (нет)"
+LINK = "ссылка: начинается с https://"
 
 
 def _bot_token() -> str:
@@ -145,8 +146,12 @@ def first_url(text: str) -> str | None:
     return match.group(0) if match else None
 
 
-def _url(name: str) -> str | None:
-    return first_url(os.getenv(name) or "")
+def _url(wrong: list[Wrong], name: str) -> str | None:
+    raw = (os.getenv(name) or "").strip()
+    url = first_url(raw)
+    if raw and not url:
+        wrong.append(Wrong(name, LINK, ""))
+    return url
 
 
 def _report_dow(wrong: list[Wrong]) -> str:
@@ -323,7 +328,7 @@ class Config:
             db_path=os.getenv("DB_PATH", "data/followers.db"),
             site_ingest_url=os.getenv("SITE_INGEST_URL") or None,
             site_ingest_token=(os.getenv("SOCIALBOT_INGEST_TOKEN") or "").strip() or None,
-            healthcheck_url=_url("HEALTHCHECK_URL"),
+            healthcheck_url=_url(wrong, "HEALTHCHECK_URL"),
             app_commit=(os.getenv("APP_COMMIT") or os.getenv("RAILWAY_GIT_COMMIT_SHA") or "").strip()[:12],
             repo_slug=_repo_slug(),
             github_token=os.getenv("GITHUB_TOKEN") or None,

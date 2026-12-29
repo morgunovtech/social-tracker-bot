@@ -8,6 +8,7 @@ STRINGS: dict[str, str] = {
     "часовой пояс, например Europe/Moscow": "a time zone, such as Europe/Moscow",
     "язык: ru или en": "a language: ru or en",
     "число, например -1001234567890": "a number, such as -1001234567890",
+    "ссылка: начинается с https://": "a link that starts with https://",
     "1 (да) или 0 (нет)": "1 (yes) or 0 (no)",
     "пусто": "nothing",
     "{name} — {expected}. Пока взял: {used}.": "{name} is {expected}. Using for now: {used}.",

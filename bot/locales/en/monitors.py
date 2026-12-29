@@ -440,7 +440,7 @@ STRINGS: dict[str, str] = {
     "Если был репост или реклама — всё в порядке.": "If there was a repost or an ad — all is well.",
     "Если нет — посмотреть, через какую ссылку пришли (📣 Канал) и похожи ли имена на ботов.":
         "If not — see which link they came through (📣 Channel) and whether the names look like bots.",
-    "Числа за эти дни не записаны: не было ни отчёта, ни проверок, которые идут вместе со сбором.":
+    "Числа за это время не записаны: не было ни отчёта, ни проверок, которые идут вместе со сбором.":
         "No numbers were recorded for these days: no report, and none of the checks that run with the collection.",
     "сбой базы или диска на сервере, ошибка в новой версии бота, нет сети у сервера":
         "a database or disk failure on the server, a bug in a new version of the bot, no network on the server",
@@ -526,7 +526,8 @@ STRINGS: dict[str, str] = {
     "порог — в {factor} раз больше обычного дневного прироста и не меньше {abs}":
         "threshold — {factor} times the usual daily gain and at least {abs}",
     "🟠 Ежедневный сбор не выполнился {streak} дн. подряд": "🟠 The daily collection has not run {streak} days in a row",
-    "сбор падает целиком; повтор через час, подробности в логах": "the whole collection fails; retried in an hour, details in the logs",
+    "🟠 Ежедневный сбор сегодня не выполнился": "🟠 The daily collection did not run today",
+    "сбор падает целиком, повторы тоже; подробности в логах": "the whole collection fails, the retries too; details in the logs",
     "✅ Ежедневный сбор снова выполняется": "✅ The daily collection runs again",
     "LinkedIn отправил на вход вместо профиля": "LinkedIn sent the sign-in page instead of the profile",
     "Graph API: ошибка авторизации": "Graph API: authorization error",

@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 RUN_FAIL_STREAK_KEY = "run_fail_streak"
 RUN_FAIL_DATE_KEY = "run_fail_last_date"
 RUN_FAIL_SINCE_KEY = "run_fail_since"
-# A streak is alerted on its second day, then weekly while it lasts.
+# A network's streak is alerted on its second day, then weekly while it lasts.
 ALERT_STREAK = 2
 _ZONE = ZoneInfo("UTC")
 
@@ -73,9 +73,8 @@ def trouble(text: str) -> dict[str, str]:
 
 
 async def run_failed(db: Database) -> list[str]:
-    """Alerts for a daily collect that raised as a whole: one on the second
-    day in a row, then weekly; nothing on day one (the retry an hour later
-    usually makes it)."""
+    """Alerts for a day whose collect raised as a whole, the last retry too: one
+    at once, then weekly. Asked after that retry: the ones before it usually make it."""
     today_iso = utcnow().date().isoformat()
     if await db.get_setting(RUN_FAIL_DATE_KEY) == today_iso:
         return []
@@ -84,10 +83,11 @@ async def run_failed(db: Database) -> list[str]:
     await db.set_setting(RUN_FAIL_DATE_KEY, today_iso)
     if streak == 1:
         await db.set_setting(RUN_FAIL_SINCE_KEY, utcnow().isoformat())
-    if _alerted(streak):
-        head = t("🟠 Ежедневный сбор не выполнился {streak} дн. подряд").format(streak=streak)
+    if streak == 1 or streak % 7 == 0:
+        head = t("🟠 Ежедневный сбор сегодня не выполнился") if streak == 1 else t(
+            "🟠 Ежедневный сбор не выполнился {streak} дн. подряд").format(streak=streak)
         return [Trouble(humanize.alert(
-            head, "run_failed", t("сбор падает целиком; повтор через час, подробности в логах")), "run_failed")]
+            head, "run_failed", t("сбор падает целиком, повторы тоже; подробности в логах")), "run_failed")]
     return []
 
 
@@ -114,11 +114,10 @@ async def alert_lines(db: Database, outcome: CollectOutcome, tz: ZoneInfo = _ZON
     run_streak = int(await db.get_setting(RUN_FAIL_STREAK_KEY) or "0")
     if run_streak:
         await db.set_setting(RUN_FAIL_STREAK_KEY, "0")
-        if run_streak >= ALERT_STREAK:
-            alerts.append(_recovered(
-                t("✅ Ежедневный сбор снова выполняется"), "Не выполнялся", await _since(db, RUN_FAIL_SINCE_KEY), tz,
-                "run_failed",
-            ))
+        alerts.append(_recovered(
+            t("✅ Ежедневный сбор снова выполняется"), "Не выполнялся", await _since(db, RUN_FAIL_SINCE_KEY), tz,
+            "run_failed",
+        ))
 
     needed = outcome.errors.get("linkedin_baseline_needed")
     if needed:

@@ -9,7 +9,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from bot import scheduler, start
 from bot.config import Config
 from bot.db import Database
-from bot.monitors import replies
+from bot.monitors import mail, replies
 
 
 async def test_wrong_settings_are_said_once(bot, db, monkeypatch, tmp_path):
@@ -166,3 +166,49 @@ async def test_a_step_of_the_day_that_breaks_reaches_the_owner(bot, config, db, 
         jobs.shutdown(wait=False)
     assert done == [1]                                                                   # the steps after it still ran
     assert sum("«ежедневный сбор и отчёт»: KeyError" in text for text in bot.messages) == 1
+
+
+async def test_a_retry_that_only_filled_data_does_not_end_the_streak(bot, config, db, monkeypatch):
+    """The reminder breaks every morning, the retry an hour later goes well and does no reminder: one ⚠️, not one a day."""
+    async def collected(*args):
+        return scheduler.CollectOutcome()
+
+    async def broken(*args, **kwargs):
+        raise KeyError("x")
+    monkeypatch.setattr(scheduler, "collect_and_report", collected)
+    monkeypatch.setattr(replies, "remind", broken)
+    jobs = AsyncIOScheduler(timezone="UTC")
+    start.watch_jobs(jobs, start.job_teller(bot, config, db))
+    jobs.start()
+    try:
+        for name in ("scheduled_report", "collect_retry", "scheduled_report"):
+            if name == "scheduled_report":
+                await db.set_setting(scheduler.LAST_DAILY_RUN_KEY, "")                                   # a new day
+            jobs.add_job(scheduler._scheduled_job, args=[bot, config, db, jobs], id=name)
+            await asyncio.sleep(0.3)
+    finally:
+        jobs.shutdown(wait=False)
+    assert sum("«ежедневный сбор и отчёт»: KeyError" in text for text in bot.messages) == 1
+
+
+async def test_a_letter_that_cannot_be_taken_reaches_the_owner(bot, config, db, monkeypatch):
+    """A person's mail breaks the bot at every poll: the other one is taken, and the job says it broke."""
+    async def fetched(*args):
+        return [{"kind": "inbox", "id": "1"}, {"kind": "inbox", "id": "2"}], None
+
+    async def from_mail(bot, config, db, raw):
+        if raw["id"] == "1":
+            raise KeyError("x")
+        return True
+
+    acked = []
+
+    async def ack(session, config, ids):
+        acked.extend(ids)
+    monkeypatch.setattr(mail, "_fetch", fetched)
+    monkeypatch.setattr(mail, "_ack", ack)
+    monkeypatch.setattr("bot.inbox.from_mail", from_mail)
+    config = dataclasses.replace(config, security_mail_url="https://mail.example", security_mail_token="t")
+    with pytest.raises(KeyError):
+        await scheduler._mail_job(bot, config, db)
+    assert acked == ["2"]

@@ -146,7 +146,8 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
                 outcome.news = await github_news.collect(session, config, db)
 
         # Push finalized counts to the website (reuses the open session).
-        await _push_subscribers(session, config, db, bot)
+        with _step(outcome.broken, "Site push bookkeeping failed"):
+            await _push_subscribers(session, config, db, bot)
 
     # Every collection, the daily one and «🔄 Обновить» alike: the home
     # screen (bot/attention.py) and TofsDevOps read its problems from here.
@@ -245,11 +246,7 @@ async def _push_subscribers(
     except Exception as e:
         logger.warning("Site push errored: %s", type(e).__name__)
         error = outgoing.error_code(e)
-    try:
-        await outgoing.record(bot, config, db, outgoing.SITE, error, outgoing.host(config.site_ingest_url),
-                              receipt=receipt)
-    except Exception:
-        logger.exception("Site push bookkeeping failed")
+    await outgoing.record(bot, config, db, outgoing.SITE, error, outgoing.host(config.site_ingest_url), receipt=receipt)
 
 
 async def _alert_parts(db: Database, config: Config, outcome: CollectOutcome) -> tuple[list[str], list[str]]:
@@ -531,13 +528,15 @@ def _step(broken: list[Exception], failed: str) -> Iterator[None]:
 async def _scheduled_job(
     bot: Bot, config: Config, db: Database, scheduler: AsyncIOScheduler, lock: asyncio.Lock | None = None,
     attempt: int = 1, day: str | None = None,
-) -> None:
+) -> bool | None:
     """Daily collect. Pushes the report only on configured report day(s); other
     daily outputs: instant problem alerts, retries for failed platforms, monthly
     digest (1st), watchdog ping.
 
     lock is handlers.collect_lock: a manual collection in progress is waited for, never
     doubled. day: for a retry, the owner's local date of the run it retries.
+    False: the day's work was not done by this run, so it is no sign that what
+    broke before works again (start.watch_jobs).
     """
     lock = lock or asyncio.Lock()
     # healthchecks.io: /start now, then /fail or the ping with the run's stats
@@ -552,21 +551,19 @@ async def _scheduled_job(
     except Exception as exc:
         # No ping on failure — /fail to healthchecks.io, silence to TofsDevOps:
         # the watchdog fires. The whole run is retried like a failed platform,
-        # and an owner without a watchdog hears on the second day in a row
+        # and the owner hears when the day's last attempt failed too
         # (bot/monitors/collection.py).
         logger.exception("Scheduled collection failed")
         await watchdog.signal(address, "fail", _failure_body(exc, config))
         if attempt < COLLECT_MAX_ATTEMPTS:
             _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config))
-        if attempt == 1:
-            try:
-                for text in await collection.run_failed(db):
-                    if await monitors.is_on(db, config, "collection"):
-                        await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
-                                            **collection.trouble(text))
-            except Exception:
-                logger.exception("Collection failure notice failed")
-        return
+            return False
+        if not await monitors.is_on(db, config, "collection"):
+            raise                # its own notice is switched off, and the day's report is lost
+        for text in await collection.run_failed(db):
+            await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
+                                **collection.trouble(text))
+        return False
 
     # The report time and days and the 1st of the month are in the owner's
     # zone; the follower rows stay on UTC days.
@@ -607,7 +604,7 @@ async def _scheduled_job(
             await _ping_healthcheck(config, db, bot, outcome.errors, _run_stats(outcome), address)
         if broken:
             raise broken[0]
-        return
+        return False
 
     # What no screen reads any more goes (bot/db.py, the retention constants).
     with _step(broken, "Prune failed"):
@@ -692,24 +689,19 @@ async def _mail_job(bot: Bot, config: Config, db: Database) -> None:
     switch is only about the security alerts (mail.check, security=False).
     The separate mailbox carries security mail alone: off, it is not read."""
     security = await monitors.is_on(db, config, "mail")
-    sent, broken = 0, None
+    sent = 0
+    broken: list[Exception] = []
     if config.security_mail_url and config.security_mail_token:
-        try:
+        with _step(broken, "Mail worker check failed"):
             async with aiohttp.ClientSession() as session:
-                sent += await mail.check(bot, config, db, session, security=security)
-        except Exception as e:
-            logger.exception("Mail worker check failed")
-            broken = e
+                sent += await mail.check(bot, config, db, session, security=security, broken=broken)
     if security and mailbox.connected(config):
-        try:
+        with _step(broken, "Mailbox check failed"):
             sent += await mailbox.check(bot, config, db)
-        except Exception as e:
-            logger.exception("Mailbox check failed")
-            broken = e
     if sent:
         logger.info("Sent %d security mail alert(s)", sent)
     if broken:
-        raise broken
+        raise broken[0]
 
 
 async def _replies_job(bot: Bot, config: Config, db: Database) -> None:

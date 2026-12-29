@@ -1165,8 +1165,8 @@ async def test_the_card_of_a_removal_is_not_pushed_out_of_the_queue(group_bot, c
     await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
     for i in range(5):
         await notifier.send(group_bot, config, db, f"m{i}")
-    first, *others = await waiting(db)
-    assert "«x»" in first and others == ["m3", "m4"]
+    removed, edited, *others = await waiting(db)
+    assert "«x»" in removed and "«y»" in edited and others == ["m4"]
 
 
 async def test_the_queue_of_an_older_version_gets_the_mark(db):
@@ -1865,3 +1865,21 @@ async def test_a_card_nothing_could_keep_is_tried_again(group_bot, config, db, v
     await wait_over(db)
     assert await comments.look_again(group_bot, config, db) == 1 and len(group_bot.messages) == 1
     assert not (await db.get_review(1))["look_at"]
+
+
+async def test_no_card_is_pushed_out_while_the_chat_is_closed(bot, config, db, monkeypatch):
+    """A spam wave while the owner has the bot blocked: every card waits, past the limit of the outbox."""
+    monkeypatch.setattr("bot.letters.OUTBOX_MAX", 2)
+
+    async def blocked(*args, **kwargs):
+        raise Forbidden("bot was blocked by the user")
+    monkeypatch.setattr(bot, "send_message", blocked)
+    for n in range(4):
+        review = {**await _any_review(db, n)}
+        assert await comments._send_card(bot, config, db, review, "Group", False)
+    assert len(await waiting(db)) == 4
+
+
+async def _any_review(db, n):
+    review_id = await db.add_review(-1001, n + 1, 5, "", "Name", "spam", "", "spam", 90, "")
+    return await db.get_review(review_id)

@@ -259,3 +259,11 @@ def test_a_switch_is_one_or_zero_and_anything_else_is_named(monkeypatch, raw, wa
     config = Config.from_env()
     assert (config.update_watch, config.quiet_if_no_change) == (watch, quiet)
     assert sorted(x.name for x in config.wrong) == wrong
+
+
+@pytest.mark.parametrize("raw, url, wrong", [
+    ("", None, []), ("curl https://hc-ping.com/1", "https://hc-ping.com/1", []), ("hc-ping.com/1", None, ["HEALTHCHECK_URL"])])
+def test_a_watchdog_address_that_is_no_link_is_named(monkeypatch, raw, url, wrong):
+    monkeypatch.setenv("HEALTHCHECK_URL", raw)
+    config = Config.from_env()
+    assert config.healthcheck_url == url and [x.name for x in config.wrong] == wrong

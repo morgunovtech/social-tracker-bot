@@ -71,13 +71,15 @@ async def tell_no_copy(bot: Bot, config: Config, db: Database) -> None:
 
 def watch_jobs(scheduler: AsyncIOScheduler, tell: Callable) -> JobStreaks:
     """A job that fails, or is skipped because its last run still hangs, is
-    told once per streak. tell(title, why) is a coroutine function."""
+    told once per streak. A job that returns False did not do its work and
+    did not fail: the streak goes on. tell(title, why) is a coroutine function."""
     streaks, tasks = JobStreaks(_OFTEN), set()
 
     def heard(event) -> None:
         job = _RETRIES.get(event.job_id, event.job_id)
         if event.code == EVENT_JOB_EXECUTED:
-            streaks.ok(job)
+            if event.retval is not False:
+                streaks.ok(job)
         elif streaks.failed(job):
             error = getattr(event, "exception", None)
             task = asyncio.get_running_loop().create_task(

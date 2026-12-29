@@ -678,7 +678,7 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
 
 
 async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientSession, *,
-                security: bool = True) -> int:
+                security: bool = True, broken: list[Exception] | None = None) -> int:
     """Fetch the mail-worker's new mail, alert on each, acknowledge what was
     handled; returns alerts sent.
 
@@ -687,7 +687,10 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
     way and is nobody's to switch off here (until 1.38.2 the switch stopped it
     too, without a word). The security mail is then neither alerted nor
     acknowledged — it waits in the worker, as it did — and the worker's
-    silence is not this monitor's alert."""
+    silence is not this monitor's alert.
+
+    broken: what a person's mail could not be taken for is added to it; the
+    other mail goes on."""
     events, error = await _fetch(session, config)
     if security:
         await _track_reachability(bot, config, db, None if events is not None else error or "?")
@@ -700,8 +703,10 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
         try:
             if await inbox.from_mail(bot, config, db, raw):
                 taken.append(str(raw["id"]))
-        except Exception:
+        except Exception as e:
             logger.exception("Inbox mail not taken — next poll")
+            if broken is not None:
+                broken.append(e)
     if taken:
         await _ack(session, config, taken)
     events = [e for e in events if not (isinstance(e, dict) and e.get("kind") == "inbox")]
