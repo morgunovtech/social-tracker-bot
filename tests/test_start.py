@@ -9,6 +9,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from bot import scheduler, start
 from bot.config import Config
 from bot.db import Database
+from bot.monitors import replies
 
 
 async def test_wrong_settings_are_said_once(bot, db, monkeypatch, tmp_path):
@@ -113,3 +114,55 @@ async def test_a_check_that_keeps_breaking_reaches_the_owner(bot, config, db, mo
         assert len(bot.messages) == 1 and "KeyError" in bot.messages[0]
     finally:
         jobs.shutdown(wait=False)
+
+
+async def test_a_source_that_keeps_breaking_reaches_the_owner(bot, config, db, monkeypatch):
+    """One network of the hourly read dies of a changed answer: the others are read, and the job says it broke."""
+    async def broken(*args):
+        raise KeyError("x")
+
+    async def fine(*args):
+        return replies.Seen([], {}, [])
+
+    read = []
+    monkeypatch.setattr(scheduler.monitors, "reply_networks", lambda config: ["youtube", "github"])
+    monkeypatch.setattr(replies, "SOURCES", {"youtube": broken, "github": fine})
+    real = replies._merge
+
+    async def merge(db, network, *args):
+        read.append(network)
+        return await real(db, network, *args)
+    monkeypatch.setattr(replies, "_merge", merge)
+    with pytest.raises(KeyError):
+        await scheduler._replies_job(bot, config, db)
+    assert read == ["github"] and (await replies.state(db))["youtube"]["error"] == replies.FAILED
+    assert await replies.poll(config, db, deep=True) == {"github": 0}                        # a screen is not a job
+
+
+@pytest.mark.parametrize("module, name", [
+    ("scheduler", "send_report"), ("replies", "remind"), ("scheduler", "_alert_parts"), ("links", "run")])
+async def test_a_step_of_the_day_that_breaks_reaches_the_owner(bot, config, db, monkeypatch, module, name):
+    async def collected(*args):
+        return scheduler.CollectOutcome()
+
+    async def broken(*args, **kwargs):
+        raise KeyError("x")
+
+    done = []
+
+    async def last(*args):
+        done.append(1)
+    monkeypatch.setattr(scheduler, "collect_and_report", collected)
+    monkeypatch.setattr(scheduler.reputation, "offer_once", last)
+    monkeypatch.setattr(scheduler if module == "scheduler" else getattr(scheduler, module), name, broken)
+    config = dataclasses.replace(config, report_dow="*")
+    jobs = scheduler.AsyncIOScheduler(timezone="UTC")
+    start.watch_jobs(jobs, start.job_teller(bot, config, db))
+    jobs.start()
+    try:
+        jobs.add_job(scheduler._scheduled_job, args=[bot, config, db, jobs], id="scheduled_report")
+        await asyncio.sleep(0.3)
+    finally:
+        jobs.shutdown(wait=False)
+    assert done == [1]                                                                   # the steps after it still ran
+    assert sum("«ежедневный сбор и отчёт»: KeyError" in text for text in bot.messages) == 1

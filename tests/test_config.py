@@ -248,3 +248,14 @@ async def test_the_stop_says_the_version_and_lets_go_of_the_scheduler_and_health
     app.bot_data["scheduler"].shutdown.assert_called_once_with(wait=False)
     app.bot_data["health"].cleanup.assert_awaited_once()
     await main._post_shutdown(MagicMock(bot_data={}))
+
+
+@pytest.mark.parametrize("raw, watch, quiet, wrong", [
+    ("", True, False, []), ("1", True, True, []), ("0", False, False, []),
+    ("true", True, False, ["QUIET_IF_NO_CHANGE", "UPDATE_WATCH"])])
+def test_a_switch_is_one_or_zero_and_anything_else_is_named(monkeypatch, raw, watch, quiet, wrong):
+    monkeypatch.setenv("UPDATE_WATCH", raw)
+    monkeypatch.setenv("QUIET_IF_NO_CHANGE", raw)
+    config = Config.from_env()
+    assert (config.update_watch, config.quiet_if_no_change) == (watch, quiet)
+    assert sorted(x.name for x in config.wrong) == wrong

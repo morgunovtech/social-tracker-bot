@@ -490,7 +490,7 @@ async def flush(bot: Bot, config: Config, db: Database) -> int:
                 sent += await deliver(bot, config, db, item["id"])
             except Exception:
                 logger.exception("Held inbox card not delivered — next minute")
-                break
+                raise                # start.watch_jobs tells the owner after three in a row
     return sent
 
 

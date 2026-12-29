@@ -883,7 +883,7 @@ async def look_again(bot: Bot, config: Config, db: Database) -> int:
     if await monitors.is_on(db, config, MONITOR_ID):
         await note_watching(bot, config, db)
     due = await db.reviews_to_look_at(utcnow(), LOOKS_AT_ONCE)
-    title, count = "", 0
+    title, count, broken = "", 0, None
     if any(review["category"] != "ok" for review in due):
         try:
             title = (await bot.get_chat(chat_id=due[0]["chat_id"])).title or ""
@@ -892,8 +892,11 @@ async def look_again(bot: Bot, config: Config, db: Database) -> int:
     for review in due:
         try:
             count += await _look(bot, config, db, review["id"], title)
-        except Exception:
+        except Exception as e:
             logger.exception("Comment %s could not be looked at again", review["id"])
+            broken = e
+    if broken:
+        raise broken             # after the others had their turn: start.watch_jobs tells the owner
     return count
 
 

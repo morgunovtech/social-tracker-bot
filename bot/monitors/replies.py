@@ -744,10 +744,12 @@ async def _merge(db: Database, network: str, seen: Seen, start: datetime, deep: 
     return added
 
 
-async def poll(config: Config, db: Database, *, deep: bool = False) -> dict[str, int]:
+async def poll(config: Config, db: Database, *, deep: bool = False,
+               broken: list[Exception] | None = None) -> dict[str, int]:
     """Read YouTube, Instagram and GitHub (Telegram comes by itself); network →
     comments that started waiting. deep: every page there is — the scan of the
-    past; what it finds is shown on the screen at once, not in the reminder."""
+    past; what it finds is shown on the screen at once, not in the reminder.
+    broken: what a source died of is added to it (a source that said «no» is not broken)."""
     async with _poll_lock:
         start = await since(db)
         added: dict[str, int] = {}
@@ -761,8 +763,10 @@ async def poll(config: Config, db: Database, *, deep: bool = False) -> dict[str,
                 except SourceError as e:
                     await _set_state(db, network, e.code)
                     continue
-                except Exception:
+                except Exception as e:
                     logger.exception("Reading %s comments failed", network)
+                    if broken is not None:
+                        broken.append(e)
                     await _set_state(db, network, FAILED)
                     continue
                 added[network] = await _merge(db, network, seen, start, deep)

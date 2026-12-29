@@ -8,6 +8,7 @@ STRINGS: dict[str, str] = {
     "часовой пояс, например Europe/Moscow": "a time zone, such as Europe/Moscow",
     "язык: ru или en": "a language: ru or en",
     "число, например -1001234567890": "a number, such as -1001234567890",
+    "1 (да) или 0 (нет)": "1 (yes) or 0 (no)",
     "пусто": "nothing",
     "{name} — {expected}. Пока взял: {used}.": "{name} is {expected}. Using for now: {used}.",
     "Исправь в .env или в переменных Railway и перезапусти меня.":
@@ -23,7 +24,7 @@ STRINGS: dict[str, str] = {
     "⚠️ У меня не работает «{title}»: {why}. Остальное идёт как обычно, подробности — в логе бота.":
         "⚠️ «{title}» does not work: {why}. Everything else runs as usual; the details are in the bot's log.",
     "прошлый запуск ещё не закончился": "the previous run has not finished yet",
-    "ежедневный сбор": "the daily collection",
+    "ежедневный сбор и отчёт": "the daily collection and report",
     "проверка, встала ли новая версия": "the check that a new version is live",
     "сводка после тишины": "the digest after the silence",
     "повторная отправка сообщений": "sending delayed messages again",

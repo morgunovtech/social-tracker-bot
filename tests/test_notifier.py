@@ -10,7 +10,7 @@ from botkit.delivery import DIGEST_BUTTONS, Letter, State
 from botkit.testing import check_store
 from conftest import opened, refuse_everything, waiting
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.error import BadRequest, TimedOut
+from telegram.error import BadRequest, Forbidden, TimedOut
 
 from bot import letters, notifier
 from bot.db import HELD_KEEP_DAYS, Database, utcnow
@@ -408,3 +408,27 @@ async def test_a_database_that_does_not_answer_holds_no_message_back(bot, config
     assert await notifier.send(bot, config, db, "🟠 a", Priority.NORMAL, monitor="followers")
     assert bot.messages == ["🟠 a"] and bot.silent == [True]
     assert (await notifier._courier(bot, config, db).desk.stamp(utcnow())).endswith("UTC")
+
+
+async def test_what_a_closed_chat_did_not_take_comes_when_it_opens(bot, config, db, monkeypatch):
+    """The owner blocked the bot for a day: an alert told once is not lost, and a full outbox says how many were."""
+    monkeypatch.setattr("bot.letters.OUTBOX_MAX", 2)
+    send = bot.send_message
+
+    async def blocked(*args, **kwargs):
+        raise Forbidden("bot was blocked by the user")
+    monkeypatch.setattr(bot, "send_message", blocked)
+    for text in ("🟠 a", "🟠 b", "🔴 c"):
+        assert await notifier.send(bot, config, db, text, notifier.priority_for(text))
+    await notifier.flush_outbox(bot, config, db)
+    assert bot.messages == []
+    monkeypatch.setattr(bot, "send_message", send)
+    monkeypatch.setattr(notifier._courier(bot, config, db), "_sleep", _no_wait)
+    await notifier.flush_outbox(bot, config, db)
+    assert len(bot.messages) == 3 and "🔴 c" in bot.messages[1] and "1" in bot.messages[2]
+    await notifier.flush_outbox(bot, config, db)
+    assert len(bot.messages) == 3
+
+
+async def _no_wait(seconds):
+    return None

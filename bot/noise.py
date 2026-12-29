@@ -8,7 +8,7 @@ owner's bots (botkit.noise): a digest is one message, about every check that
 has a line in it; a planned report, an answer to a press and a 📥 card, which
 is somebody's words and not the bot's, are not counted. Neither is a note of
 the digest class (a new platform for links, Sunday's list for the developer)
-that a mute held: alone in the digest after it. The weekly summary says «Писал
+that did not go out at once: a mute held it, or Telegram was away. The weekly summary says «Писал
 тебе 6 раз, ты отреагировал на 4», and a check that got no reaction for a month
 is offered for switching off, once.
 

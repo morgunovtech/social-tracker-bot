@@ -52,6 +52,7 @@ DAYS = "дни недели: sat, mon,thu, mon-fri или daily"
 ZONE = "часовой пояс, например Europe/Moscow"
 LANGUAGE = "язык: ru или en"
 CHAT = "число, например -1001234567890"
+SWITCH = "1 (да) или 0 (нет)"
 
 
 def _bot_token() -> str:
@@ -124,6 +125,16 @@ def _int(wrong: list[Wrong], name: str, default: int, lo: int, hi: int, *, legac
     if lo <= value <= hi:
         return value
     wrong.append(Wrong(name, NUMBER, str(default), {"lo": lo, "hi": hi}))
+    return default
+
+
+def _flag(wrong: list[Wrong], name: str, default: bool) -> bool:
+    """1 or 0; empty — the default."""
+    raw = (os.getenv(name) or "").strip()
+    if raw in ("0", "1"):
+        return raw == "1"
+    if raw:
+        wrong.append(Wrong(name, SWITCH, str(int(default))))
     return default
 
 
@@ -307,7 +318,7 @@ class Config:
             report_minute=_int(wrong, "REPORT_MINUTE", 0, 0, 59),
             report_dow=_report_dow(wrong),
             report_tz=_report_tz(wrong, lang),
-            quiet_if_no_change=os.getenv("QUIET_IF_NO_CHANGE", "0") == "1",
+            quiet_if_no_change=_flag(wrong, "QUIET_IF_NO_CHANGE", False),
             lang=lang,
             db_path=os.getenv("DB_PATH", "data/followers.db"),
             site_ingest_url=os.getenv("SITE_INGEST_URL") or None,
@@ -316,7 +327,7 @@ class Config:
             app_commit=(os.getenv("APP_COMMIT") or os.getenv("RAILWAY_GIT_COMMIT_SHA") or "").strip()[:12],
             repo_slug=_repo_slug(),
             github_token=os.getenv("GITHUB_TOKEN") or None,
-            update_watch=os.getenv("UPDATE_WATCH", "1") == "1",
+            update_watch=_flag(wrong, "UPDATE_WATCH", True),
             security_mail_url=(os.getenv("SECURITY_MAIL_URL") or "").rstrip("/") or None,
             security_mail_token=os.getenv("SECURITY_MAIL_TOKEN") or None,
             anthropic_api_key=(os.getenv("ANTHROPIC_API_KEY") or "").strip() or None,

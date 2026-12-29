@@ -25,7 +25,7 @@ WRONG_TOLD_KEY = "config_wrong_told"     # the names the owner was told about: o
 
 # Every job that repeats, in the owner's words; the rest (a retry) answers for the job it repeats.
 JOB_TITLES = {
-    "scheduled_report": "ежедневный сбор",
+    "scheduled_report": "ежедневный сбор и отчёт",
     "deploy_watch": "проверка, встала ли новая версия",
     "flush_queue": "сводка после тишины",
     "flush_outbox": "повторная отправка сообщений",

@@ -12,8 +12,8 @@ Nothing new to look at: messages stop getting lost, and an update of the databas
 - **A mistake in one variable no longer stops the bot.** It takes the default and names the variable in the chat, once. `BOT_TOKEN` and an `ADMIN_CHAT_ID` that is not a number still stop the start.
 
 ### Added
-- **What Telegram did not take is sent again**, every minute, marked «⏳ Delayed since …». Before, only the cards of comments waited; anything else could be lost.
-- **A scheduled job that fails says so once.** It used to be a line in the server log only. The checks of mail, profiles and new comments, and the jobs of every minute, after three failures in a row.
+- **What Telegram did not take is sent again**, every minute, marked «⏳ Delayed since …». What came while you had the bot blocked waits too. Before, only the cards of comments waited; anything else could be lost.
+- **A scheduled job that fails says so once.** It used to be a line in the server log only. The checks of mail, profiles and new comments, and the jobs of every minute, after three failures in a row. The daily collection says so too when any part of it broke, such as the report or the reminder.
 - **A copy of the database before an update of its layout**, in `data/backups` (the last 3). An older version refuses to start on a newer database instead of damaging it; «Rolling back a version» in the README has the steps.
 
 ### Fixed

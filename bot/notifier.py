@@ -83,7 +83,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from botkit.delivery import Brief, Courier, Desk, Letter, Outcome, State, StoreRefused
+from botkit.delivery import Answer, Brief, Courier, Desk, Got, Letter, Outcome, State
 from botkit.delivery import details_tag as details_tag  # re-exported for «ℹ️ Подробнее» (bot/handlers.py)
 from botkit.notify import Priority, held, in_hours
 from botkit.notify import parse_duration as parse_duration  # re-exported for /mute and its tests
@@ -282,13 +282,23 @@ def _action_row(spec: dict) -> InlineKeyboardMarkup:
                           mine=spec.get("mine"))
 
 
+class _Chat(PtbTransport):
+    """A closed chat — the owner blocked the bot, or has not opened it yet — is taken for Telegram being
+    away: the message waits in the outbox. Many are told once and marked at once (an expired token, a drop in
+    followers, the card of a comment): no check would tell them again."""
+
+    async def text(self, *args, **kwargs) -> Answer:
+        answer = await super().text(*args, **kwargs)
+        return replace(answer, got=Got.LATER) if answer.got is Got.GONE else answer
+
+
 def _courier(bot: Bot, config: Config, db: Database) -> Courier:
     """One per database: it remembers what the database could not take."""
     courier = db.helpers.get("courier")
     if courier is None:
         desk = _Desk(db)
         courier = db.helpers["courier"] = Courier(
-            PtbTransport(lambda: desk.bot, lambda: desk.config.admin_chat_id), Letters(db), desk,
+            _Chat(lambda: desk.bot, lambda: desk.config.admin_chat_id), Letters(db), desk,
             noise.counter(db, config), now=lambda: utcnow())
     courier.desk.bot, courier.desk.config = bot, config
     noise.counter(db, config)
@@ -345,23 +355,10 @@ async def send(
         preview=not no_preview, short=text.short if isinstance(text, Brief) else None,
         kinds=(kind,) if kind else (), counts=counts, keep=keep, opens=opens, extra={} if reply_markup else spec)
     outcome = await _courier(bot, config, db).send(letter, photo=photo, closes=closes, asked=asked)
-    if outcome.state is State.GONE and reply_markup and kind == CARDS:
-        return await _keep_card(db, letter)
     if outcome.state is State.SENT and priority is Priority.DIGEST and counts and not asked:
         # botkit takes this class for planned reports, which here say so themselves (counts=False).
         await noise.said(db, outcome.message_id, letter)
     return outcome
-
-
-async def _keep_card(db: Database, letter: Letter) -> Outcome:
-    """The owner has blocked the bot for a while, or not opened its chat yet. A monitor tells an alert again
-    at its next check; Telegram never sends a comment again, so its card waits with what was not delivered."""
-    try:
-        await Letters(db).outbox_add(replace(letter, at=utcnow()))
-    except StoreRefused:
-        logger.exception("A card could not be kept")
-        return Outcome(State.GONE)
-    return Outcome(State.KEPT)
 
 
 async def flush_queue(bot: Bot, config: Config, db: Database) -> int:
