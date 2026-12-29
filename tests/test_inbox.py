@@ -1221,7 +1221,7 @@ async def test_a_card_edited_at_last_does_not_come_after_the_night(bot, config, 
         return night
 
     async def refused(*args, **kwargs):
-        raise TimedOut()
+        raise timed_out()
     monkeypatch.setattr(notifier, "deferred", deferred)
     monkeypatch.setattr(bot, "edit_message_text", refused)
     await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Вот как повторить")
