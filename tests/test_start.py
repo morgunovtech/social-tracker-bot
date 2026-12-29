@@ -5,10 +5,12 @@ import dataclasses
 
 import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from botkit.delivery import StoreRefused
 
-from bot import scheduler, start
+from bot import notifier, scheduler, start
 from bot.config import Config
 from bot.db import Database
+from bot.letters import Letters
 from bot.monitors import mail, replies
 
 
@@ -244,3 +246,16 @@ async def test_a_broken_job_nobody_heard_about_is_told_later():
     finally:
         jobs.shutdown(wait=False)
     assert told == ["scheduled_report"] * 2
+
+
+@pytest.mark.parametrize("flush, refused", [("flush_outbox", "outbox_peek"), ("flush_queue", "quiet_peek")])
+async def test_a_queue_the_database_stops_is_a_broken_job(bot, config, db, monkeypatch, flush, refused):
+    """The courier swallows what the database refuses: the button needs that, the job of every minute does not."""
+    async def no(*args, **kwargs):
+        raise StoreRefused("disk is full")
+    monkeypatch.setattr(Letters, refused, no)
+    await getattr(notifier, flush)(bot, config, db)
+    with pytest.raises(StoreRefused):
+        await notifier.flush_job(getattr(notifier, flush), bot, config, db)
+    monkeypatch.undo()
+    await notifier.flush_job(getattr(notifier, flush), bot, config, db)

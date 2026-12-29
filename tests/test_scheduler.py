@@ -885,3 +885,15 @@ async def test_receipt_distinguishes_pending_skipped_and_silent_loss(config, db,
     endpoint.receipt = {"ok": False}
     await _push_subscribers(endpoint, cfg, db, bot)
     assert (await outgoing.state(db, outgoing.SITE))["error"] == "receipt"
+
+
+async def test_a_retry_that_raises_after_a_day_that_was_done_does_not_say_there_was_no_day(
+        bot, config, db, job_scheduler, monkeypatch):
+    async def boom(*args, **kwargs):
+        raise RuntimeError("db locked")
+    monkeypatch.setattr(scheduler, "collect_and_report", boom)
+    today = utcnow().date().isoformat()
+    await db.set_setting("last_daily_run", today)
+    with pytest.raises(RuntimeError):
+        await _scheduled_job(bot, config, db, job_scheduler, attempt=scheduler.COLLECT_MAX_ATTEMPTS, day=today)
+    assert bot.messages == [] and await db.get_setting(collection.RUN_FAIL_STREAK_KEY) is None

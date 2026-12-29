@@ -561,6 +561,9 @@ async def _scheduled_job(
         if attempt < COLLECT_MAX_ATTEMPTS:
             _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config))
             return False
+        run_day = day or await _run_day(db, config)
+        if run_day and await db.get_setting(LAST_DAILY_RUN_KEY) == run_day:
+            raise                # the day was done before, only this retry was not: the notice would say otherwise
         if not await monitors.is_on(db, config, "collection"):
             raise                # its own notice is switched off, and the day's report is lost
         for text in await collection.run_failed(db):
@@ -825,9 +828,9 @@ async def setup_scheduler(
     )
     # Every minute: what quiet hours or a mute held back goes out as one digest.
     scheduler.add_job(
-        notifier.flush_queue,
+        notifier.flush_job,
         trigger=IntervalTrigger(minutes=1, timezone=UTC),
-        args=[bot, config, db],
+        args=[notifier.flush_queue, bot, config, db],
         id="flush_queue",
         replace_existing=True,
         coalesce=True,
@@ -835,9 +838,9 @@ async def setup_scheduler(
     )
     # Every minute: what Telegram did not take goes out once it is back.
     scheduler.add_job(
-        notifier.flush_outbox,
+        notifier.flush_job,
         trigger=IntervalTrigger(minutes=1, timezone=UTC),
-        args=[bot, config, db],
+        args=[notifier.flush_outbox, bot, config, db],
         id="flush_outbox",
         replace_existing=True,
         coalesce=True,

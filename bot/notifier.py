@@ -78,7 +78,7 @@ import html as html_lib
 import logging
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -226,6 +226,7 @@ class _Desk(Desk):
 
     def __init__(self, db: Database) -> None:
         self.db = db
+        self.broke: Exception | None = None      # what the database refused last (flush_job)
 
     def ready(self) -> bool:
         return self.config.admin_chat_id is not None
@@ -275,6 +276,7 @@ class _Desk(Desk):
 
     def store_failed(self, error: Exception) -> None:
         logger.error("The database refused the delivery: %s", error)
+        self.broke = error
 
 
 def _action_row(spec: dict) -> InlineKeyboardMarkup:
@@ -369,6 +371,16 @@ async def flush_queue(bot: Bot, config: Config, db: Database) -> int:
 async def flush_outbox(bot: Bot, config: Config, db: Database) -> None:
     """What Telegram did not take, once it is back."""
     await _courier(bot, config, db).flush_outbox()
+
+
+async def flush_job(flush: Callable, bot: Bot, config: Config, db: Database) -> None:
+    """One of the two above, every minute. A database that refuses stops the queue behind the letter it
+    refused, and nothing else shows it: raised here, for start.watch_jobs."""
+    desk = _courier(bot, config, db).desk
+    desk.broke = None
+    await flush(bot, config, db)
+    if desk.broke:
+        raise desk.broke
 
 
 async def open_line(bot: Bot, config: Config, db: Database, row_id: int) -> bool | None:

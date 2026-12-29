@@ -351,11 +351,13 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
         await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
+            shown = True
             if reopened or held or rung:      # an edit makes no sound: the card shows the new words
-                await redraw(bot, config, item)
+                shown = await redraw(bot, config, item)
             if not held:
-                if not await _follow_up(bot, config, db, item, text):
-                    await db.update_inbox(item["id"], **again)     # whatever it is about: nobody else will say it
+                shown = await _follow_up(bot, config, db, item, text)
+            if not shown:                     # whatever it is about, nobody else will say it: the card comes anew
+                await db.update_inbox(item["id"], **again)
         elif rung and not quiet:
             await deliver(bot, config, db, item["id"])
         return item["id"]
@@ -426,8 +428,9 @@ async def _sort(bot: Bot, config: Config, db: Database, item: dict, *, filed: di
                           resolved_at=utc_stamp(utcnow()) if status != WAITING else None)
 
 
-async def redraw(bot: Bot, config: Config, item: dict) -> None:
-    """The item's card as it stands now: with buttons while it waits, how it ended otherwise."""
+async def redraw(bot: Bot, config: Config, item: dict) -> bool:
+    """The item's card as it stands now: with buttons while it waits, how it ended otherwise.
+    False — the card in the chat still shows what it did."""
     text, markup = card(item, config.admin_chat_id, bool(config.anthropic_api_key))
     try:
         await bot.edit_message_text(text, chat_id=config.admin_chat_id, message_id=item["card_id"],
@@ -435,6 +438,8 @@ async def redraw(bot: Bot, config: Config, item: dict) -> None:
                                     link_preview_options=monitors.NO_PREVIEW)
     except Exception as e:   # too old to edit, or deleted: the status is kept anyway
         logger.info("Inbox card not redrawn: %s", type(e).__name__)
+        return "not modified" in str(e).lower()
+    return True
 
 
 async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: str) -> bool:

@@ -441,7 +441,7 @@ STRINGS: dict[str, str] = {
     "Если нет — посмотреть, через какую ссылку пришли (📣 Канал) и похожи ли имена на ботов.":
         "If not — see which link they came through (📣 Channel) and whether the names look like bots.",
     "Числа за это время не записаны: не было ни отчёта, ни проверок, которые идут вместе со сбором.":
-        "No numbers were recorded for these days: no report, and none of the checks that run with the collection.",
+        "No numbers were recorded for this time: no report, and none of the checks that run with the collection.",
     "сбой базы или диска на сервере, ошибка в новой версии бота, нет сети у сервера":
         "a database or disk failure on the server, a bug in a new version of the bot, no network on the server",
     "Посмотреть логи бота (на Railway — Deployments → View logs).": "Look at the bot's logs (on Railway — Deployments → View logs).",
