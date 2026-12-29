@@ -298,6 +298,53 @@ async def test_a_secret_that_waited_too_long_goes_to_nobody_and_leaves_the_chat(
     assert len([m for m in telegram.asked if isinstance(m, DeleteMessage)]) == 2 and "ввод уже закончен" in telegram.said()[-1]
 
 
+@pytest.mark.parametrize("lost", [False, True])
+async def test_a_dialog_is_open_from_the_press_whatever_becomes_of_the_prompt(app, checks, telegram, monkeypatch, lost):
+    tokens, show, go_on = [], handlers._show, asyncio.Event()
+
+    async def store_token(update, context, value):
+        tokens.append(value)
+
+    async def slow(query, screen):
+        if query.data == cb.IG_TOKEN:
+            async with asyncio.timeout(2):
+                await go_on.wait()
+            if lost:
+                raise timed_out()
+        return await show(query, screen)
+    monkeypatch.setattr(handlers, "_store_token", store_token)
+    monkeypatch.setattr(handlers, "_show", slow)
+    await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+    prompt = asyncio.create_task(app.dp.feed_update(app.bot, pressed(cb.IG_TOKEN)))
+    await asyncio.sleep(0.05)
+    if lost:
+        go_on.set()
+        await prompt
+    await app.dp.feed_update(app.bot, written("the token"))
+    go_on.set()
+    await prompt
+    assert tokens == ["the token"] and not checks.keys
+
+
+async def test_a_step_whose_question_got_no_reply_is_the_step_that_waits(app, telegram, monkeypatch):
+    """The address was taken and the password asked for: the next message is the password."""
+    kinds, store = [], handlers._store_mail
+
+    async def store_mail(update, context, kind, value):
+        kinds.append(kind)
+        return await store(update, context, kind, value) if kind == "mail_box" else None
+
+    async def lost(message, screen, **kwargs):
+        raise timed_out()
+    monkeypatch.setattr(handlers, "_store_mail", store_mail)
+    await app.dp.feed_update(app.bot, pressed(cb.MAIL_BOX))
+    with monkeypatch.context() as no_reply:
+        no_reply.setattr(handlers, "_send", lost)
+        await app.dp.feed_update(app.bot, written("box@gmail.com"))
+    await app.dp.feed_update(app.bot, written("the password"))
+    assert kinds == ["mail_box", "mail_box_pw"]
+
+
 async def test_a_long_check_is_no_silence_of_the_owner(app, checks, telegram):
     await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
     first = asyncio.create_task(app.dp.feed_update(app.bot, written("one")))

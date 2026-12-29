@@ -5,7 +5,6 @@ import contextlib
 import dataclasses
 import functools
 import inspect
-import itertools
 import logging
 import os
 import re
@@ -1887,10 +1886,10 @@ async def input_conv_start(update: Update, context: Context) -> int:
         return END
     query = update.callback_query
     kind = INPUT_KINDS.get(query.data or "")
+    context.user_data["awaiting"] = kind        # before anything is sent: the prompt may arrive and its answer be lost
     await _answer(query)
     if kind is None:
         return END
-    context.user_data["awaiting"] = kind
     # «✏️ <network>»: what the next message would replace.
     platform = BY_ID.get(kind.removeprefix("conn_")) if kind.startswith("conn_") else None
     current = platform.target(config) if platform and platform.enabled(config) else None
@@ -1903,7 +1902,7 @@ async def input_conv_value(update: Update, context: Context) -> int:
     if not _is_admin(update, config):
         await _deny(update)
         return END
-    kind = context.user_data.pop("awaiting", None)
+    kind = context.user_data.get("awaiting")
     value = (update.message.text or "").strip()
     origin = getattr(update.message, "forward_origin", None)
     if kind == "conn_telegram" and getattr(origin, "type", None) == MessageOriginType.CHANNEL:
@@ -1915,13 +1914,11 @@ async def input_conv_value(update: Update, context: Context) -> int:
     elif kind == "tz":
         name = ui.zone_from_text(value)
         if name is None:
-            context.user_data["awaiting"] = "tz"
             await _reply(update, ui.input_retry_tz())
             return AWAITING_INPUT
         note = await _set_report_tz(context, ZoneInfo(name))
         await _reply(update, (await ui.when_to_write(db, config)).noted(note))
     elif kind == "watchdog" and not await _store_watchdog(update, context, value):
-        context.user_data["awaiting"] = "watchdog"
         return AWAITING_INPUT
     elif kind == "rep_words":
         sent = reputation.parse_words(value, limit=None)
@@ -1940,31 +1937,22 @@ async def input_conv_value(update: Update, context: Context) -> int:
         await _reply(update, (await ui.leaks_screen(db, config)).noted(note))
     elif kind == "lc_url":
         if not await _check_links(update, context):
-            context.user_data["awaiting"] = kind
             await _reply(update, ui.input_retry(t("В этом сообщении нет ссылки. Пришли ссылку или перешли "
                                                    "сообщение с ней — или нажми «✖️ Отмена».")))
             return AWAITING_INPUT
     elif kind in LC_KEY_KINDS and not await _store_lc_key(update, context, LC_KEY_KINDS[kind], value):
-        context.user_data["awaiting"] = kind
         return AWAITING_INPUT
     elif kind == "leak_key" and not await _store_leak_key(update, context, value):
-        context.user_data["awaiting"] = kind
         return AWAITING_INPUT
     elif kind in reputation.BY_MONITOR and not await _store_rep_key(update, context, kind, value):
-        context.user_data["awaiting"] = kind
         return AWAITING_INPUT
     elif kind is not None and kind.startswith("conn_"):
-        again = await _store_connection(update, context, kind, value)
-        if again:
-            context.user_data["awaiting"] = again
+        if await _store_connection(update, context, kind, value):
             return AWAITING_INPUT
     elif kind == "inbox_token" and not await _store_inbox_token(update, context, value):
-        context.user_data["awaiting"] = kind
         return AWAITING_INPUT
     elif kind is not None and kind.startswith("mail_"):
-        again = await _store_mail(update, context, kind, value)
-        if again:
-            context.user_data["awaiting"] = again
+        if await _store_mail(update, context, kind, value):
             return AWAITING_INPUT
     return END
 
@@ -2033,6 +2021,7 @@ async def _store_connection(update: Update, context: Context, kind: str, value: 
 
     async def again(note: str, step: str = kind) -> str:
         screen = ui.input_retry(note)
+        context.user_data["awaiting"] = step        # before it is asked for: the answer to the request may be lost
         await _send(message, screen)
         return step
 
@@ -2199,6 +2188,7 @@ async def _store_mail(update: Update, context: Context, kind: str, value: str) -
         screen = ui.input_retry(note) if next_kind == kind else ui.input_prompt(next_kind)
         if next_kind != kind and note:
             screen = screen.noted(note)
+        step["awaiting"] = next_kind        # before it is asked for, as in _store_connection
         await _send(message, screen)
         return next_kind
 
@@ -2316,7 +2306,6 @@ async def _command(message: Message) -> bool:
 
 
 DIALOG = "dialog"           # in user_data: the _Dialog that is open
-_opened = itertools.count()
 # What the next message of an input is when it is no secret: it stays in the chat.
 _NO_SECRETS = frozenset({"tz", "rep_words", "leak_emails", "lc_url"})
 
@@ -2325,7 +2314,6 @@ _NO_SECRETS = frozenset({"tz", "rep_words", "leak_emails", "lc_url"})
 class _Dialog:
     """One press of a button that asks for a value, until the value is taken,
     the owner leaves it or is silent too long. Asking again is the same dialog."""
-    number: int = dataclasses.field(default_factory=lambda: next(_opened))      # in the order of the presses
     state: int = END
     until: float = 0.0
     at_work: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)     # its values are taken one at a time
@@ -2348,17 +2336,16 @@ def _end_dialog(context: Context) -> None:
     context.user_data.pop("awaiting", None)
 
 
-def _opens(handler):
-    """A button that opens a dialog, in place of the one that is open. Of two, the last one pressed wins."""
+def _opens(handler, state: int):
+    """A button that opens a dialog, in place of the one that is open and at
+    once: the owner may answer the prompt before Telegram's reply to it comes,
+    and it stays open if that reply never does."""
     async def step(update: Update, context: Context) -> None:
-        dialog, kept, own = _Dialog(), context.user_data, dict(context.user_data)
-        state = await handler(update, dataclasses.replace(context, user_data=own))
-        now = kept.get(DIALOG)
-        if state == END or (now is not None and now.number > dialog.number):
-            return
+        _end_dialog(context)
+        dialog = context.user_data[DIALOG] = _Dialog()
         dialog.wait_for(state)
-        kept.clear()
-        kept.update(own | {DIALOG: dialog})
+        if await handler(update, context) == END and context.user_data.get(DIALOG) is dialog:
+            _end_dialog(context)
     return step
 
 
@@ -2390,16 +2377,17 @@ def _value(steps: dict):
             fits, handler = steps[dialog.state]
             if not await fits(update.message):
                 raise SkipHandler
-            own = dict(kept)
-            state = await handler(update, dataclasses.replace(context, user_data=own))
-            if kept.get(DIALOG) is not dialog:
-                return
-            kept.clear()
-            kept.update(own)
-            if state == END:
-                del kept[DIALOG]
-            else:
-                dialog.wait_for(state)
+            own, state = dict(kept), dialog.state
+            try:
+                state = await handler(update, dataclasses.replace(context, user_data=own))
+            finally:                    # a handler that failed leaves the dialog open, at the step it had come to
+                if kept.get(DIALOG) is dialog:
+                    kept.clear()
+                    kept.update(own)
+                    if state == END:
+                        _end_dialog(context)
+                    else:
+                        dialog.wait_for(state)
     return value
 
 
@@ -2468,8 +2456,8 @@ def register_handlers(app: App, config: Config, db: Database) -> None:
     # Text, and a forwarded message or a captioned photo: a link in it is checked (🔗 Проверка ссылок).
     _on(dp.message, on_unknown_text, F.text | F.caption | F.forward_origin)
 
-    _on(dp.callback_query, _opens(li_conv_start), F.data == cb.LI_ENTER)
-    _on(dp.callback_query, _opens(input_conv_start), F.data.in_(INPUT_KINDS))
+    _on(dp.callback_query, _opens(li_conv_start, LI_AWAITING_NUMBER), F.data == cb.LI_ENTER)
+    _on(dp.callback_query, _opens(input_conv_start, AWAITING_INPUT), F.data.in_(INPUT_KINDS))
     _on(dp.callback_query, _leaves(li_conv_cancel), F.data == cb.LI_CANCEL, _in_dialog(LI_AWAITING_NUMBER))
     _on(dp.callback_query, _leaves(input_conv_cancel), F.data == cb.INPUT_CANCEL, _in_dialog(AWAITING_INPUT))
     _on(dp.callback_query, _leaves(li_conv_other_button), either)
