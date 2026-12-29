@@ -181,9 +181,6 @@ async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
     await handlers.cmd_start(update, make_context())
     greeting, home = update.message.replies
     assert "Пока всё в порядке, я молчу" in greeting
-    # The two marks of «🧾 Итоги недели» are taught before the first report has them.
-    assert f"🎯 — сеть, которая за неделю перешагнула круглое число (1{NBSP}000, 5{NBSP}000, 10{NBSP}000…)" in greeting
-    assert "↳ — подробности строки над ней" in greeting
     assert "📖 Как я работаю" in greeting
     assert home.startswith("<b>📊 Соцсети")
 

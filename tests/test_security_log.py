@@ -86,12 +86,12 @@ def test_a_phrase_row_in_an_older_wording_reads_in_todays():
                                           hijack=humanize.phrase("похоже на взлом"),
                                           title=humanize.phrase("запрошен сброс пароля")))
     assert security_log.line(reset) == "🟠 Google: запрошен сброс пароля"                   # weak since 1.37.0
-    assert security_log.line(repos) == "🔴 GitHub: публичные репозитории — было 30, стало 27 (−3), это ты?"
+    assert security_log.line(repos) == "🟠 GitHub: публичные репозитории — было 30, стало 27 (−3)"      # 🟠 since 1.47.0
     i18n.set_language("en")
     try:
         assert security_log.line(sign_in) == "🟠 Google: new sign-in to the account"
         assert security_log.line(password) == "🔴 Google: password changed — was it you?"
-        assert security_log.line(repos) == "🔴 GitHub: public repositories — was 30, now 27 (−3), was it you?"
+        assert security_log.line(repos) == "🟠 GitHub: public repositories — was 30, now 27 (−3)"
     finally:
         i18n.set_language("ru")
 

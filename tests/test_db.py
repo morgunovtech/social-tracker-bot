@@ -113,6 +113,19 @@ async def test_restore_brings_back_the_cookie_when_live_has_none(db, tmp_path):
     assert await db.get_setting("linkedin_li_at_set_at") == "2026-01-01T00:00:00+00:00"
 
 
+async def test_restore_knows_the_event_a_mail_was_about(db, tmp_path):
+    backup = await _backup_db(tmp_path / "backup.db", rows=[], settings={})
+    await backup.add_event("evt:1", "LinkedIn", "login", "x", "facts")
+    await backup.add_event("evt:2", "Google", "login", "y")
+    await db.restore_from(backup._db_path)
+    assert await db.event_twin("facts") and not await db.event_twin("other")
+    await backup._run("ALTER TABLE security_events DROP COLUMN digest")          # a copy from before 1.47.0
+    fresh = Database(str(tmp_path / "fresh.db"))
+    await fresh.init()
+    await fresh.restore_from(backup._db_path)
+    assert len(await fresh.recent_events()) == 2
+
+
 async def test_restore_brings_no_dates_without_their_secret(db, tmp_path):
     # A Sunday backup: the cookie and the token are wiped from it, their dates are not.
     backup = await _backup_db(

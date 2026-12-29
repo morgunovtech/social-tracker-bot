@@ -6,7 +6,7 @@ ping and kept in the DB; HEALTHCHECK_URL in .env is the fallback. Either a
 healthchecks.io check (a plain GET) or a TofsDevOps heartbeat address (a POST
 with a line per network, bot/tofs_status.py). The address is a secret —
 whoever has it can ping in the bot's name — so it never reaches a screen, a
-log line or the Sunday backup.
+log line or the backup.
 
 healthchecks.io answers a check that does not exist with HTTP 200 and
 «OK (not found)»: the body is read, not only the status code. A healthchecks

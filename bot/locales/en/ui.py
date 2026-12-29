@@ -175,7 +175,6 @@ STRINGS: dict[str, str] = {
     "🔔 Когда писать": "🔔 When to write",
     "тихие часы {start}–{end}": "quiet hours {start}–{end}",
     "<b>🔔 Когда писать</b>": "<b>🔔 When to write</b>",
-    "выключены": "off",
     "🌙 выкл": "🌙 off",
     "🔕 Молчу до {until}.": "🔕 Muted until {until}.",
     "🌙 Тихие часы до {end:02d}:00": "🌙 Quiet hours until {end:02d}:00",
@@ -189,19 +188,46 @@ STRINGS: dict[str, str] = {
         "and send a card with buttons for prohibited content."
     ),
     "Режим: сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
-    "приходит карточка, а удалить или забанить — кнопкой под ней.": (
+    "через 2 минуты приходит карточка, если за это время его не удалил другой бот. Удалить или забанить — "
+    "кнопкой под ней.": (
         "Mode: reporting. A model looks at every comment in the discussion group; prohibited content "
-        "becomes a card, and deleting or banning is a button under it."
+        "becomes a card 2 minutes later, unless another bot has deleted it by then. Deleting or banning is a "
+        "button under it."
     ),
-    "🧒 Сексуализация детей с уверенностью от {n}%: удаляю комментарий сразу, без вопросов, и "
-    "присылаю карточку. Остальное сам не удаляю и никого сам не баню.": (
-        "🧒 Sexualization of minors at {n}% confidence or more: I delete the comment at once, without asking, "
-        "and send a card. I delete nothing else and ban nobody myself."
+    "🧒 Опасность для детей (сексуализация, вербовка подростков) от {n}%: удаляю сразу, без "
+    "вопросов и без карточки.": (
+        "🧒 Danger to children (sexualization, recruiting teenagers) from {n}%: I delete it at once, without "
+        "asking and without a card."
     ),
-    "🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление сразу, "
-    "без вопросов, — кнопками ниже.": (
-        "🧒 I delete nothing myself. For sexualization of minors you can switch on deleting at once, "
-        "without asking, with the buttons below."
+    "💸 Мошенничество от {n}% в первом сообщении автора: удаляю сразу, без карточки.":
+        "💸 Fraud from {n}% in an author's first message: I delete it at once, without a card.",
+    "Начну {date}: сначала месяц запоминаю, кто здесь пишет, чтобы не принять давнего участника за новичка.": (
+        "I start on {date}: first I spend a month noting who writes here, so as not to take a regular for a newcomer."
+    ),
+    "Удалённое — на экране 🧹 Удалил сам. Остальное сам не удаляю и никого сам не баню.":
+        "What I deleted is on 🧹 Deleted by me. I delete nothing else and ban nobody myself.",
+    "Сам я ничего не удаляю. Кнопками ниже можно включить удаление сразу, без вопросов: 🧒 того, "
+    "что опасно для детей, и 💸 мошенничества в первом сообщении автора.": (
+        "I delete nothing myself. The buttons below switch on deleting at once, without asking: 🧒 what "
+        "endangers children, and 💸 fraud in an author's first message."
+    ),
+    "💸 от {n}%": "💸 from {n}%",
+    "💸 не удалять": "💸 don't delete",
+    "<b>🧹 Удалил сам</b>": "<b>🧹 Deleted by me</b>",
+    "🧹 Удалил сам": "🧹 Deleted by me",
+    "За {days} дней: {n}": "In {days} days: {n}",
+    "❌ Отмечено: ошибка": "❌ Marked: a mistake",
+    "🔨 Автор забанен": "🔨 The author is banned",
+    "❌ {n} — ошибка": "❌ {n} — a mistake",
+    "↩️ {n} — разбанить": "↩️ {n} — unban",
+    "🔨 {n} — забанить": "🔨 {n} — ban",
+    "<b>Удалили без меня</b>": "<b>Deleted without me</b>",
+    "Опасные, которых не стало раньше карточки: {n}": "Flagged ones gone before their card: {n}",
+    "Обычные, по мнению модели: {n}": "Fine ones, as the model sees them: {n}",
+    "<i>Это другой бот группы или сам автор: кто удалил, Telegram не говорит. Смотрю один раз, через "
+    "2 минуты после комментария.</i>": (
+        "<i>That is another bot of the group or the author: Telegram does not say who deleted it. I look once, "
+        "2 minutes after the comment.</i>"
     ),
     "🧒 от {n}%": "🧒 from {n}%",
     "🧒 не удалять": "🧒 don't delete",
@@ -292,9 +318,9 @@ STRINGS: dict[str, str] = {
     "💼 Пришли ссылку на свой профиль LinkedIn вида https://www.linkedin.com/in/имя/. Убрать профиль, заданный здесь, — пришли «-».":
         "💼 Send the link to your LinkedIn profile, like https://www.linkedin.com/in/name/. "
         "To remove a profile set here, send «-».",
-    "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики, звёзды и достижения открыты "
+    "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики и звёзды открыты "
     "всем. Убрать профиль, заданный здесь, — пришли «-».":
-        "🐙 Send your GitHub login or a github.com/login link. No key is needed: followers, stars and achievements "
+        "🐙 Send your GitHub login or a github.com/login link. No key is needed: followers and stars "
         "are public. To remove a profile set here, send «-».",
     "🟠 нужен токен": "🟠 a token is needed",
     "🟠 токен отклонён": "🟠 the token was rejected",
@@ -527,8 +553,6 @@ STRINGS: dict[str, str] = {
     "Число подписчиков на сайте": "The follower count on the site",
     "Сторож {who}": "Watchdog {who}",
     "Сторожа нет: мой сбой никто не заметит": "No watchdog: nobody will notice if I stop",
-    "↳ — подробности строки над ней: кто пришёл и ушёл, за какие дни данные":
-        "↳ — details of the line above: who joined and left, which days the data covers",
     "без пропусков": "no gaps",
     "сбор {when}": "collected {when}",
     ", правок: {n}": ", changes: {n}",
@@ -571,8 +595,6 @@ STRINGS: dict[str, str] = {
     "Сторож — не подключён: если я остановлюсь, никто не скажет":
         "Watchdog — not connected: if I stop, nobody will say so",
     # 1.27.0: each thing said one way
-    "{icon} Сейчас всё в порядке": "{icon} All is well now",
-    "{icon} Посмотри «🛡 Безопасность» ниже": "{icon} See «🛡 Security» below",
     "<b>🔢 LinkedIn вручную</b>\n\nПришли число подписчиков одним сообщением, например 4520.{current}": "<b>🔢 LinkedIn by hand</b>\n\nSend the follower count in one message, e.g. 4520.{current}",
     "<b>🔢 Проверь число</b>\n\n{count} сильно отличается от прошлого значения {prev}. Возможно, это опечатка.": "<b>🔢 Check the number</b>\n\n{count} differs a lot from the previous value {prev}. It may be a typo.",
     "Без ключей проверяю сам адрес: не выдаёт ли он себя за известный сервис, давно ли зарегистрирован домен. С ключами — ещё и по базам опасных сайтов; все бесплатные:": "Without keys I check the address itself: whether it poses as a known service, how long ago the domain was registered. With keys — also against databases of dangerous sites; all of them free:",
@@ -621,6 +643,7 @@ STRINGS: dict[str, str] = {
     "✅ Все отвечены": "✅ All answered",
     "← К первым": "← To the first",
     "Следующие →": "Next →",
+    "← Предыдущие": "← Previous",
     "✅ Да, все отвечены": "✅ Yes, all answered",
     "Отметить все {n} {comments} отвеченными? Они уйдут из списка и из напоминаний, вернуть их нельзя.": (
         "Mark all {n} {comments} as answered? They leave the list and the reminders, and cannot be brought back."
@@ -674,16 +697,16 @@ STRINGS: dict[str, str] = {
         "While everything is fine, I stay quiet. I report a problem right away and send «🧾 Weekly summary» on schedule. Everything is set with buttons.",
     "<b>Что звонит, а что ждёт</b>":
         "<b>What rings and what waits</b>",
-    "🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — два признака угона одного аккаунта за 6 ч или новый владелец канала; «это ты?» с кнопкой «✅ Это я» — новый админ, ссылка в описании, смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец сайта в Search Console; пропали видео, публикации или репозитории; профиль не читается; проверка писем молчит; комментарий, за который блокируют группу.":
-        "🔴 rings at once, even at night and during «🔕 Mute»: looks like a hijack — two hijack signs of one account within 6 h or a new channel owner; «was it you?» with a «✅ It was me» button — a new admin, a link in the description, a changed password, email, phone or 2FA, a new key, token or app, a new site owner in Search Console; videos, posts or repositories gone; the profile cannot be read; the email check is silent; a comment that gets a group blocked.",
-    "🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, запрос сброса пароля, смена названия, описания без ссылки или аватарки, удалён админ, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без ответа дольше 8 ч.":
-        "🟠 silent, and at night it waits for the digest: a new sign-in, a password reset request, a changed name, description without a link or avatar, an admin removed, a drop in followers, an expired cookie or token, collection failures, comments unanswered for over 8 h.",
+    "🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — два признака угона одного аккаунта за 6 ч или новый владелец канала; «это ты?» с кнопкой «✅ Это я» — новый админ, ссылка в описании, смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец сайта в Search Console; пропали видео или публикации; профиль не читается; проверка писем молчит; комментарий, за который блокируют группу.":
+        "🔴 rings at once, even at night and during «🔕 Mute»: looks like a hijack — two hijack signs of one account within 6 h or a new channel owner; «was it you?» with a «✅ It was me» button — a new admin, a link in the description, a changed password, email, phone or 2FA, a new key, token or app, a new site owner in Search Console; videos or posts gone; the profile cannot be read; the email check is silent; a comment that gets a group blocked.",
+    "🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, запрос сброса пароля, смена названия, описания без ссылки или аватарки, удалён админ, стало меньше репозиториев, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без ответа дольше 8 ч.":
+        "🟠 silent, and at night it waits for the digest: a new sign-in, a password reset request, a changed name, description without a link or avatar, an admin removed, fewer repositories, a drop in followers, an expired cookie or token, collection failures, comments unanswered for over 8 h.",
     "Тихие часы — ⚙️ Настройки → 🔔 Когда писать; «⚙️ Не присылать такие» под тревогой выключает такие уведомления.":
         "Quiet hours — ⚙️ Settings → 🔔 When to write; «⚙️ Stop sending these» under an alert switches such notifications off.",
     "• Каждый день собираю подписчиков подключённых сетей; «📈 За 30 дней» под итогами недели — график и таблица.":
         "• Every day I collect the followers of the connected networks; «📈 30 days» under the weekly summary has the chart and the table.",
-    "• GitHub: новые звёзды, форки и достижения — одним сообщением в день сбора.":
-        "• GitHub: new stars, forks and achievements — one message on the day of the collection.",
+    "• GitHub: новые звёзды и форки — одним сообщением в день сбора.":
+        "• GitHub: new stars and forks — one message on the day of the collection.",
     "• 📣 Канал — кто пришёл, ушёл и откуда, посты и реакции.":
         "• 📣 Channel — who joined, who left and from where, posts and reactions.",
     "• «🧾 Итоги недели» — по расписанию и кнопкой на главной; первые после конца месяца — и за месяц.":
@@ -702,22 +725,22 @@ STRINGS: dict[str, str] = {
         "<b>Comments and reputation</b>",
     "• 💬 Комментарии — те, что ждут твоего ответа: раз в день напоминаю о тех, что ждут дольше 8 ч, и по кнопке пишу черновики ответов.":
         "• 💬 Comments — the ones waiting for your reply: once a day I remind you of those waiting over 8 h, and on a button I draft the replies.",
-    "• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам ничего не удаляю; сразу убирать сексуализацию детей можно включить.":
-        "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself; removing sexualization of minors at once can be switched on.",
+    "• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам ничего не удаляю; сразу убирать опасное для детей и мошенничество новичков можно включить.":
+        "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself; removing danger to children and newcomers' fraud at once can be switched on.",
     "• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали твои страницы.":
         "• 🔎 Reputation — how many times people searched for you on Google and Yandex, and how many times AI assistants opened your pages.",
-    "• ⏱ Сторож скажет, если я остановлюсь. По воскресеньям — бэкап базы. После обновления — «🔄 Бот обновился».":
-        "• ⏱ Watchdog tells you if I stop. On Sundays — a database backup. After an update — «🔄 The bot has been updated».",
+    "• ⏱ Сторож скажет, если я остановлюсь. Копия базы — по кнопке «📦 Бэкап сейчас».":
+        "• ⏱ Watchdog tells you if I stop. A copy of the database — the «📦 Backup now» button.",
     "• 🩺 Проверки — каждая проверка, когда она шла, и выключатель к ней.":
         "• 🩺 Checks — every check, when it last ran, and its switch.",
     "<b>Значки</b>":
         "<b>Icons</b>",
-    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), а ↳ — подробности строки над ней.\n\nГлавный экран — «{home}» под моими сообщениями и в меню ☰ слева от поля ввода; там же «{about}» — что звонит, что я делаю и что значат значки.":
-        "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule. In it, 🎯 marks a network that passed a round number this week ({examples}), and ↳ gives the details of the line above.\n\nThe home screen is «{home}» under my messages and in the ☰ menu, left of the input field; «{about}» is there too — what rings, what I do and what the icons mean.",
     "Сети и ключи, к которым я подключён. Включить или выключить проверку — ⚙️ Настройки → 🩺 Проверки.":
         "The networks and keys I am connected to. To switch a check on or off — ⚙️ Settings → 🩺 Checks.",
     "✉️ Письма":
         "✉️ Emails",
+    "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\nПока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели».\n\nГлавный экран — «{home}» под моими сообщениями и в меню ☰ слева от поля ввода; там же «{about}» — что звонит, что я делаю и что значат значки.":
+        "👋 Hi! I keep an eye on your accounts' followers and security.\n\nWhile everything is fine, I stay quiet. A drop in followers, fake growth, a changed name, links or admins, and emails about new sign-ins I report right away; «🧾 Weekly summary» comes on schedule.\n\nThe home screen is «{home}» under my messages and in the ☰ menu, left of the input field; «{about}» is there too — what rings, what I do and what the icons mean.",
     "🔓 Утечки":
         "🔓 Breaches",
     "🔗 Ссылки":

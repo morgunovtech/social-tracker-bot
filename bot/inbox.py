@@ -43,6 +43,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -51,7 +52,7 @@ from botkit.text import esc
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from bot import callbacks, classifier, drafts, humanize, monitors, notifier
+from bot import callbacks, classifier, drafts, humanize, monitors, noise, notifier
 from bot.config import Config
 from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
@@ -115,6 +116,9 @@ SEP = "\n\n— "            # between a visitor's messages in one item
 # verdict, so a person filed wrongly is looked at again the next day.
 FILED_AFTER = 2
 FILED = timedelta(hours=24)
+# A mailbox nobody reads: a filed mail from one is no lost client, so the daily message leaves it out (1.47.0).
+_MACHINE = re.compile(r"^(?:[\w.+-]*[._+-])?(?:no|not|do[-_.]?not|donot)[-_.]?reply(?:[-_.+][\w.+-]*)?@"
+                      r"|^(?:mailer-daemon|postmaster|newsletters?|notifications?)@", re.IGNORECASE)
 FILED_NAMED = timedelta(days=30)      # a filed mail older than this is not named in the daily message any more
 SORTED_KEY = "inbox_sorted"                    # «<UTC day>:<n>» — the day's calls to Claude (db.bump_setting)
 LIMIT_NOTIFIED_KEY = "inbox_limit_notified"    # the UTC day the owner was told the limit is reached
@@ -170,7 +174,7 @@ async def over_daily_limit(bot: Bot, config: Config, db: Database) -> bool:
                     t("🟠 Входящие: дневной лимит сортировки ({limit}) исчерпан").format(limit=limit), "inbox_limit",
                     f"limit={limit}",
                 ),
-                Priority.NORMAL, actions=(callbacks.INBOX,),
+                Priority.NORMAL, actions=(callbacks.INBOX,), kind=noise.INBOX,
             )
         except Exception:      # the notice must not cost the message that is being taken in
             logger.exception("Inbox limit notice not sent")
@@ -344,6 +348,7 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
         if reopened:
             changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
         await db.update_inbox(open_item["id"], **changes)
+        await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
             if reopened or held or rung:      # an edit makes no sound: the card shows the new words
@@ -358,6 +363,7 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     if filed is not None and source == TG:
         await db.update_inbox(filed["id"], text=_joined(filed["text"], text), updated_at=utc_stamp(now),
                               username=username or filed["username"], name=name or filed["name"])
+        await db.note_inbox_arrival(filed["id"], utc_stamp(now))
         if filed["card_id"]:     # the owner had opened it: the card shows the new words, without a sound
             await redraw(bot, config, await db.inbox_item(filed["id"]))
         return filed["id"]
@@ -443,6 +449,7 @@ async def _follow_up(bot: Bot, config: Config, db: Database, item: dict, text: s
     except Exception:
         logger.exception("Inbox follow-up not delivered")
         return False
+    await noise.sent(db, sent, noise.INBOX)
     await db.link_inbox_message(sent.message_id, item["id"])
     return True
 
@@ -468,6 +475,8 @@ async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: 
     sent = await bot.send_message(config.admin_chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
                                   link_preview_options=monitors.NO_PREVIEW,
                                   disable_notification=force or not rings(item))
+    if not force:
+        await noise.sent(db, sent, noise.INBOX)
     await db.link_inbox_message(sent.message_id, item_id)
     await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
     now_item = await db.inbox_item(item_id)
@@ -560,10 +569,19 @@ class Daily:
     filed: list[tuple[str, list[int]]]    # a line of filed mail and its items: marked shown if the line went out
 
 
+async def own_addresses(db: Database, config: Config) -> set[str]:
+    """The owner's addresses the bot knows: the ones looked up for breaches and the
+    mailbox of the security mail. A mail from one is his own test, not a client."""
+    from bot.monitors import leaks  # here: it reads the callbacks this module is read by
+
+    return {a.lower() for a in (*await leaks.emails(db), config.mailbox_address or "") if a}
+
+
 async def daily(db: Database, config: Config, now: datetime | None = None) -> Daily:
     """The 📥 part of the daily message: new items that got no card (questions,
     thanks), the ones that waited past OVERDUE and were not named before, and
-    the mail the model filed as spam or service — each once."""
+    the mail the model filed as spam or service — each once, without the no-reply
+    senders and the owner's own tests (they stay on the 📥 screen)."""
     now = now or utcnow()
     waiting = await db.inbox()
     new = [i for i in waiting if not i["shown_at"] and not i["urgent"]]   # urgent ones wait for their card
@@ -587,7 +605,9 @@ async def daily(db: Database, config: Config, now: datetime | None = None) -> Da
     filed = [i for i in await db.inbox((SPAM, SERVICE), since=now - FILED_NAMED)
              if i["source"] == MAIL and not i["shown_at"]]
     blocked = {s for s in {i["sender"] for i in filed} if await db.inbox_blocked(MAIL, s)}
-    filed = [i for i in filed if i["sender"] not in blocked]
+    own = await own_addresses(db, config)
+    filed = [i for i in filed if i["sender"] not in blocked and i["sender"] not in own
+             and not _MACHINE.match(i["sender"])]
     named: list[tuple[str, list[int]]] = []
     if filed:
         if lines:

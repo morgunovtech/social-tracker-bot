@@ -138,14 +138,14 @@ async def test_digest_comes_as_one_message_when_the_silence_ends(bot, config, db
     await notifier.set_quiet_hours(db, "23-8")
     clock["now"] = NIGHT
     await send(bot, config, db, "🟠 Telegram: −50 подписчиков за день")
-    await send(bot, config, db, "🔄 Бот обновился:\n  • aiohttp 1 → 2")
+    await send(bot, config, db, "🛡 В пакетах бота нашлись известные уязвимости:\n  • aiohttp 1: X")
     assert await flush_queue(bot, config, db) == 0                        # still night: nothing moves
     assert bot.messages == []
     clock["now"] = DAY
     assert await flush_queue(bot, config, db) == 2
     (digest,) = bot.messages
     assert digest.startswith("🌙 Накопилось, пока было тихо:\n\n")
-    assert "1. 02:30 · 🟠 Telegram: −50 подписчиков за день\n2. 02:30 · 🔄 Бот обновился\n" in digest
+    assert "1. 02:30 · 🟠 Telegram: −50 подписчиков за день\n2. 02:30 · 🛡 В пакетах бота нашлись известные уязвимости\n" in digest
     assert "aiohttp" not in digest                                        # the headline only
     assert list(_details(bot.markups[0])) == ["ℹ️ 2"]                     # item 1 has nothing behind its line
     assert bot.silent == [True]

@@ -27,7 +27,7 @@ from bot import (
     watchdog,
 )
 from bot.config import Config
-from bot.db import utcnow
+from bot.db import COUNTING_SINCE, utcnow
 from bot.i18n import plural, t
 from bot.monitors import channel, collection, comments, followers, mail, profile
 from bot.platforms import BY_ID, PLATFORMS
@@ -262,8 +262,6 @@ async def test_reports_and_tables(config, db, insert):
     for errs in (errors, {"linkedin_cookie_aging": 340, "instagram_token_expired": True}, {"instagram_token_expiring": 1}):
         await tofs_status.remember_errors(db, errs)
         english_only(await summary.build(db, config))                       # the weekly report, problems first
-    english_only((await reporter.audience_week(db, config.enabled_platforms)).forecast)
-    english_only(reporter.mark_legend())
     english_only("\n".join((await reporter.month_section(db))[1]))
     english_only((await reporter.month_section(db, date(2026, 12, 6)))[0])
     english_only(await reporter.build_history_all(db, 7))
@@ -444,46 +442,14 @@ async def test_comment_cards(db):
         text, markup = comments.card({**await db.get_review(1), "category": "csam", "action": action, "label": "", "auto": 1})
         english_only(text + " ".join(b.text for row in markup.inline_keyboard for b in row))
     await db.set_setting(comments.AUTO_KEY, "90")
+    await db.set_setting(comments.FRAUD_KEY, "80")
     screen_english(await ui.comments_screen(db, with_key))
+    for i, (action, label) in enumerate([("deleted", ""), ("banned", "confirmed"), ("deleted", "false_positive"), *[("deleted", "")] * 3]):
+        rid = await db.add_review(-1001, 20 + i, 5, "Ivan", "buy here", "", "", "csam", 92, "", auto=True)
+        await db.update_review(rid, action=action, label=label)
+    screen_english(await ui.removed_screen(db, with_key))
     text, _ = comments.card({**await db.get_review(1), "edited_at": "2026-11-24 10:00:00"})
     english_only(text)
-
-
-async def test_behaviour_notice(config, db, monkeypatch):
-    """bot/behavior.py: every kind of line the update notice can carry, and its buttons."""
-    import json
-
-    from bot import behavior
-
-    bot = FakeBot()
-    mail_on = dataclasses.replace(config, security_mail_url="https://mail.example", security_mail_token="x",
-                                  anthropic_api_key="k")
-    await behavior.announce(bot, mail_on, db, await behavior.detect(db, mail_on, ran_before=False))
-    snapshot = json.loads(await db.get_setting(behavior.SNAPSHOT_KEY))
-    items = snapshot["items"]
-    items["schedule"]["value"] = {"dow": "mon-fri", "time": "04:00", "tz": "Europe/Moscow"}
-    items["quiet_hours"]["value"] = "23-8"
-    items["short_week"]["value"] = True
-    items["monitor:followers"]["value"] = False
-    del items["monitor:links"]
-    items["monitor:hygiene"] = {"value": True, "inputs": None}                  # the checklist, gone in 1.35.0
-    del items["mail:login_code"]
-    items["mail:new_login"]["value"] = "critical"
-    for th in behavior.THRESHOLDS:
-        items[f"threshold:{th.key}"]["value"] = -1
-    await db.set_setting(behavior.SNAPSHOT_KEY, json.dumps(snapshot))
-    assert await behavior.announce(bot, mail_on, db, await behavior.detect(db, mail_on, ran_before=True))
-    english_only(bot.messages[-1])
-    for row in bot.markups[-1].inline_keyboard:
-        for button in row:
-            english_only(button.text)
-
-    # 1.5.0's zone by language, told once to a bot that ran before.
-    monkeypatch.setenv("REPORT_TZ", "")
-    moscow = dataclasses.replace(config, report_tz="Europe/Moscow")
-    await db.set_setting(behavior.SNAPSHOT_KEY, "")
-    assert await behavior.announce(bot, moscow, db, await behavior.detect(db, moscow, ran_before=True))
-    english_only(bot.messages[-1])
 
 
 async def test_profile_link_messages(config, db, monkeypatch):
@@ -603,10 +569,19 @@ async def test_weekly_summary(config, db, insert):
     await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "broken"},
         "https://b.tech": {"state": "redirect"}, "https://c.tech": {"state": "technical"}}))
     await db.set_setting(links.CHECKED_KEY, now.isoformat())
-    for i, category in enumerate(["ok", "fraud", "spam"]):
-        await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
+    for i, action in enumerate(["", "deleted", "gone"]):
+        rid = await db.add_review(-200, i, i, "x", "", "", "", "fraud", 90, "", auto=action == "deleted")
+        if action == "deleted":
+            await db.update_review(rid, action=action)
+    await db.set_setting(COUNTING_SINCE, "2026-01-01 00:00:00")
+    for i in range(2):
+        await db.add_awaiting("youtube", f"c{i}", day, text="x")
+    await db.add_sent(1, "followers")
     with closing(sqlite3.connect(db._db_path)) as conn, conn:                                   # in the report's week
         conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
+        conn.execute("UPDATE comment_reviews SET gone_at = reviewed_at WHERE message_id = 2")
+        conn.execute("UPDATE sent_messages SET sent_at = datetime('now', '-2 days')")
+        conn.execute("UPDATE comment_arrivals SET quarter = datetime('now', '-1 day')")
     await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900,     # a model with a price: «≈ $…»
                            (utcnow() - timedelta(days=2)).date())
     await watchdog.save(db, "https://hc-ping.com/1b2c3d4e-5f60-7182")
@@ -614,10 +589,10 @@ async def test_weekly_summary(config, db, insert):
     text = await summary.build(db, with_all)
     english_only(text)
     assert "<b>🧾 Weekly summary</b> · " in text and "⚠️ Missed collections: Telegram — 2 days" in text
-    assert "↳ joined 2, left 0, +19 more without a notice" in text and "Total — 1,206 · +21 (+1.8%)" in text
-    assert "<b>📣 Channel</b>\n1 post · 4 reactions\n" in text and "/11" not in text    # the week's best post
-    assert "↳ for Nov\xa021–27: the search engines give their data late" in text
-    assert "1 doesn't open, 1 through a redirect, 1 to a technical address" in text and " · ≈ $0.0" in text
+    assert "👥 1,206 · +21 (Telegram +21)" in text and "📣 1 post · 4 reactions" in text
+    assert "🔎 AI assistants: 223, was 199 (Nov\xa021–27)" in text and "🟠 Profile links: 1 doesn't open" in text
+    assert "🧹 Removed by me: 1 · before me: 1" in text
+    assert "🔕 I wrote to you 1 time, you reacted to 0" in text and "✉️ Who wrote: 2 comments by people" in text
     await watchdog.record(db, "not_found")
     await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))
     english_only(await summary.build(db, with_all))
@@ -629,7 +604,6 @@ async def test_weekly_summary(config, db, insert):
     screen = await ui.checks_screen(db, with_all)
     screen_english(screen)
     assert "problems 1" not in screen.text
-    assert re.search(r"Total — \d,\d{3} · \+", text) and " %)" not in text      # 1,206; (+12%) as everywhere
     late = (utcnow() - timedelta(days=3)).isoformat()
     for key in (profile.checked_key("telegram"), mail.POLLED_KEY, links.CHECKED_KEY, reputation.SENT_KEY):
         await db.set_setting(key, late)

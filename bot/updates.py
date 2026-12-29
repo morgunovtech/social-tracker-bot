@@ -6,27 +6,24 @@ arrive as Dependabot pull requests (.github/dependabot.yml) that CI tests and
 auto-merges; Railway redeploys from main. The bot adds what that pipeline
 cannot say on its own:
 
-  * on startup: the new version («🔄 Бот обновился: 1.26.0 → 1.27.0») and,
-    for whoever owns the code, the build, Python and packages that changed;
   * hourly: the newest commit on main failed to deploy while the bot still
     runs an older build — then every next update fails the same way;
   * weekly: known vulnerabilities (OSV) in the running packages, and
     Dependabot PRs that wait for a human (major bumps, or a red CI).
 
-The hourly and the weekly ones are for whoever owns the code — a bot
+Both are for whoever owns the code — a bot
 deployed from someone else's repository can do nothing about them — so they
 go through the monitor «Для разработчика» (monitors.DEV_NOTICES): off for a
-new install, on for a bot that ran before 1.13.0 (adopt_dev_notices). The
-startup notice's version line is about the bot itself and always comes.
+new install, on for a bot that ran before 1.13.0 (adopt_dev_notices). An
+update that went well says nothing: the version is in ⚙️ Настройки (until
+1.47.0 every start on a new version wrote «🔄 Бот обновился»).
 
 A newer version on PyPI is not news: Dependabot brings it on Saturday.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-import platform
 from datetime import UTC, datetime, timedelta
 from importlib import metadata
 
@@ -34,7 +31,7 @@ import aiohttp
 from botkit.deps import is_dependabot, is_major_bump, short_bump
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 
-from bot import __version__, monitors, notifier
+from bot import monitors, notifier
 from bot.callbacks import with_home
 from bot.config import Config
 from bot.db import Database
@@ -49,14 +46,14 @@ OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 STUCK_AFTER = timedelta(days=2)
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
 
+# Written by versions before 1.47.0 at every start: a bot that has it ran before.
 SNAPSHOT_KEY = "deps_snapshot"
 DEPLOY_ALERTED_KEY = "deploy_failed_alerted"
 VULNS_ALERTED_KEY = "vulns_alerted"
 
 
 async def adopt_dev_notices(db: Database) -> bool:
-    """At startup, before anything writes SNAPSHOT_KEY: a bot that ran before
-    1.13.0 — it has a snapshot — keeps the deploy watch and the weekly list
+    """At startup: a bot that ran before 1.13.0 — it has a snapshot — keeps the deploy watch and the weekly list
     it always had; a new one starts without them (the monitor's default).
     True when the switch was written."""
     key = monitors.switch_key(monitors.DEV_NOTICES)
@@ -73,7 +70,7 @@ class _Unknown(Exception):
 def installed_versions() -> dict[str, str]:
     """Every installed distribution, name → version. The image holds exactly
     the hashed lock, transitive packages included, so this is what OSV should
-    be asked about and what «🔄 Бот обновился» compares; a hand-kept list of
+    be asked about; a hand-kept list of
     direct dependencies used to leave out anthropic and everything it brought."""
     out: dict[str, str] = {}
     for dist in metadata.distributions():
@@ -81,56 +78,6 @@ def installed_versions() -> dict[str, str]:
         if name and name not in out:
             out[name] = dist.version
     return dict(sorted(out.items(), key=lambda kv: kv[0].lower()))
-
-
-# --- Startup: "what changed since the last boot?" ---------------------------
-
-async def report_startup_changes(bot: Bot, config: Config, db: Database) -> list[str]:
-    """Tell the owner the bot runs a new version: one line, «🔄 Бот обновился:
-    1.26.0 → 1.27.0». The build, Python and the packages are for whoever
-    keeps the code: listed, and told on their own, only while «Для
-    разработчика» is on (until 1.27.0 every owner got the commit hashes after
-    every merge). The first boot only takes the snapshot. Returns the lines sent."""
-    current = {
-        "version": __version__,
-        "commit": config.app_commit,
-        "python": platform.python_version(),
-        "packages": installed_versions(),
-    }
-    prev_raw = await db.get_setting(SNAPSHOT_KEY)
-    snapshot = json.dumps(current)
-    if not prev_raw:
-        await db.set_setting(SNAPSHOT_KEY, snapshot)
-        return []
-    try:
-        prev = json.loads(prev_raw)
-    except ValueError:
-        await db.set_setting(SNAPSHOT_KEY, snapshot)
-        return []
-
-    lines: list[str] = []
-    if await monitors.is_on(db, config, monitors.DEV_NOTICES):
-        if current["commit"] and prev.get("commit") != current["commit"]:
-            old = (prev.get("commit") or "?")[:7]
-            lines.append(t("  • сборка {old} → {new}").format(old=old, new=current["commit"][:7]))
-        if prev.get("python") != current["python"]:
-            lines.append(f"  • Python {prev.get('python')} → {current['python']}")
-        old_packages = prev.get("packages") or {}
-        for name, version in current["packages"].items():
-            if old_packages.get(name) and old_packages[name] != version:
-                lines.append(f"  • {name} {old_packages[name]} → {version}")
-    if prev.get("version") != __version__:
-        was = f"{prev['version']} → " if prev.get("version") else ""
-        lines.insert(0, t("🔄 Бот обновился: {versions}").format(versions=was + __version__))
-    elif lines:
-        lines.insert(0, t("🔄 Бот обновился:"))
-    if lines:
-        # The snapshot is kept only once the notice went out: a send that
-        # failed (Telegram unreachable right after a deploy) is retried at the
-        # next start instead of the change being forgotten.
-        await notifier.send(bot, config, db, "\n".join(lines))
-    await db.set_setting(SNAPSHOT_KEY, snapshot)
-    return lines
 
 
 # --- Hourly: did the newest version deploy? ---------------------------------
@@ -196,7 +143,7 @@ async def run_deploy_watch(bot: Bot, config: Config, db: Database) -> None:
                 "Что делать: открой лог сборки — обычно там видно, какой пакет не поставился. "
                 "Быстрый выход — откатить этот коммит в GitHub (Revert)."
             ).format(title=failed["title"], sha=failed["sha"], running=config.app_commit[:7]),
-            reply_markup=with_home(InlineKeyboardMarkup(rows)),
+            reply_markup=with_home(InlineKeyboardMarkup(rows)), kind=monitors.DEV_NOTICES,
         )
     except Exception:
         logger.exception("Deploy alert send failed")
@@ -277,7 +224,7 @@ async def run_dependency_watch(bot: Bot, config: Config, db: Database) -> None:
                 parts.append(
                     t(
                         "🛡 В пакетах бота нашлись известные уязвимости:\n{listed}\n"
-                        "Dependabot откроет PR с исправлением; после мержа я напишу, что обновился."
+                        "Dependabot откроет PR с исправлением."
                     ).format(listed=listed)
                 )
             else:
@@ -301,7 +248,7 @@ async def run_dependency_watch(bot: Bot, config: Config, db: Database) -> None:
     if not parts:
         return
     try:
-        await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST)
+        await notifier.send(bot, config, db, "\n\n".join(parts), Priority.DIGEST, kind=monitors.DEV_NOTICES)
     except Exception:
         logger.exception("Dependency watch send failed")
         return

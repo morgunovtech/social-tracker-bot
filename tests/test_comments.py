@@ -21,6 +21,7 @@ from telegram.ext import ApplicationHandlerStop
 from bot import classifier, handlers, monitors, promo, ui
 from bot.classifier import Sample, Verdict
 from bot.config import Config
+from bot.db import NOT_ANSWERED, utc_stamp
 from bot.monitors import comments
 
 CHANNEL = "@test_channel"
@@ -40,6 +41,23 @@ def config(tmp_path) -> Config:
 def _own_lock(monkeypatch):
     """A lock two tasks waited for belongs to the event loop of that test."""
     monkeypatch.setattr(comments, "_LOCKS", WeakValueDictionary())
+
+
+@pytest.fixture(autouse=True)
+def two_minutes_pass(monkeypatch):
+    """The wait before a card is over as soon as the comment is stored, and the
+    scheduler's job runs — a test about the wait itself calls .undo() first."""
+    with monkeypatch.context() as patch:
+        store = comments.record_and_report
+
+        async def store_and_look(bot, config, db, *args, **kwargs):
+            stored = await store(bot, config, db, *args, **kwargs)
+            await comments.look_again(bot, config, db)
+            return stored
+
+        patch.setattr(comments, "WAIT", timedelta(0))
+        patch.setattr(comments, "record_and_report", store_and_look)
+        yield patch
 
 
 @pytest.fixture
@@ -73,6 +91,7 @@ def message(
     text: str = "", user_id: int = 5, chat_id: int = GROUP, message_id: int = 7, *, photo: list | None = None,
     video=None, is_bot: bool = False, sender_chat=None, automatic: bool = False, forwarded: bool = False,
     username: str | None = "ivan", caption: str = "", edit_date=None, reply_to=None, date=None,
+    voice=None,
 ):
     return SimpleNamespace(
         message_id=message_id,
@@ -91,6 +110,7 @@ def message(
         sticker=None,
         document=None,
         forward_origin=object() if forwarded else None,
+        effective_attachment=photo or video or voice,
     )
 
 
@@ -629,7 +649,35 @@ async def test_no_right_to_delete_is_not_already_deleted(group_bot, config, db, 
     assert note.startswith("Нет прав") and review["action"] == ""
 
 
-# --- child sexualization removed without asking -------------------------------
+async def test_a_removed_or_flagged_comment_does_not_wait_for_an_answer(group_bot, config, db, verdicts):
+    """Every one of the eight comments removed in two weeks came back as «waits for your answer»."""
+    for message_id, verdict, action in (
+        (7, dangerous(), "del"), (8, dangerous(), "ban"), (9, dangerous(), None),
+        (10, Verdict("spam", 80, "реклама"), None), (11, Verdict(classifier.UNSURE, 40, "непонятно"), "del"),
+    ):
+        verdicts.queue.append(verdict)
+        rid = await comments.review(group_bot, config, db, comments.Watch(), message("купить", message_id=message_id))
+        await db.add_awaiting("telegram", f"{GROUP}:{message_id}", datetime.now(UTC), text="купить")   # in any order
+        if action:
+            await comments.act(group_bot, db, rid, action)
+    assert await db.awaiting() == [] and await db.awaiting("telegram") == []
+
+
+async def test_a_false_alarm_and_an_unsure_comment_wait_for_an_answer(group_bot, config, db, verdicts):
+    for message_id, verdict in ((7, dangerous()), (8, Verdict(classifier.UNSURE, 40, "непонятно"))):
+        verdicts.queue.append(verdict)
+        await comments.review(group_bot, config, db, comments.Watch(), message("вопрос", message_id=message_id))
+        await db.add_awaiting("telegram", f"{GROUP}:{message_id}", datetime.now(UTC), text="вопрос")
+    assert [row["item_id"] for row in await db.awaiting()] == [f"{GROUP}:8"]
+    await comments.act(group_bot, db, 1, "ok")
+    assert len(await db.awaiting()) == 2
+
+
+def test_the_categories_nobody_answers_are_the_classifiers():
+    assert set(NOT_ANSWERED) == {*classifier.DANGEROUS, "spam", comments.PROMO_NAME}
+
+
+# --- a clear danger removed without asking -------------------------------------
 
 def child_abuse(confidence: int = 90) -> Verdict:
     return Verdict("csam", confidence, "реклама запрещённого")
@@ -648,17 +696,15 @@ async def test_off_by_default_it_is_a_card_only(group_bot, config, db, verdicts)
     assert "Я только сообщаю" in group_bot.messages[0] and "cm:ban:1" in buttons(group_bot.markups[0])
 
 
-async def test_switched_on_it_deletes_and_tells_at_once_but_never_bans(group_bot, config, db, verdicts):
+async def test_switched_on_it_deletes_without_a_card_and_never_bans(group_bot, config, db, verdicts):
     await db.set_setting(comments.AUTO_KEY, "90")
     verdicts.queue.append(child_abuse(90))                              # the threshold itself counts
     await comments.review(group_bot, config, db, comments.Watch(), sticker())
     assert group_bot.deleted == [(GROUP, 7)] and group_bot.banned == []
-    (text,) = group_bot.messages
-    assert text.startswith("🔴") and group_bot.silent == [False] and "Убрал сразу" in text
-    assert "🗑 Удалено" in text and "Автора сам не баню" in text and "addstickers/bad_pack" in text
-    assert "stopCA@telegram.org" in text and "id автора 5" in text
-    assert buttons(group_bot.markups[0]) == {
-        "cm:ban:1": "🔨 Забанить автора", "cm:yes:1": "✅ Верно", "cm:ok:1": "❌ Ошибка"}
+    assert group_bot.messages == []                                     # it is on «🧹 Удалил сам» and in the summary
+    text, markup = comments.card(await db.get_review(1))
+    assert "🗑 Удалено" in text and "addstickers/bad_pack" in text and "stopCA@telegram.org" in text
+    assert buttons(markup) == {"cm:ban:1": "🔨 Забанить автора", "cm:yes:1": "✅ Верно", "cm:ok:1": "❌ Ошибка"}
     stored = await db.get_review(1)
     assert stored["action"] == "deleted" and stored["auto"] == 1 and stored["label"] == ""   # the owner judges
     assert stored["unreported_since"] is None
@@ -676,7 +722,7 @@ async def test_the_same_comment_delivered_again_is_removed_once(group_bot, confi
     watch = comments.Watch()
     for _ in range(2):
         await comments.review(group_bot, config, db, watch, message("x"))
-    assert group_bot.deleted == [(GROUP, 7)] and len(group_bot.messages) == 1
+    assert group_bot.deleted == [(GROUP, 7)] and group_bot.messages == []
 
 
 async def test_a_late_edit_does_not_replace_an_automatic_removal(group_bot, config, db):
@@ -696,7 +742,7 @@ async def test_a_late_edit_does_not_replace_an_automatic_removal(group_bot, conf
     await comments.record_and_report(group_bot, config, db, watch, comment, child_abuse(95), False, fine, True)
     await others[0]
     stored = await db.get_review(1)
-    assert stored["category"] == "csam" and stored["action"] == "deleted" and len(group_bot.messages) == 1
+    assert stored["category"] == "csam" and stored["action"] == "deleted" and group_bot.messages == []
 
 
 async def test_an_edit_during_an_uncertain_removal_does_not_erase_it(group_bot, config, db):
@@ -781,7 +827,7 @@ async def test_an_edit_that_comes_while_a_new_comment_waits_does_not_cancel_its_
             tasks.append(asyncio.create_task(comments.record_and_report(group_bot, config, db, watch, *args)))
             await asyncio.sleep(0.1)
     await asyncio.gather(*tasks)
-    assert group_bot.deleted == [(GROUP, 7)] and len(group_bot.messages) == 1
+    assert group_bot.deleted == [(GROUP, 7)] and group_bot.messages == []
 
 
 @pytest.mark.parametrize(("confidence", "deleted"), [(84, []), (85, [(GROUP, 7)])])
@@ -789,7 +835,7 @@ async def test_removal_from_85(group_bot, config, db, verdicts, confidence, dele
     await db.set_setting(comments.AUTO_KEY, "85")
     verdicts.queue.append(child_abuse(confidence))
     await comments.review(group_bot, config, db, comments.Watch(), message("x"))
-    assert group_bot.deleted == deleted and len(group_bot.messages) == 1
+    assert group_bot.deleted == deleted and len(group_bot.messages) == (0 if deleted else 1)
 
 
 async def test_someone_made_an_admin_while_the_removal_waited_is_not_touched(group_bot, config, db, monkeypatch):
@@ -946,22 +992,26 @@ async def test_a_late_answer_does_not_settle_a_newer_removal(db):
     assert (await db.get_review(rid))["unreported_since"]
 
 
-async def test_the_card_of_a_removal_is_sent_until_telegram_takes_it(group_bot, config, db, verdicts, monkeypatch):
+async def test_the_card_of_a_failed_removal_is_sent_until_telegram_takes_it(group_bot, config, db, verdicts, monkeypatch):
     """Not left to the queue: a spam wave would push it out."""
     await db.set_setting(comments.AUTO_KEY, "90")
     verdicts.queue.append(child_abuse(95))
+
+    async def unknown(**kwargs):
+        raise TimedOut()
 
     async def flood(**kwargs):
         raise RetryAfter(30)
 
     with monkeypatch.context() as patch:
         patch.setattr(group_bot, "send_message", flood)
+        patch.setattr(group_bot, "delete_message", unknown)
         assert await comments.review(group_bot, config, db, comments.Watch(), message("x")) == 1
         await db._run("UPDATE comment_reviews SET unreported_since = datetime('now', '-6 minutes')")
         assert await comments.report_interrupted(group_bot, config, db) == 0
     assert await db._value("SELECT COUNT(*) FROM pending_notifications") == 0
     assert await comments.report_interrupted(group_bot, config, db) == 1
-    assert group_bot.deleted == [(GROUP, 7)] and "🗑 Удалено" in group_bot.messages[0]
+    assert "не знаю, удалён ли" in group_bot.messages[0]
     assert await comments.report_interrupted(group_bot, config, db) == 0
 
 
@@ -1041,7 +1091,7 @@ async def cut_off(group_bot, config, db, verdicts, monkeypatch, where: str) -> N
         raise Killed
 
     with monkeypatch.context() as patch:
-        patch.setattr({"delete_message": group_bot, "send_message": group_bot, "update_review": db}[where], where, killed)
+        patch.setattr({"delete_message": group_bot, "send_message": group_bot, "update_review": db, "review_reported": db}[where], where, killed)
         with pytest.raises(Killed):
             await comments.review(group_bot, config, db, comments.Watch(), message("x"))
     assert group_bot.messages == []
@@ -1073,8 +1123,8 @@ async def test_a_flagged_edit_after_a_removal_cut_off_is_looked_at(group_bot, co
     verdicts.queue.append(child_abuse(97))
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
     await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
-    first, second = group_bot.messages                                          # what stood there is not lost
-    assert first.startswith("🔴") and "«x»" in first and "не знаю, удалён ли" in first and "«y»" in second
+    (first,) = group_bot.messages                                               # what stood there is not lost
+    assert first.startswith("🔴") and "«x»" in first and "не знаю, удалён ли" in first
     assert group_bot.deleted == [(GROUP, 7)]
     assert await comments.report_interrupted(group_bot, config, db) == 0
 
@@ -1190,8 +1240,8 @@ async def test_an_edit_right_after_a_removal_was_cut_off_gets_its_card(group_bot
     verdicts.queue.append(child_abuse(97))
     edit = message("y", edit_date=datetime.now(UTC) + timedelta(seconds=5))
     await comments.review(group_bot, config, db, comments.Watch(), edit, edited=True)
-    first, second = group_bot.messages
-    assert "«x»" in first and "не знаю, удалён ли" in first and "«y»" in second and "🗑 Удалено" in second
+    (first,) = group_bot.messages
+    assert "«x»" in first and "не знаю, удалён ли" in first
     assert group_bot.deleted == [(GROUP, 7)]
 
 
@@ -1274,11 +1324,302 @@ async def test_a_removal_is_stored_while_another_one_is_at_work(group_bot, confi
     assert group_bot.deleted == [(GROUP, 7)] and (await db.get_review(1))["action"] == "deleted"
 
 
-async def test_a_finished_removal_without_its_card_is_reported(group_bot, config, db, verdicts, monkeypatch):
-    await cut_off(group_bot, config, db, verdicts, monkeypatch, "send_message")
-    assert await comments.report_interrupted(group_bot, config, db) == 1
-    assert group_bot.deleted == [(GROUP, 7)] and "🗑 Удалено" in group_bot.messages[0]
-    assert "не знаю" not in group_bot.messages[0] and (await db.get_review(1))["auto"] == 1
+async def test_a_finished_removal_cut_off_before_its_note_stays_silent(group_bot, config, db, verdicts, monkeypatch):
+    await cut_off(group_bot, config, db, verdicts, monkeypatch, "review_reported")
+    assert await comments.report_interrupted(group_bot, config, db) == 0
+    assert group_bot.deleted == [(GROUP, 7)] and group_bot.messages == []
+    assert (await db.get_review(1))["unreported_since"] is None
+
+
+# --- fraud from a newcomer, removed without asking ------------------------------
+
+def scam(confidence: int = 80) -> Verdict:
+    return Verdict("fraud", confidence, "лёгкий заработок")
+
+
+async def watched_for(db, days: int) -> None:
+    """The bot has noted who writes in the group for so many days: somebody else wrote then."""
+    since, now = (utc_stamp(at) for at in (datetime.now(UTC) - timedelta(days=days), datetime.now(UTC)))
+    await db.set_setting(comments.WATCHED, json.dumps({"chat": GROUP, "since": since, "last": now, "asked": now}))
+    await db.note_author(GROUP, 999, 1)
+    await db._run("UPDATE group_authors SET first_seen = datetime('now', ?) WHERE author_id = 999", (f"-{days} days",))
+
+
+@pytest.mark.parametrize(("switch", "confidence", "deleted"), [("80", 80, True), ("80", 79, False), ("0", 99, False), (None, 99, False)])
+async def test_fraud_in_a_first_message(group_bot, config, db, verdicts, switch, confidence, deleted):
+    await watched_for(db, 31)
+    if switch:
+        await db.set_setting(comments.FRAUD_KEY, switch)
+    verdicts.queue.append(scam(confidence))
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    assert bool(group_bot.deleted) is deleted and bool(group_bot.messages) is not deleted and group_bot.banned == []
+
+
+async def test_no_fraud_is_deleted_in_the_first_month(group_bot, config, db, verdicts):
+    """A regular whose comments the bot has not seen yet looks like a newcomer."""
+    await db.set_setting(comments.FRAUD_KEY, "80")
+    await watched_for(db, 29)
+    verdicts.queue += [scam(99), scam(99)]
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    assert group_bot.deleted == [] and len(group_bot.messages) == 1
+    assert "Начну " in (await ui.comments_screen(db, config)).text
+    await watched_for(db, 31)
+    await comments.review(group_bot, config, db, comments.Watch(), message("x", user_id=6, message_id=8))
+    assert group_bot.deleted == [(GROUP, 8)] and "Начну " not in (await ui.comments_screen(db, config)).text
+
+
+@pytest.fixture
+def day(group_bot, config, db, monkeypatch):
+    """The hourly look at the group, so many days from now: until when fraud is left alone (days from now), None — no longer."""
+    now = datetime.now(UTC)
+
+    async def at(days: float, look: bool = True) -> int | None:
+        monkeypatch.setattr(comments, "utcnow", lambda: now + timedelta(days=days))
+        if look:
+            await comments.note_watching(group_bot, config, db)
+        ready = await comments.fraud_waits_until(db, GROUP)
+        return ready and round((ready - now) / timedelta(days=1))
+    return at
+
+
+async def test_the_month_of_watching_starts_with_the_update_and_anew_after_a_break(db, day):
+    rid = await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 90, "")
+    await db._run("UPDATE comment_reviews SET reviewed_at = datetime('now', '-60 days') WHERE id = ?", (rid,))
+    assert await day(0) == 30                    # checked for long, but not every author was kept
+    for n in range(1, 31):
+        assert await day(n * 0.99) == 30
+    assert await day(30.5) is None
+    assert await day(32, look=False) == 62       # switched off, or the bot was down
+    assert await day(32) == 62
+
+
+@pytest.mark.parametrize("status", ["left", "kicked", "member"])
+async def test_a_bot_that_does_not_see_the_group_is_not_watching(group_bot, db, day, status):
+    assert await day(0) == 30
+    group_bot.member_status = status
+    for n in range(1, 40):
+        await day(n * 0.99)
+    assert await day(40) == 70
+    group_bot.member_status = "administrator"
+    assert await day(40.1) == 70
+
+
+async def test_an_admin_who_wrote_as_the_group_is_no_newcomer_later(db, day):
+    assert await day(0) == 30
+    assert await db.note_author(GROUP, ADMIN_OF_GROUP, 50) is False and await db.note_author(GROUP, 5, 51) is True
+
+
+async def test_another_group_is_watched_anew(group_bot, db, day):
+    assert await day(0) == 30
+    group_bot.chats[OTHER_GROUP] = SimpleNamespace(title="Другая", username=None, linked_chat_id=CHANNEL_ID)
+    group_bot.chats[CHANNEL] = SimpleNamespace(linked_chat_id=OTHER_GROUP)
+    await day(0.9)
+    assert await comments.fraud_waits_until(db, GROUP) is not None
+    assert comments._watched(await db.get_setting(comments.WATCHED))[0] == OTHER_GROUP
+
+
+async def test_telegram_is_asked_about_the_group_once_an_hour(group_bot, config, db, monkeypatch):
+    asked = []
+
+    async def silent(**kwargs):
+        asked.append(kwargs)
+        raise TimedOut()
+    monkeypatch.setattr(group_bot, "get_chat_member", silent)
+    await comments.note_watching(group_bot, config, db)
+    await comments.note_watching(group_bot, config, db)
+    assert len(asked) == 1 and await comments.fraud_waits_until(db) is not None
+
+
+async def test_the_job_notes_the_watching_only_while_the_check_is_on(group_bot, config, db):
+    await monitors.set_switch(db, comments.MONITOR_ID, False)
+    await comments.look_again(group_bot, config, db)
+    assert await db.get_setting(comments.WATCHED) is None
+    await monitors.set_switch(db, comments.MONITOR_ID, True)
+    await comments.look_again(group_bot, config, db)
+    assert await db.get_setting(comments.WATCHED)
+
+
+async def test_a_regular_stays_known_without_a_review(group_bot, config, db, verdicts, monkeypatch):
+    """An unchecked comment (the limit, a failed call) and one pruned long ago still make an author known."""
+    await db.set_setting(comments.FRAUD_KEY, "80")
+    await watched_for(db, 200)
+    with monkeypatch.context() as limit:
+        async def reached(*args):
+            return True
+        limit.setattr(comments, "over_daily_limit", reached)
+        assert await comments.review(group_bot, config, db, comments.Watch(), message("привет", message_id=1)) is None
+    await db._run("UPDATE group_authors SET last_seen = datetime('now', '-100 days') WHERE author_id = 5")
+    await db.prune()
+    verdicts.queue.append(scam(99))
+    await comments.review(group_bot, config, db, comments.Watch(), message("x", message_id=2))
+    assert group_bot.deleted == [] and verdicts.samples[0].first_message is False
+    await db._run("UPDATE group_authors SET last_seen = datetime('now', '-366 days') WHERE author_id = 5")
+    await db.prune()
+    assert await db.note_author(GROUP, 5, 3) is True      # silent for a year: a newcomer again
+
+
+async def test_an_admin_and_the_author_of_a_voice_note_are_no_newcomers_later(group_bot, config, db, verdicts):
+    """What is not checked is written by somebody all the same; joining the group is not writing."""
+    await watched_for(db, 31)
+    await db.set_setting(comments.FRAUD_KEY, "80")
+    look = lambda sent: comments.review(group_bot, config, db, comments.Watch(), sent)  # noqa: E731
+    await look(message("правила в закрепе", user_id=ADMIN_OF_GROUP, message_id=1))
+    await look(message(user_id=6, message_id=2, voice=object()))
+    await look(message(user_id=8, message_id=3))                  # joined
+    assert verdicts.samples == []
+    group_bot.admins = []                                         # the rights are taken away
+    verdicts.queue += [scam(99), scam(99), scam(99)]
+    await look(message("x", user_id=ADMIN_OF_GROUP, message_id=4))
+    await look(message("x", user_id=6, message_id=5))
+    assert group_bot.deleted == [] and not any(s.first_message for s in verdicts.samples)
+    await look(message("x", user_id=8, message_id=6))
+    assert group_bot.deleted == [(GROUP, 6)] and verdicts.samples[-1].first_message
+
+
+async def test_the_authors_known_from_reviews_are_carried_over(db):
+    await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 90, "")
+    await db.add_review(GROUP, 8, None, "", "", "", "", "ok", 90, "", sender_chat_id=-7)
+    await db._run("DROP TABLE group_authors")
+    await db.init()
+    assert await db.note_author(GROUP, 5, 9) is False and await db.note_author(GROUP, -7, 9) is False
+    assert await db.note_author(GROUP, 5, 7) is True and await db.note_author(GROUP, 6, 9) is True
+
+
+async def test_fraud_of_a_known_author_an_admin_or_a_channel_is_a_card(group_bot, config, db, verdicts):
+    await watched_for(db, 31)
+    await db.set_setting(comments.FRAUD_KEY, "80")
+    verdicts.queue += [Verdict("ok", 95, ""), scam(95), scam(95)]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("привет", message_id=1))
+    await comments.review(group_bot, config, db, watch, message("x", message_id=2))                      # not the first
+    await comments.review(group_bot, config, db, watch, message("x", message_id=3, sender_chat=SPAM_CHANNEL, is_bot=True))
+    await comments.review(group_bot, config, db, watch, message("x", message_id=4, user_id=ADMIN_OF_GROUP))
+    assert group_bot.deleted == [] and len(group_bot.messages) == 2
+    assert not any("Сам не удалил" in text for text in group_bot.messages)
+
+
+# --- two minutes for the group's other bot ---------------------------------------
+
+async def wait_over(db) -> None:
+    await db._run("UPDATE comment_reviews SET look_at = datetime('now', '-1 second') WHERE look_at IS NOT NULL")
+
+
+async def test_a_card_waits_two_minutes(group_bot, config, db, verdicts, two_minutes_pass):
+    two_minutes_pass.undo()
+    verdicts.queue.append(dangerous())
+    assert await comments.review(group_bot, config, db, comments.Watch(), message("x")) == 1
+    assert group_bot.messages == [] and await comments.look_again(group_bot, config, db) == 0
+    left = datetime.fromisoformat((await db.get_review(1))["look_at"]).replace(tzinfo=UTC) - datetime.now(UTC)
+    assert timedelta(seconds=110) < left <= timedelta(minutes=2)
+    await wait_over(db)
+    assert await comments.look_again(group_bot, config, db) == 1 and "первое сообщение в группе" in group_bot.messages[0]
+    assert await comments.look_again(group_bot, config, db) == 0 and len(group_bot.messages) == 1
+
+
+async def test_a_comment_somebody_deleted_first_is_no_card_and_no_debt(group_bot, config, db, verdicts, two_minutes_pass):
+    two_minutes_pass.undo()
+    verdicts.queue += [dangerous(), Verdict("ok", 95, "")]
+    for message_id in (7, 8):
+        await comments.review(group_bot, config, db, comments.Watch(), message("x", message_id=message_id))
+        await db.add_awaiting("telegram", f"{GROUP}:{message_id}", datetime.now(UTC), text="x")
+        group_bot.gone.add((GROUP, message_id))
+    await wait_over(db)
+    assert await comments.look_again(group_bot, config, db) == 0 and group_bot.messages == []
+    assert await db.awaiting() == []                                            # nobody waits for an answer there
+    stats = await db.review_stats()
+    assert (stats["removed"], stats["gone"], stats["gone_ok"]) == (0, 1, 1)
+
+
+@pytest.mark.parametrize("error", [TimedOut(), RetryAfter(30), Forbidden("kicked"), BadRequest("Chat not found")])
+async def test_without_an_answer_the_card_goes_out(group_bot, config, db, verdicts, error):
+    group_bot.gone.add((GROUP, 7))
+    group_bot.probe_error = error
+    verdicts.queue.append(dangerous())
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    assert len(group_bot.messages) == 1 and (await db.get_review(1))["gone_at"] is None
+
+
+async def test_a_mark_made_during_the_wait_needs_no_card(group_bot, config, db, verdicts, two_minutes_pass):
+    two_minutes_pass.undo()
+    verdicts.queue.append(dangerous())
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    await comments.act(group_bot, db, 1, "ok")
+    await wait_over(db)
+    assert await comments.look_again(group_bot, config, db) == 0 and group_bot.messages == []
+
+
+async def test_edits_do_not_put_off_the_card(group_bot, config, db, verdicts, two_minutes_pass):
+    two_minutes_pass.undo()
+    verdicts.queue += [dangerous(), dangerous()]
+    watch = comments.Watch()
+    await comments.review(group_bot, config, db, watch, message("x"))
+    await wait_over(db)
+    edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
+    await comments.review(group_bot, config, db, watch, edit, edited=True)
+    assert await comments.look_again(group_bot, config, db) == 1 and "«y»" in group_bot.messages[0]
+
+
+async def test_a_clear_danger_already_gone_is_not_counted_as_ours(group_bot, config, db, verdicts, monkeypatch):
+    await db.set_setting(comments.AUTO_KEY, "85")
+    verdicts.queue.append(child_abuse(95))
+
+    async def gone(**kwargs):
+        raise BadRequest("Message to delete not found")
+
+    monkeypatch.setattr(group_bot, "delete_message", gone)
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    stats = await db.review_stats()
+    assert group_bot.messages == [] and (stats["removed"], stats["gone"]) == (0, 1)
+    assert await db.unreported_reviews(datetime.now(UTC) + timedelta(hours=1)) == []
+
+
+async def test_a_database_of_an_older_version_gets_the_columns(db):
+    for column in ("first_message", "look_at", "gone_at"):
+        await db._run(f"ALTER TABLE comment_reviews DROP COLUMN {column}")
+    await db.init()
+    assert await db.add_review(GROUP, 7, 5, "", "", "", "", "spam", 90, "", first_message=True, look_at=datetime.now(UTC)) == 1
+
+
+async def test_the_screen_of_what_was_removed(group_bot, config, db, verdicts, make_update, make_context):
+    await db.set_setting(comments.AUTO_KEY, "85")
+    empty = await ui.removed_screen(db, config)
+    assert "За 30 дней: 0" in empty.text and set(buttons(empty.keyboard)) == {"rp"}
+    for message_id in range(1, 8):
+        verdicts.queue.append(child_abuse(95))
+        await comments.review(group_bot, config, db, comments.Watch(), message(f"<b>{message_id}", message_id=message_id))
+    screen = make_update(callback="cm:done")
+    await handlers.on_callback(screen, make_context())
+    text = screen.callback_query.edits[0]
+    assert "За 30 дней: 7" in text and "«&lt;b&gt;7»" in text and "<b>5.</b>" in text and "<b>6.</b>" not in text and "опасность для детей 95%" in text
+    shown = buttons(screen.callback_query.markups[0])
+    assert shown["cm:done:ok:7"] == "❌ 1 — ошибка" and shown["cm:done:ban:7"] == "🔨 1 — забанить"
+
+    banned = make_update(callback="cm:done:ban:7")
+    await handlers.on_callback(banned, make_context())
+    assert group_bot.banned == [(GROUP, 5)] and "🔨 Автор забанен" in banned.callback_query.edits[0]
+    assert "cm:done:unban:7" in buttons(banned.callback_query.markups[0])
+    wrong = make_update(callback="cm:done:ok:6")
+    await handlers.on_callback(wrong, make_context())
+    assert (await db.get_review(6))["label"] == "false_positive" and "❌ Отмечено: ошибка" in wrong.callback_query.edits[0]
+    assert "cm:done:ban:6" not in buttons(wrong.callback_query.markups[0])
+    # The older ones are a page away, and a press there keeps the page.
+    assert buttons(screen.callback_query.markups[0])["cm:done:o:5"] == "Следующие →"
+    older = make_update(callback="cm:done:o:5")
+    await handlers.on_callback(older, make_context())
+    shown = buttons(older.callback_query.markups[0])
+    assert "<b>7.</b>" in older.callback_query.edits[0] and "<b>5.</b>" not in older.callback_query.edits[0]
+    assert shown["cm:done:ok:1"] == "❌ 7 — ошибка" and shown["cm:done:o:0"] == "← Предыдущие" and "cm:done:o:10" not in shown
+    wrong = make_update(callback="cm:done:ok:1")
+    await handlers.on_callback(wrong, make_context())
+    assert "❌ Отмечено: ошибка" in wrong.callback_query.edits[0] and "<b>7.</b>" in wrong.callback_query.edits[0]
+    far = make_update(callback="cm:done:o:500")            # a stale button: the last page
+    await handlers.on_callback(far, make_context())
+    assert "<b>7.</b>" in far.callback_query.edits[0]
+    for bad in ("cm:done:del:5", "cm:done:ok:x", "cm:done:ok", "cm:done:o:x"):
+        update = make_update(callback=bad)
+        await handlers.on_callback(update, make_context())
+        assert update.callback_query.edits == []
+    assert (await db.get_review(5))["label"] == ""
 
 
 async def test_a_removal_an_older_version_left_hanging_is_reported_after_the_update(group_bot, config, db):
@@ -1297,6 +1638,10 @@ async def test_the_switch_on_the_screen(make_update, make_context, db):
     for data, kept in (("cm:auto:90", "90"), ("cm:auto:55", "90"), ("cm:auto:0", "0")):
         await handlers.on_callback(make_update(callback=data), make_context())
         assert await db.get_setting(comments.AUTO_KEY) == kept
+    for data, kept in (("cm:auto:fraud:80", 80), ("cm:auto:fraud:55", 80), ("cm:auto:fraud", 80), ("cm:auto:fraud:0", 0)):
+        await handlers.on_callback(make_update(callback=data), make_context())
+        assert await comments.fraud_threshold(db) == kept
+    assert await db.get_setting(comments.AUTO_KEY) == "0"
 
 
 async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
@@ -1314,6 +1659,7 @@ async def test_stats_screen_counts_marks(group_bot, config, db, verdicts):
     assert "Точность по твоим отметкам: 50% (1 из 2)" in screen.text
     assert buttons(screen.keyboard) == {
         "cm:auto:0": "✅ 🧒 не удалять", "cm:auto:90": "🧒 от 90%", "cm:auto:85": "🧒 от 85%", "cm:auto:80": "🧒 от 80%",
+        "cm:auto:fraud:0": "✅ 💸 не удалять", "cm:auto:fraud:80": "💸 от 80%",
         "cm:key": "✏️ Ключ Claude", "cm:lim:100": "100", "cm:lim:300": "✅ 300",
         "cm:lim:1000": "1000", "cm:lim:0": "без лимита", "rp": "← Комментарии"}
 

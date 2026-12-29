@@ -200,5 +200,5 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # «🔄 Бот обновился» and the build line in ⚙️ Settings read it.
+          # The build line in ⚙️ Settings reads it.
           build-args: APP_COMMIT=${{ github.sha }}

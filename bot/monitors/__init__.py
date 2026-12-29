@@ -119,7 +119,7 @@ MONITORS: tuple[Monitor, ...] = (
     Monitor(
         "github",
         "Звёзды GitHub",
-        "новые звёзды и форки твоих репозиториев, новые достижения — одним сообщением в день сбора",
+        "новые звёзды и форки твоих репозиториев — одним сообщением в день сбора",
         requires=lambda config: bool(config.github_username),
         needs="GitHub — ⚙️ → 🔌 Подключения → ➕ GitHub",
     ),

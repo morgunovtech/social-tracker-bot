@@ -22,6 +22,7 @@ from bot import (
     inbox,
     mailbox,
     monitors,
+    noise,
     notifier,
     platforms,
     reputation,
@@ -71,7 +72,7 @@ class CollectOutcome:
     drops: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
     spikes: dict[str, tuple[int, int]] = field(default_factory=dict)  # platform -> (prev, new)
     milestones: list[tuple[str, int]] = field(default_factory=list)  # (platform, milestone)
-    news: list[str] = field(default_factory=list)  # GitHub's new stars, forks, achievements (bot/monitors/github.py)
+    news: list[str] = field(default_factory=list)  # GitHub's new stars and forks (bot/monitors/github.py)
 
 
 def _today_matches_dow(dow_expr: str, now: datetime | None = None) -> bool:
@@ -140,7 +141,7 @@ async def collect_and_report(bot: Bot, config: Config, db: Database) -> CollectO
             try:
                 outcome.news = await github_news.collect(session, config, db)
             except Exception:
-                logger.exception("GitHub stars and achievements check failed")
+                logger.exception("GitHub stars check failed")
 
         # Push finalized counts to the website (reuses the open session).
         await _push_subscribers(session, config, db, bot)
@@ -289,36 +290,39 @@ async def _month_due(db: Database, config: Config) -> tuple[str, tuple[str, list
 
 
 async def send_report(bot: Bot, config: Config, db: Database, asked: bool = False) -> None:
-    """The weekly report (bot/summary.py): on the report days, and at any
-    moment by «🧾 Итоги недели» (asked) — the same message, then
-    the 30-day chart. «Коротко без изменений» turns a quiet week into one line
-    on schedule; asked for, the report is whole. A report held by a mute goes
-    out with the digest, and the chart, which a digest can't hold, stays out;
-    asked for, nothing waits."""
+    """The weekly report (bot/summary.py) under the 30-day chart, one message:
+    on the report days, and at any moment by «🧾 Итоги недели» (asked). A report
+    too long for a picture's caption, or one Telegram did not take with the
+    picture, goes as text alone. «Коротко без изменений» turns a quiet week into
+    one line on schedule; asked for, the report is whole. A report held by a mute
+    goes out with the digest, as text; asked for, nothing waits."""
     # The month that ended rides along with the first scheduled report after it (1.35.0).
     month = None if asked else await _month_due(db, config)
     if not asked and await is_quiet_mode(db, config) and await summary.is_quiet(db, config):
         text = t(NO_CHANGE)
         if month:
             text = "\n\n".join([text, "\n".join([month[1][0], *month[1][1]])])
-        if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(STATUS, DYNAMICS)) and month:
+        if await notifier.send(bot, config, db, text, Priority.DIGEST, actions=(STATUS, DYNAMICS),
+                               kind=noise.REPORT) and month:
             await db.set_setting(MONTH_SENT_KEY, month[0])
         logger.info("Quiet mode: sent no-change one-liner")
         return
-    held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
-    explain = not await db.get_setting(summary.MARK_EXPLAINED_KEY)
-    text = await summary.build(db, config, explain=explain)
+    offer = [] if asked else await noise.useless(db, config)
+    text = await summary.build(db, config, offer=noise.offer_line(offer))
     if month:
         text += "\n\n" + "\n".join([f"<b>{esc(month[1][0])}</b>", *(esc(line) for line in month[1][1])])
-    sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=await _report_actions(db, config),
-                               no_preview=True, asked=asked, html=True)
+    actions = await _report_actions(db, config)
+    held = not asked and await notifier.deferred(db, config, Priority.DIGEST)
+    chart = await _build_chart_png(db) if not held and notifier.fits_caption(text) else None
+    sent = chart is not None and await notifier.send_photo(bot, config, db, chart, text, actions=actions,
+                                                           asked=asked, kind=noise.REPORT)
+    if not sent:
+        sent = await notifier.send(bot, config, db, text, Priority.DIGEST, actions=actions, no_preview=True,
+                                   asked=asked, html=True, kind=noise.REPORT)
     if sent and month:
         await db.set_setting(MONTH_SENT_KEY, month[0])
-    if sent and explain and summary.MARK in text:
-        await db.set_setting(summary.MARK_EXPLAINED_KEY, "1")    # 🎯 is said once, then 📖 Как я работаю has it
-    chart = None if held else await _build_chart_png(db)
-    if chart:
-        await notifier.send_photo(bot, config, db, chart, t(CHART_CAPTION))
+    if sent:
+        await noise.mark_offered(db, offer)
 
 
 async def _report_actions(db: Database, config: Config) -> tuple[str, ...]:
@@ -402,23 +406,21 @@ async def _build_chart_png(db: Database, days: int = 30) -> bytes | None:
     return await asyncio.to_thread(render_chart, series)
 
 
-async def _send_backup(bot: Bot, config: Config, db: Database, today: date | None = None, weekly: bool = True) -> None:
-    """Weekly DB backup straight into the admin chat — free offsite storage;
-    today (the owner's local date) names the file.
+async def _send_backup(bot: Bot, config: Config, db: Database) -> None:
+    """The database as a file, by «📦 Бэкап сейчас» (until 1.47.0 also every
+    Sunday by itself: a server of yours can take the same copy every night,
+    bot/backup_link.py); the owner's local date names it.
 
     The LinkedIn cookie and the Instagram token are wiped from the copy:
     the message that brings either is deleted from the chat, so the backup must not
     bring them back.
     """
     try:
+        today = utcnow().astimezone(await get_report_tz(db, config)).date()
         data = await backup_link.copy_bytes(db)
         await notifier.send_document(
-            bot, config, db, data, f"followers-{(today or utcnow().date()).isoformat()}.db",
+            bot, config, db, data, f"followers-{today.isoformat()}.db",
             t(
-                "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
-                "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-                "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
-            ) if weekly else t(
                 "📦 Бэкап базы по кнопке. Чтобы вернуть из него историю, ответь на это сообщение "
                 "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
                 "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram."
@@ -525,7 +527,7 @@ async def _scheduled_job(
 ) -> None:
     """Daily collect. Pushes the report only on configured report day(s); other
     daily outputs: instant problem alerts, retries for failed platforms, monthly
-    digest (1st), weekly DB backup (Sunday), watchdog ping.
+    digest (1st), watchdog ping.
 
     lock is handlers.collect_lock: a manual collection in progress is waited for, never
     doubled. day: for a retry, the owner's local date of the run it retries.
@@ -562,8 +564,8 @@ async def _scheduled_job(
                 logger.exception("Collection failure notice failed")
         return
 
-    # The report time and days, the 1st of the month and the Sunday of the
-    # backup are in the owner's zone; the follower rows stay on UTC days.
+    # The report time and days and the 1st of the month are in the owner's
+    # zone; the follower rows stay on UTC days.
     tz = await get_report_tz(db, config)
     local_now = utcnow().astimezone(tz)
     if day:
@@ -573,7 +575,7 @@ async def _scheduled_job(
         except ValueError:
             pass
     today = local_now.date()
-    # The rest of the day — prune, the reminder, the report, the backup, the
+    # The rest of the day — prune, the reminder, the report, the
     # closing ping, the weekly checks — goes once a day, with the first run
     # that collected: the scheduled one, or its retry when that one raised
     # (until 1.38.2 a retry never did it, and such a day lost its report).
@@ -636,9 +638,8 @@ async def _scheduled_job(
     else:
         logger.info("Today is not a report day (dow=%s) — collected, no push", dow)
 
-    # Weekly on Sundays: DB backup, then vulnerabilities / PRs waiting for a human
+    # Weekly on Sundays: vulnerabilities / PRs waiting for a human
     if today.weekday() == 6:
-        await _send_backup(bot, config, db, today)
         try:
             await run_dependency_watch(bot, config, db)
         except Exception:
@@ -838,6 +839,16 @@ async def setup_scheduler(
         trigger=IntervalTrigger(minutes=1, timezone=UTC),
         args=[bot, config, db],
         id="flush_queue",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+    # Twice a minute: a flagged comment still in the group two minutes later gets its card.
+    scheduler.add_job(
+        comments.look_again,
+        trigger=IntervalTrigger(seconds=30, timezone=UTC),
+        args=[bot, config, db],
+        id="comments_look_again",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

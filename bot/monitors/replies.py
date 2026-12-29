@@ -40,7 +40,7 @@ import aiohttp
 from botkit.text import esc
 from telegram import Bot, Message, MessageReactionUpdated
 
-from bot import callbacks, classifier, drafts, monitors, notifier
+from bot import callbacks, classifier, drafts, monitors, noise, notifier
 from bot.config import Config
 from bot.db import REPLY_PAUSE, REPLY_VOICE, VOICE_OFF, Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
@@ -261,6 +261,7 @@ async def on_group_message(bot: Bot, config: Config, db: Database, watch: commen
             return
         # Updates are handled side by side: the reply may come before the comment is written down.
         row = await db.resolve_awaiting(TELEGRAM, _tg_id(group, parent.message_id), mark_unseen=True)
+        await noise.answered(db, row)
         reply = message.text or message.caption or ""
         if row is not None:
             comment = row["text"]
@@ -293,7 +294,7 @@ async def on_reaction(
         return
     await _group_seen(db, config, watch)
     if await _ours(bot, config, watch, reaction.user, reaction.actor_chat):
-        await db.resolve_awaiting(TELEGRAM, _tg_id(group, reaction.message_id), mark_unseen=True)
+        await noise.answered(db, await db.resolve_awaiting(TELEGRAM, _tg_id(group, reaction.message_id), mark_unseen=True))
 
 
 # ── YouTube ─────────────────────────────────────────────────────────────────
@@ -564,6 +565,19 @@ async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, nu
     return any(str((r.get("user") or {}).get("login", "")).lower() == login.lower() for r in data)
 
 
+async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login: str) -> str:
+    """Why an issue left the unanswered: ANSWERED by the owner, or GONE — closed by somebody else or deleted.
+    Asked only about one a reminder named: the answer says whether the reminder was of use (bot/noise.py)."""
+    if not row["reminded_at"]:
+        return ANSWERED
+    repo, number = row["item_id"].rsplit("#", 1)
+    issue = await github.api(session, config, f"/repos/{repo}/issues/{number}")
+    if not isinstance(issue, dict):
+        return GONE
+    closed_by = str((issue.get("closed_by") or {}).get("login", "")).lower()
+    return ANSWERED if issue.get("state") == "open" or closed_by == login.lower() else GONE
+
+
 def _gh_id(item: dict) -> str:
     return f"{item['repository_url'].split('/repos/', 1)[-1]}#{item['number']}"
 
@@ -621,8 +635,10 @@ async def github_items(session: aiohttp.ClientSession, config: Config, db: Datab
     # Not among the unanswered any more: answered, closed or gone — said only by a whole list.
     # A discussion's id has no «#»; without a token its rows are left as they are.
     still = {f.item_id for f in seen.waiting} | set(seen.resolved)
-    seen.resolved |= {row["item_id"]: (ANSWERED, "") for row in waiting if row["item_id"] not in still
-                      and (complete if "#" in row["item_id"] else discussions_complete)}
+    for row in waiting:
+        issue = "#" in row["item_id"]
+        if row["item_id"] not in still and (complete if issue else discussions_complete):
+            seen.resolved[row["item_id"]] = (await _left(session, config, row, login) if issue else ANSWERED, "")
     return seen
 
 
@@ -674,6 +690,8 @@ async def _merge(db: Database, network: str, seen: Seen, start: datetime, deep: 
     pairs = list(seen.voice)
     for item_id, (status, reply) in seen.resolved.items():
         row = await db.resolve_awaiting(network, item_id, status)
+        if status == "answered":
+            await noise.answered(db, row)
         if row is not None and reply and not deep:
             pairs.append((row["text"], reply))
     if pairs:
@@ -755,17 +773,42 @@ def _fit(lines: list[str]) -> str:
     return "\n".join([*kept, tail])
 
 
+# 1.47.0, once: what was named in a reminder over a week before and never answered stops waiting.
+# Every reminder used to end with «И ещё 17 ждут», and the seventeen were not going to be answered.
+TAIL_DROPPED_KEY = "replies_tail_dropped"
+TAIL_AGE = timedelta(days=7)
+
+
+async def _drop_old_tail(db: Database) -> None:
+    if await db.get_setting(TAIL_DROPPED_KEY):
+        return
+    dropped = await db.dismiss_reminded(utcnow() - TAIL_AGE)
+    await db.set_setting(TAIL_DROPPED_KEY, "1")
+    logger.info("Old reminders dropped: %d comment(s) no longer wait", dropped)
+
+
+async def _vanished(bot: Bot, db: Database, row: dict) -> bool:
+    """A comment of the channel's group that somebody deleted since: Telegram tells of it only when asked."""
+    if row["network"] != TELEGRAM:
+        return False
+    chat_id, message_id = map(int, row["item_id"].split(":"))
+    if await comments.still_there(bot, chat_id, message_id) is not False:
+        return False
+    await db.resolve_awaiting(TELEGRAM, row["item_id"], status=GONE)
+    return True
+
+
 async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None = None) -> str:
     """The daily reminder: the comments that crossed OVERDUE since the last
-    one, in one 🟠 message, and how many older ones still wait; also — the
+    one, in one 🟠 message: the first REMIND_SHOWN by name, the rest as a number, none twice; also — the
     lines of 📥 Входящие (bot/inbox.py, daily), in the same message. Nothing
-    new on either — no message (the home screen keeps the count). The text
+    new on either — no message (the home screen keeps the count of all that wait). The text
     that went out, "" when none did."""
+    await _drop_old_tail(db)
     fresh: list[dict] = []
-    late: list[dict] = []
     if await monitors.is_on(db, config, MONITOR_ID):
-        late = overdue(await db.awaiting())
-        fresh = [row for row in late if row["reminded_at"] is None]
+        fresh = [row for row in overdue(await db.awaiting()) if row["reminded_at"] is None
+                 and not await _vanished(bot, db, row)]
     also = also or []
     if not fresh and not also:
         return ""
@@ -779,8 +822,6 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
         lines += [row_line(row) for row in fresh[:REMIND_SHOWN]]
         if len(fresh) > REMIND_SHOWN:
             lines.append(t("…и ещё {n}").format(n=len(fresh) - REMIND_SHOWN))
-        if older := len(late) - len(fresh):
-            lines.append(t("И ещё {n} ждут с прошлых напоминаний.").format(n=older))
         lines += ["", t("Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём "
                         "стиле — на экране «💬 Комментарии».")]
         actions.append(callbacks.REPLIES)
@@ -791,7 +832,8 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
         actions.append(callbacks.INBOX)
     text = _fit(lines)
     sent = await notifier.send(bot, config, db, text, Priority.NORMAL, actions=actions,
-                               monitor=MONITOR_ID if fresh else None, no_preview=True, html=True,
+                               monitor=MONITOR_ID if fresh else None, kind=MONITOR_ID if fresh else noise.INBOX,
+                               no_preview=True, html=True,
                                keep=bool(also))   # 📥 lines are named once: a full night queue must not drop them
     if sent and fresh:   # before the first /start nothing goes out: these wait for the next reminder
         await db.mark_reminded([row["id"] for row in fresh])

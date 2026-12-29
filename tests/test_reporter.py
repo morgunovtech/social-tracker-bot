@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date
 
 from bot import reporter
 from bot.db import utcnow
@@ -36,43 +36,29 @@ def test_crossed_milestone_picks_highest_crossed():
     assert _crossed_milestone(1100, 990) is None           # drops never cross
 
 
-async def test_the_audience_is_sorted_by_followers_gained_and_says_the_week_before(db, insert):
+async def test_the_audience_is_sorted_by_followers_gained(db, insert):
     """The weekly report's audience (bot/summary.py): one method — the counts
     against a week ago —, the most grown first by followers, not by %."""
     assert await audience_week(db, ["telegram", "youtube"]) is None
-    insert("telegram", 980, 14)
     insert("telegram", 995, 7)
     insert("telegram", 1010, 0)                                     # +15, 1,5%
-    insert("youtube", 100, 14)
     insert("youtube", 120, 7)
     insert("youtube", 128, 0)                                       # +8, 6,7%: more %, fewer people
     week = await audience_week(db, ["telegram", "youtube", "linkedin"])
     assert [n.label for n in week.networks] == ["Telegram", "YouTube"]  # a network without data is not a row
-    telegram = week.networks[0]
-    assert (telegram.delta, round(telegram.pct, 1), telegram.milestone) == (15, 1.5, 1000)   # crossed this week: 🎯
-    assert (week.total, week.delta, week.previous) == (1138, 23, 35)  # the week before: 995 + 120 − 980 − 100
-    assert change(week.delta, week.pct) == "+23 (+2,1%)" and change(0, 0.0) == "±0" and change(None, None) == ""
+    assert week.networks[0].delta == 15 and (week.total, week.delta) == (1138, 23)
+    assert change(23, 2.06) == "+23 (+2,1%)" and change(0, 0.0) == "±0" and change(None, None) == ""
 
 
 async def test_a_missed_day_does_not_erase_the_weekly_baseline(db, insert):
     insert("telegram", 990, 8)                               # the collection 7 days ago failed
     insert("telegram", 1010, 0)
     week = await audience_week(db, ["telegram"])
-    assert week.delta == 20 and week.previous is None        # no count two weeks back: nothing said
+    assert week.delta == 20
     insert("youtube", 100, 11)                               # too far back for a week: no change, no total's
     insert("youtube", 130, 0)
     week = await audience_week(db, ["telegram", "youtube"])
     assert week.delta is None and week.networks[-1].label == "YouTube" and week.networks[-1].delta is None
-
-
-async def test_the_forecast_is_said_only_within_a_month(db, insert):
-    insert("telegram", 910, 7)
-    insert("telegram", 960, 0)                               # +50 a week: 1 000 next week
-    assert (await audience_week(db, ["telegram"])).forecast == f"🔮 Telegram: 1{NBSP}000 через ~1 нед."
-    insert("youtube", 300, 7)
-    insert("youtube", 310, 0)                                # +10 a week: 500 in 19 weeks — noise
-    week = await audience_week(db, ["youtube"])
-    assert week.forecast == ""
 
 
 def test_dates_are_said_in_words():
@@ -180,7 +166,7 @@ async def test_a_single_old_point_cannot_stand_for_a_quiet_week(db, insert):
     assert not await changed(db, ["linkedin"])
 
 
-async def test_short_or_stale_windows_never_produce_totals_or_forecasts(db, insert):
+async def test_short_or_stale_windows_never_produce_totals(db, insert):
     insert("telegram", 100, 7)
     insert("telegram", 110, 1)
     insert("youtube", 100, 9)
@@ -189,17 +175,16 @@ async def test_short_or_stale_windows_never_produce_totals_or_forecasts(db, inse
     insert("linkedin", 999, 5, source="manual")
     week = await audience_week(db, ["telegram", "youtube", "linkedin"])
     assert {n.id: n.delta for n in week.networks} == {"telegram": 10, "linkedin": None, "youtube": None}
-    assert week.delta is week.previous is None and not week.forecast
+    assert week.delta is None
     insert("youtube", 130, 0)
     assert (await audience_week(db, ["telegram", "youtube"])).delta == 40
 
 
-async def test_manual_freshness_and_previous_week_use_real_intervals(db, insert):
-    insert("linkedin", 80, 14)
+async def test_manual_freshness_uses_real_intervals(db, insert):
     insert("linkedin", 90, 10)
     insert("linkedin", 100, 3, source="manual")
     week = await audience_week(db, ["linkedin"], manual_days=4)
-    assert week.delta == 10 and week.previous is None
+    assert week.delta == 10
     assert (await audience_week(db, ["linkedin"], manual_days=3)).delta is None
 
 
@@ -207,6 +192,5 @@ async def test_manual_week_skips_a_too_recent_baseline_on_both_screens(db, inser
     for days, value in [(17, 50), (14, 70), (10, 80), (7, 90), (3, 100)]:
         insert("linkedin", value, days, source="manual")
     week = await audience_week(db, ["linkedin"])
-    assert week.delta == 20 and week.previous == 30
-    assert week.networks[0].since.date() == utcnow().date() - timedelta(days=10)
+    assert week.delta == 20
     assert "+20 за неделю" in (await reporter.home_lines(db, ["linkedin"]))[0]

@@ -83,8 +83,8 @@ STRINGS: dict[str, str] = {
     "❌ GitHub не нашёл профиль {login} или не ответил. Проверь логин и пришли ещё раз или нажми «✖️ Отмена».":
         "❌ GitHub did not find the profile {login} or did not answer. Check the login and send it again or press "
         "«✖️ Cancel».",
-    "✅ GitHub {login} подключён: сейчас {count}. Звёзды и достижения начну сравнивать со следующего сбора.":
-        "✅ GitHub {login} is connected: {count} now. I will start comparing the stars and achievements from the "
+    "✅ GitHub {login} подключён: сейчас {count}. Звёзды и форки начну сравнивать со следующего сбора.":
+        "✅ GitHub {login} is connected: {count} now. I will start comparing the stars and forks from the "
         "next collection.",
     "⏳ Проверяю токен…": "⏳ Checking the token…",
     "Instagram отклонил токен": "Instagram rejected the token",
@@ -119,10 +119,10 @@ STRINGS: dict[str, str] = {
     "{label}: выключено. Включить снова — ⚙️ Настройки → 🩺 Проверки":
         "{label}: off. To switch it back on — ⚙️ Settings → 🩺 Checks",
     "📦 Отправляю бэкап…": "📦 Sending the backup…",
-    "Чтобы вернуть историю, пришли файл бэкапа («📦 Еженедельный бэкап базы») и подтверди кнопкой, "
+    "Чтобы вернуть историю, пришли файл бэкапа (его даёт «📦 Бэкап сейчас») и подтверди кнопкой, "
     "или ответь на него командой /restore.\n\n"
     "Данные из бэкапа добавятся к текущим: уже собранное не перезапишется.":
-        "To bring the history back, send the backup file («📦 Weekly database backup») and confirm with the button, "
+        "To bring the history back, send the backup file («📦 Backup now» gives it) and confirm with the button, "
         "or reply to it with /restore.\n\n"
         "The backup's data is added to the current data: what is already collected is not overwritten.",
     "Это бэкап базы? Могу вернуть из него историю — уже собранное не перезапишется.":
@@ -145,12 +145,6 @@ STRINGS: dict[str, str] = {
     "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
     "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
         "📦 Database backup on request. To bring the history back from it, reply /restore to this message. "
-        "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
-        "send them again: ⚙️ → 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
-    "📦 Еженедельный бэкап базы. Чтобы вернуть из него историю, ответь на это сообщение "
-    "командой /restore. LinkedIn cookie и токен Instagram в копию не входят: после "
-    "восстановления пришли их заново: ⚙️ → 🔌 Подключения → 💼 LinkedIn и 📸 Instagram.":
-        "📦 Weekly database backup. To bring the history back from it, reply /restore to this message. "
         "The LinkedIn cookie and the Instagram token are not in the copy: after a restore, "
         "send them again: ⚙️ → 🔌 Connections → 💼 LinkedIn and 📸 Instagram.",
     "😴 Без изменений за неделю — всё стабильно ✅": "😴 No changes this week — all steady ✅",

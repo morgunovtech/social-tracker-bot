@@ -9,14 +9,20 @@ classifier (bot/classifier.py) what it is, and sends the owner a card for
 anything that is not plainly fine: what was written, by whom, why it was
 flagged, and three buttons — delete, delete and ban, «all fine».
 
-The bot only reports, with one exception the owner switches on: sexualization
-of children at a chosen confidence is deleted at once, and the card says so
-(auto_threshold; off by default). Nothing else is deleted without a tap, and
+A card waits two minutes (WAIT): a group often has another antispam bot, and
+a card about a comment that bot has just deleted is noise. Gone by then —
+silence; still there, or Telegram did not say — the card (look_again).
+
+Two kinds the owner can have deleted at once, without the wait and without a
+card (both off by default): what endangers children — sexualization, recruiting
+or luring teenagers — from a chosen confidence, whoever but an admin or a channel wrote it;
+and fraud from FRAUD_FROM, only as the author's first message in the group.
+They are counted in the weekly summary and listed on «🧹 Удалил сам»; a
+deletion that failed is told at once. Nothing else is deleted without a tap, and
 nobody is banned without one: the owner's taps are the labels (confirmed / false alarm) that the accuracy
-table in 💬 Комментарии is built from, and that table is what any other
-automatic action would later be calibrated on. A category the group is blocked for
+table in 💬 Комментарии is built from. A category the group is blocked for
 at high confidence rings (🔴); the rest is quiet (🟠) and waits for the
-digest at night. Spam is reported quietly too — Defensy handles it.
+digest at night. Spam is reported quietly too.
 
 Failures are «could not check», never «fine»: when the API is down the
 owner hears once, and once more when it is back.
@@ -26,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 from collections import Counter, OrderedDict
 from collections.abc import Callable
@@ -72,10 +79,23 @@ LIMIT_NOTIFIED_KEY = "comments_limit_notified"
 # The limit chosen with the buttons on 💬 Комментарии; it beats COMMENTS_DAILY_LIMIT.
 LIMIT_KEY = "comments_daily_limit"
 LIMIT_CHOICES = (100, 300, 1000, 0)   # 0 — no limit
-# From which confidence a comment sexualizing children is removed without asking; 0 — never.
+# How long a flagged comment waits for its card: another bot of the group may delete it first.
+WAIT = timedelta(minutes=2)
+# So long the bot notes who writes in a group before it takes anyone for a newcomer.
+NEWCOMERS_AFTER = timedelta(days=30)
+WATCHED = "comments_watched"        # {"chat", "since", "last", "asked"}: the bot has seen this group without a break from … to …
+WATCH_NOTED = timedelta(hours=1)    # how often that is checked and written
+WATCH_BREAK = timedelta(days=1)     # not seen for longer: who wrote meanwhile is not known, the month starts anew
+LOOKS_AT_ONCE = 30      # comments asked about in one run of look_again: it runs twice a minute
+# From which confidence a comment that endangers children is removed without asking; 0 — never.
 AUTO_CATEGORY = "csam"
 AUTO_KEY = "comments_csam_auto"
 AUTO_CHOICES = (0, 90, 85, 80)
+# The same for fraud in the author's first message in the group.
+FRAUD_CATEGORY = "fraud"
+FRAUD_KEY = "comments_fraud_auto"
+FRAUD_FROM = 80
+FRAUD_CHOICES = (0, FRAUD_FROM)
 # The owner or the bot has dealt with the comment: its edits are not looked at.
 GONE = ("deleted", "banned", "banned_only")
 # A removal that sent no card for this long was cut off (a restart, a crash): report_interrupted.
@@ -94,7 +114,7 @@ UNRATED = (UNSURE, PROMO_NAME)
 LABELS = {
     "drugs": "наркотики",
     "sexual": "порнография",
-    "csam": "сексуализация детей",
+    "csam": "опасность для детей",
     "extremism": "экстремизм или терроризм",
     "fraud": "мошенничество",
     "spam": "спам или реклама",
@@ -372,7 +392,7 @@ def message_link(chat_id: int, message_id: int, username: str = "") -> str:
 
 # ── The card ────────────────────────────────────────────────────────────────
 
-def _excerpt(text: str) -> str:
+def excerpt(text: str) -> str:
     text = " ".join(text.split())
     if len(text) > EXCERPT_LEN:
         text = text[: EXCERPT_LEN - 1] + "…"
@@ -435,7 +455,7 @@ def card(
         who.append(t(MEDIA_LABELS.get(review["media"], review["media"])))
     lines = [head, " · ".join(part for part in who if part)]
     if review["text"]:
-        lines.append(f"«{_excerpt(review['text'])}»")
+        lines.append(f"«{excerpt(review['text'])}»")
     if review["reason"]:
         lines.append(t("Почему: {reason}").format(reason=defang(review["reason"])))
     if category == REFUSED:
@@ -508,7 +528,7 @@ async def _api_recovered(bot: Bot, config: Config, db: Database) -> None:
         how_long = humanize.lasted(since, None, utcnow(), await notifier.owner_tz(db, config))
         await notifier.send(
             bot, config, db, humanize.recovery(t("✅ Комментарии: проверка снова работает"), how_long, "Не работала"),
-            Priority.NORMAL,
+            Priority.NORMAL, kind=MONITOR_ID,
         )
 
 
@@ -519,9 +539,94 @@ async def daily_limit(db: Database, config: Config) -> int:
 
 
 async def auto_threshold(db: Database) -> int:
-    """The confidence from which a comment sexualizing children is removed without asking; 0 — never."""
+    """The confidence from which a comment that endangers children is removed without asking; 0 — never."""
     raw = await db.get_setting(AUTO_KEY)
     return int(raw) if raw and raw.isdigit() and int(raw) in AUTO_CHOICES else 0
+
+
+async def fraud_threshold(db: Database) -> int:
+    """The same for fraud in an author's first message; 0 — never."""
+    return FRAUD_FROM if await db.get_setting(FRAUD_KEY) == str(FRAUD_FROM) else 0
+
+
+async def fraud_waits_until(db: Database, chat_id: int | None = None) -> datetime | None:
+    """While the bot has noted who writes in the group for less than NEWCOMERS_AFTER
+    without a break, a regular looks like a newcomer, and no fraud is deleted
+    without asking: the moment that ends; None — it is over."""
+    watched, now = _watched(await db.get_setting(WATCHED)), utcnow()
+    if watched is None or now - watched[2] > WATCH_BREAK or chat_id not in (None, watched[0]):
+        return now + NEWCOMERS_AFTER
+    ready = watched[1] + NEWCOMERS_AFTER
+    return ready if ready > now else None
+
+
+def _kept(stored: str | None) -> dict:
+    try:
+        kept = json.loads(stored or "{}")
+    except ValueError:
+        return {}
+    return kept if isinstance(kept, dict) else {}
+
+
+def _watched(stored: str | None) -> tuple[int, datetime, datetime] | None:
+    """The group, since when the bot has seen it and when it last did; None — not yet."""
+    kept = _kept(stored)
+    try:
+        return kept["chat"], parse_utc(kept["since"]), parse_utc(kept["last"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+async def note_watching(bot: Bot, config: Config, db: Database) -> None:
+    """Once in WATCH_NOTED (the job runs twice a minute): does the bot see what is written in the group? Only
+    an admin surely does: one that was removed, or lost its rights, hears nothing. What was before
+    1.47.0 does not count: the authors of comments nobody checked were not kept."""
+    stored, now = await db.get_setting(WATCHED), utcnow()
+    kept = _kept(stored)
+    try:
+        if now - parse_utc(kept["asked"]) < WATCH_NOTED:
+            return
+    except (ValueError, KeyError, TypeError):
+        pass
+    kept["asked"] = utc_stamp(now)
+    group = await group_id(bot, config, Watch())
+    if group is not None and await _sees(bot, group):
+        watched = _watched(stored)
+        if watched is None or watched[0] != group or now - watched[2] > WATCH_BREAK:
+            kept["since"] = utc_stamp(now)
+        kept.update(chat=group, last=utc_stamp(now))
+        await _note_admins(bot, db, group)
+    await db.set_setting(WATCHED, json.dumps(kept))
+
+
+async def _note_admins(bot: Bot, db: Database, chat_id: int) -> None:
+    """An admin may write as the group itself, and nothing tells who it was: all of them are known by the list,
+    so that one whose rights are taken away is no newcomer."""
+    try:
+        for member in await bot.get_chat_administrators(chat_id=chat_id):
+            await db.note_author(chat_id, member.user.id, 0)
+    except TelegramError as e:
+        logger.warning("The admins of the group are not known: %s", type(e).__name__)
+
+
+async def _sees(bot: Bot, chat_id: int) -> bool:
+    try:
+        return (await bot.get_chat_member(chat_id=chat_id, user_id=bot.id)).status == "administrator"
+    except TelegramError as e:
+        logger.warning("Not known whether the bot sees the group: %s", type(e).__name__)
+        return False
+
+
+async def _clear_danger(db: Database, comment: Comment, verdict: Verdict, first_message: bool) -> bool:
+    """Is it what the owner lets the bot delete without asking? Fraud written
+    under a channel's name never is: Telegram does not say who is behind it."""
+    if verdict.category == AUTO_CATEGORY:
+        threshold = await auto_threshold(db)
+    elif verdict.category == FRAUD_CATEGORY and first_message and comment.user_id is not None:
+        threshold = 0 if await fraud_waits_until(db, comment.chat_id) else await fraud_threshold(db)
+    else:
+        return False
+    return bool(threshold) and verdict.confidence >= threshold
 
 
 async def over_daily_limit(bot: Bot, config: Config, db: Database) -> bool:
@@ -570,12 +675,20 @@ async def review(
             del watch.active[key]
 
 
+async def _note_author(db: Database, message: Message) -> bool:
+    """Remember who wrote, whatever it is; True — their first message. Joining, leaving and the like are not writing."""
+    author = message.sender_chat or message.from_user
+    if author is None or not (message.text or message.caption or message.effective_attachment):
+        return False
+    return await db.note_author(message.chat.id, author.id, message.message_id)
+
+
 async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message: Message, edited: bool) -> int | None:
-    """Look at one group message; returns the review id when a card was sent.
+    """Look at one group message; returns the review id when it was flagged.
 
     Skips what is not a comment (see extract), a group other than the channel's
     own, and the group's admins. Every classified comment is recorded; only a
-    flagged one becomes a card. edited — Telegram's edited_message: a comment
+    flagged one becomes a card, WAIT later (look_again). edited — Telegram's edited_message: a comment
     that was fine when posted and is a drug shop after an edit is looked at
     again; one the owner already deleted or banned is not."""
     version = arrived(watch, message)
@@ -584,6 +697,9 @@ async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message:
     group = await group_id(bot, config, watch)
     if group is None or message.chat.id != group:
         return None
+    # Noted before anything can end the look: an admin, the author of a voice note and of a comment
+    # nobody checked are no newcomers later.
+    first_message = await _note_author(db, message)
     comment = extract(message, watch.channel_id)
     if comment is None:
         return None
@@ -601,11 +717,6 @@ async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message:
     if await over_daily_limit(bot, config, db):
         return None
 
-    # The author's stored rows include this comment itself once it has one:
-    # an edit of their first comment is still their first message.
-    first_message = await db.count_author_reviews(
-        comment.chat_id, comment.user_id, comment.sender_chat_id
-    ) == (0 if before is None else 1)
     async with watch.semaphore:
         image = await fetch_image(bot, comment.image_file_id) if comment.image_file_id else None
         sample = Sample(
@@ -637,7 +748,8 @@ async def record_and_report(
     bot: Bot, config: Config, db: Database, watch: Watch, comment: Comment, verdict: Verdict, first_message: bool,
     before: dict | None = None, edited: bool = False,
 ) -> int | None:
-    """Store the verdict and send the card of a flagged comment. before — the
+    """Store the verdict of a comment; delete a clear danger, and note when to
+    look at any other again: that is when a flagged one gets its card. before — the
     stored review of an edited comment: a flagged edit replaces it and gets a
     card of its own; an edit the model calls fine, surely or not, leaves a flagged card as it
     was (the owner still decides on what was posted). edited — the comment
@@ -649,16 +761,16 @@ async def record_and_report(
     unreported, and report_interrupted sends it again. When an edit replaces the
     row, the card goes to the queue as one that is never dropped."""
     # Only a card needs the text and the name; a comment the model called fine
-    # keeps its author's id alone (for «first message in the group»).
+    # keeps its author's id alone.
     text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")
     stored_text = " ".join(text.split())[:STORED_TEXT_LEN] if verdict.flagged else ""
     stored_name = comment.user_name if verdict.flagged else ""
-    threshold = await auto_threshold(db)
-    problem, remove = None, bool(verdict.category == AUTO_CATEGORY and threshold and verdict.confidence >= threshold)
+    problem, remove = None, await _clear_danger(db, comment, verdict, first_message)
     if remove and comment.user_id is None:
         # Written under a channel's name: Telegram does not say who is behind it, and it can be an admin.
         remove, problem = False, _not_removed(
             t("Комментарий от имени канала — не могу проверить, не админ ли его написал."))
+    look_at = utcnow() + WAIT
     link = message_link(comment.chat_id, comment.message_id, watch.group_username)
     # An edit waits for the removal of its comment: what comes of it decides whether the row may be replaced. The
     # lock is held from the row to the end of the removal, so no other version slips in between.
@@ -666,7 +778,7 @@ async def record_and_report(
         review_id = await db.add_review(
             comment.chat_id, comment.message_id, comment.user_id, stored_name, stored_text, comment.media,
             link, verdict.category, verdict.confidence, verdict.reason, sender_chat_id=comment.sender_chat_id,
-            auto=remove,
+            auto=remove, first_message=first_message, look_at=None if remove or problem else look_at,
         )
         if review_id is not None:
             if edited:
@@ -701,6 +813,7 @@ async def record_and_report(
             if not verdict.flagged or not await db.rereview(
                 review_id, stored_name, stored_text, comment.media, verdict.category, verdict.confidence,
                 verdict.reason, edited_at, keep_waiting=verdict.category == UNSURE, auto=remove,
+                look_at=None if remove or problem else look_at,
             ):
                 await db.touch_review(review_id, edited_at)
                 return None
@@ -708,10 +821,76 @@ async def record_and_report(
             await _remove_and_tell(bot, config, db, review_id, watch.group_title, first_message,
                                    outdated=lambda: _outdated(watch, comment))
             return review_id
-    text, markup = card(await db.get_review(review_id), watch.group_title, first_message, problem)
-    await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                        no_preview=True, hold_on_error=True)
+    if problem:   # it should have been deleted and was not: told without the wait
+        await _send_card(bot, config, db, await db.get_review(review_id), watch.group_title, first_message, problem)
     return review_id
+
+
+async def _send_card(bot: Bot, config: Config, db: Database, review: dict, title: str, first_message: bool,
+                     problem: str | None = None) -> None:
+    text, markup = card(review, title, first_message, problem)
+    await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                        no_preview=True, hold_on_error=True, monitor=MONITOR_ID)
+
+
+async def still_there(bot: Bot, chat_id: int, message_id: int) -> bool | None:
+    """Whether a comment is still in the group; None when Telegram did not say.
+
+    The Bot API has no question for that and sends no update about a deletion.
+    Asked instead: change the buttons of somebody else's message, which a bot
+    never can. What Telegram refuses it with is the answer, and the message
+    stays as it was."""
+    try:
+        await bot.edit_message_reply_markup(chat_id=chat_id, message_id=message_id, reply_markup=None)
+    except BadRequest as e:
+        reason = str(e).lower()
+        if "message to edit not found" in reason:
+            return False
+        return True if "message can't be edited" in reason else None
+    except TelegramError:
+        return None
+    return True
+
+
+async def _look(bot: Bot, config: Config, db: Database, review_id: int, title: str = "") -> bool:
+    """The comment WAIT later: gone — noted, nothing to say; still there or
+    not known — the card of a flagged one. True when a card went out."""
+    review = await db.get_review(review_id)
+    if review is None:
+        return False
+    async with _at_work(review["chat_id"], review["message_id"]):
+        review = await db.get_review(review_id)
+        if review is None or not review["look_at"]:
+            return False    # an edit was deleted at once meanwhile, or told about
+        settled = bool(review["action"] or review["label"])
+        there = None if settled else await still_there(bot, review["chat_id"], review["message_id"])
+        flagged = there is not False and not settled and review["category"] != "ok"
+        if flagged:
+            await _send_card(bot, config, db, review, title, bool(review["first_message"]))
+        await db.review_looked_at(review_id, gone=there is False)
+        return flagged
+
+
+async def look_again(bot: Bot, config: Config, db: Database) -> int:
+    """The scheduler's job: every comment whose WAIT is over (a restart in
+    between loses none: the time is in the row). The fine ones are asked about
+    too: how many somebody else deleted although the model called them ok is
+    what tells whether the group still needs its other bot. Returns the cards sent."""
+    if await monitors.is_on(db, config, MONITOR_ID):
+        await note_watching(bot, config, db)
+    due = await db.reviews_to_look_at(utcnow(), LOOKS_AT_ONCE)
+    title, count = "", 0
+    if any(review["category"] != "ok" for review in due):
+        try:
+            title = (await bot.get_chat(chat_id=due[0]["chat_id"])).title or ""
+        except TelegramError:
+            logger.warning("The group's title is not known", exc_info=True)
+    for review in due:
+        try:
+            count += await _look(bot, config, db, review["id"], title)
+        except Exception:
+            logger.exception("Comment %s could not be looked at again", review["id"])
+    return count
 
 
 def _version_order(now: dict, comment: Comment, edited: bool) -> int:
@@ -746,9 +925,13 @@ def _at_work(chat_id: int, message_id: int) -> asyncio.Lock:
 
 async def _remove_and_tell(bot: Bot, config: Config, db: Database, review_id: int, title: str,
                            first_message: bool, outdated: Callable[[], bool]) -> None:
-    """Delete the comment of this row by itself and send the card. The caller holds the comment's lock."""
+    """Delete the comment of this row by itself. Done — no card: it is on «🧹 Удалил сам» and in the
+    weekly summary; not done, or not known — the card. The caller holds the comment's lock."""
     problem, untouched = await _auto_remove(bot, db, await db.get_review(review_id), outdated)
     review = await db.get_review(review_id)
+    if problem is None:
+        await db.review_reported(review)
+        return
     text, markup = card(review, title, first_message, problem)
     # Telegram refused: the comment is there, and the card can wait in the queue like any other.
     if await _deliver(bot, config, db, text, markup, hold=untouched):
@@ -760,7 +943,7 @@ async def _deliver(bot: Bot, config: Config, db: Database, text: str, markup: In
     """The card of a removal, to Telegram and, unless hold, not to the queue; False when it was not taken."""
     try:
         return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                                        no_preview=True, hold_on_error=hold, keep=True))
+                                        no_preview=True, hold_on_error=hold, keep=True, kind=MONITOR_ID))
     except TelegramError as e:
         logger.warning("The card of a removal was not taken, it goes out again later: %s", type(e).__name__)
         return False
@@ -780,6 +963,9 @@ async def _report_removal(bot: Bot, config: Config, db: Database, review_id: int
     drops it. The caller holds the comment's lock."""
     review = await db.get_review(review_id)
     if not _owed(review, replaced=hold):
+        return False
+    if review["action"] == "deleted" or review["gone_at"]:   # done, only the note about it was cut off
+        await db.review_reported(review)
         return False
     if not review["action"]:
         # From here a later edit may replace it.
@@ -829,17 +1015,23 @@ def _no_answer(error: TelegramError) -> bool:
 async def _delete(bot: Bot, review: dict) -> tuple[str | None, bool]:
     """Delete the comment. The reason, None when it is gone (now or already);
     and whether that is known: without an answer the comment may be gone too."""
+    problem, known, _ = await _try_delete(bot, review)
+    return problem, known
+
+
+async def _try_delete(bot: Bot, review: dict) -> tuple[str | None, bool, bool]:
+    """_delete(), and whether somebody had deleted it before."""
     try:
         await bot.delete_message(chat_id=review["chat_id"], message_id=review["message_id"])
     except BadRequest as e:
         if "message to delete not found" in str(e).lower():
-            return None, True
-        return _rights_note(e), True
+            return None, True, True
+        return _rights_note(e), True, False
     except TelegramError as e:
         if _no_answer(e):
-            return t("Telegram не ответил: не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑."), False
-        return _rights_note(e), True
-    return None, True
+            return t("Telegram не ответил: не знаю, удалён ли комментарий. Открой ссылку или нажми 🗑."), False, False
+        return _rights_note(e), True, False
+    return None, True, False
 
 
 async def _ban(bot: Bot, review: dict) -> str | None:
@@ -869,7 +1061,9 @@ async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[
     author is not banned: that stays the owner's tap. The label stays
     empty: whether the model was right is the owner's to say. The row is
     marked auto when stored, so that an edit classified meanwhile cannot
-    replace it; the mark goes when nothing could be done."""
+    replace it; the mark goes when nothing could be done, or somebody had
+    deleted the comment first."""
+    already = False
     # An admin's message is never touched. review() asked too, but its list may be old or missing.
     admin = await _is_admin(bot, review["chat_id"], review["user_id"])
     if admin is None:
@@ -881,8 +1075,10 @@ async def _auto_remove(bot: Bot, db: Database, review: dict, outdated: Callable[
         # still fail (the daily limit, the API), so the card sends the owner to look.
         reason, known = t("Автор уже изменил этот текст. Открой ссылку и посмотри, что там сейчас."), True
     else:
-        reason, known = await _delete(bot, review)
-    await db.update_review(review["id"], action="" if reason else "deleted", auto=not reason,
+        reason, known, already = await _try_delete(bot, review)
+    if already:
+        await db.review_looked_at(review["id"], gone=True)
+    await db.update_review(review["id"], action="" if reason or already else "deleted", auto=not reason and not already,
                            unsure_gone=utc_stamp(utcnow()) if not known else None if reason else "")
     logger.info("Comment %s removed without asking: deleted=%s", review["id"], reason is None if known else "unknown")
     if reason is None:

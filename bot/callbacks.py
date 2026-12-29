@@ -52,7 +52,7 @@ OPEN = "open"            # open:<screen> — the screen as a new message; the al
 MUTE = "mute"            # mute — the picker; mute:<1h|4h|8h|1d|off>, with :home when pressed on the home screen
 MUTE_QUICK = f"{MUTE}:8h"
 MUTE_OFF = f"{MUTE}:off"
-BACKUP = "backup"        # the database file now, not on Sunday
+BACKUP = "backup"        # the database file
 RESTORE = "restore"      # restore:yes | restore:no under a .db file sent without a caption
 DIGEST = "dg"            # dg:<id> — «ℹ️ N» under a digest: the held message in full, below it
 MORE = "more"            # more:<alert_details id>:<tag> — «ℹ️ Подробнее» under a short 🟠: the same message, whole
@@ -74,8 +74,11 @@ CONN_ADD = {"telegram": "conn:tg", "youtube": "conn:yt", "instagram": "conn:ig",
 # The comment check's Claude key, sent on 💬 Комментарии; cm:lim:<n> picks the daily limit there.
 CLAUDE_KEY = "cm:key"
 COMMENTS_LIMIT = "cm:lim"
-# cm:auto:<n> — from which confidence child sexualization is removed without asking; 0 — never.
+# cm:auto:<n> — from which confidence what endangers children is removed without asking; 0 — never.
+# cm:auto:fraud:<n> — the same for fraud in an author's first message.
 COMMENTS_AUTO = "cm:auto"
+# 🧹 Удалил сам: cm:done | cm:done:<ok|ban|unban>:<review id>
+COMMENTS_DONE = "cm:done"   # cm:done | cm:done:o:<n> | cm:done:ok|ban|unban:<id>
 # Security emails (bot/mailbox.py): a separate mailbox, or one's own mail-worker.
 MAIL_BOX = "mail:box"
 MAIL_WORKER = "mail:wk"

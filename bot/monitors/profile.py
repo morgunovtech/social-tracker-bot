@@ -31,7 +31,19 @@ from bot.db import Database, parse_utc, utcnow
 from bot.i18n import plural, t
 from bot.monitors import CRITICAL, HIJACK, WARNING, defang
 from bot.notifier import Priority
-from bot.platforms.base import ADMINS, COUNT, EMAILS, IMAGE, KEYS, STATE, TEXT, TWO_FA, Context, Platform
+from bot.platforms.base import (
+    ADMINS,
+    COUNT,
+    EMAILS,
+    IMAGE,
+    KEYS,
+    STATE,
+    TEXT,
+    TIDY_COUNT,
+    TWO_FA,
+    Context,
+    Platform,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +54,9 @@ UNREACHABLE_AFTER = 3
 # note in place of deleted repositories is a real hijack; but the owner hides
 # and deletes their own, so the line asks instead of saying «похоже на взлом».
 COUNT_DROP = "🔴 {platform}: {field} — было {was}, стало {now} (−{drop}), это ты?"
+# A drop in what the owner tidies up himself (TIDY_COUNT): silent, and no question (1.47.0).
+COUNT_FELL = "🟠 {platform}: {field} — было {was}, стало {now} (−{drop})"
+TIDIED = "tidied"        # …and no sign of a hijack: nothing for bot/hijack.py to add to a later one
 # A link added to a text field: a scam link is the classic hijack payload, but
 # the owner adds links too — so it asks, and only a second sign makes it a hijack.
 LINK_ADDED = "{icon} {platform}: {field} — «{before}» → «{after}», {ask}"
@@ -183,16 +198,18 @@ def changes(platform: Platform, old: dict[str, str], new: dict[str, str]) -> lis
             found += _admin_changes(platform.label, before, after)
         elif kind in (KEYS, EMAILS, TWO_FA):
             found += _account_changes(platform.label, kind, before, after)
-        elif kind == COUNT:
+        elif kind in (COUNT, TIDY_COUNT):
             try:
                 was, now = int(before), int(after)
             except ValueError:
                 continue
             drop = was - now
             if drop >= COUNT_DROP_MIN_ABS and drop >= math.ceil(was * COUNT_DROP_MIN_PCT / 100):
+                strong = kind == COUNT or now == 0
                 found.append(Change(humanize.phrase(
-                    COUNT_DROP, platform=platform.label, field=field, was=was, now=now, drop=drop,
-                ), strong=True))
+                    COUNT_DROP if strong else COUNT_FELL, platform=platform.label, field=field, was=was, now=now,
+                    drop=drop,
+                ), fact=PROFILE if strong else TIDIED, strong=strong))
     return found
 
 
@@ -266,7 +283,8 @@ def signals(platform: Platform, found: list[Change], generation: int = 0) -> lis
     sign, and the same change made again later (2FA off, on, off) is a new one."""
     groups: dict[str, list[Change]] = {}
     for change in found:
-        groups.setdefault(change.fact, []).append(change)
+        if change.fact != TIDIED:
+            groups.setdefault(change.fact, []).append(change)
     result = []
     for fact, items in groups.items():
         digest = hashlib.sha1(
@@ -364,6 +382,9 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
             # marked «✅ Это я» a moment ago, is 🟠 even beside a 🔴 one.
             quiet_facts = {signal.kind for signal, verdict, _ in decided if verdict.level == hijack.WARNING}
             lines = [_quiet(humanize.render(c.line), c.fact in quiet_facts) + c.more for c in found]
+            if not decided:                                  # only what the owner tidies up himself
+                parts.append(change_alert(lines))
+        if found and decided:
             # The last of the worst: a later sign of the check sees the earlier ones as partners.
             signal, verdict, row = max(reversed(decided), key=lambda d: _RANK[d[1].level])
             if verdict.level == hijack.HIJACK:

@@ -9,7 +9,7 @@ one exists), kept in the database and laid over the config, so collection
 starts without a restart. A value set in the chat wins over .env (chat beats
 .env, BOT_PRINCIPLES §5); «-» removes it and the variable is in force again.
 
-The YouTube key is a secret: its message is deleted, the Sunday backup is
+The YouTube key is a secret: its message is deleted, the backup is
 made without it (db._SECRET_SETTINGS) and the log redactor reads it from the
 config like the one from .env.
 """

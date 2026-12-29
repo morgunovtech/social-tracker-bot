@@ -14,7 +14,7 @@ import pytest
 from conftest import buttons
 from telegram.ext import ConversationHandler
 
-from bot import behavior, classifier, connections, handlers, monitors, ui, updates
+from bot import classifier, connections, handlers, monitors, ui, updates
 from bot.classifier import Sample, Usage
 from bot.monitors import comments
 
@@ -240,17 +240,13 @@ async def test_the_screen_says_what_a_week_cost(config, db):
 
 # ── The daily limit ─────────────────────────────────────────────────────────
 
-async def test_the_limit_buttons_beat_the_variable_and_count_as_the_owners(make_update, make_context, config, db):
+async def test_the_limit_buttons_beat_the_variable(make_update, make_context, config, db):
     assert await comments.daily_limit(db, config) == config.comments_daily_limit
-    before = await behavior.current(db, config)
     update = make_update(callback="cm:lim:1000")
     await handlers.on_callback(update, make_context())
     assert update.callback_query.answers == [{"text": "Лимит: 1000 в сутки", "show_alert": False}]
     assert await comments.daily_limit(db, config) == 1000
     assert buttons(update.callback_query.markups[0])["cm:lim:1000"] == "✅ 1000"
-    pending = behavior.Pending()
-    behavior._changes(before, await behavior.current(db, config), pending)
-    assert pending.lines == []                                  # the owner's own change is not told back
 
     update = make_update(callback="cm:lim:0")
     await handlers.on_callback(update, make_context())
@@ -267,17 +263,12 @@ async def test_a_new_install_starts_without_the_developers_notices(config, db):
     assert await db.get_setting(monitors.switch_key(monitors.DEV_NOTICES)) is None
 
 
-async def test_a_bot_that_ran_before_keeps_them_and_is_not_told_of_a_new_check(config, db):
+async def test_a_bot_that_ran_before_keeps_them(config, db):
     watching = dataclasses.replace(config, update_watch=True)
-    previous = await behavior.current(db, watching)
-    del previous[f"monitor:{monitors.DEV_NOTICES}"]               # the snapshot 1.12 wrote
-    await db.set_setting(updates.SNAPSHOT_KEY, "{}")
+    await db.set_setting(updates.SNAPSHOT_KEY, "{}")              # the snapshot 1.12 wrote
     assert await updates.adopt_dev_notices(db)
     assert await monitors.is_on(db, watching, monitors.DEV_NOTICES)
     assert not await updates.adopt_dev_notices(db)                 # once
-    pending = behavior.Pending()
-    behavior._changes(previous, await behavior.current(db, watching), pending)
-    assert not any("Для разработчика" in line for line in pending.lines)
 
 
 async def test_update_watch_zero_still_switches_it_all_off(config, db):

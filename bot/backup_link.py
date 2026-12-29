@@ -1,6 +1,6 @@
 """The address a server of yours takes the database copy from, every night and
 without a hand: GET /backup/<token> on the bot's public domain (bot/health.py
-serves it). The copy is the Sunday one — without secrets.
+serves it). The copy is the one «📦 Бэкап сейчас» sends — without secrets.
 
 It exists only when the service has a public domain on Railway, which a person
 switches on themself (Settings → Networking → Generate Domain); Railway then

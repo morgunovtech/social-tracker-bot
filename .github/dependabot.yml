@@ -8,9 +8,8 @@
 # digest in FROM changes) once CI is green, Railway redeploys from main, and
 # the CI run on main publishes the new :latest. A version reaches a PR no
 # sooner than 7 days after its release, a major one after 30, a base image
-# build after 3 (cooldown; security updates are not delayed). The bot then
-# reports «🔄 Бот обновился» on its next start when Python or a package
-# changed, and lists the PRs that wait for a human in its Sunday check.
+# build after 3 (cooldown; security updates are not delayed). The bot
+# lists the PRs that wait for a human in its Sunday check.
 version: 2
 updates:
   - package-ecosystem: pip

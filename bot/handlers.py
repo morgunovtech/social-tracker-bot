@@ -49,6 +49,7 @@ from bot import (
     linkcheck,
     mailbox,
     monitors,
+    noise,
     notifier,
     platforms,
     reputation,
@@ -235,7 +236,7 @@ KEYBOARD_GONE = ("Кнопок под полем ввода больше нет:
 
 
 async def take_keyboard_away(bot, config: Config, db: Database) -> bool:
-    """At startup, once: the old row goes, with one quiet note."""
+    """At startup, once: the old row goes. Only a message can take it, so one is sent and deleted at once."""
     if config.admin_chat_id is None or not await db.get_setting(KEYBOARD_SETTING):
         return False
     await notifier.remove_keyboard(bot, config, t(KEYBOARD_GONE))
@@ -984,7 +985,7 @@ async def _restore_document(context: ContextTypes.DEFAULT_TYPE, document) -> str
 
 @_admin_only
 async def cmd_restore(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Merge a weekly backup back in: reply /restore to the backup message,
+    """Merge a backup back in: reply /restore to the backup message,
     send the .db file with the caption /restore — or just send the file and
     confirm with the button (on_document)."""
     config, db = _deps(context)
@@ -995,7 +996,7 @@ async def cmd_restore(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if document is None:
         await message.reply_text(
             t(
-                "Чтобы вернуть историю, пришли файл бэкапа («📦 Еженедельный бэкап базы») и подтверди кнопкой, "
+                "Чтобы вернуть историю, пришли файл бэкапа (его даёт «📦 Бэкап сейчас») и подтверди кнопкой, "
                 "или ответь на него командой /restore.\n\n"
                 "Данные из бэкапа добавятся к текущим: уже собранное не перезапишется."
             )
@@ -1423,12 +1424,25 @@ async def _cb_comments(press: _Press, context, args: list[str]) -> None:
             await press.answer(t("Лимит: {n} в сутки").format(n=limit) if limit else t("Лимит снят"))
             await _show(press.query, await ui.comments_screen(db, config))
         return
-    if args[0] == "auto":                 # cm:auto:<n> — remove child sexualization without asking; 0 — never
-        if len(args) == 2 and args[1].isdigit() and int(args[1]) in comments.AUTO_CHOICES:
-            await db.set_setting(comments.AUTO_KEY, args[1])
-            await press.answer(t("Удаляю сразу: от {n}%").format(n=args[1]) if int(args[1])
+    if args[0] == "auto":                 # cm:auto[:fraud]:<n> — remove a clear danger without asking; 0 — never
+        key, choices = (comments.FRAUD_KEY, comments.FRAUD_CHOICES) if args[1:2] == ["fraud"] \
+            else (comments.AUTO_KEY, comments.AUTO_CHOICES)
+        if len(args) == (3 if key == comments.FRAUD_KEY else 2) and args[-1] in map(str, choices):
+            await db.set_setting(key, args[-1])
+            await press.answer(t("Удаляю сразу: от {n}%").format(n=args[-1]) if int(args[-1])
                                else t("Только карточка, сам не удаляю"))
             await _show(press.query, await ui.comments_screen(db, config))
+        return
+    if args[0] == "done":                 # 🧹 Удалил сам, and the buttons of its lines
+        page: dict[str, int] = {}
+        if len(args) == 3 and args[1] in ("ok", "ban", "unban") and args[2].isdigit():
+            await press.answer((await comments.act(context.bot, db, int(args[2]), args[1]))[1])
+            page = {"review_id": int(args[2])}
+        elif len(args) == 3 and args[1] == "o" and args[2].isdigit():
+            page = {"offset": int(args[2])}
+        elif len(args) != 1:
+            return
+        await _show(press.query, await ui.removed_screen(db, config, **page))
         return
     if len(args) != 2 or not args[1].isdigit():
         return
@@ -1753,10 +1767,10 @@ async def _cb_restore(press: _Press, context, args: list[str]) -> None:
 
 
 async def _cb_backup(press: _Press, context, args: list[str]) -> None:
-    """The database file now — before a migration or an experiment, not on Sunday."""
+    """The database file now — before a migration or an experiment."""
     config, db = _deps(context)
     await press.answer(t("📦 Отправляю бэкап…"))
-    await _send_backup(context.bot, config, db, weekly=False)
+    await _send_backup(context.bot, config, db)
     # On its own, not in the file's caption: the file may be forwarded, the address is a key.
     if address := backup_link.url(config.bot_token):
         screen = ui.backup_address(address)
@@ -2131,9 +2145,9 @@ async def _store_connection(update: Update, context: ContextTypes.DEFAULT_TYPE, 
                                      "раз или нажми «✖️ Отмена».").format(login=login))
             login = found.get("login") or login       # as GitHub spells it
             await connections.save(config, db, github_username=login)
-            await github_news.collect(session, config, db)      # today's stars and badges: the baseline
+            await github_news.collect(session, config, db)      # today's stars: the baseline
         await _keep_first_count(db, "github", found["followers"])
-        await done(t("✅ GitHub {login} подключён: сейчас {count}. Звёзды и достижения начну сравнивать со "
+        await done(t("✅ GitHub {login} подключён: сейчас {count}. Звёзды и форки начну сравнивать со "
                      "следующего сбора.").format(login=login, count=_fmt(found["followers"])) + _tip("github"))
         await _offer_watchdog_now(context)
     return None
@@ -2300,6 +2314,19 @@ async def input_conv_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 # Registration
 # ---------------------------------------------------------------------------
 
+async def note_reaction(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The owner pressed a button under a message of the bot or replied to it: it was of use (bot/noise.py)."""
+    config, db = _deps(context)
+    if not _is_admin(update, config) or update.effective_chat is None or update.effective_chat.id != config.admin_chat_id:
+        return
+    query = update.callback_query
+    if query is not None:
+        if query.message is not None and noise.is_reaction(query.data or ""):
+            await noise.reacted(db, query.message.message_id)
+    elif update.message is not None and update.message.reply_to_message is not None:
+        await noise.reacted(db, update.message.reply_to_message.message_id)
+
+
 def register_handlers(app, config: Config, db: Database) -> None:
     app.bot_data["config"] = config
     app.bot_data["db"] = db
@@ -2307,6 +2334,7 @@ def register_handlers(app, config: Config, db: Database) -> None:
     # Before everything else, each in a group of its own (PTB runs one handler
     # per group): group and channel traffic goes to its monitors and stops
     # there; then messages that waited through a long outage are dropped.
+    app.add_handler(TypeHandler(Update, note_reaction), group=-3)
     app.add_handler(TypeHandler(Update, on_group_update), group=-2)
     app.add_handler(TypeHandler(Update, drop_stale_messages), group=-1)
 

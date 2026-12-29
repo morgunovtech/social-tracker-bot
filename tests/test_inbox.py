@@ -16,7 +16,7 @@ from telegram.error import Conflict, Forbidden, InvalidToken, TimedOut
 from bot import attention, classifier, connections, handlers, i18n, inbox, inbox_bot, monitors, notifier, ui
 from bot import callbacks as cb
 from bot.db import utc_stamp, utcnow
-from bot.monitors import mail, replies
+from bot.monitors import leaks, mail, replies
 from tests.conftest import ADMIN_ID, FakeBot, FakeMessage, buttons, press
 
 CYRILLIC = re.compile(r"[А-Яа-яЁё]")
@@ -795,6 +795,20 @@ async def test_mail_filed_by_the_model_is_named_once_in_the_daily_message(bot, c
     assert (await inbox.daily(db, config)).lines == []
 
 
+async def test_filed_newsletters_and_the_owners_own_tests_are_not_named(bot, config, db, monkeypatch):
+    spam_forever(monkeypatch, "service")
+    config = dataclasses.replace(keyed(config), mailbox_address="Me@box.example")
+    await db.set_setting(leaks.EMAILS_KEY, "own@b.org")
+    for n, sender in enumerate(("no-reply@mail.proton.me", "noreply@x.org", "news-noreply@google.com", "no-reply+a1@x.org",
+                                "donotreply@x.org", "newsletter@x.org", "me@box.example", "own@b.org")):
+        await inbox.from_mail(bot, config, db, {"id": f"evt:{n}", "from": sender, "subject": "Hi", "text": "x"})
+    assert (await inbox.daily(db, config)).lines == []
+    assert len(await db.inbox((inbox.SERVICE,))) == 8                    # still on the 📥 screen
+    for n, sender in enumerate(("noreen@x.org", "reply@x.org", "anna.noreplyova@x.org")):       # people
+        await inbox.from_mail(bot, config, db, {"id": f"evt:p{n}", "from": sender, "subject": "Hi", "text": "x"})
+    assert (await inbox.daily(db, config)).lines[0] == "🟠 Письма, которые я отложил как спам или служебные: 3"
+
+
 async def test_filed_mail_that_did_not_fit_is_named_the_next_day(bot, config, db, monkeypatch):
     spam_forever(monkeypatch)
     many = inbox.DAILY_SHOWN + 3
@@ -1103,3 +1117,19 @@ async def test_the_outage_and_the_filed_mail_render_in_english(bot, config, db, 
         assert len(bot.messages) == 6 and not CYRILLIC.search(" ".join(bot.messages))
     finally:
         i18n.set_language("ru")
+
+
+async def test_a_visitor_who_goes_on_with_an_old_conversation_wrote_this_week(bot, config, db):
+    await visitor(bot, config, db)
+    day = timedelta(days=1)
+    await db._run("UPDATE inbox_arrivals SET at = datetime('now', '-10 days')")
+    await db._run("UPDATE inbox_items SET created_at = datetime('now', '-10 days')")
+    assert await db.inbox_arrived(utcnow() - day, utcnow() + day) == []
+    await visitor(bot, config, db, text="А ещё вопрос")
+    await visitor(bot, config, db, text="И ещё")
+    assert await db.inbox_arrived(utcnow() - day, utcnow() + day) == ["7001"]
+    assert await db.inbox_arrived(utcnow() - 11 * day, utcnow() - 9 * day) == ["7001"]    # and that week too
+    # A database from before 1.47.0 knows when a conversation began.
+    await db._run("DROP TABLE inbox_arrivals")
+    await db.init()
+    assert await db.inbox_arrived(utcnow() - 11 * day, utcnow() - 9 * day) == ["7001"]

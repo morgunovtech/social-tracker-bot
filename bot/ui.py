@@ -46,6 +46,7 @@ from bot.callbacks import (
     CLAUDE_KEY,
     COMMENTS,
     COMMENTS_AUTO,
+    COMMENTS_DONE,
     COMMENTS_LIMIT,
     CONN_ADD,
     CONNECTIONS,
@@ -102,8 +103,6 @@ from bot.reporter import (
     build_history_table,
     day_month,
     home_lines,
-    mark_legend,
-    round_examples,
     stamp,
     usd,
 )
@@ -208,20 +207,15 @@ def welcome(claimed: bool = False, fresh: bool = False) -> str:
     """The /start greeting in the chat language; claimed — this /start just
     made the sender the owner; fresh — no network is connected yet, so the
     greeting says where to start. The watchdog is offered by itself after
-    the first collection (BOT_PRINCIPLES §6); step 3 only says so. The two
-    marks of «🧾 Итоги недели» are taught here, before the first report has
-    them; the report explains 🎯 once more the first time it carries one."""
+    the first collection (BOT_PRINCIPLES §6); step 3 only says so."""
     head = t("✅ Теперь этот бот твой: он отвечает только тебе.") + "\n\n" if claimed else ""
     text = head + t(
         "👋 Привет! Я слежу за подписчиками и безопасностью твоих аккаунтов.\n\n"
         "Пока всё в порядке, я молчу. О падении подписчиков, накрутке, смене названия, ссылок "
-        "или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели». "
-        "В них 🎯 — сеть, которая за неделю перешагнула круглое число ({examples}), "
-        "а ↳ — подробности строки над ней.\n\n"
+        "или админов и о письмах про новые входы пишу сразу, а по расписанию присылаю «🧾 Итоги недели».\n\n"
         "Главный экран — «{home}» под моими сообщениями и в меню ☰ слева от поля ввода; там же «{about}» — "
         "что звонит, что я делаю и что значат значки."
-    ).format(home=t(HOME_BUTTON_TEXT), about=t(ABOUT_BUTTON_TEXT),
-             examples=round_examples())
+    ).format(home=t(HOME_BUTTON_TEXT), about=t(ABOUT_BUTTON_TEXT))
     if fresh:
         text += "\n\n" + t(
             "С чего начать:\n"
@@ -1162,6 +1156,59 @@ async def _spending(db: Database, config: Config) -> list[str]:
     return lines
 
 
+REMOVED_SHOWN = 5
+
+
+async def removed_screen(db: Database, config: Config, offset: int = 0, review_id: int | None = None) -> Screen:
+    """«🧹 Удалил сам», under «💬 Комментарии»: what the bot deleted without
+    asking (no card is sent about those), a mistake and a ban a button each, a
+    page at a time — from the offset-th, or the page with review_id, where a button was pressed;
+    and what was gone before the bot — whether the group still needs its
+    other antispam bot."""
+    tz = await notifier.owner_tz(db, config)
+    removed = await db.removed_reviews(COMMENTS_STATS_DAYS)
+    lines = [t("<b>🧹 Удалил сам</b>"), "",
+             t("За {days} дней: {n}").format(days=COMMENTS_STATS_DAYS, n=len(removed))]
+    rows: list[list[InlineKeyboardButton]] = []
+    if review_id is not None:
+        offset = next((at for at, review in enumerate(removed) if review["id"] == review_id), 0)
+    offset = min(offset, max(len(removed) - 1, 0)) // REMOVED_SHOWN * REMOVED_SHOWN
+    for number, review in enumerate(removed[offset:offset + REMOVED_SHOWN], offset + 1):
+        head = [t(comments.LABELS.get(review["category"], review["category"])) + f" {review['confidence']}%",
+                _local(review["reviewed_at"], tz), comments.defang(review["user_name"])]
+        lines += ["", f"<b>{number}.</b> " + esc(" · ".join(part for part in head if part))]
+        if review["text"]:
+            lines.append(esc(f"«{comments.excerpt(review['text'])}»"))
+        if review["label"] == "false_positive":
+            lines.append(t("❌ Отмечено: ошибка"))
+        if review["action"] == "banned":
+            lines.append(t("🔨 Автор забанен"))
+        row = []
+        if review["label"] != "false_positive":
+            row.append(_button(t("❌ {n} — ошибка").format(n=number), f"{COMMENTS_DONE}:ok:{review['id']}"))
+        if review["action"] == "banned":
+            row.append(_button(t("↩️ {n} — разбанить").format(n=number), f"{COMMENTS_DONE}:unban:{review['id']}"))
+        elif review["label"] != "false_positive":
+            row.append(_button(t("🔨 {n} — забанить").format(n=number), f"{COMMENTS_DONE}:ban:{review['id']}"))
+        if row:
+            rows.append(row)
+    paging = []
+    if offset:
+        paging.append(_button(t("← Предыдущие"), f"{COMMENTS_DONE}:o:{offset - REMOVED_SHOWN}"))
+    if len(removed) > offset + REMOVED_SHOWN:
+        paging.append(_button(t("Следующие →"), f"{COMMENTS_DONE}:o:{offset + REMOVED_SHOWN}"))
+    if paging:
+        rows.append(paging)
+    stats = await db.review_stats(COMMENTS_STATS_DAYS)
+    lines += ["", t("<b>Удалили без меня</b>"),
+              t("Опасные, которых не стало раньше карточки: {n}").format(n=stats["gone"]),
+              t("Обычные, по мнению модели: {n}").format(n=stats["gone_ok"]),
+              t("<i>Это другой бот группы или сам автор: кто удалил, Telegram не говорит. Смотрю один раз, через "
+                "2 минуты после комментария.</i>")]
+    rows.append(_back(REPLIES, t("Комментарии")))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+
+
 async def comments_screen(db: Database, config: Config) -> Screen:
     """«🛡 Проверка на опасные» (until 1.35.0 «💬 Комментарии канала»), under
     «💬 Комментарии»: what the comment monitor does, what it costs, the daily
@@ -1181,19 +1228,32 @@ async def comments_screen(db: Database, config: Config) -> Screen:
         on = await monitors.is_switched_on(db, comments.MONITOR_ID)
         lines.append(
             t("Режим: сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
-              "приходит карточка, а удалить или забанить — кнопкой под ней.")
+              "через 2 минуты приходит карточка, если за это время его не удалил другой бот. Удалить или забанить — "
+              "кнопкой под ней.")
         )
-        auto = await comments.auto_threshold(db)
+        auto, fraud = await comments.auto_threshold(db), await comments.fraud_threshold(db)
         if auto:
-            lines.append(t("🧒 Сексуализация детей с уверенностью от {n}%: удаляю комментарий сразу, без вопросов, и "
-                           "присылаю карточку. Остальное сам не удаляю и никого сам не баню.").format(n=auto))
+            lines.append(t("🧒 Опасность для детей (сексуализация, вербовка подростков) от {n}%: удаляю сразу, без "
+                           "вопросов и без карточки.").format(n=auto))
+        if fraud:
+            lines.append(t("💸 Мошенничество от {n}% в первом сообщении автора: удаляю сразу, без карточки.").format(n=fraud))
+            if ready := await comments.fraud_waits_until(db):
+                lines.append(t("Начну {date}: сначала месяц запоминаю, кто здесь пишет, чтобы не принять давнего "
+                               "участника за новичка.").format(date=_dated(ready.astimezone(await notifier.owner_tz(db, config)))))
+        if auto or fraud:
+            lines.append(t("Удалённое — на экране 🧹 Удалил сам. Остальное сам не удаляю и никого сам не баню."))
         else:
-            lines.append(t("🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление сразу, "
-                           "без вопросов, — кнопками ниже."))
+            lines.append(t("Сам я ничего не удаляю. Кнопками ниже можно включить удаление сразу, без вопросов: 🧒 того, "
+                           "что опасно для детей, и 💸 мошенничества в первом сообщении автора."))
         rows.append([_button(_picked(not auto, t("🧒 не удалять")), f"{COMMENTS_AUTO}:0")])
         rows.append([
             _button(_picked(choice == auto, t("🧒 от {n}%").format(n=choice)), f"{COMMENTS_AUTO}:{choice}")
             for choice in comments.AUTO_CHOICES if choice
+        ])
+        rows.append([
+            _button(_picked(choice == fraud, t("💸 от {n}%").format(n=choice) if choice else t("💸 не удалять")),
+                    f"{COMMENTS_AUTO}:fraud:{choice}")
+            for choice in comments.FRAUD_CHOICES
         ])
         if config.comments_chat_id is None:
             lines.append(t("Группа: группа обсуждения канала {channel}, бот должен быть в ней админом с правом удалять "
@@ -1394,6 +1454,8 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
     if last:
         rows.append(last)
     rows.append([_button(t("🛡 Проверка на опасные"), COMMENTS)])
+    if monitors.BY_ID[comments.MONITOR_ID].requires(config):
+        rows[-1].append(_button(t("🧹 Удалил сам"), COMMENTS_DONE))
     if await replies.voice_paused(db):
         rows.append([_button(t("Снова сохранять примеры"), f"{REPLIES}:voice:on")])
     else:
@@ -1930,7 +1992,7 @@ INPUT_PROMPTS = {
         "Убрать профиль, заданный здесь, — пришли «-»."
     ),
     "conn_github": (
-        "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики, звёзды и достижения "
+        "🐙 Пришли логин GitHub или ссылку github.com/логин. Ключ не нужен: подписчики и звёзды "
         "открыты всем. Убрать профиль, заданный здесь, — пришли «-»."
     ),
     "cookie": (
@@ -2084,17 +2146,17 @@ def how_screen() -> Screen:
         t("🔴 звонит сразу, даже ночью и в «🔕 Помолчать»: похоже на взлом — два признака угона одного аккаунта "
           "за 6 ч или новый владелец канала; «это ты?» с кнопкой «✅ Это я» — новый админ, ссылка в описании, "
           "смена пароля, почты, телефона или 2FA, новый ключ, токен или приложение, новый владелец сайта в "
-          "Search Console; пропали видео, публикации или репозитории; профиль не читается; проверка писем "
+          "Search Console; пропали видео или публикации; профиль не читается; проверка писем "
           "молчит; комментарий, за который блокируют группу."),
         t("🟠 без звука, ночью ждёт сводки: новый вход в аккаунт, запрос сброса пароля, смена названия, описания без ссылки или "
-          "аватарки, удалён админ, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без "
+          "аватарки, удалён админ, стало меньше репозиториев, падение подписчиков, истёкший cookie или токен, сбои сбора, комментарии без "
           "ответа дольше 8 ч."),
         t("Тихие часы — ⚙️ Настройки → 🔔 Когда писать; «⚙️ Не присылать такие» под тревогой выключает такие "
           "уведомления."),
         "",
         t("<b>Подписчики</b>"),
         t("• Каждый день собираю подписчиков подключённых сетей; «📈 За 30 дней» под итогами недели — график и таблица."),
-        t("• GitHub: новые звёзды, форки и достижения — одним сообщением в день сбора."),
+        t("• GitHub: новые звёзды и форки — одним сообщением в день сбора."),
         t("• 📣 Канал — кто пришёл, ушёл и откуда, посты и реакции."),
         t("• «🧾 Итоги недели» — по расписанию и кнопкой на главной; первые после конца месяца — и за месяц."),
         "",
@@ -2112,18 +2174,15 @@ def how_screen() -> Screen:
         t("• 💬 Комментарии — те, что ждут твоего ответа: раз в день напоминаю о тех, что ждут дольше 8 ч, и по "
           "кнопке пишу черновики ответов."),
         t("• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам "
-          "ничего не удаляю; сразу убирать сексуализацию детей можно включить."),
+          "ничего не удаляю; сразу убирать опасное для детей и мошенничество новичков можно включить."),
         t("• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали "
           "твои страницы."),
         "",
         t("<b>Сам за собой</b>"),
-        t("• ⏱ Сторож скажет, если я остановлюсь. По воскресеньям — бэкап базы. После обновления — "
-          "«🔄 Бот обновился»."),
+        t("• ⏱ Сторож скажет, если я остановлюсь. Копия базы — по кнопке «📦 Бэкап сейчас»."),
         t("• 🩺 Проверки — каждая проверка, когда она шла, и выключатель к ней."),
         "",
         t("<b>Значки</b>"),
         *icon_legend(),
-        esc(mark_legend()),
-        esc(t("↳ — подробности строки над ней: кто пришёл и ушёл, за какие дни данные")),
     ])
     return Screen(text, InlineKeyboardMarkup([_home()]))

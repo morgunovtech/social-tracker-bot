@@ -88,7 +88,7 @@ async def test_first_collect_records_everything_but_an_unconfirmed_linkedin_numb
     # The page carries other profiles' counters: the first cookie value is confirmed by hand, not stored.
     assert outcome.errors == {"linkedin_baseline_needed": 4520} and not outcome.drops and not outcome.milestones
     report = await summary.build(db, config)                           # the weekly report says it first
-    assert report.split("\n\n")[1].startswith("🟠 LinkedIn: по cookie получено 4") and "💼 LinkedIn" in report
+    assert report.splitlines()[1].startswith("🟠 LinkedIn: по cookie получено 4") and "💼 LinkedIn" in report
     alerts = await _build_alerts(db, config, outcome)
     assert alerts and "«🔢 Ввести число вручную»" in alerts[0] and await _build_alerts(db, config, outcome) == []   # said once
 
@@ -197,7 +197,7 @@ async def test_github_news_is_one_message_that_follows_its_switch(bot, config, d
         return {"login": "octo", "followers": 5}
 
     async def news(session, config, db):
-        return ["⭐ GitHub: +1 звезда — a +1 (1)", "🏅 GitHub: новое достижение — YOLO"]
+        return ["⭐ GitHub: +1 звезда — a +1 (1)", "🍴 GitHub: +1 форк — a +1 (1)"]
 
     monkeypatch.setattr(github_platform, "user", user)
     monkeypatch.setattr(scheduler.github_news, "collect", news)
@@ -205,7 +205,7 @@ async def test_github_news_is_one_message_that_follows_its_switch(bot, config, d
     assert outcome.collected["github"][0] == 5
     await send_alerts(bot, config, db, outcome)
     sent = [m for m in bot.messages if "GitHub" in m]
-    assert sent == ["⭐ GitHub: +1 звезда — a +1 (1)\n🏅 GitHub: новое достижение — YOLO"]
+    assert sent == ["⭐ GitHub: +1 звезда — a +1 (1)\n🍴 GitHub: +1 форк — a +1 (1)"]
     await monitors.set_switch(db, "github", False)
     await send_alerts(bot, config, db, outcome)
     assert [m for m in bot.messages if "GitHub" in m] == sent
@@ -244,14 +244,15 @@ async def test_report_day_sends_report_and_chart(bot, config, db, insert, fake_c
     insert("telegram", 1010, 0)
     await db.set_setting("report_dow", "*")
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>")
-    assert bot.photos and bot.photos[0]["photo"][:4] == b"\x89PNG"
+    (photo,) = bot.photos                                               # one message: the text under the chart
+    assert photo["caption"].startswith("<b>🧾 Итоги недели</b>") and photo["photo"][:4] == b"\x89PNG"
+    assert not any("🧾" in m for m in bot.messages)
     assert await db.get_setting("last_daily_run") == utcnow().date().isoformat()
 
 
 async def test_quiet_mode_sends_one_liner(bot, config, db, insert, fake_collect, job_scheduler, mid_month):
-    insert("telegram", 1000, 7)
-    insert("telegram", 1000, 0)
+    for days_ago in range(8):
+        insert("telegram", 1000, days_ago)
     await db.set_setting("report_dow", "*")
     await db.set_setting("quiet_if_no_change", "1")
     await db.set_setting(reputation.OFFERED_KEY, "1")    # a week of data: the reputation offer was made
@@ -374,15 +375,14 @@ async def test_a_retry_after_a_run_that_raised_does_the_rest_of_the_day_once(bot
     assert bot.messages == [] and not reminders and not pings and await db.get_setting("last_daily_run") is None
 
     await _scheduled_job(bot, config, db, job_scheduler, **retry.kwargs)     # an hour later it works
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and len(bot.photos) == 1      # the report
+    assert len(bot.photos) == 1 and bot.photos[0]["caption"].startswith("<b>🧾 Итоги недели</b>")      # the report
     assert reminders == [1] and pings == [None]                         # the reminder, the closing ping
     assert await db.get_review_by_message(1, 1) is None                 # the prune
     assert await db.get_setting("last_daily_run") == today
 
-    reports = [m for m in bot.messages if m.startswith("<b>🧾")]
     await _scheduled_job(bot, config, db, job_scheduler)                # one more run the same day: data only
     await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day=today)
-    assert [m for m in bot.messages if m.startswith("<b>🧾")] == reports and len(bot.photos) == 1
+    assert not any(m.startswith("<b>🧾") for m in bot.messages) and len(bot.photos) == 1
     assert reminders == [1] and pings == [None]
 
 
@@ -394,12 +394,12 @@ async def test_a_retry_past_midnight_belongs_to_the_day_of_its_run(bot, config, 
     await db.set_setting("report_dow", "sat")
     monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 8, 0, 30, tzinfo=UTC))
     await _scheduled_job(bot, config, db, job_scheduler, attempt=2, day="2026-11-07")
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and not bot.documents     # a Saturday: no backup
+    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and not bot.documents
     assert await db.get_setting("last_daily_run") == "2026-11-07"
 
     monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 8, 23, 30, tzinfo=UTC))
     await _scheduled_job(bot, config, db, job_scheduler)                # Sunday's own run
-    assert await db.get_setting("last_daily_run") == "2026-11-08" and len(bot.documents) == 1
+    assert await db.get_setting("last_daily_run") == "2026-11-08" and bot.documents == []
 
 
 async def test_the_daily_run_prunes_old_rows(bot, config, db, fake_collect, job_scheduler):
@@ -413,15 +413,15 @@ async def test_the_daily_run_prunes_old_rows(bot, config, db, fake_collect, job_
     assert await db.get_review_by_message(1, 1) is None
 
 
-async def test_sunday_backup_and_no_message_of_its_own_on_the_1st(bot, config, db, insert, fake_collect, job_scheduler,
-                                                                   monkeypatch):
+async def test_no_backup_and_no_message_of_its_own_on_sunday_the_1st(bot, config, db, insert, fake_collect,
+                                                                     job_scheduler, monkeypatch):
     insert("telegram", 1000, 0)
     first_sunday = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
     monkeypatch.setattr(scheduler, "utcnow", lambda: first_sunday)
     monkeypatch.setattr(scheduler, "_today_matches_dow", lambda *_: False)
     await _scheduled_job(bot, config, db, job_scheduler)
     assert not any("🗓" in m for m in bot.messages)                   # the month rides with the report (1.35.0)
-    assert bot.documents and bot.documents[0]["filename"] == "followers-2026-11-01.db"
+    assert bot.documents == []                                        # the copy is the button's alone (1.47.0)
 
 
 async def test_the_month_rides_with_the_first_report_after_it(bot, config, db, insert, monkeypatch):
@@ -453,15 +453,14 @@ async def test_a_quiet_week_one_liner_carries_the_month(bot, config, db, insert,
     assert bot.messages[-1].startswith("😴 Без изменений за неделю — всё стабильно ✅\n\n🗓 И за ноябрь\nTelegram — ")
 
 
-async def test_the_backup_and_the_report_date_follow_the_owners_zone(bot, config, db, insert, fake_collect, job_scheduler, monkeypatch):
-    """Saturday 20:30 UTC is Sunday 01:30 in Tashkent: the backup goes out, and
+async def test_the_backup_and_the_report_date_follow_the_owners_zone(bot, config, db, insert, monkeypatch):
+    """Saturday 20:30 UTC is Sunday 01:30 in Tashkent: the backup has Sunday's date, and
     the report's week ends on the owner's Saturday — the follower rows alone
     stay on UTC days."""
     insert("telegram", 1000, 0)
     await db.set_setting("report_tz", "Asia/Tashkent")
-    await db.set_setting("report_dow", "*")
     monkeypatch.setattr(scheduler, "utcnow", lambda: datetime(2026, 11, 7, 20, 30, tzinfo=UTC))
-    await _scheduled_job(bot, config, db, job_scheduler)
+    await _send_backup(bot, config, db)
     assert bot.documents and bot.documents[0]["filename"] == "followers-2026-11-08.db"
     report = await summary.build(db, config, now=datetime(2026, 11, 7, 20, 30, tzinfo=UTC))
     assert report.startswith("<b>🧾 Итоги недели</b> · 1–7\xa0ноя")
@@ -775,7 +774,7 @@ async def test_alerts_are_silent_and_the_report_is_a_digest(bot, config, db, ins
     outcome = CollectOutcome(drops={"telegram": (1000, 950)})
     await send_alerts(bot, config, db, outcome)
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("🟠 Telegram: −50") and bot.silent == [True, True]
+    assert bot.messages[0].startswith("🟠 Telegram: −50") and all(bot.silent)
     assert bot.photos[0]["silent"]
 
 
@@ -804,10 +803,11 @@ async def test_quiet_hours_do_not_hold_the_report(bot, config, db, insert, fake_
     await notifier.set_quiet_hours(db, "0-23")                      # all day long, for the test
     assert await notifier.in_quiet_hours(db, config)
     await _scheduled_job(bot, config, db, job_scheduler)
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b>") and bot.photos
+    assert bot.photos[0]["caption"].startswith("<b>🧾 Итоги недели</b>")
+    sent = len(bot.messages)
     # …but a collection alert at the same hour waits for the digest.
     await send_alerts(bot, config, db, CollectOutcome(drops={"telegram": (1000, 950)}))
-    assert len(bot.messages) == 1 and len(await db.peek_notifications()) == 1
+    assert len(bot.messages) == sent and len(await db.peek_notifications()) == 1
 
 
 async def test_flush_job_is_scheduled(bot, config, db):

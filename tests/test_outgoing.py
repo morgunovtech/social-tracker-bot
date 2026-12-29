@@ -168,7 +168,7 @@ async def test_site_delivery_and_freshness_are_independent(case, db, config):
     assert outgoing.site_note(current, now + timedelta(days=3))
     row = (await status._deliveries(db, cfg, utcnow()))[0]
     assert row.line.startswith("✅" if good else "⚠️")
-    assert ("Число подписчиков на сайте обновляется" in " ".join(await summary._bot(db, cfg))) == good
+    assert (not await summary._faults(db, cfg)) == good
     assert (await outgoing.line(db, cfg, SITE)).startswith("✅" if good else "⚠️")
 
 

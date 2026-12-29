@@ -483,7 +483,11 @@ async def gh(monkeypatch):
     """A local GitHub: the issue search, an issue's reactions, GraphQL for discussions."""
     state = {"items": [], "reactions": {}, "queries": [], "status": 200, "discussions": [], "graphql": [],
              "total": None, "more_discussions": False, "graphql_errors": False, "reaction_reads": [],
-             "incomplete": False}
+             "incomplete": False, "issues": {}}
+
+    async def issue(request):
+        found = state["issues"].get(int(request.match_info["n"]))
+        return web.json_response(found) if found else web.Response(status=404)
 
     async def search(request):
         state["queries"].append(request.query["q"])
@@ -507,6 +511,7 @@ async def gh(monkeypatch):
 
     app = web.Application()
     app.router.add_get("/search/issues", search)
+    app.router.add_get("/repos/{owner}/{repo}/issues/{n}", issue)
     app.router.add_get("/repos/{owner}/{repo}/issues/{n}/reactions", issue_reactions)
     app.router.add_post("/graphql", graphql)
     server = TestServer(app)
@@ -514,6 +519,23 @@ async def gh(monkeypatch):
     monkeypatch.setattr(github, "API", str(server.make_url("")).rstrip("/"))
     yield state
     await server.close()
+
+
+async def test_only_the_owners_answer_on_github_makes_the_reminder_useful(gh, config, db, monkeypatch):
+    cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
+    await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))
+    for n in range(1, 6):
+        await db.add_awaiting("github", f"octo/a#{n}", utcnow() - timedelta(hours=9), text="x")
+    await db.mark_reminded([row["id"] for row in await db.awaiting() if row["item_id"] != "octo/a#5"])
+    gh["issues"] = {1: {"state": "open"}, 2: {"state": "closed", "closed_by": {"login": "Octo"}},
+                    3: {"state": "closed", "closed_by": {"login": "stranger"}}}         # 4 is deleted, 5 was never named
+    credited = []
+
+    async def answered(_db, row):
+        credited.append(row["item_id"])
+    monkeypatch.setattr(replies.noise, "answered", answered)
+    await replies.poll(cfg, db)
+    assert await db.awaiting() == [] and sorted(credited) == ["octo/a#1", "octo/a#2", "octo/a#5"]
 
 
 async def test_github_issues_wait_unless_reacted_to_and_leave_when_answered(gh, config, db):
@@ -654,13 +676,44 @@ async def test_one_reminder_a_day_for_what_crossed_8_hours(bot, config, db):
     assert text.startswith("🟠 Без ответа дольше 8 ч: 1 комментарий")
     assert "hxxps://evil[.]example/x &lt;b&gt;" in text                            # someone else's link, defanged
     assert '<a href="https://www.youtube.com/watch?v=v&amp;lc=late">открыть</a>' in text
-    assert "рано" not in text and "И ещё 1 ждут с прошлых напоминаний." in text
+    assert "рано" not in text and "давний" not in text and "ещё" not in text        # each named once, no tail (1.47.0)
     assert not await replies.remind(bot, config, db)                                # the same ones: no second message
     assert len(bot.messages) == 1
 
     await monitors.toggle(db, replies.MONITOR_ID)
     await db.add_awaiting("youtube", "late2", now - timedelta(hours=10), text="ещё")
     assert not await replies.remind(bot, config, db)                                # switched off
+
+
+async def test_the_old_tail_is_dropped_once(bot, config, db):
+    """Seventeen comments nobody was going to answer hung under every reminder (1.47.0)."""
+    for item, days in (("old", 9), ("recent", 3)):
+        await db.add_awaiting("youtube", item, utcnow() - timedelta(days=days), text="x")
+    await db.mark_reminded([row["id"] for row in await db.awaiting()])
+    await db.add_awaiting("youtube", "scanned", utcnow() - timedelta(days=30), text="x", reminded=True)
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
+        conn.execute("UPDATE awaiting_replies SET reminded_at = datetime('now', '-8 days') WHERE item_id = 'old'")
+        # «🔎 Собрать прошлые» before 1.47.0: both times of one moment, and no reminder ever named it.
+        conn.execute("UPDATE awaiting_replies SET seen_at = datetime('now', '-9 days') WHERE item_id != 'recent'")
+        conn.execute("UPDATE awaiting_replies SET reminded_at = seen_at WHERE item_id = 'scanned'")
+    assert not await replies.remind(bot, config, db) and bot.messages == []
+    assert {row["item_id"] for row in await db.awaiting()} == {"recent", "scanned"}
+    await db.resolve_awaiting("youtube", "scanned")
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
+        conn.execute("UPDATE awaiting_replies SET reminded_at = datetime('now', '-8 days')")
+    await replies.remind(bot, config, db)
+    assert [row["item_id"] for row in await db.awaiting()] == ["recent"]             # once: later ones wait
+
+
+async def test_a_comment_deleted_since_is_not_reminded_of(bot, config, db):
+    """Somebody removed it in the app, or another bot did: Telegram sends no word of it."""
+    long_ago = utcnow() - timedelta(hours=9)
+    for i in (1, 2):
+        await db.add_awaiting("telegram", f"-100:{i}", long_ago, author=f"Автор {i}", text="x")
+    bot.gone.add((-100, 1))
+    assert await replies.remind(bot, config, db)
+    assert "1 комментарий" in bot.messages[0] and "Автор 1" not in bot.messages[0]
+    assert [row["item_id"] for row in await db.awaiting()] == ["-100:2"]
 
 
 async def test_before_the_first_start_the_reminder_waits(bot, config, db):

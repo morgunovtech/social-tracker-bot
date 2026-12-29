@@ -305,7 +305,7 @@ async def check(bot: Bot, config: Config, db: Database, session: aiohttp.ClientS
     if notes:
         text = "\n".join([t("ℹ️ Ссылки в профилях — можно лучше:"), *notes,
                           t("Поправить можно в самом профиле; я проверю снова через неделю.")])
-        await notifier.send(bot, config, db, text, Priority.DIGEST, no_preview=True)
+        await notifier.send(bot, config, db, text, Priority.DIGEST, no_preview=True, kind=MONITOR_ID)
         sent += 1
     await db.set_setting(STATE_KEY, json.dumps(state, ensure_ascii=False))
     await db.set_setting(CHECKED_KEY, now.isoformat())

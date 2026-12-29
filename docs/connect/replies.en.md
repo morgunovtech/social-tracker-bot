@@ -25,7 +25,7 @@ The monitor turns on by itself for the networks already connected to the bot: a 
 
 ## The reminder and the screen
 
-Once a day, at the hour of the daily check — one message with every comment that has crossed 8 hours since the last reminder (the first 10 with their text and link, the rest as a number), and a line on how many more have waited since earlier reminders. No new late ones — no message. Quiet hours, «🔕 Mute…» and the digest apply as to any 🟠.
+Once a day, at the hour of the daily check — one message with every comment that has crossed 8 hours since the last reminder (the first 10 with their text and link, the rest as a number). A comment is named once; the count of all that wait is on the home screen and in the weekly summary. One the check for dangerous ones flagged as dangerous or spam is never named, and one deleted or banned leaves the list. No new late ones — no message. Quiet hours, «🔕 Mute…» and the digest apply as to any 🟠.
 
 The «💬 Comments» screen shows the waiting comments, oldest first — as many as fit in one message, then the «Next →» button — and where the bot reads each network from: what was read and when, no access or no token. The home screen has a line «Unanswered for over 8 h» while there are such comments.
 

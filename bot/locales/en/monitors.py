@@ -28,15 +28,12 @@ STRINGS: dict[str, str] = {
     ),
     "Telegram-канал, YouTube, Instagram или GitHub": "a Telegram channel, YouTube, Instagram or GitHub",
     "Звёзды GitHub": "GitHub stars",
-    "новые звёзды и форки твоих репозиториев, новые достижения — одним сообщением в день сбора":
-        "new stars and forks of your repositories, new achievements — one message on the day of the collection",
+    "новые звёзды и форки твоих репозиториев — одним сообщением в день сбора":
+        "new stars and forks of your repositories — one message on the day of the collection",
     "GitHub — ⚙️ → 🔌 Подключения → ➕ GitHub": "GitHub — ⚙️ → 🔌 Connections → ➕ GitHub",
     # bot/monitors/github.py
     "⭐ GitHub: +{n} {stars}": "⭐ GitHub: +{n} {stars}",
     "🍴 GitHub: +{n} {forks}": "🍴 GitHub: +{n} {forks}",
-    "🏅 GitHub: новое достижение — {badge}": "🏅 GitHub: a new achievement — {badge}",
-    "⭐ {n} {stars} в репозиториях": "⭐ {n} {stars} on the repositories",
-    "🏅 новые достижения: {badges}": "🏅 new achievements: {badges}",
     "⭐ {n}, сверены {when}": "⭐ {n}, compared {when}",
     "Отправки наружу": "Outgoing deliveries",
     "цифры на сайт, строки в TofsDevOps, отметки сторожу: сутки не доходят — скажу, где и почему":
@@ -149,7 +146,7 @@ STRINGS: dict[str, str] = {
     # bot/monitors/comments.py — the cards
     "наркотики": "drugs",
     "порнография": "pornography",
-    "сексуализация детей": "sexualization of minors",
+    "опасность для детей": "danger to children",
     "экстремизм или терроризм": "extremism or terrorism",
     "мошенничество": "fraud",
     "спам или реклама": "spam or advertising",
@@ -252,6 +249,14 @@ STRINGS: dict[str, str] = {
     "🔴 {platform}: двухфакторная защита выключена": "🔴 {platform}: two-factor turned off",
     "🟠 {label}: админ удалён": "🟠 {label}: admin removed",
     "🔴 {label}: {hijack} — сменился владелец": "🔴 {label}: {hijack} — owner changed",
+    "🟠 {platform}: {field} — было {was}, стало {now} (−{drop})": "🟠 {platform}: {field} — was {was}, now {now} (−{drop})",
+    "🟠 {platform}: {field} — стало меньше": "🟠 {platform}: {field} — fewer than before",
+    "{icon} {network}: {title} — {about}": "{icon} {network}: {title} — {about}",
+    "приложению открыт доступ к данным": "an app was given access to data",
+    "Стороннее приложение получило доступ к части данных аккаунта.": "A third-party app was given access to some of the account's data.",
+    "ты сам — подключил сервис или бота": "you — connecting a service or a bot",
+    "Если это не ты — отзови доступ в настройках аккаунта («Сторонние приложения и сервисы») и смени пароль.":
+        "If it wasn't you — revoke the access in the account's settings («Third-party apps & services») and change the password.",
     "🔴 {platform}: {field} — резкое падение": "🔴 {platform}: {field} — a sharp drop",
     "🔴 {label}: {hijack} — сменился владелец: {before} → {after}": "🔴 {label}: {hijack} — owner changed: {before} → {after}",
     "{icon} {platform}: {hijack} — {field}: «{before}» → «{after}»": '{icon} {platform}: {hijack} — {field}: "{before}" → "{after}"',
@@ -380,8 +385,6 @@ STRINGS: dict[str, str] = {
         "💼 LinkedIn → «🔢 Enter count by hand», I collect it myself from then on"
     ),
     # bot/monitors/channel.py — life of the channel
-    "Лучший пост": "Best post",
-    "Постов не было": "No posts",
     "Жизнь канала": "Life of the channel",
     "подписки и отписки, откуда пришли, посты и реакции: экран 📣 Канал и строка в отчёте": (
         "joins and leaves, where they came from, posts and reactions — the 📣 Channel screen and a line in the report"
@@ -803,7 +806,6 @@ STRINGS: dict[str, str] = {
     "токен бота — 📥 Входящие → 🔑 Подключить бота": "the bot's token — 📥 Inbox → 🔑 Connect the bot",
     "открыть": "open",
     "{icon} Без ответа дольше {hours} ч: {n} {comments}": "{icon} Unanswered for more than {hours} h: {n} {comments}",
-    "И ещё {n} ждут с прошлых напоминаний.": "And {n} more are waiting since earlier reminders.",
     "Ответь или поставь реакцию — комментарий уйдёт из списка сам. Черновики ответов в твоём стиле — на экране «💬 Комментарии».": (
         "Reply or react — the comment leaves the list by itself. Reply drafts in your style are on the «💬 Comments» screen."
     ),
@@ -822,8 +824,6 @@ STRINGS: dict[str, str] = {
         "🔐 Turn on 2FA and keep the backup codes: https://myaccount.google.com/signinoptions/two-step-verification",
     "🔐 Включи облачный пароль и укажи почту для восстановления: Настройки → Конфиденциальность → Облачный пароль":
         "🔐 Turn on the cloud password and add a recovery email: Settings → Privacy and Security → Two-Step Verification",
-    "• Чек-листа безопасности больше нет: при подключении сети даю один совет про 2FA и резервные коды. 🛡 Безопасность — события и откуда я о них узнаю.":
-        "• The security checklist is gone: when a network is connected I give one tip about 2FA and backup codes. 🛡 Security has the events and where I learn about them.",
     # Hijack detection (bot/hijack.py), 1.37.0
     "это ты?": "was it you?",
     "Тревоги за {days} дн.: {total}, из них «✅ Это я» — {mine}": "Alarms over {days} days: {total}, of them «✅ It was me» — {mine}",
@@ -885,8 +885,6 @@ STRINGS: dict[str, str] = {
     "SSH-ключи": "SSH keys",
     "почта аккаунта": "account email",
     "двухфакторная защита": "two-factor",
-    "• «Похоже на взлом» теперь пишу, только когда у одного аккаунта два признака за {hours} ч — например, новый вход и смена пароля. Один признак — смена пароля, почты, 2FA, новый ключ или админ — звонит как 🔴 «это ты?» с кнопкой «✅ Это я»; запрос сброса пароля — 🟠 без звука.":
-        "• «Looks like a hijack» now only when one account shows two signs within {hours} h — say, a new sign-in and a changed password. One sign — a changed password, email or 2FA, a new key or admin — rings as 🔴 «was it you?» with a «✅ It was me» button; a password reset request is 🟠, silent.",
 }
 
 PLURALS: dict[str, tuple[str, str]] = {

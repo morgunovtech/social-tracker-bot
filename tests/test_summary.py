@@ -1,34 +1,41 @@
-"""«🧾 Итоги недели» (bot/summary.py), the weekly report: the week every check
-saw, in one message — what needs the owner, the audience (a network a line,
-the most grown first, the joins and leaves of the channel under Telegram, the
-total), the channel, reputation, security, how the bot worked. The report
-days send it; the button and /summary send the same at any moment.
+"""«🧾 Итоги недели» (bot/summary.py), the weekly report: what the owner needs
+of the week in about eight lines, on the chart — who wrote and who waits, the
+audience, the posts, what was removed, the worst security event, the AI
+assistants, how much the bot wrote. What works and what is zero is left out
+(1.47.0). The report days send it; the button and /summary send the same.
 
-Telegram HTML, a fact a line: the first version joined facts with «·» and a
-phone broke the lines in the middle of a network and its number (1.21.0).
 Whatever carries a date is of the days in the title (1.22.0)."""
 
 from __future__ import annotations
 
 import dataclasses
 import json
-import re
 import sqlite3
 from contextlib import closing
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+import pytest
 from conftest import buttons, mail_event
+from telegram.error import TelegramError
 
-from bot import attention, handlers, humanize, notifier, reporter, reputation, scheduler, summary, ui
 from bot import callbacks as cb
-from bot.db import utcnow
-from bot.monitors import links, outgoing
+from bot import (
+    handlers,
+    humanize,
+    inbox,
+    monitors,
+    noise,
+    notifier,
+    reporter,
+    reputation,
+    scheduler,
+    summary,
+    ui,
+)
+from bot.db import COUNTING_SINCE, utc_stamp, utcnow
+from bot.monitors import links, outgoing, replies
 
-NBSP = " "
-# A phone shows about 35 characters of a message line; a line of the report
-# may wrap once (a long link name, a quoted change), never break a list.
-# 56 since 1.35.0: «Чек-лист: проверено 14 пунктов из 14, не в порядке 14».
-PHONE_LINE = 56
+NBSP = "\u00a0"
 
 
 def _week(insert, platform: str, counts: list[int]) -> None:
@@ -37,89 +44,125 @@ def _week(insert, platform: str, counts: list[int]) -> None:
         insert(platform, count, len(counts) - 1 - i)
 
 
-def _plain(text: str) -> str:
-    """The message as the reader sees it: no tags."""
-    return re.sub(r"<[^>]+>", "", text)
+async def _lines(db, config, **kwargs) -> list[str]:
+    """The report without its title."""
+    return (await summary.build(db, config, **kwargs)).splitlines()[1:]
 
 
-def _section(text: str, title: str) -> list[str]:
-    """The lines under a bold title, up to the next blank line."""
-    block = next(b for b in text.split("\n\n") if b.startswith(f"<b>{title}"))
-    return block.splitlines()
+def _run(db, sql: str, *args) -> None:
+    with closing(sqlite3.connect(db._db_path)) as conn, conn:
+        conn.execute(sql, args)
+
+
+async def _counted_for_long(db) -> None:
+    await db.set_setting(COUNTING_SINCE, utc_stamp(utcnow() - timedelta(days=60)))
 
 
 def _ai_week(today=None) -> str:
     """A reputation record whose AI week is the report's."""
     start, end, _, _ = reputation.window(today or utcnow().date(), reputation.AI_LAG_DAYS)
     return json.dumps({"windows": {"rep_ai": [start.isoformat(), end.isoformat()]},
-                       "totals": {"rep_ai": 223}, "before": {"rep_ai": 199}, "failed": {}})
+                       "totals": {"rep_ai": 65}, "before": {"rep_ai": 104}, "failed": {}})
 
 
 async def test_a_busy_week_a_fact_a_line(db, config, insert):
+    """The layout the owner approved: people first, every line whole, nothing about what works."""
     _week(insert, "telegram", [1157, 1157, 1156, 1158, 1159, 1156, 1156, 1153])
     _week(insert, "linkedin", [4992, 4997, 5005, 5012, 5018, 5023, 5029, 5033])
     _week(insert, "youtube", [126] * 8)
+    _week(insert, "github", [10] * 7 + [12])                      # under 1% of the total: counted, not named
+    config = dataclasses.replace(config, github_username="me", inbox_bot_token="1:x", anthropic_api_key="k")
+    await _counted_for_long(db)
     day = utcnow() - timedelta(days=1)
-    await db.add_channel_event(-100, "join", 1, "Ivan", "site", day)
-    for uid in range(2, 7):
-        await db.add_channel_event(-100, "leave", uid, "Pete", "", day)
     await db.add_channel_post(-100, 10, "text", day)
-    await db.set_post_reactions(-100, 10, 12, '{"👍": 6, "❤": 3, "🔥": 2, "🙏": 1}', day)
+    await db.set_post_reactions(-100, 10, 16, '{"👍": 16}', day)
     await db.set_setting("rep_cloudflare_token", "cf")
     await db.set_setting(reputation.LAST_KEY, _ai_week())
     await mail_event(db, "mail:1", "Security alert", days_ago=2)
+    for i in range(3):
+        await db.add_awaiting("telegram", f"-100:{i}", day, text="x")
+    await db.resolve_awaiting("telegram", "-100:0")
+    _run(db, "UPDATE comment_arrivals SET quarter = ?", day.strftime("%Y-%m-%d %H:%M:%S"))
+    for i, action in enumerate(["deleted", "gone"]):
+        rid = await db.add_review(-200, i, i, "x", "", "", "", "csam", 95, "", auto=action == "deleted")
+        if action == "deleted":
+            await db.update_review(rid, action=action)
+    _run(db, "UPDATE comment_reviews SET gone_at = datetime('now') WHERE auto = 0")
+    _run(db, "UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 day')")
+    for i in range(6):
+        await db.add_sent(i + 1, "replies")
+    for i in range(4):
+        await db.mark_reacted(i + 1)
+    _run(db, "UPDATE sent_messages SET sent_at = datetime('now', '-1 day')")
 
-    text = await summary.build(db, config)
-    blocks = text.split("\n\n")
+    text = await summary.build(db, config, offer="💡 …")
     start, end = summary.week_of(utcnow().date())
-    assert blocks[0] == f"<b>🧾 Итоги недели</b> · {reporter.period(start, end)}"
-    assert blocks[1] == "🟠 Посмотри «🛡 Безопасность» ниже\n✅ Остальное в порядке"   # what needs the owner first
-    assert blocks[2].splitlines() == [
-        "<b>👥 Аудитория</b>",
-        f"LinkedIn — 5{NBSP}033 · +41 (+0,8%) 🎯",                             # the most grown first
-        "YouTube — 126 · ±0",
-        f"Telegram — 1{NBSP}153 · −4 (−0,3%)",
-        "↳ пришли 1, ушли 5",                                                  # the −4, the same window
-        "↳ 1 по ссылке «site»",
-        f"Всего — 6{NBSP}312 · +37 (+0,6%)",                                   # the total last
+    assert text.splitlines() == [
+        f"<b>🧾 Итоги недели</b> · {reporter.period(start, end)}",
+        "✉️ Кто написал: 3 живых комментария",
+        "💬 Ждут твоего ответа: 2",
+        f"👥 6{NBSP}324 · +39 (LinkedIn +41, Telegram −4)",
+        "📣 1 пост · 16 реакций",
+        "🧹 Удалил сам: 1 · до меня: 1",
+        "🛡 Google: оповещение безопасности",
+        "🔎 ИИ-ассистенты: 65, было 104",
+        "🔕 Писал тебе 6 раз, ты отреагировал на 4",
+        "💡 …",
     ]
-    assert _section(text, "📣 Канал") == [
-        "<b>📣 Канал</b>",
-        "1 пост · 12 реакций",
-        # The link under its words; the emoji are on the 📣 Канал screen.
-        f'<a href="https://t.me/test_channel/10">Лучший пост</a> {reporter.day_month(day.date())} — 12 реакций',
-    ]
-    # The AI week is the report's: no line says which week it is.
-    assert _section(text, "🔎 Репутация") == ["<b>🔎 Репутация</b>", "🤖 ИИ-ассистенты открывали твои страницы 223 раза — неделей раньше было 199"]
-    assert _section(text, "🛡 Безопасность") == [
-        "<b>🛡 Безопасность</b>",
-        "🟠 Google: оповещение безопасности",                       # no «Чек-лист: …» line since 1.35.0
-    ]
-    assert _section(text, "🤖 Как я работал") == [
-        "<b>🤖 Как я работал</b>", "✅ Собирал данные каждый день",
-        "➖ Сторожа нет: мой сбой никто не заметит"]
-    # The reputation is a sentence since 1.35.0 (the owner chose the
-    # sentence over the short «ИИ-ассистенты — 223 (+12%)»): it may wrap twice.
-    lines = [line for line in _plain(text).splitlines() if not line.startswith(("🤖", "🔍"))]
-    assert max(len(line) for line in lines) <= PHONE_LINE, max(lines, key=len)
 
 
-async def test_the_mark_is_explained_the_first_time_only(bot, config, db, insert):
-    """🎯 is explained under the audience the first time a report carries
-    one; later reports trust the reader, and «ℹ️ Значки» keeps the legend."""
-    _week(insert, "linkedin", [4992] * 7 + [5033])
-    _week(insert, "telegram", [1000] * 7 + [1001])
-    explain = f"🎯 — сеть перешагнула круглое число на этой неделе: 1{NBSP}000, 5{NBSP}000, 10{NBSP}000…"
-    await scheduler.send_report(bot, config, db)
-    assert explain in bot.messages[0].splitlines()
-    await scheduler.send_report(bot, config, db)
-    assert "🎯 —" not in bot.messages[1] and "🎯" in bot.messages[1]
-    assert "🎯 — сеть перешагнула круглое число" in ui.how_screen().text
+async def test_who_wrote_through_the_site_without_the_owner(db, config, insert, monkeypatch):
+    insert("telegram", 1000, 0)
+    monkeypatch.setattr(inbox, "own_addresses", lambda *a: _own())
+
+    async def _own():
+        return {"me@example.com"}
+    with_inbox = dataclasses.replace(config, inbox_bot_token="1:x")
+    week = summary.week_of(utcnow().date())
+
+    async def arrived(senders):
+        async def fake(since, until):
+            assert since.date() == week[0] and until.date() == week[1] + timedelta(days=1)
+            return senders
+        monkeypatch.setattr(db, "inbox_arrived", fake)
+    await arrived(["a@b.example", "Me@example.com", str(config.admin_chat_id), "A@b.example"])    # two emails of one person
+    assert "✉️ Кто написал: 1 с сайта" in await _lines(db, with_inbox)
+    await arrived([])
+    # The comments of a week the count does not cover are not told, and «nobody» is not claimed either.
+    assert not any(line.startswith("✉️") for line in await _lines(db, with_inbox))
+    await _counted_for_long(db)
+    assert "✉️ Никто не написал" in await _lines(db, with_inbox)
+    await monitors.toggle(db, replies.MONITOR_ID)
+    assert not any(line.startswith("✉️") for line in await _lines(db, config))        # neither is watched
 
 
-async def test_a_week_with_no_growth_has_no_mark_and_no_explanation(db, config, insert):
+async def test_an_empty_week_is_two_lines(db, config, insert):
     _week(insert, "telegram", [1000] * 8)
-    assert "🎯" not in await summary.build(db, config, explain=True)
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": "ok"}}))
+    await db.set_setting(links.CHECKED_KEY, utcnow().isoformat())
+    assert await _lines(db, config) == [f"👥 Telegram: 1{NBSP}000 · ±0"]
+
+
+async def test_a_network_without_a_week_ago_count_leaves_no_total_change(db, config, insert):
+    _week(insert, "telegram", [1000] * 7 + [1010])
+    insert("youtube", 500, 0)
+    assert f"👥 1{NBSP}510 (Telegram +10)" in await _lines(db, config)
+
+
+async def test_problems_come_first_two_at_most(db, config, insert, monkeypatch):
+    from bot import attention
+
+    insert("telegram", 1000, 0)
+    items = [attention.Item(attention.WARNING_LEVEL, f"Беда {i}", cb.STATUS) for i in range(2)]
+
+    async def fake(*args, **kwargs):
+        return [*items, attention.Item(attention.WARNING_LEVEL, "Ждут 2", cb.REPLIES)]     # the 💬 line says it
+    monkeypatch.setattr(summary.attention, "items", fake)
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://b.tech": {"state": "broken"}}))
+    await db.set_setting(links.CHECKED_KEY, utcnow().isoformat())
+    assert (await _lines(db, config))[:3] == ["🟠 Беда 0", "🟠 Беда 1", "…и ещё 1"]
+    items.clear()
+    assert (await _lines(db, config))[0] == "🟠 Ссылки в профилях: 1 не открывается"
 
 
 async def test_zero_reputation_figures_are_left_out_and_a_late_week_says_whose(db, config, insert):
@@ -132,41 +175,19 @@ async def test_zero_reputation_figures_are_left_out_and_a_late_week_says_whose(d
                           "rep_google": [start.isoformat(), end.isoformat()]},
               "totals": {"rep_ai": 0, "rep_google": 4}, "before": {"rep_google": 2}, "failed": {}}
     await db.set_setting(reputation.LAST_KEY, json.dumps(record))
-    assert _section(await summary.build(db, config), "🔎 Репутация") == [
-        "<b>🔎 Репутация</b>", "🔍 По имени и продуктам тебя искали в Google 4 раза — в 2 раза чаще, чем неделей раньше (2)",
-        f"↳ за {reporter.period(start, end)}: поисковики отдают данные с задержкой"]
+    assert [line for line in await _lines(db, config) if "🔎" in line] == [
+        f"🔎 Искали по имени и продуктам: 4, было 2 ({reporter.period(start, end)})"]
     record["totals"]["rep_google"] = 0
     await db.set_setting(reputation.LAST_KEY, json.dumps(record))
-    assert "🔎" not in await summary.build(db, config)                 # all zero: no section
+    assert "🔎" not in await summary.build(db, config)
 
 
 async def test_names_and_quotes_are_escaped(db, config, insert):
-    """A link's name and a profile change are other people's text in an HTML message."""
-    insert("telegram", 990, 7)
+    """A profile change is other people's text in an HTML message."""
     insert("telegram", 991, 0)
-    day = utcnow() - timedelta(days=1)
-    await db.add_channel_event(-100, "join", 1, "Ivan", "<b>promo</b> & co", day)
-    line = humanize.phrase("{icon} {platform}: {field} — «{before}» → «{after}»", icon="🟠", platform="Telegram",
-                           field=humanize.phrase("название канала"), before="a", after="<i>x</i>")
-    await db.add_event("profile:telegram:1", "Telegram", "profile", humanize.dump(line))
-    with closing(sqlite3.connect(db._db_path)) as conn, conn:
-        conn.execute("UPDATE security_events SET occurred_at = ?", (day.strftime("%Y-%m-%d %H:%M:%S"),))
-    text = await summary.build(db, config)
-    # The report names the changed field; the quotes stay on 🛡 Безопасность.
-    assert "1 по ссылке «&lt;b&gt;promo&lt;/b&gt; &amp; co»" in text and "🟠 Telegram: изменилось название канала" in text
-    assert "<i>" not in text and "x&lt;/i&gt;" not in text and "<b>promo" not in text
-
-
-async def test_a_quiet_week_is_short_and_names_what_was_checked(db, config, insert):
-    _week(insert, "telegram", [1000] * 8)
-    await db.set_setting(links.STATE_KEY, json.dumps({f"https://a{i}.tech": {"state": "ok"} for i in range(3)}))
-    await db.set_setting(links.CHECKED_KEY, utcnow().isoformat())
-    text = await summary.build(db, config)
-    assert "✅ Всё в порядке" in text
-    # One network: no total line; no change is ±0.
-    assert _section(text, "👥 Аудитория") == ["<b>👥 Аудитория</b>", f"Telegram — 1{NBSP}000 · ±0"]
-    assert _section(text, "🛡 Безопасность")[-2:] == ["Событий не было", "Ссылки в профилях: все 3 открываются"]
-    assert "💬" not in text and "📣" not in text and "🔮" not in text
+    await db.add_event("profile:telegram:1", "Telegram", "profile", "🟠 Telegram: <i>x</i> & co")
+    _run(db, "UPDATE security_events SET occurred_at = datetime('now', '-1 day')")
+    assert "🛡 Telegram: &lt;i&gt;x&lt;/i&gt; &amp; co" in await _lines(db, config)
 
 
 async def test_without_data_it_says_so(db, config):
@@ -174,6 +195,31 @@ async def test_without_data_it_says_so(db, config):
     assert text.split("\n\n")[1] == "Данных пока нет — нажми «🔄 Обновить»."
     bare = dataclasses.replace(config, telegram_channel_id=None, youtube_api_key=None, linkedin_profile_url=None)
     assert "сначала подключи сеть" in await summary.build(db, bare)
+
+
+async def test_without_followers_it_still_tells_who_wrote_and_what_was_removed(db, config):
+    bare = dataclasses.replace(config, telegram_channel_id=None, youtube_api_key=None, linkedin_profile_url=None,
+                               inbox_bot_token="1:x")
+    await db.add_inbox("tg", "7", "x", now=utcnow() - timedelta(days=1))
+    rid = await db.add_review(-200, 1, 1, "x", "", "", "", "csam", 95, "", auto=True)
+    await db.update_review(rid, action="deleted")
+    _run(db, "UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 day')")
+    text = await summary.build(db, bare, offer="💡 <…>")
+    assert "💡 &lt;…&gt;" in text                # marked as offered once sent: it has to be there
+    assert "✉️ Кто написал: 1 с сайта" in text and "🧹" in text and "сначала подключи сеть" in text
+
+
+async def test_a_comment_counts_in_the_week_it_came_in_any_zone(db):
+    """India's midnight is 18:30 UTC; an edit of a flagged comment moves its review, not its arrival."""
+    midnight = utcnow().replace(hour=18, minute=30, second=0, microsecond=0) - timedelta(days=3)
+    week = timedelta(days=7)
+    for i in (1, 2):
+        await db.add_awaiting("telegram", f"-100:{i}", midnight, text="x")
+    _run(db, f"UPDATE comment_arrivals SET quarter = '{utc_stamp(midnight + timedelta(minutes=15))}'")
+    rid = await db.add_review(-100, 1, 5, "", "", "", "", "spam", 95, "")
+    _run(db, f"UPDATE comment_reviews SET arrived_at = '{utc_stamp(midnight + timedelta(minutes=16))}' WHERE id = {rid}")
+    assert await db.comments_arrived(midnight, midnight + week) == 1
+    assert await db.comments_arrived(midnight - week, midnight) == 0
 
 
 async def test_before_the_first_collection_it_says_why_there_is_no_data(db, config):
@@ -184,99 +230,50 @@ async def test_before_the_first_collection_it_says_why_there_is_no_data(db, conf
     text = await summary.build(db, with_instagram)
     assert text.split("\n\n")[1:] == ["🟠 Instagram: нет токена — пришли его: ⚙️ → 🔌 Подключения → 📸 Instagram",
                                        "Данных пока нет — нажми «🔄 Обновить»."]
-    assert "в порядке" not in text
 
 
 async def test_collection_gaps_count_only_the_days_a_network_could_have_had(db, config, insert):
     _week(insert, "telegram", [1000] * 8)
-    insert("youtube", 100, 6)           # every day but two
-    insert("youtube", 100, 5)
-    insert("youtube", 100, 2)
-    insert("youtube", 100, 1)
-    insert("youtube", 100, 0)
-    insert("linkedin", 5000, 2)         # connected two days ago, collected since: no gap
-    insert("linkedin", 5001, 1)
-    insert("linkedin", 5002, 0)
-    text = await summary.build(db, config)
-    assert "⚠️ Пропускал сбор: YouTube — 2 дн." in _section(text, "🤖 Как я работал")
-    assert "✅ Сейчас всё в порядке" in text          # not a flat «всё в порядке» above a week with gaps
-    assert "LinkedIn — 5" not in text.split("🤖")[1]
+    for days in (6, 5, 2, 1, 0):        # every day but two
+        insert("youtube", 100, days)
+    for days in (2, 1, 0):              # connected two days ago, collected since: no gap
+        insert("linkedin", 5000, days)
+    assert "⚠️ Пропускал сбор: YouTube — 2 дн." in await _lines(db, config)
 
     # Before today's collection, today is not missed yet; a number typed by hand has no days to miss.
-    with closing(sqlite3.connect(db._db_path)) as conn, conn:
-        conn.execute("DELETE FROM followers WHERE DATE(collected_at) = DATE('now')")
-        conn.execute("UPDATE followers SET source = 'manual' WHERE platform = 'youtube'")
-    assert "✅ Собирал данные каждый день" in _section(await summary.build(db, config), "🤖 Как я работал")
+    _run(db, "DELETE FROM followers WHERE DATE(collected_at) = DATE('now')")
+    _run(db, "UPDATE followers SET source = 'manual' WHERE platform = 'youtube'")
+    assert "Пропускал" not in await summary.build(db, config)
 
 
-async def test_security_events_put_a_hijack_first_and_count_the_same(db, config, insert):
-    """Until 1.35.0 three events cut at 60 characters and «…и ещё 1»: now a
-    line per kind and network with how many times, 🔴 first, whole."""
+async def test_security_is_one_line_the_worst_first(db, config, insert):
     insert("telegram", 1000, 0)
-    for i, subject in enumerate(["Security alert"] * 3 + ["Your password has changed"]):
-        await mail_event(db, f"mail:{i}", subject, days_ago=5 - i)
+    for i in range(3):
+        await mail_event(db, f"mail:{i}", "Security alert", days_ago=5 - i)
     await mail_event(db, "mail:old", "Your password has changed", days_ago=9)    # last week: not this one
     await mail_event(db, "mail:today", "Your password has changed")             # today: next week's
-    lines = _section(await summary.build(db, config), "🛡 Безопасность")
-    assert lines[-2].startswith("🔴 Google: пароль изменён — это ты?") and "…" not in lines[-2]
-    assert lines[-1] == "🟠 Google: оповещение безопасности — 3 раза"
+    assert "🛡 Google: оповещение безопасности — 3 раза" in await _lines(db, config)
+    await mail_event(db, "mail:9", "Your password has changed", days_ago=2)
+    (line,) = [line for line in await _lines(db, config) if "Google" in line]
+    assert line.startswith("🔴 Google: пароль изменён — это ты?") and line.endswith(" · ещё 1") and "🛡" not in line
 
 
-async def test_the_top_never_says_all_is_well_over_a_security_event(db, config, insert):
-    """Until 1.39.1 «✅ Всё в порядке» stood above «🔴 пароль изменён — это ты?»."""
-    for day in range(8):
-        insert("telegram", 1000, day)
-    await mail_event(db, "mail:today", "Your password has changed")             # next week's: not in this report
-    assert (await summary.build(db, config)).split("\n\n")[1] == "✅ Всё в порядке"
-    await mail_event(db, "mail:1", "Security alert", days_ago=2)
-    assert (await summary.build(db, config)).split("\n\n")[1].startswith("🟠 Посмотри «🛡 Безопасность» ниже\n")
-    await mail_event(db, "mail:2", "Your password has changed", days_ago=3)     # the worst one sets the icon
-    await attention.mark_security_seen(db)                                      # opened the screen: the week still had it
-    assert (await summary.build(db, config)).split("\n\n")[1] == "🔴 Посмотри «🛡 Безопасность» ниже\n✅ Остальное в порядке"
-
-
-async def test_a_security_event_in_a_week_with_gaps_says_no_rest_is_well(db, config, insert):
-    for day in (0, 1, 2, 5, 6):                                                 # connected before, two days missed
-        insert("telegram", 1000, day)
-    await mail_event(db, "mail:1", "Your password has changed", days_ago=2)
-    text = await summary.build(db, config)
-    assert "⚠️" in _section(text, "🤖 Как я работал")[1]
-    assert text.split("\n\n")[1] == "🔴 Посмотри «🛡 Безопасность» ниже"
-
-
-async def test_a_broken_link_is_a_security_line_and_the_comments_are_the_channels(db, config, insert):
+async def test_a_very_long_event_is_cut(db, config, insert):
     insert("telegram", 1000, 0)
-    await db.set_setting(links.STATE_KEY, json.dumps({
-        "https://a.tech": {"state": "ok"}, "https://b.tech": {"state": "broken"},
-        "https://c.tech": {"state": "redirect", "final": "c.dev"}}))
-    await db.set_setting(links.CHECKED_KEY, utcnow().isoformat())
-    await db.add_channel_post(-100, 10, "text", utcnow() - timedelta(days=1))
-    with_claude = dataclasses.replace(config, anthropic_api_key="k")
-    for i, category in enumerate(["ok", "ok", "fraud"]):
-        await db.add_review(-200, i, i, "x", "", "", "", category, 90, "")
-    with closing(sqlite3.connect(db._db_path)) as conn, conn:                                   # the report's week ended yesterday
-        conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
-    await db.add_review(-200, 9, 9, "x", "", "", "", "spam", 90, "")              # today: next week's
-    text = await summary.build(db, with_claude)
-    assert "🟠 Ссылки в профилях: 1 не открывается, 1 через переадресацию" in _section(text, "🛡 Безопасность")
-    assert _section(text, "📣 Канал") == ["<b>📣 Канал</b>", "1 пост", "💬 Комментарии: 3, отмечено 1 (мошенничество — 1)"]
+    await db.add_event("x", "Google", "mail", "🟠 " + "д" * 400)
+    _run(db, "UPDATE security_events SET occurred_at = datetime('now', '-1 day')")
+    (line,) = [line for line in await _lines(db, config) if line.startswith("🛡")]
+    assert line.endswith("…") and len(line) == summary.EVENT_MAX + 2
 
 
-async def test_the_bot_section_says_what_works_in_words(db, config, insert):
+async def test_the_site_is_named_only_when_it_fails(db, config, insert):
     insert("telegram", 1000, 0)
     with_site = dataclasses.replace(config, site_ingest_url="https://s.example/api", site_ingest_token="t")
-    await db.set_setting("watchdog_url", "https://hc-ping.com/1b2c3d4e-5f60-7182")
-    await db.set_setting("watchdog_last", json.dumps({"at": utcnow().isoformat(), "error": None}))
     await outgoing.record(None, with_site, db, outgoing.SITE, None,
                           receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
-    assert _section(await summary.build(db, with_site), "🤖 Как я работал") == [
-        "<b>🤖 Как я работал</b>", "✅ Собирал данные каждый день", "✅ Если я остановлюсь, healthchecks.io напишет",
-        "✅ Число подписчиков на сайте обновляется"]
-    await db.set_setting("watchdog_last", json.dumps({"at": utcnow().isoformat(), "error": "not_found"}))
-    await outgoing.record(None, with_site, db, outgoing.SITE, "rejected:401")
-    lines = _section(await summary.build(db, with_site), "🤖 Как я работал")
-    assert any(line.startswith("⚠️ Сторож healthchecks.io: ") for line in lines), lines
-    assert "⚠️ Число подписчиков на сайте не обновляется" in lines
+    assert "сайт" not in await summary.build(db, with_site)
+    await outgoing.record(None, with_site, db, outgoing.SITE, None, receipt={"deferred": ["telegram"]})
+    assert any(line.startswith("⚠️ ") for line in await _lines(db, with_site))
 
 
 async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
@@ -293,29 +290,50 @@ async def test_the_button_sends_the_weekly_report_now_even_through_a_mute(
     await handlers.on_callback(update, make_context())
     assert update.callback_query.answers == [{"text": "🧾 Итоги недели — ниже", "show_alert": False}]
     assert update.callback_query.edits == []                    # the home screen stays as it is
-    # The FakeBot refuses tags without a parse mode: the report went as HTML.
-    (text,) = bot.messages
-    assert text.startswith("<b>🧾 Итоги недели</b> · ") and bot.silent == [True]
-    assert set(buttons(bot.markups[0])) == {"open:st", "open:dyn", "open:sec", "open:home"}   # the scheduled report's row
-    assert len(bot.photos) == 1                                  # and its chart: the same report, asked for
+    # The FakeBot refuses tags without a parse mode: the report went as HTML. One message: the chart and the text.
+    (photo,) = bot.photos
+    assert bot.messages == [] and photo["caption"].startswith("<b>🧾 Итоги недели</b> · ") and photo["silent"]
+    assert set(buttons(photo["markup"])) == {"open:st", "open:dyn", "open:sec", "open:home"}
+    assert await db.sent_counts(utcnow() - timedelta(days=1), utcnow() + timedelta(days=1)) == {}   # asked for: no noise
 
+
+async def test_a_report_the_picture_cannot_carry_goes_as_text(bot, config, db, insert, monkeypatch):
+    insert("telegram", 990, 1)
+    insert("telegram", 1000, 0)
+    real = summary.build
+
+    async def long(*args, **kwargs):
+        return await real(*args, **kwargs) + "\n" + "&amp;" * notifier.CAPTION_LIMIT
+    monkeypatch.setattr(summary, "build", long)
+    await scheduler.send_report(bot, config, db)
+    assert len(bot.messages) == 1 and bot.photos == []
+    monkeypatch.setattr(summary, "build", real)
+
+    async def refused(*args, **kwargs):
+        raise TelegramError("timed out")
+    monkeypatch.setattr(bot, "send_photo", refused)
+    await scheduler.send_report(bot, config, db)
+    assert len(bot.messages) == 2 and bot.messages[1].startswith("<b>🧾 Итоги недели</b>")
+
+
+@pytest.mark.parametrize("text, fits", [("<b>" + "a" * 1024 + "</b>", True), ("&amp;" * 1024, True), ("a" * 1025, False),
+                                        ("😀" * 512, True), ("😀" * 513, False)])
+def test_a_caption_is_measured_as_telegram_does(text, fits):
+    assert notifier.fits_caption(text) is fits
 
 
 async def test_the_report_with_reputation_leads_to_its_details(bot, config, db, insert):
-    """The report's «🔎 Репутация» is a line a figure; the details — the
-    queries, the assistants — are on the 🔎 Репутация screen, and the row
-    under the report opens it while the section is there. Four buttons go
-    two a row: four in one are cut on a phone (1.32.0)."""
+    """The queries and the assistants are on the 🔎 Репутация screen: the row under the report opens it
+    while the line is there. Four buttons go two a row: four in one are cut on a phone (1.32.0)."""
     insert("telegram", 1000, 0)
     await db.set_setting("rep_cloudflare_token", "cf")
     await db.set_setting(reputation.LAST_KEY, _ai_week())
-    await scheduler.send_report(bot, config, db)
-    assert "<b>🔎 Репутация</b>" in bot.messages[0]
-    rows = [[b.callback_data for b in row] for row in bot.markups[0].inline_keyboard]
-    assert rows == [["open:st", "open:dyn"], ["open:sec", "open:rep"], ["open:home"]]
-    # All zero: no section, and no button to it.
+    await scheduler.send_report(bot, config, db, asked=True)
+    rows = [[b.callback_data for b in row] for row in bot.markups[0].inline_keyboard]      # one point: no chart
+    assert "🔎" in bot.messages[0] and rows == [["open:st", "open:dyn"], ["open:sec", "open:rep"], ["open:home"]]
+    # All zero: no line, and no button to it.
     await db.set_setting(reputation.LAST_KEY, json.dumps({**json.loads(_ai_week()), "totals": {"rep_ai": 0}}))
-    await scheduler.send_report(bot, config, db)
+    await scheduler.send_report(bot, config, db, asked=True)
     assert "🔎" not in bot.messages[1]
     assert [[b.callback_data for b in row] for row in bot.markups[1].inline_keyboard] == [
         ["open:st", "open:dyn", "open:sec"], ["open:home"]]
@@ -340,21 +358,50 @@ async def test_a_held_report_comes_back_as_html(bot, config, db, insert):
 async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quiet_week(bot, config, db, insert):
     _week(insert, "telegram", [1000] * 8)
     await scheduler.send_report(bot, config, db)
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b> · ") and len(bot.photos) == 1
+    assert bot.messages == [] and bot.photos[0]["caption"].startswith("<b>🧾 Итоги недели</b> · ")
 
     await db.set_setting("quiet_if_no_change", "1")
-    bot.messages.clear()
     await scheduler.send_report(bot, config, db)
-    assert bot.messages == ["😴 Без изменений за неделю — всё стабильно ✅"]
+    assert bot.messages == ["😴 Без изменений за неделю — всё стабильно ✅"] and len(bot.photos) == 1
     await scheduler.send_report(bot, config, db, asked=True)          # asked for: the report is whole
-    assert bot.messages[-1].startswith("<b>🧾 Итоги недели</b> · ")
+    assert len(bot.photos) == 2
 
-    # A security event of the week would make «всё стабильно» untrue: the report is sent whole.
+    # A link that does not open, or a day without a collection: not «всё стабильно» either.
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": links.BROKEN}}))
+    await db.set_setting(links.CHECKED_KEY, utcnow().isoformat())
+    assert not await summary.is_quiet(db, config)
+    await db.set_setting(links.STATE_KEY, "{}")
+    assert await summary.is_quiet(db, config)
+    _run(db, "DELETE FROM followers WHERE date(collected_at) = date('now', '-2 days')")
+    assert not await summary.is_quiet(db, config)
+    insert("telegram", 1000, 2)
+
+    # Somebody wrote, or a security event: «всё стабильно» would be untrue, the report is sent whole.
+    await _counted_for_long(db)
+    await db.add_awaiting("youtube", "c1", utcnow(), text="x")
+    await db.resolve_awaiting("youtube", "c1")
+    assert not await summary.is_quiet(db, config)
+    _run(db, "DELETE FROM comment_arrivals")
+    assert await summary.is_quiet(db, config)
+    # Deleted on the week's first morning, before the hour of the last report: that one did not tell of it.
+    rid = await db.add_review(-100, 1, 5, "", "", "", "", "csam", 95, "")
+    tz = await notifier.owner_tz(db, config)
+    first = reporter.week_of(utcnow().astimezone(tz).date())[0]
+    at = utc_stamp(datetime.combine(first, datetime.min.time(), tz) + timedelta(seconds=1))
+    _run(db, f"UPDATE comment_reviews SET auto = 1, action = 'deleted', reviewed_at = '{at}' WHERE id = {rid}")
+    assert not await summary.is_quiet(db, config)
+    _run(db, "DELETE FROM comment_reviews")
+    # Danger the bot deleted, or that was gone before a card: no card told of it, so the report must.
+    for removed in ("auto = 1, action = 'deleted'", "gone_at = datetime('now')"):
+        rid = await db.add_review(-100, 1, 5, "", "", "", "", "csam", 95, "")
+        _run(db, f"UPDATE comment_reviews SET {removed} WHERE id = {rid}")
+        assert not await summary.is_quiet(db, config)
+        _run(db, "DELETE FROM comment_reviews")
+    assert await summary.is_quiet(db, config)
     await mail_event(db, "mail:quiet", "Security alert", days_ago=1)
     assert not await summary.is_quiet(db, config)
-    bot.messages.clear()
     await scheduler.send_report(bot, config, db)
-    assert bot.messages[0].startswith("<b>🧾 Итоги недели</b> · ")
+    assert len(bot.photos) == 3
 
 
 async def test_short_report_does_not_hide_unconfirmed_site_counts(bot, config, db, insert):
@@ -364,15 +411,28 @@ async def test_short_report_does_not_hide_unconfirmed_site_counts(bot, config, d
     await outgoing.record(None, cfg, db, outgoing.SITE, None, receipt={"deferred": ["telegram"]})
     assert not await summary.is_quiet(db, cfg)
     await scheduler.send_report(bot, cfg, db)
-    assert "пока не принял ни одного замера" in bot.messages[0]
+    assert "пока не принял ни одного замера" in bot.photos[0]["caption"]
     await outgoing.record(None, cfg, db, outgoing.SITE, None,
                           receipt={"accepted": ["telegram"], "fresh_until": (utcnow() + timedelta(days=1)).isoformat()})
     assert await summary.is_quiet(db, cfg)
 
 
+async def test_a_useless_check_is_offered_once_and_only_by_the_schedule(bot, config, db, insert, monkeypatch):
+    insert("telegram", 1000, 0)
+
+    async def useless(*args, **kwargs):
+        return [] if "followers" in await noise._offered(db) else [("followers", 5)]
+    monkeypatch.setattr(noise, "useless", useless)
+    await scheduler.send_report(bot, config, db, asked=True)
+    assert "💡" not in bot.messages[0]
+    await scheduler.send_report(bot, config, db)
+    assert "💡 «" in bot.messages[1] and "5 сообщений за месяц" in bot.messages[1]
+    await scheduler.send_report(bot, config, db)
+    assert "💡" not in bot.messages[2]
+
+
 def test_two_new_admins_of_a_week_are_one_line_with_a_count():
     """The names stay on 🛡 Безопасность's alert; the list counts kinds."""
-    from bot import humanize
     from bot.monitors import profile
     lines = profile._admin_changes("Telegram", "[]", '[{"id": 1, "name": "Ann", "status": "administrator"}, {"id": 2, "name": "Bob", "status": "administrator"}]')
     events = [{"detail": humanize.dump(change.line), "platform": "Telegram"} for change in lines]

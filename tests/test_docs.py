@@ -105,7 +105,7 @@ def _starts_with_emoji(text: str) -> bool:
 # Quoted with an emoji, but not a screen or a button of this bot: examples of
 # what the bot writes, the old keyboard, another bot's screens.
 NOT_A_BUTTON = re.compile(
-    r"^(✅|🔴|🟠|⚠️|ℹ️|⏳|🔄 Бот обновился|🔄 The bot has been updated|📬|🎯|📈 Всего|📊)"
+    r"^(✅|🔴|🟠|⚠️|ℹ️|⏳|📬|🎯|📈 Всего|📊)"
     r"|\d"                                               # a sample line with numbers
     r"| …$|<"                                            # a placeholder: «➖ …», «✅ <network>»
 )

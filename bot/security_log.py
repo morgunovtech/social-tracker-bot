@@ -26,10 +26,10 @@ from bot import hijack, humanize
 from bot.humanize import Phrase, phrase
 from bot.i18n import t
 from bot.monitors import CRITICAL, HIJACK, WARNING, level_icon
-from bot.monitors.mail import KINDS, MAIL_ASK
-from bot.monitors.profile import COUNT_DROP, LINK_ADDED, QUIETED
+from bot.monitors.mail import KINDS, MAIL_ABOUT, MAIL_ASK
+from bot.monitors.profile import COUNT_DROP, COUNT_FELL, LINK_ADDED, QUIETED
 from bot.platforms import PLATFORMS
-from bot.platforms.base import STATE
+from bot.platforms.base import STATE, TIDY_COUNT
 
 
 def _quieted(stored: Phrase | None) -> Phrase | None:
@@ -71,7 +71,11 @@ _BRIEF = {
     "🟠 {label}: админ удалён — {name}": "🟠 {label}: админ удалён",
     "🔴 {label}: {hijack} — сменился владелец: {before} → {after}": "🔴 {label}: {hijack} — сменился владелец",
     COUNT_DROP: "🔴 {platform}: {field} — резкое падение",
+    COUNT_FELL: "🟠 {platform}: {field} — стало меньше",
+    MAIL_ABOUT: "{icon} {network}: {title}",
 }
+# What of a line brief() keeps: the account and the fact.
+_NAMES = ("label", "platform", "hijack", "field", "icon", "network", "title")
 # The fields whose «изменилась» is feminine; an @name is masculine.
 _FEMININE = frozenset({"аватарка канала", "ссылка в профиле"})
 
@@ -101,8 +105,8 @@ def brief(detail: str | None) -> str:
                 hijack=humanize.render(params.get("hijack", "")), **values)
         return t("{icon} {platform}: {changed} {field}").format(**values)
     if stored["key"] in _BRIEF:
-        names = {k: humanize.render(v) for k, v in params.items() if k in ("label", "platform", "hijack", "field")}
-        return t(_BRIEF[stored["key"]]).format_map({"label": "", "platform": "", "hijack": "", "field": "", **names})
+        names = {k: humanize.render(v) for k, v in params.items() if k in _NAMES}
+        return t(_BRIEF[stored["key"]]).format_map({**dict.fromkeys(_NAMES, ""), **names})
     return humanize.headline(humanize.render(stored))
 
 
@@ -163,7 +167,9 @@ def _count(m: re.Match) -> Phrase:
 
 
 def _counted(platform: object, field: object, was: object, now: object, drop: object) -> Phrase:
-    return phrase(COUNT_DROP, platform=platform, field=field, was=was, now=now, drop=drop)
+    name = field.get("key") if isinstance(field, dict) else field
+    tidy = _FIELDS.get(name) == TIDY_COUNT and str(now) != "0"
+    return phrase(COUNT_FELL if tidy else COUNT_DROP, platform=platform, field=field, was=was, now=now, drop=drop)
 
 
 def _mail_line(network: object, kind) -> Phrase:
@@ -200,7 +206,7 @@ def current(stored: Phrase) -> Phrase:
         title = params.get("title")
         kind = _TITLES.get(title.get("key")) if isinstance(title, dict) else None
         return _mail_line(params.get("network", ""), kind) if kind is not None else stored
-    if stored["key"] == _COUNT_HIJACK:
+    if stored["key"] in (_COUNT_HIJACK, COUNT_DROP):
         return _counted(*(params.get(name, "") for name in ("platform", "field", "was", "now", "drop")))
     if stored["key"] == _LINK_HIJACK:
         return _link_added({name: params.get(name, "") for name in ("platform", "field", "before", "after")})

@@ -17,6 +17,7 @@ nothing is silence that looks like safety.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -46,6 +47,7 @@ WORKER_BATCH = 50
 # restore_from excludes live %fail% settings, including the delivery state.
 WORKER_ALERTED = "mail_fail_alerted"
 SUBJECT_LEN = 150
+ABOUT_LEN = 60
 # Only the start of the body is searched: footers say "if this wasn't you,
 # reset your password" under every kind of notice.
 BODY_HEAD = 600
@@ -83,6 +85,8 @@ SENDERS: tuple[tuple[str, str, str | None], ...] = (
 # A strong sign alone: «🔴 GitHub: пароль изменён — это ты?»; a hijack —
 # two signs within bot/hijack.WINDOW — has the headline bot/hijack.py builds.
 MAIL_ASK = "{icon} {network}: {title} — {ask}"
+# A weak sign whose mail names the device or the app: «🟠 Google: новый вход в аккаунт — Mac OS».
+MAIL_ABOUT = "{icon} {network}: {title} — {about}"
 
 GMAIL_FORWARDING = "forwarding-noreply@google.com"
 FORWARDING_HEAD = "📬 Gmail просит подтвердить пересылку писем на адрес бота."
@@ -203,6 +207,15 @@ KINDS: tuple[Kind, ...] = (
          "unusual sign-in", "действия при входе"),          # Microsoft: «Необычные действия при входе…»
     ),
     Kind(
+        # Google: «У приложения "…" есть доступ к некоторым данным вашего аккаунта Google» under the subject
+        # «Оповещение системы безопасности» (seen 2026-12): until 1.47.0 it came as «оповещение безопасности».
+        "app_access", "warning", "приложению открыт доступ к данным",
+        "Стороннее приложение получило доступ к части данных аккаунта.",
+        "ты сам — подключил сервис или бота",
+        "Если это не ты — отзови доступ в настройках аккаунта («Сторонние приложения и сервисы») и смени пароль.",
+        ("есть доступ к некоторым данным",),
+    ),
+    Kind(
         "login_code", "warning", "пришёл код входа",
         "Сервис прислал код для входа.",
         "ты сам входишь; если нет — кто-то знает пароль и упёрся в код",
@@ -311,6 +324,40 @@ def _subject(text: str) -> humanize.Phrase | str:
     return defang(text if len(text) <= SUBJECT_LEN else text[: SUBJECT_LEN - 1] + "…")
 
 
+# What Google's mails name, from real ones (2026-12): the device of a sign-in, the app given access.
+_ABOUT = (
+    re.compile(r"вход в аккаунт на устройстве\s+(\S[^\n]*)", re.IGNORECASE),
+    re.compile(r"у приложения\s+[\"«]([^\"»\n]+)[\"»]\s+есть доступ", re.IGNORECASE),
+)
+_ADDRESS_LINE = re.compile(r"^[^\s@]+@\S+$")
+
+
+def about(mail: Mail) -> str:
+    """The device or the app the mail names; "" when it names none. Anyone's text: defanged."""
+    if sender_of(mail)[0] != "Google":
+        return ""
+    for pattern in _ABOUT:
+        if found := pattern.search(mail.text[:BODY_HEAD]):
+            name = " ".join(found.group(1).split())
+            return defang(name if len(name) <= ABOUT_LEN else name[: ABOUT_LEN - 1] + "…")
+    return ""
+
+
+def _heading(mail: Mail) -> str:
+    """What Google's mail says happened: its subject is «Оповещение системы безопасности» whatever
+    it is about, and the first paragraph of the text has the fact. "" for any other mail."""
+    if mail.sender.rsplit("@", 1)[-1].strip(" <>").lower() != "accounts.google.com":
+        return ""
+    paragraph: list[str] = []
+    for line in (raw.strip() for raw in mail.text[:BODY_HEAD].splitlines()):
+        if line.startswith("[image:") or _ADDRESS_LINE.match(line) or not line:
+            if paragraph:
+                break
+            continue
+        paragraph.append(line)
+    return " ".join(paragraph)
+
+
 def _snippet(text: str) -> str:
     return humanize.render(_subject(text))
 
@@ -391,6 +438,9 @@ def headline(mail: Mail, verdict: hijack.Verdict | None = None) -> humanize.Phra
     if verdict.level == hijack.ASK:
         return humanize.phrase(MAIL_ASK, icon=level_icon("critical"), network=network,
                                title=humanize.phrase(kind.title), ask=humanize.phrase(hijack.ASK_WORDS))
+    if named := about(mail):
+        return humanize.phrase(MAIL_ABOUT, icon=level_icon("warning"), network=network,
+                               title=humanize.phrase(kind.title), about=named)
     return humanize.phrase("{icon} {network}: {title}", icon=level_icon("warning"), network=network,
                            title=humanize.phrase(kind.title))
 
@@ -408,7 +458,7 @@ def describe(mail: Mail, verdict: hijack.Verdict | None = None) -> tuple[str, Ki
     if kind is None:
         return head, None, network, platform_id
     verdict = verdict or _alone(kind)
-    subject = t("«{subject}»").format(subject=_snippet(mail.subject))
+    subject = t("«{subject}»").format(subject=_snippet(_heading(mail) or mail.subject))
     sender = t("письмо от {domain}").format(domain=_sender_domain(mail))
     signal = signal_of(mail, kind)
     account = signal.account if signal else network
@@ -563,6 +613,23 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
         )
 
 
+# LinkedIn's block «When and where it happened», the value beside its label or on the next line.
+_FACT = re.compile(r"^[ \t]*(Date|Browser|Operating System|Approximate Location):\s*(\S.*)$", re.MULTILINE)
+
+
+def digest(mail: Mail) -> str:
+    """The event a mail is about, when the mail itself tells one from another; "" when it does not.
+
+    LinkedIn writes about one sign-in twice, in different words («the instructions in your app», «the code of
+    your authenticator»), and both state when, the browser, the system and where. A mail that states less —
+    Google's names the device alone — is never taken for a copy: two sign-ins would read the same."""
+    facts = {label: " ".join(value.split()) for label, value in _FACT.findall(mail.text)}
+    if len(facts) < 4:
+        return ""
+    parts = (mail.sender, mail.subject, *(facts[label] for label in sorted(facts)))
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
+
+
 async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> tuple[int, set[str]]:
     """Alert on each mail; returns (alerts sent, ids of the mails handled).
 
@@ -585,6 +652,16 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         verdict, mine = None, None
         if signal is not None:
             verdict = await hijack.decide(db, signal, uid)
+        kept = humanize.dump(headline(mail, verdict))
+        event = digest(mail)
+        if event and await db.event_twin(event):
+            # The owner was told about this very event: logged so that it is not looked at again, told once.
+            # The sign its own failed send left is the twin's: alone it would outlive the owner's «✅ Это я».
+            await db.drop_signal(uid)
+            await db.add_event(uid, sender_of(mail)[0], "info", kept)
+            handled.add(mail.id)
+            continue
+        if signal is not None:
             mine = (await hijack.record(db, uid, signal, verdict))["id"]
         text, kind, network, platform_id = describe(mail, verdict)
         # A hijack or a strong sign (a changed password, a new key) rings through quiet
@@ -605,7 +682,7 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         # Every handled mail is logged, so none is alerted twice; "info" ones
         # (unrecognized, Gmail's confirmation) stay out of the events of 🛡 Безопасность.
         # The log keeps the headline before translation (bot/security_log.py).
-        await db.add_event(uid, network, kind.id if kind else "info", humanize.dump(headline(mail, verdict)))
+        await db.add_event(uid, network, kind.id if kind else "info", kept, event)
     return sent, handled
 
 
