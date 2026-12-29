@@ -28,10 +28,21 @@ TOKEN_REFUSED = (TelegramUnauthorizedError, TelegramNotFound, TokenValidationErr
 DRAIN = 10      # seconds the running handlers and background work get when the bot stops
 
 
-# What counts as writing without a word of text (a caption comes with one of them); the rest are service
-# messages: a join, a pin, a changed title.
-_WRITTEN = ("animation", "audio", "contact", "dice", "document", "game", "location", "paid_media", "photo", "poll",
-            "sticker", "story", "venue", "video", "video_note", "voice")
+# The kinds of message Telegram writes itself: a join, a pin, a changed title. Anything else a person wrote or
+# sent, a kind this aiogram does not know included: better an odd line in the inbox than a visitor nobody heard.
+_SERVICE = frozenset("""
+    boost_added channel_chat_created chat_background_set chat_owner_changed chat_owner_left chat_shared
+    checklist_tasks_added checklist_tasks_done community_chat_added community_chat_joined community_chat_removed
+    connected_website delete_chat_photo direct_message_price_changed forum_topic_closed forum_topic_created
+    forum_topic_edited forum_topic_reopened general_forum_topic_hidden general_forum_topic_unhidden gift
+    gift_upgrade_sent giveaway_completed giveaway_created group_chat_created left_chat_member managed_bot_created
+    message_auto_delete_timer_changed migrate_from_chat_id migrate_to_chat_id new_chat_members new_chat_photo
+    new_chat_title paid_message_price_changed paid_messages_waived pinned_message poll_option_added
+    poll_option_deleted proximity_alert_triggered refunded_payment suggested_post_approval_failed
+    suggested_post_approved suggested_post_declined suggested_post_paid suggested_post_refunded
+    supergroup_chat_created ton_wallet_transfer unique_gift user_shared users_shared video_chat_ended
+    video_chat_participants_invited video_chat_scheduled video_chat_started web_app_data write_access_allowed
+""".split())
 
 
 class Stop(Exception):
@@ -199,7 +210,7 @@ def user_of(update):
 
 def is_written(message: Message) -> bool:
     """A person wrote or sent it, whatever it is; joining, leaving and the like are not writing."""
-    return bool(message.text) or any(getattr(message, kind, None) for kind in _WRITTEN)
+    return message.content_type not in _SERVICE
 
 
 def is_command(message: Message) -> bool:

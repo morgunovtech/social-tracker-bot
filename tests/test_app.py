@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from aiogram import Bot
 from aiogram.client.session.base import BaseSession
+from aiogram.enums import ContentType
 from aiogram.methods import DeleteWebhook, EditMessageText, GetMe, GetUpdates, SendMessage
 from aiogram.types import (
     CallbackQuery,
@@ -362,3 +363,17 @@ async def test_a_bot_that_could_not_start_is_closed(telegram, config, db, monkey
     with pytest.raises(type(timed_out())):
         await main.run(config, db)
     assert telegram.closed
+
+
+WRITTEN = {"text", "animation", "audio", "checklist", "contact", "dice", "document", "game", "giveaway", "giveaway_winners",
+           "invoice", "live_photo", "location", "paid_media", "passport_data", "photo", "poll", "rich_message", "sticker",
+           "story", "successful_payment", "venue", "video", "video_note", "voice", "widget", "unknown"}
+
+
+def test_every_kind_of_message_is_somebodys_writing_or_a_service_message():
+    """A new aiogram with a new kind stops here: a service message goes to bot.app._SERVICE, the rest to this list."""
+    kinds = {str(kind.value) for kind in ContentType} - {"any"}
+    assert kinds - bot_app._SERVICE == WRITTEN and bot_app._SERVICE <= kinds
+    for kind in kinds - {"unknown"}:
+        some = Message.model_construct(**{kind: "x"})
+        assert some.content_type == kind and bot_app.is_written(some) is (kind in WRITTEN), kind

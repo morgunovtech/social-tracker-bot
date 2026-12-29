@@ -56,6 +56,7 @@ from types import SimpleNamespace  # noqa: E402
 
 import pytest  # noqa: E402
 from aiogram.exceptions import (  # noqa: E402
+    ClientDecodeError,
     TelegramBadRequest,
     TelegramConflictError,
     TelegramForbiddenError,
@@ -94,6 +95,11 @@ def timed_out() -> TelegramNetworkError:
     error = TelegramNetworkError(GetMe(), "Request timeout error")
     error.original = TimeoutError()
     return error
+
+
+def unreadable() -> ClientDecodeError:
+    """A gateway's page came instead of Telegram's answer: aiogram reads the body before it looks at the code."""
+    return ClientDecodeError("Failed to decode object", ValueError(), "<html>502 Bad Gateway</html>")
 
 
 def retry_after(seconds: int) -> TelegramRetryAfter:

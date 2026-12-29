@@ -16,7 +16,17 @@ import anthropic
 import pytest
 from aiogram.exceptions import TelegramRetryAfter
 from botkit.delivery import Letter
-from conftest import ADMIN_ID, bad_request, buttons, forbidden, retry_after, timed_out, waiting, whole
+from conftest import (
+    ADMIN_ID,
+    bad_request,
+    buttons,
+    forbidden,
+    retry_after,
+    timed_out,
+    unreadable,
+    waiting,
+    whole,
+)
 
 from bot import classifier, handlers, monitors, notifier, promo, ui
 from bot.app import Stop
@@ -89,13 +99,21 @@ def verdicts(monkeypatch):
     return queue_ns
 
 
+class GroupMessage(SimpleNamespace):
+    @property
+    def content_type(self) -> str:
+        """As aiogram has it: by the field that is filled at the moment."""
+        kinds = ("text", "animation", "document", "photo", "sticker", "video", "voice", "new_chat_members")
+        return next((kind for kind in kinds if getattr(self, kind, None)), "unknown")
+
+
 def message(
     text: str = "", user_id: int = 5, chat_id: int = GROUP, message_id: int = 7, *, photo: list | None = None,
     video=None, is_bot: bool = False, sender_chat=None, automatic: bool = False, forwarded: bool = False,
     username: str | None = "ivan", caption: str = "", edit_date=None, reply_to=None, date=None,
     voice=None,
 ):
-    return SimpleNamespace(
+    return GroupMessage(
         message_id=message_id,
         edit_date=edit_date and edit_date.timestamp(),      # Telegram's seconds
         date=date,
@@ -917,12 +935,13 @@ async def test_a_comment_under_a_channels_name_is_not_removed_without_asking(gro
     assert "cm:del:1" in buttons(group_bot.markups[0]) and (await db.get_review(1))["auto"] == 0
 
 
-async def test_no_answer_to_a_deletion_is_not_a_refusal(group_bot, config, db, verdicts, monkeypatch):
+@pytest.mark.parametrize("lost", [timed_out, unreadable])
+async def test_no_answer_to_a_deletion_is_not_a_refusal(group_bot, config, db, verdicts, monkeypatch, lost):
     await db.set_setting(comments.AUTO_KEY, "90")
     verdicts.queue.append(child_abuse(95))
 
     async def silent(**kwargs):
-        raise timed_out()
+        raise lost()
 
     monkeypatch.setattr(group_bot, "delete_message", silent)
     await comments.review(group_bot, config, db, comments.Watch(), message("x"))
@@ -1474,7 +1493,9 @@ async def test_an_admin_and_the_author_of_a_voice_note_are_no_newcomers_later(gr
     look = lambda sent: comments.review(group_bot, config, db, comments.Watch(), sent)  # noqa: E731
     await look(message("правила в закрепе", user_id=ADMIN_OF_GROUP, message_id=1))
     await look(message(user_id=6, message_id=2, voice=object()))
-    await look(message(user_id=8, message_id=3))                  # joined
+    joined = message(user_id=8, message_id=3)
+    joined.new_chat_members = [joined.from_user]
+    await look(joined)
     assert verdicts.samples == []
     group_bot.admins = []                                         # the rights are taken away
     verdicts.queue += [scam(99), scam(99), scam(99)]

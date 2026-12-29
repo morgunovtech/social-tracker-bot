@@ -45,6 +45,7 @@ import anthropic
 from aiogram import Bot
 from aiogram.exceptions import (
     AiogramError,
+    ClientDecodeError,
     TelegramBadRequest,
     TelegramForbiddenError,
     TelegramNetworkError,
@@ -1022,8 +1023,8 @@ def _rights_note(error: AiogramError) -> str:
 
 
 def _no_answer(error: AiogramError) -> bool:
-    """A timeout or a broken connection: Telegram may have done it all the same."""
-    return isinstance(error, (TelegramNetworkError, TelegramServerError))
+    """A timeout, a broken connection or a gateway's page instead of an answer: Telegram may have done it all the same."""
+    return isinstance(error, (TelegramNetworkError, TelegramServerError, ClientDecodeError))
 
 
 async def _delete(bot: Bot, review: dict) -> tuple[str | None, bool]:
