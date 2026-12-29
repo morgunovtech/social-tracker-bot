@@ -38,6 +38,8 @@ GUARDS = frozenset({"profile", "mail", "leaks", "comments", "contact_bot"})
 MONTH = timedelta(days=30)
 AT_LEAST = 3          # one unanswered message says nothing about a check
 OFFERED_KEY = "noise_offered"
+OFFERED_AT_KEY = "noise_offered_at"
+OFFER_EVERY = timedelta(days=7) - timedelta(hours=1)   # the report of the same hour a week later is not «too early»
 
 
 async def sent(db: Database, message: object, kind: str | None) -> None:
@@ -94,6 +96,9 @@ async def useless(db: Database, config: Config, now: datetime | None = None) -> 
     now = now or utcnow()
     if not await db.counted_from(now - MONTH):
         return []
+    last = await db.get_setting(OFFERED_AT_KEY)
+    if last and now - parse_utc(last) < OFFER_EVERY:
+        return []
     skip = GUARDS | set(await _offered(db))
     found = []
     for kind, (n, seen) in (await db.sent_counts(now - MONTH, now + timedelta(minutes=1))).items():
@@ -115,3 +120,4 @@ def offer_line(found: list[tuple[str, int]]) -> str:
 async def mark_offered(db: Database, found: list[tuple[str, int]]) -> None:
     if found:
         await db.set_setting(OFFERED_KEY, json.dumps([*await _offered(db), found[0][0]]))
+        await db.set_setting(OFFERED_AT_KEY, utc_stamp(utcnow()))

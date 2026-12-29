@@ -257,7 +257,7 @@ One dictionary for alerts, screens, reports and the «📖 How I work» screen (
 | ⬜ | off | a setting, a monitor |
 | ➖ | not connected | a network or an integration without its key |
 
-A likely hijack has no icon of its own: it is 🔴 with «looks like a hijack» in the headline — when the hijack signs add up. 🔴 here is also one strong hijack sign asking «was it you?» (a new admin, a link in the description, a changed password, email or 2FA), vanished videos, posts or repositories, an unreadable profile, a silent mail worker and a comment the group gets blocked for; an expired cookie, a rejected or missing token, collection failures, a drop in followers and a new sign-in are 🟠.
+A likely hijack has no icon of its own: it is 🔴 with «looks like a hijack» in the headline — when the hijack signs add up. 🔴 here is also one strong hijack sign asking «was it you?» (a new admin, a link in the description, a changed password, email or 2FA), vanished videos or posts, no GitHub repository left, an unreadable profile, a silent mail worker and a comment the group gets blocked for; an expired cookie, a rejected or missing token, collection failures, a drop in followers, fewer repositories and a new sign-in are 🟠.
 
 ## Updates
 

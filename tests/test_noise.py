@@ -123,6 +123,14 @@ async def test_a_check_nobody_needs_is_offered_once(db, config):
     assert noise.offer_line(found).startswith("💡 «") and "3 сообщения" in noise.offer_line(found)
     await noise.mark_offered(db, found)
     assert await noise.useless(db, config) == [] and noise.offer_line([]) == ""
+    # A report every day: the next check waits a week for its turn.
+    for i in range(3):
+        await db.add_sent(50 + i, "links")
+    await db.add_sent(60, "links")
+    await db._run("UPDATE sent_messages SET reacted_at = NULL")
+    now = utcnow()
+    assert await noise.useless(db, config, now + timedelta(days=1)) == []
+    assert [kind for kind, _ in await noise.useless(db, config, now + timedelta(days=7))] == ["links"]
 
 
 def test_every_guard_is_a_check():

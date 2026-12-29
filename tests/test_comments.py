@@ -91,6 +91,7 @@ def message(
     text: str = "", user_id: int = 5, chat_id: int = GROUP, message_id: int = 7, *, photo: list | None = None,
     video=None, is_bot: bool = False, sender_chat=None, automatic: bool = False, forwarded: bool = False,
     username: str | None = "ivan", caption: str = "", edit_date=None, reply_to=None, date=None,
+    voice=None,
 ):
     return SimpleNamespace(
         message_id=message_id,
@@ -109,6 +110,7 @@ def message(
         sticker=None,
         document=None,
         forward_origin=object() if forwarded else None,
+        effective_attachment=photo or video or voice,
     )
 
 
@@ -1449,6 +1451,24 @@ async def test_a_regular_stays_known_without_a_review(group_bot, config, db, ver
     await db._run("UPDATE group_authors SET last_seen = datetime('now', '-366 days') WHERE author_id = 5")
     await db.prune()
     assert await db.note_author(GROUP, 5, 3) is True      # silent for a year: a newcomer again
+
+
+async def test_an_admin_and_the_author_of_a_voice_note_are_no_newcomers_later(group_bot, config, db, verdicts):
+    """What is not checked is written by somebody all the same; joining the group is not writing."""
+    await watched_for(db, 31)
+    await db.set_setting(comments.FRAUD_KEY, "80")
+    look = lambda sent: comments.review(group_bot, config, db, comments.Watch(), sent)  # noqa: E731
+    await look(message("правила в закрепе", user_id=ADMIN_OF_GROUP, message_id=1))
+    await look(message(user_id=6, message_id=2, voice=object()))
+    await look(message(user_id=8, message_id=3))                  # joined
+    assert verdicts.samples == []
+    group_bot.admins = []                                         # the rights are taken away
+    verdicts.queue += [scam(99), scam(99), scam(99)]
+    await look(message("x", user_id=ADMIN_OF_GROUP, message_id=4))
+    await look(message("x", user_id=6, message_id=5))
+    assert group_bot.deleted == [] and not any(s.first_message for s in verdicts.samples)
+    await look(message("x", user_id=8, message_id=6))
+    assert group_bot.deleted == [(GROUP, 6)] and verdicts.samples[-1].first_message
 
 
 async def test_the_authors_known_from_reviews_are_carried_over(db):

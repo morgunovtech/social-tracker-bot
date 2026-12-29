@@ -664,6 +664,14 @@ async def review(
             del watch.active[key]
 
 
+async def _note_author(db: Database, message: Message) -> bool:
+    """Remember who wrote, whatever it is; True — their first message. Joining, leaving and the like are not writing."""
+    author = message.sender_chat or message.from_user
+    if author is None or not (message.text or message.caption or message.effective_attachment):
+        return False
+    return await db.note_author(message.chat.id, author.id, message.message_id)
+
+
 async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message: Message, edited: bool) -> int | None:
     """Look at one group message; returns the review id when it was flagged.
 
@@ -678,6 +686,9 @@ async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message:
     group = await group_id(bot, config, watch)
     if group is None or message.chat.id != group:
         return None
+    # Noted before anything can end the look: an admin, the author of a voice note and of a comment
+    # nobody checked are no newcomers later.
+    first_message = await _note_author(db, message)
     comment = extract(message, watch.channel_id)
     if comment is None:
         return None
@@ -686,8 +697,6 @@ async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message:
         comment.user_id == config.admin_chat_id or comment.user_id in await admin_ids(bot, watch)
     ):
         return None
-    # Noted before anything can stop the check: whoever wrote an unchecked comment is no newcomer next time.
-    first_message = await db.note_author(comment.chat_id, comment.user_id or comment.sender_chat_id, comment.message_id)
     before = await db.get_review_by_message(comment.chat_id, comment.message_id)
     if before is not None:
         if not edited or before["action"] in GONE:

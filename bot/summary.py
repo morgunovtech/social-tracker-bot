@@ -66,7 +66,7 @@ async def _wrote(db: Database, config: Config, since: datetime, until: datetime)
     site = None
     if config.inbox_bot_token or await db.inbox_any():
         own = await inbox.own_addresses(db, config)
-        site = len([sender for sender in await db.inbox_arrived(since, until) if sender.lower() not in own])
+        site = len({sender.lower() for sender in await db.inbox_arrived(since, until)} - set(own))
     live = None
     if await monitors.is_on(db, config, replies.MONITOR_ID) and await db.counted_from(since):
         live = await db.comments_arrived(since, until)
