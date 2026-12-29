@@ -1188,7 +1188,7 @@ async def test_words_that_come_while_the_card_is_on_its_way_are_not_lost(bot, co
         return await send(*args, **kwargs)
 
     async def refused(*args, **kwargs):
-        raise TimedOut()
+        raise timed_out()
     monkeypatch.setattr(bot, "send_message", slow)
     monkeypatch.setattr(bot, "edit_message_text", refused)
     await inbox.flush(bot, config, db)
