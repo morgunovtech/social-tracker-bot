@@ -18,6 +18,7 @@ Nothing new to look at: messages stop getting lost, and an update of the databas
 
 ### Fixed
 - **A backup sent to the bot is checked harder before it replaces the database**: a file that holds triggers or views, or that comes from a newer version, is refused with the reason.
+- **A deleted GitHub discussion no longer counts as your reaction** to the reminder that named it.
 
 ## 1.47.0 — 2026-12-29
 
