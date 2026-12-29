@@ -48,10 +48,6 @@ WORKER_BATCH = 50
 WORKER_ALERTED = "mail_fail_alerted"
 SUBJECT_LEN = 150
 ABOUT_LEN = 60
-# The same mail this soon after is the same event: LinkedIn and Google send some notices
-# twice within seconds, and one poll may split the pair. What the mail tells is compared
-# (digest), not the alert's headline: two sign-ins share a headline.
-TWIN_WINDOW = timedelta(minutes=10)
 # Only the start of the body is searched: footers say "if this wasn't you,
 # reset your password" under every kind of notice.
 BODY_HEAD = 600
@@ -622,13 +618,15 @@ _FACT = re.compile(r"^[ \t]*(Date|Browser|Operating System|Approximate Location)
 
 
 def digest(mail: Mail) -> str:
-    """What the mail tells, as one value: sender, subject and text. LinkedIn writes about one sign-in twice in
-    different words («the instructions in your app», «the code of your authenticator»), so a mail that states
-    all of when, the browser, the system and where is known by these. What follows «?» in a link is left
-    out: a sender's tracking marks differ in two copies of one mail."""
-    facts = {label: value for label, value in _FACT.findall(mail.text)}
-    text = "\n".join(facts[label] for label in sorted(facts)) if len(facts) == 4 else re.sub(r"(https?://[^\s?<>\"]+)\?[^\s<>\"]*", r"\1", mail.text)
-    parts = (" ".join(part.split()) for part in (mail.sender, mail.subject, text))
+    """The event a mail is about, when the mail itself tells one from another; "" when it does not.
+
+    LinkedIn writes about one sign-in twice, in different words («the instructions in your app», «the code of
+    your authenticator»), and both state when, the browser, the system and where. A mail that states less —
+    Google's names the device alone — is never taken for a copy: two sign-ins would read the same."""
+    facts = {label: " ".join(value.split()) for label, value in _FACT.findall(mail.text)}
+    if len(facts) < 4:
+        return ""
+    parts = (mail.sender, mail.subject, *(facts[label] for label in sorted(facts)))
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
 
@@ -655,10 +653,9 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         if signal is not None:
             verdict = await hijack.decide(db, signal, uid)
         kept = humanize.dump(headline(mail, verdict))
-        content = digest(mail)
-        if await db.event_twin(content, utcnow() - TWIN_WINDOW):
-            # The owner has just read exactly this: logged so that it is not looked at again, told once.
-            # Without the digest: the window counts from the one that was told.
+        event = digest(mail)
+        if event and await db.event_twin(event):
+            # The owner was told about this very event: logged so that it is not looked at again, told once.
             await db.add_event(uid, sender_of(mail)[0], "info", kept)
             handled.add(mail.id)
             continue
@@ -683,7 +680,7 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         # Every handled mail is logged, so none is alerted twice; "info" ones
         # (unrecognized, Gmail's confirmation) stay out of the events of 🛡 Безопасность.
         # The log keeps the headline before translation (bot/security_log.py).
-        await db.add_event(uid, network, kind.id if kind else "info", kept, content)
+        await db.add_event(uid, network, kind.id if kind else "info", kept, event)
     return sent, handled
 
 

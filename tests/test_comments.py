@@ -21,7 +21,7 @@ from telegram.ext import ApplicationHandlerStop
 from bot import classifier, handlers, monitors, promo, ui
 from bot.classifier import Sample, Verdict
 from bot.config import Config
-from bot.db import NOT_ANSWERED
+from bot.db import NOT_ANSWERED, utc_stamp
 from bot.monitors import comments
 
 CHANNEL = "@test_channel"
@@ -1337,6 +1337,8 @@ def scam(confidence: int = 80) -> Verdict:
 
 async def watched_for(db, days: int) -> None:
     """The bot has noted who writes in the group for so many days: somebody else wrote then."""
+    since, now = (utc_stamp(at) for at in (datetime.now(UTC) - timedelta(days=days), datetime.now(UTC)))
+    await db.set_setting(comments.WATCHED, json.dumps({"since": since, "last": now}))
     await db.note_author(GROUP, 999, 1)
     await db._run("UPDATE group_authors SET first_seen = datetime('now', ?) WHERE author_id = 999", (f"-{days} days",))
 
@@ -1362,6 +1364,46 @@ async def test_no_fraud_is_deleted_in_the_first_month(group_bot, config, db, ver
     await watched_for(db, 31)
     await comments.review(group_bot, config, db, comments.Watch(), message("x", user_id=6, message_id=8))
     assert group_bot.deleted == [(GROUP, 8)] and "Начну " not in (await ui.comments_screen(db, config)).text
+
+
+async def test_the_month_of_watching_starts_anew_after_a_break(config, db, monkeypatch):
+    now = datetime.now(UTC)
+
+    async def at(days: float) -> datetime | None:
+        monkeypatch.setattr(comments, "utcnow", lambda: now + timedelta(days=days))
+        await comments.note_watching(db)
+        return await comments.fraud_waits_until(db)
+
+    await db.note_author(GROUP, 5, 1)
+    assert await at(0) is not None
+    for day in range(1, 31):                                    # on all the time
+        ready = await at(day * 0.99)
+    assert ready is not None and await at(30.5) is None
+    # Off for two days: known no more, whether or not it is on again yet.
+    monkeypatch.setattr(comments, "utcnow", lambda: now + timedelta(days=32.5))
+    assert await comments.fraud_waits_until(db) is not None
+    assert (await at(32.5) - now).days == 62
+
+
+async def test_the_watching_before_the_update_counts_up_to_a_pause(db):
+    for days in (40, 5, 3, 1):
+        rid = await db.add_review(GROUP, days, days, "", "", "", "", "ok", 90, "")
+        await db._run("UPDATE comment_reviews SET reviewed_at = datetime('now', ?) WHERE id = ?", (f"-{days} days", rid))
+    since = await db.reviews_unbroken_since(comments.REVIEWS_BREAK)
+    assert (datetime.now(UTC) - since).days == 5
+    assert await db.reviews_unbroken_since(timedelta(hours=1)) is None
+    await comments.note_watching(db)
+    assert json.loads(await db.get_setting(comments.WATCHED))["since"] == utc_stamp(since)
+
+
+async def test_the_job_notes_the_watching_only_while_the_check_is_on(group_bot, config, db):
+    from bot import monitors
+    await monitors.set_switch(db, comments.MONITOR_ID, False)
+    await comments.look_again(group_bot, config, db)
+    assert await db.get_setting(comments.WATCHED) is None
+    await monitors.set_switch(db, comments.MONITOR_ID, True)
+    await comments.look_again(group_bot, config, db)
+    assert await db.get_setting(comments.WATCHED)
 
 
 async def test_a_regular_stays_known_without_a_review(group_bot, config, db, verdicts, monkeypatch):

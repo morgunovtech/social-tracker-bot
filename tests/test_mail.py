@@ -1,6 +1,5 @@
 import dataclasses
 import re
-import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import aiohttp
@@ -485,20 +484,6 @@ def test_a_name_in_the_mail_is_no_link_and_no_novel():
     assert len(head) < 120 and head.endswith("…")
 
 
-async def test_the_same_mail_twice_is_one_alert_and_one_event(bot, mail_config, db, worker):
-    twin = {"from": "security-noreply@linkedin.com", "subject": "New sign-in to your account", "text": ""}
-    worker["events"] += [{"id": "evt:1", **twin}, {"id": "evt:2", **twin}]
-    assert await _check(bot, mail_config, db) == 1
-    worker["events"].append({"id": "evt:3", **twin})                           # the pair split by a poll
-    assert await _check(bot, mail_config, db) == 0
-    assert len(bot.messages) == 1 and sorted(worker["acked"]) == ["evt:1", "evt:2", "evt:3"]
-    assert len(await db.recent_events()) == 1
-    with sqlite3.connect(db._db_path) as conn:
-        conn.execute("UPDATE security_events SET occurred_at = datetime('now', '-11 minutes')")
-    worker["events"].append({"id": "evt:4", **twin})                           # later: another sign-in
-    assert await _check(bot, mail_config, db) == 1
-
-
 # The two mails LinkedIn sent about one sign-in, six seconds apart (links shortened).
 BY_APP = """Hi Semyon,
 
@@ -526,37 +511,29 @@ Approximate Location: Tashkent, Tashkent City, Uzbekistan
 """
 
 
-async def test_two_mails_about_one_sign_in_are_one_alert(bot, mail_config, db, worker):
-    head = {"from": "security-noreply@linkedin.com", "subject": "Semyon, please verify your new device"}
-    first, later = "December 15, 2026 at 6:16 AM (GMT)", "December 15, 2026 at 6:21 AM (GMT)"
-    worker["events"] += [{"id": "evt:1", **head, "text": BY_APP.format(date=first)},
-                         {"id": "evt:2", **head, "text": BY_CODE.format(date=first)}]
+def verify(event: str, text: str, date: str = "December 15, 2026 at 6:16 AM (GMT)") -> dict:
+    return {"id": event, "from": "security-noreply@linkedin.com", "subject": "Semyon, please verify your new device",
+            "text": text.format(date=date)}
+
+
+async def test_two_mails_about_one_sign_in_are_one_alert_and_one_event(bot, mail_config, db, worker):
+    worker["events"] += [verify("evt:1", BY_APP), verify("evt:2", BY_CODE)]
     assert await _check(bot, mail_config, db) == 1
-    worker["events"].append({"id": "evt:3", **head, "text": BY_CODE.format(date=later)})      # tried again
-    assert await _check(bot, mail_config, db) == 1
-
-
-async def test_two_events_under_one_headline_are_two_alerts(bot, mail_config, db, worker):
-    head = {"from": "security-noreply@linkedin.com", "subject": "Your password was changed"}
-    link = "https://www.linkedin.com/psettings/sessions"
-    worker["events"] += [{"id": "evt:1", **head, "text": f"When: 10:00, Tashkent {link}?trk=a1"},
-                         {"id": "evt:2", **head, "text": f"When: 10:00,  Tashkent {link}?trk=b2"},     # its copy
-                         {"id": "evt:3", **head, "text": f"When: 10:04, Lagos {link}?trk=c3"}]         # another one
-    assert await _check(bot, mail_config, db) == 2 and len(bot.messages) == 2
-
-
-async def test_the_window_of_a_copy_counts_from_the_alert(bot, mail_config, db, worker):
-    twin = {"from": "security-noreply@linkedin.com", "subject": "New sign-in to your account", "text": ""}
-    worker["events"].append({"id": "evt:1", **twin})
-    await _check(bot, mail_config, db)
-    with sqlite3.connect(db._db_path) as conn:
-        conn.execute("UPDATE security_events SET occurred_at = datetime('now', '-9 minutes')")
-    worker["events"].append({"id": "evt:2", **twin})
+    worker["events"].append(verify("evt:3", BY_CODE))                          # the pair split by a poll
     assert await _check(bot, mail_config, db) == 0
-    with sqlite3.connect(db._db_path) as conn:
-        conn.execute("UPDATE security_events SET occurred_at = datetime(occurred_at, '-2 minutes')")
-    worker["events"].append({"id": "evt:3", **twin})      # 2 minutes after the silent copy, 11 after the alert
+    assert len(bot.messages) == 1 and sorted(worker["acked"]) == ["evt:1", "evt:2", "evt:3"]
+    assert len(await db.recent_events()) == 1
+    worker["events"].append(verify("evt:4", BY_CODE, "December 15, 2026 at 6:21 AM (GMT)"))   # tried again
     assert await _check(bot, mail_config, db) == 1
+
+
+async def test_mails_that_read_the_same_but_name_no_time_are_alerts_each(bot, mail_config, db, worker):
+    """Google names the device of a sign-in and nothing else: the owner's and a stranger's read the same."""
+    head = {"from": "security-noreply@linkedin.com", "subject": "Your password was changed", "text": ""}
+    worker["events"] += [{"id": "evt:1", **head}, {"id": "evt:2", **head},
+                         {"id": "evt:3", "from": GOOGLE, "subject": SUBJECT, "text": SIGN_IN},
+                         {"id": "evt:4", "from": GOOGLE, "subject": SUBJECT, "text": SIGN_IN}]
+    assert await _check(bot, mail_config, db) == 4 and len(bot.messages) == 4
 
 
 async def test_two_apps_at_once_are_two_alerts(bot, mail_config, db, worker):
@@ -566,8 +543,7 @@ async def test_two_apps_at_once_are_two_alerts(bot, mail_config, db, worker):
 
 
 async def test_a_twin_of_an_alert_that_did_not_go_out_is_told(bot, mail_config, db, worker, monkeypatch):
-    twin = {"from": "security-noreply@linkedin.com", "subject": "Your password was changed", "text": ""}
-    worker["events"] += [{"id": "evt:1", **twin}, {"id": "evt:2", **twin}]
+    worker["events"] += [verify("evt:1", BY_APP), verify("evt:2", BY_CODE)]
     real, failed = notifier.send, []
 
     async def once(*args, **kwargs):

@@ -12,7 +12,7 @@ import dataclasses
 import json
 import sqlite3
 from contextlib import closing
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from conftest import buttons, mail_event
@@ -348,6 +348,14 @@ async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quie
     assert not await summary.is_quiet(db, config)
     _run(db, "DELETE FROM comment_arrivals")
     assert await summary.is_quiet(db, config)
+    # Deleted on the week's first morning, before the hour of the last report: that one did not tell of it.
+    rid = await db.add_review(-100, 1, 5, "", "", "", "", "csam", 95, "")
+    tz = await notifier.owner_tz(db, config)
+    first = reporter.week_of(utcnow().astimezone(tz).date())[0]
+    at = utc_stamp(datetime.combine(first, datetime.min.time(), tz) + timedelta(seconds=1))
+    _run(db, f"UPDATE comment_reviews SET auto = 1, action = 'deleted', reviewed_at = '{at}' WHERE id = {rid}")
+    assert not await summary.is_quiet(db, config)
+    _run(db, "DELETE FROM comment_reviews")
     # Danger the bot deleted, or that was gone before a card: no card told of it, so the report must.
     for removed in ("auto = 1, action = 'deleted'", "gone_at = datetime('now')"):
         rid = await db.add_review(-100, 1, 5, "", "", "", "", "csam", 95, "")

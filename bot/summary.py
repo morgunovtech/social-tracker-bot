@@ -239,7 +239,9 @@ async def is_quiet(db: Database, config: Config) -> bool:
             return False
     if await attention.items(db, config):
         return False
-    since = utcnow() - timedelta(days=DAYS)
+    # From the first day the report covers (build), and today too: nothing falls between two reports.
+    tz = await notifier.owner_tz(db, config)
+    since = datetime.combine(week_of(utcnow().astimezone(tz).date())[0], datetime.min.time(), tz)
     reviewed = await db.review_stats(since=since)
     if reviewed["removed"] or reviewed["gone"]:
         return False    # no card was sent about those: this is where they are told

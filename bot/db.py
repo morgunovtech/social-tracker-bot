@@ -912,7 +912,7 @@ class Database:
 
     async def add_event(self, uid: str, platform: str, kind: str, detail: str, digest: str = "") -> bool:
         """Log a security event; False when this uid is already logged. digest — of the
-        mail the owner was told about, for event_twin."""
+        event the owner was told about, for event_twin."""
         return (await self._run(
             "INSERT OR IGNORE INTO security_events (uid, platform, kind, detail, digest) VALUES (?, ?, ?, ?, ?)",
             (uid, platform, kind, detail, digest),
@@ -921,10 +921,9 @@ class Database:
     async def has_event(self, uid: str) -> bool:
         return await self._row("SELECT 1 FROM security_events WHERE uid = ?", (uid,)) is not None
 
-    async def event_twin(self, digest: str, since: datetime) -> bool:
-        """The owner was told about a mail with exactly this content since then."""
-        return await self._row("SELECT 1 FROM security_events WHERE digest = ? AND occurred_at >= ?",
-                               (digest, utc_stamp(since))) is not None
+    async def event_twin(self, digest: str) -> bool:
+        """The owner was told about another mail on this very event."""
+        return await self._row("SELECT 1 FROM security_events WHERE digest = ?", (digest,)) is not None
 
     async def recent_events(self, limit: int = 5) -> list[dict]:
         return await self._rows(
@@ -1557,6 +1556,17 @@ class Database:
         return bool(await self._value(
             "SELECT message_id = ? FROM group_authors WHERE chat_id = ? AND author_id = ?",
             (message_id, chat_id, author_id)))
+
+    async def reviews_unbroken_since(self, gap: timedelta) -> datetime | None:
+        """The start of the run of checked comments that lasts until now, with no
+        pause longer than gap; None when the latest one is older than that."""
+        start, now = None, utcnow()
+        for row in await self._rows("SELECT reviewed_at FROM comment_reviews ORDER BY reviewed_at DESC"):
+            at = parse_utc(row["reviewed_at"])
+            if (start or now) - at > gap:
+                break
+            start = at
+        return start
 
     async def group_known_since(self, chat_id: int | None = None) -> datetime | None:
         """Since when the bot has been noting who writes in this group (None — the

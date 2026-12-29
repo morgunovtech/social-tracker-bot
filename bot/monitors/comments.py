@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 from collections import Counter, OrderedDict
 from collections.abc import Callable
@@ -82,6 +83,10 @@ LIMIT_CHOICES = (100, 300, 1000, 0)   # 0 — no limit
 WAIT = timedelta(minutes=2)
 # So long the bot notes who writes in a group before it takes anyone for a newcomer.
 NEWCOMERS_AFTER = timedelta(days=30)
+WATCHED = "comments_watched"        # {"since", "last"}: the check has been on, without a break, from … to …
+WATCH_NOTED = timedelta(hours=1)    # how often «last» is written
+WATCH_BREAK = timedelta(days=1)     # off or down for longer: who wrote meanwhile is not known, the month starts anew
+REVIEWS_BREAK = timedelta(days=3)   # the same, read from the comments checked before 1.47.0
 LOOKS_AT_ONCE = 30      # comments asked about in one run of look_again: it runs twice a minute
 # From which confidence a comment that endangers children is removed without asking; 0 — never.
 AUTO_CATEGORY = "csam"
@@ -546,11 +551,36 @@ async def fraud_threshold(db: Database) -> int:
 
 
 async def fraud_waits_until(db: Database, chat_id: int | None = None) -> datetime | None:
-    """While the bot has noted who writes in the group for less than NEWCOMERS_AFTER,
-    a regular looks like a newcomer, and no fraud is deleted without asking:
-    the moment that ends; None — it is over."""
-    ready = (await db.group_known_since(chat_id) or utcnow()) + NEWCOMERS_AFTER
-    return ready if ready > utcnow() else None
+    """While the bot has noted who writes in the group for less than NEWCOMERS_AFTER
+    without a break, a regular looks like a newcomer, and no fraud is deleted
+    without asking: the moment that ends; None — it is over."""
+    watched, now = _stamps(await db.get_setting(WATCHED)), utcnow()
+    if watched is None or now - watched[1] > WATCH_BREAK:
+        return now + NEWCOMERS_AFTER
+    ready = max(watched[0], await db.group_known_since(chat_id) or now) + NEWCOMERS_AFTER
+    return ready if ready > now else None
+
+
+def _stamps(stored: str | None) -> tuple[datetime, datetime] | None:
+    try:
+        kept = json.loads(stored or "")
+        return parse_utc(kept["since"]), parse_utc(kept["last"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+async def note_watching(db: Database) -> None:
+    """The check is on now: called by a job that runs twice a minute, written once in WATCH_NOTED."""
+    watched, now = _stamps(await db.get_setting(WATCHED)), utcnow()
+    if watched is None:
+        since = await db.reviews_unbroken_since(REVIEWS_BREAK) or now
+    elif now - watched[1] > WATCH_BREAK:
+        since = now
+    elif now - watched[1] < WATCH_NOTED:
+        return
+    else:
+        since = watched[0]
+    await db.set_setting(WATCHED, json.dumps({"since": utc_stamp(since), "last": utc_stamp(now)}))
 
 
 async def _clear_danger(db: Database, comment: Comment, verdict: Verdict, first_message: bool) -> bool:
@@ -803,6 +833,8 @@ async def look_again(bot: Bot, config: Config, db: Database) -> int:
     between loses none: the time is in the row). The fine ones are asked about
     too: how many somebody else deleted although the model called them ok is
     what tells whether the group still needs its other bot. Returns the cards sent."""
+    if await monitors.is_on(db, config, MONITOR_ID):
+        await note_watching(db)
     due = await db.reviews_to_look_at(utcnow(), LOOKS_AT_ONCE)
     title, count = "", 0
     if any(review["category"] != "ok" for review in due):

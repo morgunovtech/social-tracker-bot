@@ -31,7 +31,7 @@ Comments of the group's admins and your own are never checked.
 By default such a comment is a card too. On «🛡 Check for dangerous ones» you can switch on deleting it at once, without asking:
 
 - **🧒 danger to children** — sexualization of minors, recruiting or luring teenagers. Pick «🧒 from 90%», «🧒 from 85%» or «🧒 from 80%»: that sure the model has to be. Whoever wrote it, except the group's admins. Under a channel's name it is not deleted: Telegram does not say whether an admin is behind it, so the card comes at once.
-- **💸 fraud** — «💸 from 80%», and only in the author's first message in the group: a regular's comment stays a card, and so does one under a channel's name. It starts once the bot has noted for 30 days who writes in the group: before that a regular looks like a newcomer. The screen shows the date.
+- **💸 fraud** — «💸 from 80%», and only in the author's first message in the group: a regular's comment stays a card, and so does one under a channel's name. It starts once the bot has noted for 30 days who writes in the group: before that a regular looks like a newcomer. If the check was off for more than a day, the 30 days start anew. The screen shows the date.
 
 There is no card about such a deletion. It is counted in the weekly summary and listed with its text on «💬 Comments» → «🧹 Deleted by me», where each has two buttons: ❌ a mistake and 🔨 ban. The bot never bans by itself. A deleted message cannot be restored, so at 80 % more may be removed by mistake. When the model declined to judge a message, the bot leaves it to you. A deletion Telegram refused is told at once.
 
