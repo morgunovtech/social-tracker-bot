@@ -74,8 +74,11 @@ CONN_ADD = {"telegram": "conn:tg", "youtube": "conn:yt", "instagram": "conn:ig",
 # The comment check's Claude key, sent on 💬 Комментарии; cm:lim:<n> picks the daily limit there.
 CLAUDE_KEY = "cm:key"
 COMMENTS_LIMIT = "cm:lim"
-# cm:auto:<n> — from which confidence child sexualization is removed without asking; 0 — never.
+# cm:auto:<n> — from which confidence what endangers children is removed without asking; 0 — never.
+# cm:auto:fraud:<n> — the same for fraud in an author's first message.
 COMMENTS_AUTO = "cm:auto"
+# 🧹 Удалил сам: cm:done | cm:done:<ok|ban|unban>:<review id>
+COMMENTS_DONE = "cm:done"
 # Security emails (bot/mailbox.py): a separate mailbox, or one's own mail-worker.
 MAIL_BOX = "mail:box"
 MAIL_WORKER = "mail:wk"

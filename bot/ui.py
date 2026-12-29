@@ -46,6 +46,7 @@ from bot.callbacks import (
     CLAUDE_KEY,
     COMMENTS,
     COMMENTS_AUTO,
+    COMMENTS_DONE,
     COMMENTS_LIMIT,
     CONN_ADD,
     CONNECTIONS,
@@ -1162,6 +1163,50 @@ async def _spending(db: Database, config: Config) -> list[str]:
     return lines
 
 
+REMOVED_SHOWN = 5
+
+
+async def removed_screen(db: Database, config: Config) -> Screen:
+    """«🧹 Удалил сам», under «💬 Комментарии»: what the bot deleted without
+    asking (no card is sent about those), a mistake and a ban a button each;
+    and what was gone before the bot — whether the group still needs its
+    other antispam bot."""
+    tz = await notifier.owner_tz(db, config)
+    removed = await db.removed_reviews(COMMENTS_STATS_DAYS)
+    lines = [t("<b>🧹 Удалил сам</b>"), "",
+             t("За {days} дней: {n}").format(days=COMMENTS_STATS_DAYS, n=len(removed))]
+    rows: list[list[InlineKeyboardButton]] = []
+    for number, review in enumerate(removed[:REMOVED_SHOWN], 1):
+        head = [t(comments.LABELS.get(review["category"], review["category"])) + f" {review['confidence']}%",
+                _local(review["reviewed_at"], tz), comments.defang(review["user_name"])]
+        lines += ["", f"<b>{number}.</b> " + esc(" · ".join(part for part in head if part))]
+        if review["text"]:
+            lines.append(esc(f"«{comments.excerpt(review['text'])}»"))
+        if review["label"] == "false_positive":
+            lines.append(t("❌ Отмечено: ошибка"))
+        if review["action"] == "banned":
+            lines.append(t("🔨 Автор забанен"))
+        row = []
+        if review["label"] != "false_positive":
+            row.append(_button(t("❌ {n} — ошибка").format(n=number), f"{COMMENTS_DONE}:ok:{review['id']}"))
+        if review["action"] == "banned":
+            row.append(_button(t("↩️ {n} — разбанить").format(n=number), f"{COMMENTS_DONE}:unban:{review['id']}"))
+        elif review["label"] != "false_positive":
+            row.append(_button(t("🔨 {n} — забанить").format(n=number), f"{COMMENTS_DONE}:ban:{review['id']}"))
+        if row:
+            rows.append(row)
+    if len(removed) > REMOVED_SHOWN:
+        lines += ["", t("…и ещё {n}").format(n=len(removed) - REMOVED_SHOWN)]
+    stats = await db.review_stats(COMMENTS_STATS_DAYS)
+    lines += ["", t("<b>Удалили без меня</b>"),
+              t("Опасные, которых не стало раньше карточки: {n}").format(n=stats["gone"]),
+              t("Обычные, по мнению модели: {n}").format(n=stats["gone_ok"]),
+              t("<i>Это другой бот группы или сам автор: кто удалил, Telegram не говорит. Смотрю один раз, через "
+                "2 минуты после комментария.</i>")]
+    rows.append(_back(REPLIES, t("Комментарии")))
+    return Screen("\n".join(lines), InlineKeyboardMarkup(rows))
+
+
 async def comments_screen(db: Database, config: Config) -> Screen:
     """«🛡 Проверка на опасные» (until 1.35.0 «💬 Комментарии канала»), under
     «💬 Комментарии»: what the comment monitor does, what it costs, the daily
@@ -1181,19 +1226,29 @@ async def comments_screen(db: Database, config: Config) -> Screen:
         on = await monitors.is_switched_on(db, comments.MONITOR_ID)
         lines.append(
             t("Режим: сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
-              "приходит карточка, а удалить или забанить — кнопкой под ней.")
+              "через 2 минуты приходит карточка, если за это время его не удалил другой бот. Удалить или забанить — "
+              "кнопкой под ней.")
         )
-        auto = await comments.auto_threshold(db)
+        auto, fraud = await comments.auto_threshold(db), await comments.fraud_threshold(db)
         if auto:
-            lines.append(t("🧒 Сексуализация детей с уверенностью от {n}%: удаляю комментарий сразу, без вопросов, и "
-                           "присылаю карточку. Остальное сам не удаляю и никого сам не баню.").format(n=auto))
+            lines.append(t("🧒 Опасность для детей (сексуализация, вербовка подростков) от {n}%: удаляю сразу, без "
+                           "вопросов и без карточки.").format(n=auto))
+        if fraud:
+            lines.append(t("💸 Мошенничество от {n}% в первом сообщении автора: удаляю сразу, без карточки.").format(n=fraud))
+        if auto or fraud:
+            lines.append(t("Удалённое — на экране 🧹 Удалил сам. Остальное сам не удаляю и никого сам не баню."))
         else:
-            lines.append(t("🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление сразу, "
-                           "без вопросов, — кнопками ниже."))
+            lines.append(t("Сам я ничего не удаляю. Кнопками ниже можно включить удаление сразу, без вопросов: 🧒 того, "
+                           "что опасно для детей, и 💸 мошенничества в первом сообщении автора."))
         rows.append([_button(_picked(not auto, t("🧒 не удалять")), f"{COMMENTS_AUTO}:0")])
         rows.append([
             _button(_picked(choice == auto, t("🧒 от {n}%").format(n=choice)), f"{COMMENTS_AUTO}:{choice}")
             for choice in comments.AUTO_CHOICES if choice
+        ])
+        rows.append([
+            _button(_picked(choice == fraud, t("💸 от {n}%").format(n=choice) if choice else t("💸 не удалять")),
+                    f"{COMMENTS_AUTO}:fraud:{choice}")
+            for choice in comments.FRAUD_CHOICES
         ])
         if config.comments_chat_id is None:
             lines.append(t("Группа: группа обсуждения канала {channel}, бот должен быть в ней админом с правом удалять "
@@ -1394,6 +1449,8 @@ async def replies_screen(db: Database, config: Config, offset: int = 0) -> Scree
     if last:
         rows.append(last)
     rows.append([_button(t("🛡 Проверка на опасные"), COMMENTS)])
+    if monitors.BY_ID[comments.MONITOR_ID].requires(config):
+        rows[-1].append(_button(t("🧹 Удалил сам"), COMMENTS_DONE))
     if await replies.voice_paused(db):
         rows.append([_button(t("Снова сохранять примеры"), f"{REPLIES}:voice:on")])
     else:
@@ -2112,7 +2169,7 @@ def how_screen() -> Screen:
         t("• 💬 Комментарии — те, что ждут твоего ответа: раз в день напоминаю о тех, что ждут дольше 8 ч, и по "
           "кнопке пишу черновики ответов."),
         t("• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам "
-          "ничего не удаляю; сразу убирать сексуализацию детей можно включить."),
+          "ничего не удаляю; сразу убирать опасное для детей и мошенничество новичков можно включить."),
         t("• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали "
           "твои страницы."),
         "",

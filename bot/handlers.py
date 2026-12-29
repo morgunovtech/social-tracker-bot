@@ -1423,12 +1423,21 @@ async def _cb_comments(press: _Press, context, args: list[str]) -> None:
             await press.answer(t("Лимит: {n} в сутки").format(n=limit) if limit else t("Лимит снят"))
             await _show(press.query, await ui.comments_screen(db, config))
         return
-    if args[0] == "auto":                 # cm:auto:<n> — remove child sexualization without asking; 0 — never
-        if len(args) == 2 and args[1].isdigit() and int(args[1]) in comments.AUTO_CHOICES:
-            await db.set_setting(comments.AUTO_KEY, args[1])
-            await press.answer(t("Удаляю сразу: от {n}%").format(n=args[1]) if int(args[1])
+    if args[0] == "auto":                 # cm:auto[:fraud]:<n> — remove a clear danger without asking; 0 — never
+        key, choices = (comments.FRAUD_KEY, comments.FRAUD_CHOICES) if args[1:2] == ["fraud"] \
+            else (comments.AUTO_KEY, comments.AUTO_CHOICES)
+        if len(args) == (3 if key == comments.FRAUD_KEY else 2) and args[-1] in map(str, choices):
+            await db.set_setting(key, args[-1])
+            await press.answer(t("Удаляю сразу: от {n}%").format(n=args[-1]) if int(args[-1])
                                else t("Только карточка, сам не удаляю"))
             await _show(press.query, await ui.comments_screen(db, config))
+        return
+    if args[0] == "done":                 # 🧹 Удалил сам, and the buttons of its lines
+        if len(args) == 3 and args[1] in ("ok", "ban", "unban") and args[2].isdigit():
+            await press.answer((await comments.act(context.bot, db, int(args[2]), args[1]))[1])
+        elif len(args) != 1:
+            return
+        await _show(press.query, await ui.removed_screen(db, config))
         return
     if len(args) != 2 or not args[1].isdigit():
         return

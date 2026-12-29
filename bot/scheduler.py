@@ -839,6 +839,16 @@ async def setup_scheduler(
         coalesce=True,
         max_instances=1,
     )
+    # Twice a minute: a flagged comment still in the group two minutes later gets its card.
+    scheduler.add_job(
+        comments.look_again,
+        trigger=IntervalTrigger(seconds=30, timezone=UTC),
+        args=[bot, config, db],
+        id="comments_look_again",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
     # A comment removed without asking whose card a restart cut off.
     scheduler.add_job(
         comments.report_interrupted,

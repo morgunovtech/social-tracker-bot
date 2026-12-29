@@ -188,19 +188,43 @@ STRINGS: dict[str, str] = {
         "and send a card with buttons for prohibited content."
     ),
     "Режим: сообщаю. Каждый комментарий в группе обсуждения смотрит модель; на запрещённый контент "
-    "приходит карточка, а удалить или забанить — кнопкой под ней.": (
+    "через 2 минуты приходит карточка, если за это время его не удалил другой бот. Удалить или забанить — "
+    "кнопкой под ней.": (
         "Mode: reporting. A model looks at every comment in the discussion group; prohibited content "
-        "becomes a card, and deleting or banning is a button under it."
+        "becomes a card 2 minutes later, unless another bot has deleted it by then. Deleting or banning is a "
+        "button under it."
     ),
-    "🧒 Сексуализация детей с уверенностью от {n}%: удаляю комментарий сразу, без вопросов, и "
-    "присылаю карточку. Остальное сам не удаляю и никого сам не баню.": (
-        "🧒 Sexualization of minors at {n}% confidence or more: I delete the comment at once, without asking, "
-        "and send a card. I delete nothing else and ban nobody myself."
+    "🧒 Опасность для детей (сексуализация, вербовка подростков) от {n}%: удаляю сразу, без "
+    "вопросов и без карточки.": (
+        "🧒 Danger to children (sexualization, recruiting teenagers) from {n}%: I delete it at once, without "
+        "asking and without a card."
     ),
-    "🧒 Сам я ничего не удаляю. Для сексуализации детей можно включить удаление сразу, "
-    "без вопросов, — кнопками ниже.": (
-        "🧒 I delete nothing myself. For sexualization of minors you can switch on deleting at once, "
-        "without asking, with the buttons below."
+    "💸 Мошенничество от {n}% в первом сообщении автора: удаляю сразу, без карточки.":
+        "💸 Fraud from {n}% in an author's first message: I delete it at once, without a card.",
+    "Удалённое — на экране 🧹 Удалил сам. Остальное сам не удаляю и никого сам не баню.":
+        "What I deleted is on 🧹 Deleted by me. I delete nothing else and ban nobody myself.",
+    "Сам я ничего не удаляю. Кнопками ниже можно включить удаление сразу, без вопросов: 🧒 того, "
+    "что опасно для детей, и 💸 мошенничества в первом сообщении автора.": (
+        "I delete nothing myself. The buttons below switch on deleting at once, without asking: 🧒 what "
+        "endangers children, and 💸 fraud in an author's first message."
+    ),
+    "💸 от {n}%": "💸 from {n}%",
+    "💸 не удалять": "💸 don't delete",
+    "<b>🧹 Удалил сам</b>": "<b>🧹 Deleted by me</b>",
+    "🧹 Удалил сам": "🧹 Deleted by me",
+    "За {days} дней: {n}": "In {days} days: {n}",
+    "❌ Отмечено: ошибка": "❌ Marked: a mistake",
+    "🔨 Автор забанен": "🔨 The author is banned",
+    "❌ {n} — ошибка": "❌ {n} — a mistake",
+    "↩️ {n} — разбанить": "↩️ {n} — unban",
+    "🔨 {n} — забанить": "🔨 {n} — ban",
+    "<b>Удалили без меня</b>": "<b>Deleted without me</b>",
+    "Опасные, которых не стало раньше карточки: {n}": "Flagged ones gone before their card: {n}",
+    "Обычные, по мнению модели: {n}": "Fine ones, as the model sees them: {n}",
+    "<i>Это другой бот группы или сам автор: кто удалил, Telegram не говорит. Смотрю один раз, через "
+    "2 минуты после комментария.</i>": (
+        "<i>That is another bot of the group or the author: Telegram does not say who deleted it. I look once, "
+        "2 minutes after the comment.</i>"
     ),
     "🧒 от {n}%": "🧒 from {n}%",
     "🧒 не удалять": "🧒 don't delete",
@@ -701,8 +725,8 @@ STRINGS: dict[str, str] = {
         "<b>Comments and reputation</b>",
     "• 💬 Комментарии — те, что ждут твоего ответа: раз в день напоминаю о тех, что ждут дольше 8 ч, и по кнопке пишу черновики ответов.":
         "• 💬 Comments — the ones waiting for your reply: once a day I remind you of those waiting over 8 h, and on a button I draft the replies.",
-    "• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам ничего не удаляю; сразу убирать сексуализацию детей можно включить.":
-        "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself; removing sexualization of minors at once can be switched on.",
+    "• Проверка на опасные (с ключом Claude): карточка с кнопками на то, за что блокируют группу. Сам ничего не удаляю; сразу убирать опасное для детей и мошенничество новичков можно включить.":
+        "• The check for dangerous ones (with a Claude key): a card with buttons for what gets a group blocked. I delete nothing myself; removing danger to children and newcomers' fraud at once can be switched on.",
     "• 🔎 Репутация — сколько раз тебя искали в Google и Яндексе и сколько раз ИИ-ассистенты открывали твои страницы.":
         "• 🔎 Reputation — how many times people searched for you on Google and Yandex, and how many times AI assistants opened your pages.",
     "• ⏱ Сторож скажет, если я остановлюсь. Копия базы — по кнопке «📦 Бэкап сейчас».":

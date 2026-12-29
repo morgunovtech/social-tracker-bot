@@ -146,7 +146,7 @@ STRINGS: dict[str, str] = {
     # bot/monitors/comments.py — the cards
     "наркотики": "drugs",
     "порнография": "pornography",
-    "сексуализация детей": "sexualization of minors",
+    "опасность для детей": "danger to children",
     "экстремизм или терроризм": "extremism or terrorism",
     "мошенничество": "fraud",
     "спам или реклама": "spam or advertising",

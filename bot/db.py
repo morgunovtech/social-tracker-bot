@@ -160,6 +160,9 @@ CREATE TABLE IF NOT EXISTS comment_reviews (
     auto INTEGER NOT NULL DEFAULT 0,
     unreported_since TIMESTAMP,
     unsure_gone TEXT NOT NULL DEFAULT '',
+    first_message INTEGER NOT NULL DEFAULT 0,
+    look_at TIMESTAMP,
+    gone_at TIMESTAMP,
     UNIQUE (chat_id, message_id)
 );
 """
@@ -239,7 +242,7 @@ NOT_ANSWERED = ("drugs", "sexual", "csam", "extremism", "fraud", "spam", "promo_
 _NOT_FOR_AN_ANSWER = f"""NOT EXISTS (
     SELECT 1 FROM comment_reviews AS r
     WHERE a.network = 'telegram' AND a.item_id = r.chat_id || ':' || r.message_id
-      AND (r.action != '' OR (r.label != 'false_positive' AND r.category IN ({", ".join(f"'{c}'" for c in NOT_ANSWERED)})))
+      AND (r.action != '' OR r.gone_at IS NOT NULL OR (r.label != 'false_positive' AND r.category IN ({", ".join(f"'{c}'" for c in NOT_ANSWERED)})))
 )"""
 
 _CREATE_AWAITING = """
@@ -528,6 +531,10 @@ class Database:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
             if "unsure_gone" not in reviews:
                 await db.execute("ALTER TABLE comment_reviews ADD COLUMN unsure_gone TEXT NOT NULL DEFAULT ''")
+            for column, kind in (("first_message", "INTEGER NOT NULL DEFAULT 0"), ("look_at", "TIMESTAMP"),
+                                 ("gone_at", "TIMESTAMP")):
+                if column not in reviews:
+                    await db.execute(f"ALTER TABLE comment_reviews ADD COLUMN {column} {kind}")
             if "unreported_since" not in reviews:
                 # Both or neither: with the column alone the next start would not look for them again.
                 await db.execute("BEGIN")
@@ -1031,21 +1038,23 @@ class Database:
     async def add_review(
         self, chat_id: int, message_id: int, user_id: int | None, user_name: str, text: str, media: str,
         link: str, category: str, confidence: int, reason: str, sender_chat_id: int | None = None, auto: bool = False,
+        first_message: bool = False, look_at: datetime | None = None,
     ) -> int | None:
         """Record a classified comment; None when this message is already recorded
         (Telegram re-delivered the update). sender_chat_id: the channel the
         comment was written as, instead of a user_id. auto: the bot is about to
-        remove it by itself, and owes the owner a card about it (unreported_since)."""
+        remove it by itself, and owes the owner a word if that fails (unreported_since).
+        look_at: when to see whether the comment is still there — a flagged one gets its card then."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
                 """
                 INSERT OR IGNORE INTO comment_reviews
                     (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
-                     confidence, reason, auto, unreported_since)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END)
+                     confidence, reason, auto, first_message, look_at, unreported_since)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END)
                 """,
                 (chat_id, message_id, user_id, sender_chat_id, user_name, text, media, link, category,
-                 confidence, reason, int(auto), int(auto)),
+                 confidence, reason, int(auto), int(first_message), utc_stamp(look_at) if look_at else None, int(auto)),
             )
             await db.commit()
             return cursor.lastrowid if cursor.rowcount == 1 else None
@@ -1061,6 +1070,7 @@ class Database:
     async def rereview(
         self, review_id: int, user_name: str, text: str, media: str, category: str, confidence: int, reason: str,
         edited_at: datetime | None = None, keep_waiting: bool = False, auto: bool = False,
+        look_at: datetime | None = None,
     ) -> bool:
         """An edited comment classified again: the new verdict replaces the
         old one, and the owner's action and label on the old text go with it —
@@ -1068,18 +1078,21 @@ class Database:
         edit counts toward the daily limit. edited_at is Telegram's time of the
         edit (now when unknown): the same edit delivered again is told by it.
         keep_waiting: a card about something worse the owner has not decided on
-        stays as it is, and the answer is False; so does one the bot has removed by itself."""
+        stays as it is, and the answer is False; so does one the bot has removed by itself.
+        look_at: when the new text gets its card, unless a look was due sooner; None — not to be looked at."""
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
                 f"""
                 UPDATE comment_reviews SET user_name = ?, text = ?, media = ?, category = ?, confidence = ?,
-                    reason = ?, action = '', label = '', auto = ?,
+                    reason = ?, action = '', label = '', auto = ?, gone_at = NULL,
+                    look_at = CASE WHEN ? THEN COALESCE(look_at, ?) END,
                     {_SETTLE},
                     unreported_since = CASE WHEN ? THEN strftime('%Y-%m-%d %H:%M:%f') END, acted_at = NULL,
                     reviewed_at = CURRENT_TIMESTAMP, edited_at = ?
                 WHERE id = ? AND auto = 0 AND (NOT ? OR category IN ('ok', 'unsure', 'promo_name') OR action != '' OR label != '')
                 """,
-                (user_name, text, media, category, confidence, reason, int(auto), version_stamp(edited_at), int(auto),
+                (user_name, text, media, category, confidence, reason, int(auto), look_at is not None,
+                 utc_stamp(look_at) if look_at else None, version_stamp(edited_at), int(auto),
                  version_stamp(edited_at), review_id, keep_waiting),
             )
             await db.commit()
@@ -1124,6 +1137,21 @@ class Database:
         millisecond, tells them apart."""
         await self._run("UPDATE comment_reviews SET unreported_since = NULL WHERE id = ? AND unreported_since = ?",
                         (review["id"], review["unreported_since"]))
+
+    async def reviews_to_look_at(self, now: datetime, limit: int) -> list[dict]:
+        """Comments whose time has come to see whether they are still there: the flagged ones first."""
+        return await self._rows(
+            "SELECT * FROM comment_reviews WHERE look_at <= ? ORDER BY category = 'ok', id LIMIT ?", (utc_stamp(now), limit))
+
+    async def review_looked_at(self, review_id: int, gone: bool = False) -> None:
+        await self._run("UPDATE comment_reviews SET look_at = NULL, gone_at = ? WHERE id = ?",
+                        (utc_stamp(utcnow()) if gone else None, review_id))
+
+    async def removed_reviews(self, days: int = 30) -> list[dict]:
+        """What the bot deleted without asking, the newest first (🧹 Удалил сам)."""
+        return await self._rows(
+            "SELECT * FROM comment_reviews WHERE auto = 1 AND action IN ('deleted', 'banned', 'unbanned') "
+            "AND reviewed_at >= ? ORDER BY id DESC", (utc_stamp(utcnow() - timedelta(days=days)),))
 
     async def unreported_reviews(self, before: datetime) -> list[dict]:
         """Removals the bot began by itself before the moment and sent no card about."""
@@ -1543,7 +1571,9 @@ class Database:
     async def review_stats(self, days: int = 30, since: datetime | None = None, until: datetime | None = None) -> dict:
         """The accuracy table: how many comments were checked, and per category
         how many were flagged, acted on, confirmed and marked false — over the
-        last `days`, or over [since, until) (the weekly report's dates)."""
+        last `days`, or over [since, until) (the weekly report's dates).
+        removed: deleted by the bot itself; gone: a flagged comment that was
+        gone before the bot or the owner did anything; gone_ok: one the model called fine."""
         start = (since or utcnow() - timedelta(days=days)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         end = (until or utcnow() + timedelta(days=1)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
         async with aiosqlite.connect(self._db_path) as db:
@@ -1566,4 +1596,11 @@ class Database:
                     (start, end),
                 )
             ).fetchall()
-        return {"checked": total, "categories": {r["category"]: dict(r) for r in rows}}
+            fate = await (await db.execute(
+                """
+                SELECT COALESCE(SUM(auto = 1 AND action IN ('deleted', 'banned', 'unbanned')), 0) AS removed,
+                       COALESCE(SUM(gone_at IS NOT NULL AND category != 'ok'), 0) AS gone,
+                       COALESCE(SUM(gone_at IS NOT NULL AND category = 'ok'), 0) AS gone_ok
+                FROM comment_reviews WHERE reviewed_at >= ? AND reviewed_at < ?
+                """, (start, end))).fetchone()
+        return {"checked": total, "categories": {r["category"]: dict(r) for r in rows}, **dict(fate)}

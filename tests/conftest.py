@@ -52,6 +52,7 @@ from datetime import UTC, datetime, timedelta  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
 import pytest  # noqa: E402
+from telegram.error import BadRequest  # noqa: E402
 
 from bot import handlers, humanize, i18n  # noqa: E402
 from bot.config import Config  # noqa: E402
@@ -88,6 +89,8 @@ class FakeBot:
         self.chats: dict = {}
         self.admins: list = []
         self.fail_with: Exception | None = None
+        self.gone: set[tuple[int, int]] = set()     # comments somebody else has deleted
+        self.probe_error: Exception | None = None   # what the question «is it still there» ends with instead
 
     async def send_message(self, chat_id, text, **kwargs):
         # A message without a parse mode shows its tags as they are: the
@@ -133,6 +136,11 @@ class FakeBot:
         if self.fail_with:
             raise self.fail_with
         self.deleted.append((chat_id, message_id))
+
+    async def edit_message_reply_markup(self, chat_id, message_id, reply_markup=None):
+        """Somebody else's message: Telegram always refuses, and how it refuses tells whether it is there."""
+        raise self.probe_error or BadRequest(
+            "Message to edit not found" if (chat_id, message_id) in self.gone else "Message can't be edited")
 
     async def ban_chat_member(self, chat_id, user_id, **kwargs):
         if self.fail_with:
