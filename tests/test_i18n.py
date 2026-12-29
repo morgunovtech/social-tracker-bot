@@ -581,7 +581,7 @@ async def test_weekly_summary(config, db, insert):
         conn.execute("UPDATE comment_reviews SET reviewed_at = datetime('now', '-2 days')")
         conn.execute("UPDATE comment_reviews SET gone_at = reviewed_at WHERE message_id = 2")
         conn.execute("UPDATE sent_messages SET sent_at = datetime('now', '-2 days')")
-        conn.execute("UPDATE comment_arrivals SET hour = strftime('%Y-%m-%d %H', 'now', '-1 day')")
+        conn.execute("UPDATE comment_arrivals SET quarter = datetime('now', '-1 day')")
     await db.add_api_usage(next(iter(comments.classifier.PRICES)), 3000, 900,     # a model with a price: «≈ $…»
                            (utcnow() - timedelta(days=2)).date())
     await watchdog.save(db, "https://hc-ping.com/1b2c3d4e-5f60-7182")

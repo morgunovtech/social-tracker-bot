@@ -326,7 +326,7 @@ def _subject(text: str) -> humanize.Phrase | str:
 
 # What Google's mails name, from real ones (2026-12): the device of a sign-in, the app given access.
 _ABOUT = (
-    re.compile(r"вход в аккаунт на устройстве\s+([^\n]+?)\s*(?:\n|$)", re.IGNORECASE),
+    re.compile(r"вход в аккаунт на устройстве\s+(\S[^\n]*)", re.IGNORECASE),
     re.compile(r"у приложения\s+[\"«]([^\"»\n]+)[\"»]\s+есть доступ", re.IGNORECASE),
 )
 _ADDRESS_LINE = re.compile(r"^\S+@\S+$")

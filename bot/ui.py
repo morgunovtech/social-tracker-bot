@@ -1239,7 +1239,7 @@ async def comments_screen(db: Database, config: Config) -> Screen:
             lines.append(t("💸 Мошенничество от {n}% в первом сообщении автора: удаляю сразу, без карточки.").format(n=fraud))
             if ready := await comments.fraud_waits_until(db):
                 lines.append(t("Начну {date}: сначала месяц запоминаю, кто здесь пишет, чтобы не принять давнего "
-                               "участника за новичка.").format(date=_dated(ready)))
+                               "участника за новичка.").format(date=_dated(ready.astimezone(await notifier.owner_tz(db, config)))))
         if auto or fraud:
             lines.append(t("Удалённое — на экране 🧹 Удалил сам. Остальное сам не удаляю и никого сам не баню."))
         else:

@@ -2,7 +2,7 @@
 
 🇷🇺 [По-русски](github.md) · [All connections](../SETUP.en.md#the-other-connections)
 
-Once a day the bot reads your GitHub profile's follower count, the stars and forks of your repositories, and every half hour it compares your name, bio, profile link and the number of public repositories. New stars and forks come in one message on the day of the collection. A stranger's link in your bio is a sign of a hijack: the bot asks with 🔴 «was it you?», and if you set the link yourself, press «✅ It was me». Repositories vanishing at once (3 or more and at least 10 %) are a silent 🟠: hidden or archived ones look the same. «Looks like a hijack» is two signs of one account within 6 hours — say, a new sign-in mail and a new SSH key.
+Once a day the bot reads your GitHub profile's follower count, the stars and forks of your repositories, and every half hour it compares your name, bio, profile link and the number of public repositories. New stars and forks come in one message on the day of the collection. A stranger's link in your bio is a sign of a hijack: the bot asks with 🔴 «was it you?», and if you set the link yourself, press «✅ It was me». Repositories vanishing at once (3 or more and at least 10 %) are a silent 🟠: hidden or archived ones look the same. None left at all is a 🔴 «was it you?». «Looks like a hijack» is two signs of one account within 6 hours — say, a new sign-in mail and a new SSH key.
 
 ## How long it takes and what you need
 

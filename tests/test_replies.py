@@ -678,6 +678,17 @@ async def test_the_old_tail_is_dropped_once(bot, config, db):
     assert [row["item_id"] for row in await db.awaiting()] == ["recent"]             # once: later ones wait
 
 
+async def test_a_comment_deleted_since_is_not_reminded_of(bot, config, db):
+    """Somebody removed it in the app, or another bot did: Telegram sends no word of it."""
+    long_ago = utcnow() - timedelta(hours=9)
+    for i in (1, 2):
+        await db.add_awaiting("telegram", f"-100:{i}", long_ago, author=f"Автор {i}", text="x")
+    bot.gone.add((-100, 1))
+    assert await replies.remind(bot, config, db)
+    assert "1 комментарий" in bot.messages[0] and "Автор 1" not in bot.messages[0]
+    assert [row["item_id"] for row in await db.awaiting()] == ["-100:2"]
+
+
 async def test_before_the_first_start_the_reminder_waits(bot, config, db):
     await db.add_awaiting("youtube", "late", utcnow() - timedelta(hours=9), text="x")
     assert not await replies.remind(bot, dataclasses.replace(config, admin_chat_id=None), db)

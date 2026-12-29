@@ -1404,6 +1404,11 @@ async def test_a_bot_that_does_not_see_the_group_is_not_watching(group_bot, db, 
     assert await day(40.1) == 70
 
 
+async def test_an_admin_who_wrote_as_the_group_is_no_newcomer_later(db, day):
+    assert await day(0) == 30
+    assert await db.note_author(GROUP, ADMIN_OF_GROUP, 50) is False and await db.note_author(GROUP, 5, 51) is True
+
+
 async def test_another_group_is_watched_anew(group_bot, db, day):
     assert await day(0) == 30
     group_bot.chats[OTHER_GROUP] = SimpleNamespace(title="Другая", username=None, linked_chat_id=CHANNEL_ID)

@@ -772,6 +772,17 @@ async def _drop_old_tail(db: Database) -> None:
     logger.info("Old reminders dropped: %d comment(s) no longer wait", dropped)
 
 
+async def _vanished(bot: Bot, db: Database, row: dict) -> bool:
+    """A comment of the channel's group that somebody deleted since: Telegram tells of it only when asked."""
+    if row["network"] != TELEGRAM:
+        return False
+    chat_id, message_id = map(int, row["item_id"].split(":"))
+    if await comments.still_there(bot, chat_id, message_id) is not False:
+        return False
+    await db.resolve_awaiting(TELEGRAM, row["item_id"], status=GONE)
+    return True
+
+
 async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None = None) -> str:
     """The daily reminder: the comments that crossed OVERDUE since the last
     one, in one 🟠 message, each named once; also — the
@@ -781,7 +792,8 @@ async def remind(bot: Bot, config: Config, db: Database, also: list[str] | None 
     await _drop_old_tail(db)
     fresh: list[dict] = []
     if await monitors.is_on(db, config, MONITOR_ID):
-        fresh = [row for row in overdue(await db.awaiting()) if row["reminded_at"] is None]
+        fresh = [row for row in overdue(await db.awaiting()) if row["reminded_at"] is None
+                 and not await _vanished(bot, db, row)]
     also = also or []
     if not fresh and not also:
         return ""

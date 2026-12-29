@@ -251,8 +251,8 @@ async def test_report_day_sends_report_and_chart(bot, config, db, insert, fake_c
 
 
 async def test_quiet_mode_sends_one_liner(bot, config, db, insert, fake_collect, job_scheduler, mid_month):
-    insert("telegram", 1000, 7)
-    insert("telegram", 1000, 0)
+    for days_ago in range(8):
+        insert("telegram", 1000, days_ago)
     await db.set_setting("report_dow", "*")
     await db.set_setting("quiet_if_no_change", "1")
     await db.set_setting(reputation.OFFERED_KEY, "1")    # a week of data: the reputation offer was made

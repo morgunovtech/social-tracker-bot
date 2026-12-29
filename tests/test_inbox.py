@@ -1117,3 +1117,19 @@ async def test_the_outage_and_the_filed_mail_render_in_english(bot, config, db, 
         assert len(bot.messages) == 6 and not CYRILLIC.search(" ".join(bot.messages))
     finally:
         i18n.set_language("ru")
+
+
+async def test_a_visitor_who_goes_on_with_an_old_conversation_wrote_this_week(bot, config, db):
+    await visitor(bot, config, db)
+    day = timedelta(days=1)
+    await db._run("UPDATE inbox_arrivals SET at = datetime('now', '-10 days')")
+    await db._run("UPDATE inbox_items SET created_at = datetime('now', '-10 days')")
+    assert await db.inbox_arrived(utcnow() - day, utcnow() + day) == []
+    await visitor(bot, config, db, text="А ещё вопрос")
+    await visitor(bot, config, db, text="И ещё")
+    assert await db.inbox_arrived(utcnow() - day, utcnow() + day) == ["7001"]
+    assert await db.inbox_arrived(utcnow() - 11 * day, utcnow() - 9 * day) == ["7001"]    # and that week too
+    # A database from before 1.47.0 knows when a conversation began.
+    await db._run("DROP TABLE inbox_arrivals")
+    await db.init()
+    assert await db.inbox_arrived(utcnow() - 11 * day, utcnow() - 9 * day) == ["7001"]

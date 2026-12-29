@@ -99,6 +99,22 @@ async def test_an_answered_comment_makes_its_reminder_useful(bot, config, db):
     assert await _counts(db) == {"replies": (2, 1)}
 
 
+async def test_a_reminder_held_for_the_morning_is_credited_and_a_scan_is_not(bot, config, db):
+    await db.add_sent(1, "replies")                                                    # the reminder of another day
+    _age(db, 1)
+    await db.add_awaiting("youtube", "a", utcnow() - timedelta(hours=9), text="x")
+    await notifier.set_mute(db, timedelta(hours=1))
+    assert await replies.remind(bot, config, db) and bot.messages == []
+    await db._run("UPDATE awaiting_replies SET reminded_at = datetime('now', '-3 hours'), seen_at = datetime('now', '-9 hours')")
+    await db.add_sent(2, "replies")                                                    # out at last
+    await db.add_awaiting("github", "old", utcnow() - timedelta(days=3), text="z", reminded=True)
+    await noise.answered(db, await db.resolve_awaiting("github", "old"))               # found by the scan
+    assert await _counts(db) == {"replies": (2, 0)}
+    await noise.answered(db, await db.resolve_awaiting("youtube", "a"))
+    assert await _counts(db) == {"replies": (2, 1)}
+    assert await db._value("SELECT message_id FROM sent_messages WHERE reacted_at IS NOT NULL") == 2
+
+
 async def test_the_week_line_waits_for_a_whole_week(db):
     since, until = utcnow() - timedelta(days=7), utcnow() + timedelta(minutes=1)
     await db.add_sent(1, "followers")

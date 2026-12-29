@@ -235,7 +235,7 @@ async def is_quiet(db: Database, config: Config) -> bool:
         delivery = await outgoing.state(db, outgoing.SITE, config)
         if not delivery.get("ok_at") or delivery.get("fail_since") or outgoing.site_note(delivery, utcnow()):
             return False
-    if await attention.items(db, config):
+    if await attention.items(db, config) or await _problems(db, config) or await _faults(db, config):
         return False
     # From the first day the report covers (build), and today too: nothing falls between two reports.
     tz = await notifier.owner_tz(db, config)
@@ -254,15 +254,19 @@ async def build(db: Database, config: Config, now: datetime | None = None, offer
     week = week_of(today)
     title = f"<b>{esc(t('🧾 Итоги недели'))}</b> · {esc(period(*week))}"
     enabled = platforms.enabled(config)
+    # Whatever carries a date is of the title's days, local midnight to midnight.
+    since = datetime.combine(week[0], datetime.min.time(), tz)
+    until = datetime.combine(week[1] + timedelta(days=1), datetime.min.time(), tz)
     if not any([await db.get_latest(p.id) for p in enabled]):
         # Nothing collected yet: why, when a check knows (no token, a failed collection).
         problems = await attention.items(db, config, events=False)
         empty = t("Данных пока нет: сначала подключи сеть — кнопка ниже.") if not enabled \
             else t("Данных пока нет — нажми «🔄 Обновить».")
-        return "\n\n".join([title, *(["\n".join(esc(item.line) for item in problems)] if problems else []), esc(empty)])
-    # Whatever carries a date is of the title's days, local midnight to midnight.
-    since = datetime.combine(week[0], datetime.min.time(), tz)
-    until = datetime.combine(week[1] + timedelta(days=1), datetime.min.time(), tz)
+        # 📥 Входящие and the discussion group work without a network that counts followers.
+        told = [*(item.line for item in problems), *await _people(db, config, since, until), await _removed(db, since, until),
+                await _security(db, since, until)]
+        told = [esc(line) for line in told if line]
+        return "\n\n".join([title, *(["\n".join(told)] if told else []), esc(empty)])
     lines = [
         *await _problems(db, config),
         *await _people(db, config, since, until),

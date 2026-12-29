@@ -23,7 +23,7 @@ The quiet release. In two weeks the bot had sent its author 76 messages, and 39 
 
 ### Fixed
 - **An author stays known.** The bot forgot who had written in the group after 30 days, and never knew the authors of comments it had not checked (the daily limit, a failed call), so a regular could be called «first message in the group». Now it keeps the ids for a year.
-- **A comment deleted or banned from its card no longer waits for your answer**, and one flagged as dangerous or spam is never in a reminder.
+- **A comment deleted or banned from its card no longer waits for your answer**, and one flagged as dangerous or spam is never in a reminder. One of the channel's group that somebody deleted later is dropped before the reminder names it.
 - **Two security emails about one event are one alert.** LinkedIn writes about one sign-in twice, in different words; the time, the browser, the system and the place tell that it is the same one. An email that does not state all four always gets an alert of its own.
 - **Google's security alert says what happened**: it quotes the first paragraph of the email, and an email in Russian also puts the device or the app in the headline.
 - **The daily list of filed mail leaves out newsletters from no-reply addresses and your own test messages.**

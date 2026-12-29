@@ -63,11 +63,15 @@ async def reacted(db: Database, message_id: int) -> None:
 
 
 async def answered(db: Database, row: dict | None) -> None:
-    """The owner answered a comment: the reminder that named it was of use."""
+    """The owner answered a comment: the reminder that named it was of use. One held for the morning goes out
+    after reminded_at is written, one sent at once a moment before; the next is a day away. A comment the
+    scan of the past found was in no reminder: its reminded_at is before the bot saw it (db.add_awaiting)."""
     if row and row["reminded_at"]:
         try:
-            at = parse_utc(row["reminded_at"])    # written down right after the reminder went out
-            await db.mark_latest_reacted("replies", utc_stamp(at - timedelta(minutes=10)), utc_stamp(at))
+            at = parse_utc(row["reminded_at"])
+            if row["seen_at"] and at < parse_utc(row["seen_at"]):
+                return
+            await db.mark_first_reacted("replies", utc_stamp(at - timedelta(minutes=10)))
         except sqlite3.Error:
             logger.warning("A reaction was not counted", exc_info=True)
 

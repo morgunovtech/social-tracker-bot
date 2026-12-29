@@ -595,7 +595,18 @@ async def note_watching(bot: Bot, config: Config, db: Database) -> None:
         if watched is None or watched[0] != group or now - watched[2] > WATCH_BREAK:
             kept["since"] = utc_stamp(now)
         kept.update(chat=group, last=utc_stamp(now))
+        await _note_admins(bot, db, group)
     await db.set_setting(WATCHED, json.dumps(kept))
+
+
+async def _note_admins(bot: Bot, db: Database, chat_id: int) -> None:
+    """An admin may write as the group itself, and nothing tells who it was: all of them are known by the list,
+    so that one whose rights are taken away is no newcomer."""
+    try:
+        for member in await bot.get_chat_administrators(chat_id=chat_id):
+            await db.note_author(chat_id, member.user.id, 0)
+    except TelegramError as e:
+        logger.warning("The admins of the group are not known: %s", type(e).__name__)
 
 
 async def _sees(bot: Bot, chat_id: int) -> bool:

@@ -82,7 +82,7 @@ async def test_a_busy_week_a_fact_a_line(db, config, insert):
     for i in range(3):
         await db.add_awaiting("telegram", f"-100:{i}", day, text="x")
     await db.resolve_awaiting("telegram", "-100:0")
-    _run(db, "UPDATE comment_arrivals SET hour = ?", day.strftime("%Y-%m-%d %H"))
+    _run(db, "UPDATE comment_arrivals SET quarter = ?", day.strftime("%Y-%m-%d %H:%M:%S"))
     for i, action in enumerate(["deleted", "gone"]):
         rid = await db.add_review(-200, i, i, "x", "", "", "", "csam", 95, "", auto=action == "deleted")
         if action == "deleted":
@@ -195,6 +195,30 @@ async def test_without_data_it_says_so(db, config):
     assert text.split("\n\n")[1] == "Данных пока нет — нажми «🔄 Обновить»."
     bare = dataclasses.replace(config, telegram_channel_id=None, youtube_api_key=None, linkedin_profile_url=None)
     assert "сначала подключи сеть" in await summary.build(db, bare)
+
+
+async def test_without_followers_it_still_tells_who_wrote_and_what_was_removed(db, config):
+    bare = dataclasses.replace(config, telegram_channel_id=None, youtube_api_key=None, linkedin_profile_url=None,
+                               inbox_bot_token="1:x")
+    await db.add_inbox("tg", "7", "x", now=utcnow() - timedelta(days=1))
+    rid = await db.add_review(-200, 1, 1, "x", "", "", "", "csam", 95, "", auto=True)
+    await db.update_review(rid, action="deleted")
+    _run(db, "UPDATE comment_reviews SET reviewed_at = datetime('now', '-1 day')")
+    text = await summary.build(db, bare)
+    assert "✉️ Кто написал: 1 с сайта" in text and "🧹" in text and "сначала подключи сеть" in text
+
+
+async def test_a_comment_counts_in_the_week_it_came_in_any_zone(db):
+    """India's midnight is 18:30 UTC; an edit of a flagged comment moves its review, not its arrival."""
+    midnight = utcnow().replace(hour=18, minute=30, second=0, microsecond=0) - timedelta(days=3)
+    week = timedelta(days=7)
+    for i in (1, 2):
+        await db.add_awaiting("telegram", f"-100:{i}", midnight, text="x")
+    _run(db, f"UPDATE comment_arrivals SET quarter = '{utc_stamp(midnight + timedelta(minutes=15))}'")
+    rid = await db.add_review(-100, 1, 5, "", "", "", "", "spam", 95, "")
+    _run(db, f"UPDATE comment_reviews SET arrived_at = '{utc_stamp(midnight + timedelta(minutes=16))}' WHERE id = {rid}")
+    assert await db.comments_arrived(midnight, midnight + week) == 1
+    assert await db.comments_arrived(midnight - week, midnight) == 0
 
 
 async def test_before_the_first_collection_it_says_why_there_is_no_data(db, config):
@@ -340,6 +364,16 @@ async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quie
     assert bot.messages == ["😴 Без изменений за неделю — всё стабильно ✅"] and len(bot.photos) == 1
     await scheduler.send_report(bot, config, db, asked=True)          # asked for: the report is whole
     assert len(bot.photos) == 2
+
+    # A link that does not open, or a day without a collection: not «всё стабильно» either.
+    await db.set_setting(links.STATE_KEY, json.dumps({"https://a.tech": {"state": links.BROKEN}}))
+    await db.set_setting(links.CHECKED_KEY, utcnow().isoformat())
+    assert not await summary.is_quiet(db, config)
+    await db.set_setting(links.STATE_KEY, "{}")
+    assert await summary.is_quiet(db, config)
+    _run(db, "DELETE FROM followers WHERE date(collected_at) = date('now', '-2 days')")
+    assert not await summary.is_quiet(db, config)
+    insert("telegram", 1000, 2)
 
     # Somebody wrote, or a security event: «всё стабильно» would be untrue, the report is sent whole.
     await _counted_for_long(db)

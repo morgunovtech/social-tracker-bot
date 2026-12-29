@@ -348,6 +348,7 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
         if reopened:
             changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
         await db.update_inbox(open_item["id"], **changes)
+        await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
         item = await db.inbox_item(open_item["id"])
         if item["card_id"]:
             if reopened or held or rung:      # an edit makes no sound: the card shows the new words
@@ -362,6 +363,7 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     if filed is not None and source == TG:
         await db.update_inbox(filed["id"], text=_joined(filed["text"], text), updated_at=utc_stamp(now),
                               username=username or filed["username"], name=name or filed["name"])
+        await db.note_inbox_arrival(filed["id"], utc_stamp(now))
         if filed["card_id"]:     # the owner had opened it: the card shows the new words, without a sound
             await redraw(bot, config, await db.inbox_item(filed["id"]))
         return filed["id"]
