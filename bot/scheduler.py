@@ -556,21 +556,22 @@ async def _scheduled_job(
     except Exception as exc:
         # No ping on failure — /fail to healthchecks.io, silence to TofsDevOps:
         # the watchdog fires. The whole run is retried like a failed platform,
-        # and the owner hears when the day's last attempt failed too
+        # and an owner without a watchdog hears on the second day in a row
         # (bot/monitors/collection.py).
         logger.exception("Scheduled collection failed")
         await watchdog.signal(address, "fail", _failure_body(exc, config))
         if attempt < COLLECT_MAX_ATTEMPTS:
             _schedule_retry(scheduler, bot, config, db, lock, attempt, day or await _run_day(db, config), done)
-            return False
-        run_day = day or await _run_day(db, config)
-        if done or (run_day and await db.get_setting(LAST_DAILY_RUN_KEY) == run_day):
-            raise                # the day was done before, only this retry was not: the notice would say otherwise
-        if not await monitors.is_on(db, config, "collection"):
-            raise                # its own notice is switched off, and the day's report is lost
-        for text in await collection.run_failed(db, run_day):
-            await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
-                                **collection.trouble(text))
+        elif done or ((run_day := day or await _run_day(db, config))
+                      and await db.get_setting(LAST_DAILY_RUN_KEY) == run_day):
+            raise                # the day was done before, only this retry was not
+        if attempt == 1:
+            with _step([], "Collection failure notice failed"):
+                lines = await collection.run_failed(db)
+                if await monitors.is_on(db, config, "collection"):
+                    for text in lines:
+                        await notifier.send(bot, config, db, text, notifier.priority_for(text), monitor="collection",
+                                            **collection.trouble(text))
         return False
 
     # The report time and days and the 1st of the month are in the owner's

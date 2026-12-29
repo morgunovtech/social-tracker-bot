@@ -322,27 +322,24 @@ async def test_a_collect_that_raises_is_retried_and_counted_by_day(bot, config, 
     monkeypatch.setattr(scheduler, "collect_and_report", boom)
     await _scheduled_job(bot, config, db, job_scheduler)
     assert job_scheduler.get_job("collect_retry") is not None          # the whole run is retried like a platform
-    assert await db.get_setting("last_daily_run") is None and bot.messages == []   # a retry may still make it
-
     last = scheduler.COLLECT_MAX_ATTEMPTS
     await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
-    assert len(bot.messages) == 1 and bot.messages[0].startswith("🟠 Ежедневный сбор не выполнился\n\n")
+    assert await db.get_setting("last_daily_run") is None and bot.messages == []     # one lost day is said to nobody
 
-    bot.messages.clear()
-    for _ in range(2):                                                 # the next day, and a day counts once
+    async def next_day():
         await db.set_setting(collection.RUN_FAIL_DATE_KEY, (utcnow().date() - timedelta(days=1)).isoformat())
-        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
-        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
-        await db.set_setting(collection.RUN_FAIL_STREAK_KEY, "2")
-    assert bot.messages == []                                          # told already, once
-    await db.set_setting(collection.RUN_FAIL_STREAK_KEY, "6")
-    await db.set_setting(collection.RUN_FAIL_DATE_KEY, "")
-    await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
-    assert bot.messages[0].startswith("🟠 Ежедневный сбор не выполнился 7 дн. подряд\n\n")
-
-    await monitors.set_switch(db, "collection", False)                     # its own notice is off: the watch of the jobs tells
-    with pytest.raises(RuntimeError):
-        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)
+        bot.messages.clear()
+        await _scheduled_job(bot, config, db, job_scheduler)
+        await _scheduled_job(bot, config, db, job_scheduler, attempt=last)           # a retry does not count twice
+        return list(bot.messages)
+    (told,) = await next_day()
+    assert told.startswith("🟠 Ежедневный сбор не выполнился 2 дн. подряд\n\n")
+    for _ in range(4):
+        assert await next_day() == []
+    assert (await next_day())[0].startswith("🟠 Ежедневный сбор не выполнился 7 дн. подряд\n\n")
+    await monitors.set_switch(db, "collection", False)
+    await db.set_setting(collection.RUN_FAIL_STREAK_KEY, "1")
+    assert await next_day() == [] and await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "2"
     await monitors.set_switch(db, "collection", True)
     working = CollectOutcome(collected={"telegram": (1000, "api")})
     (back,) = await _build_alerts(db, config, working)
@@ -937,9 +934,7 @@ async def test_a_late_retry_of_an_earlier_day_repeats_nothing_and_moves_nothing_
     assert pruned == [1] and await db.get_setting("last_daily_run") == "2026-12-29"
 
 
-async def test_a_day_that_failed_past_midnight_counts_as_itself(db):
-    yesterday = (utcnow().date() - timedelta(days=1)).isoformat()
-    assert len(await collection.run_failed(db, yesterday)) == 1
-    assert await collection.run_failed(db, yesterday) == []
-    await collection.run_failed(db, utcnow().date().isoformat())
-    assert await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "2"
+async def test_one_lost_day_ends_as_quietly_as_it_came(db, config):
+    assert await collection.run_failed(db) == []
+    assert await _build_alerts(db, config, CollectOutcome(collected={"telegram": (1000, "api")})) == []
+    assert await db.get_setting(collection.RUN_FAIL_STREAK_KEY) == "0"

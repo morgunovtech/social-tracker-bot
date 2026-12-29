@@ -356,6 +356,8 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
             shown = redrawn if held else await _follow_up(bot, config, db, item, text) or (redrawn and not rings_now)
             if not shown:                     # whatever it is about, nobody else will say it: the card comes anew
                 await db.update_inbox(item["id"], **again)
+            elif redrawn and not rings_now and not item["shown_at"]:       # an edit that failed had asked for a card
+                await db.update_inbox(item["id"], shown_at=utc_stamp(now))
         elif rung and not quiet:
             await deliver(bot, config, db, item["id"])
         return item["id"]

@@ -363,7 +363,7 @@ async def test_alerts(config, db):
     back = CollectOutcome(collected={"telegram": (1000, "api")})
     for line in await collection.alert_lines(db, back, ZoneInfo("Europe/Moscow")):
         english_only(line)
-    for days in ("0", "6"):
+    for days in ("1", "6"):
         await db.set_setting("run_fail_last_date", "")
         await db.set_setting("run_fail_streak", days)
         (line,) = await collection.run_failed(db)

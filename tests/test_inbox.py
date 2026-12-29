@@ -1208,3 +1208,24 @@ async def test_a_card_that_shows_the_new_words_does_not_come_twice(bot, config, 
     await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="И ещё вопрос", label="site")
     item = await db.inbox_item(item_id)
     assert "И ещё вопрос" in bot.edits[-1][1] and item["status"] == inbox.WAITING and item["shown_at"]
+
+
+async def test_a_card_edited_at_last_does_not_come_after_the_night(bot, config, db, monkeypatch):
+    """The first edit of the night failed, the next one showed all the words: nothing is left to bring in the morning."""
+    item_id = await db.add_inbox(inbox.TG, "500", "Не открывается", label="thanks")
+    await db.update_inbox(item_id, category="bug", card_id=77, shown_at=utc_stamp(utcnow()))
+    night, edit = True, bot.edit_message_text
+
+    async def deferred(*args):
+        return night
+
+    async def refused(*args, **kwargs):
+        raise TimedOut()
+    monkeypatch.setattr(notifier, "deferred", deferred)
+    monkeypatch.setattr(bot, "edit_message_text", refused)
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Вот как повторить")
+    monkeypatch.setattr(bot, "edit_message_text", edit)
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="И ещё так")
+    assert "Вот как повторить" in bot.edits[-1][1] and "И ещё так" in bot.edits[-1][1]
+    night = False
+    assert await inbox.flush(bot, config, db) == 0 and bot.messages == []
