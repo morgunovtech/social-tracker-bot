@@ -165,7 +165,10 @@ async def test_a_step_of_the_day_that_breaks_reaches_the_owner(bot, config, db, 
     jobs.start()
     try:
         jobs.add_job(scheduler._scheduled_job, args=[bot, config, db, jobs], id="scheduled_report")
-        await asyncio.sleep(0.3)
+        for _ in range(100):                       # up to 5 s: a busy machine is slower than any fixed pause
+            await asyncio.sleep(0.05)
+            if any("KeyError" in text for text in bot.messages):
+                break
     finally:
         jobs.shutdown(wait=False)
     assert done == [1]                                                                   # the steps after it still ran
