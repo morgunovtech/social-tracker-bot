@@ -25,6 +25,7 @@ STRINGS: dict[str, str] = {
     "⚠️ У меня не работает «{title}»: {why}. Остальное идёт как обычно, подробности — в логе бота.":
         "⚠️ «{title}» does not work: {why}. Everything else runs as usual; the details are in the bot's log.",
     "прошлый запуск ещё не закончился": "the previous run has not finished yet",
+    "запуск пропущен, бот в это время не работал": "the run was missed, the bot was not running at that time",
     "ежедневный сбор и отчёт": "the daily collection and report",
     "проверка, встала ли новая версия": "the check that a new version is live",
     "сводка после тишины": "the digest after the silence",

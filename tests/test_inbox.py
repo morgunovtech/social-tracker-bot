@@ -1174,3 +1174,23 @@ async def test_words_added_at_night_to_a_card_that_cannot_be_edited_come_after_i
     assert await inbox.flush(bot, config, db) == 0 and bot.messages == []
     night = False
     assert await inbox.flush(bot, config, db) == 1 and "Вот как повторить" in bot.messages[0]
+
+
+async def test_words_that_come_while_the_card_is_on_its_way_are_not_lost(bot, config, db, monkeypatch):
+    item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label="consulting")
+    await db.update_inbox(item_id, category="question", urgent=1, updated_at=utc_stamp(utcnow() - timedelta(minutes=1)))
+    send = bot.send_message
+
+    async def slow(*args, **kwargs):
+        monkeypatch.setattr(bot, "send_message", send)
+        await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Готов заказать")
+        return await send(*args, **kwargs)
+
+    async def refused(*args, **kwargs):
+        raise TimedOut()
+    monkeypatch.setattr(bot, "send_message", slow)
+    monkeypatch.setattr(bot, "edit_message_text", refused)
+    await inbox.flush(bot, config, db)
+    assert "Готов заказать" not in bot.messages[-1]
+    assert await inbox.flush(bot, config, db) == 1 and "Готов заказать" in bot.messages[-1]
+    assert await inbox.flush(bot, config, db) == 0

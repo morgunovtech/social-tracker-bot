@@ -482,8 +482,9 @@ async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: 
     await db.link_inbox_message(sent.message_id, item_id)
     await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
     now_item = await db.inbox_item(item_id)
-    if now_item["updated_at"] != item["updated_at"]:    # the visitor wrote while it was sending
-        await redraw(bot, config, now_item)
+    if now_item["updated_at"] != item["updated_at"] and not await redraw(bot, config, now_item):
+        # The visitor wrote while it was sending, and the card does not show it: once more, with the new words.
+        await db.update_inbox(item_id, urgent=1, shown_at=None, reminded_at=None)
     return True
 
 

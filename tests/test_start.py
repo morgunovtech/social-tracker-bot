@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from datetime import timedelta
 
 import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -9,7 +10,7 @@ from botkit.delivery import StoreRefused
 
 from bot import notifier, scheduler, start
 from bot.config import Config
-from bot.db import Database
+from bot.db import Database, utcnow
 from bot.letters import Letters
 from bot.monitors import mail, replies
 
@@ -259,3 +260,24 @@ async def test_a_queue_the_database_stops_is_a_broken_job(bot, config, db, monke
         await notifier.flush_job(getattr(notifier, flush), bot, config, db)
     monkeypatch.undo()
     await notifier.flush_job(getattr(notifier, flush), bot, config, db)
+
+
+async def test_a_day_the_machine_slept_through_is_told_a_missed_minute_is_not():
+    told = []
+
+    async def tell(job, why):
+        told.append((job, why))
+        return True
+
+    async def never():
+        raise AssertionError("missed, not run")
+    jobs = AsyncIOScheduler(timezone="UTC")
+    start.watch_jobs(jobs, tell)
+    jobs.start()
+    try:
+        for job in ("scheduled_report", "deploy_watch"):
+            jobs.add_job(never, "date", run_date=utcnow() - timedelta(hours=2), id=job, misfire_grace_time=1)
+        await asyncio.sleep(0.2)
+    finally:
+        jobs.shutdown(wait=False)
+    assert told == [("scheduled_report", "запуск пропущен, бот в это время не работал")]

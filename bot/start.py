@@ -9,7 +9,7 @@ import json
 import logging
 from collections.abc import Callable
 
-from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, EVENT_JOB_MAX_INSTANCES
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from botkit.run import JobStreaks
 from telegram import Bot
@@ -38,7 +38,8 @@ JOB_TITLES = {
     "menu": "меню ☰",
     "inbox_bot_watch": "присмотр за ботом для сайтов",
 }
-_RETRIES = {"collect_retry": "scheduled_report", "collect_catch_up": "scheduled_report"}
+DAILY = "scheduled_report"
+_RETRIES = {"collect_retry": DAILY, "collect_catch_up": DAILY}
 # Told after three failures in a row; any other job at once. The checks are here too: one bad answer is not news.
 _OFTEN = ("flush_queue", "flush_outbox", "comments_look_again", "inbox_flush", "mail_check", "profile_check", "replies_poll")
 
@@ -71,7 +72,8 @@ async def tell_no_copy(bot: Bot, config: Config, db: Database) -> None:
 
 def watch_jobs(scheduler: AsyncIOScheduler, tell: Callable) -> JobStreaks:
     """A job that fails, or is skipped because its last run still hangs, is
-    told once per streak. A job that returns False did not do its work and
+    told once per streak; so is a day's collection that was missed (the
+    machine slept through it: no other job of ours matters by its hour). A job that returns False did not do its work and
     did not fail: the streak goes on. tell(title, why) is a coroutine
     function; False — nobody was told, and the next failure says it."""
     streaks, tasks = JobStreaks(_OFTEN), set()
@@ -81,15 +83,18 @@ def watch_jobs(scheduler: AsyncIOScheduler, tell: Callable) -> JobStreaks:
         if event.code == EVENT_JOB_EXECUTED:
             if event.retval is not False:
                 streaks.ok(job)
+        elif event.code == EVENT_JOB_MISSED and job != DAILY:
+            return
         elif streaks.failed(job):
             error = getattr(event, "exception", None)
-            task = asyncio.get_running_loop().create_task(
-                tell(job, type(error).__name__ if error else t("прошлый запуск ещё не закончился")))
+            why = (type(error).__name__ if error else t("запуск пропущен, бот в это время не работал")
+                   if event.code == EVENT_JOB_MISSED else t("прошлый запуск ещё не закончился"))
+            task = asyncio.get_running_loop().create_task(tell(job, why))
             tasks.add(task)
             task.add_done_callback(tasks.discard)
             task.add_done_callback(lambda done: streaks.ok(job) if not done.cancelled() and done.result() is False else None)
 
-    scheduler.add_listener(heard, EVENT_JOB_ERROR | EVENT_JOB_EXECUTED | EVENT_JOB_MAX_INSTANCES)
+    scheduler.add_listener(heard, EVENT_JOB_ERROR | EVENT_JOB_EXECUTED | EVENT_JOB_MAX_INSTANCES | EVENT_JOB_MISSED)
     return streaks
 
 

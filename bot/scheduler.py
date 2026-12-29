@@ -513,6 +513,7 @@ def _schedule_retry(
         kwargs={"attempt": attempt + 1, "day": day},
         id="collect_retry",
         replace_existing=True,
+        misfire_grace_time=None,       # however late (the machine slept): it knows its day, and nothing comes after it
     )
     return run_at
 
@@ -922,6 +923,7 @@ async def setup_scheduler(
             args=[bot, config, db, scheduler, lock],
             id="collect_catch_up",
             replace_existing=True,
+            misfire_grace_time=DAILY_MISFIRE_GRACE_S,
         )
         logger.info(
             "Missed today's %02d:%02d %s run — catching up at %s",

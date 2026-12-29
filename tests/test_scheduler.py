@@ -1,3 +1,4 @@
+import asyncio
 import dataclasses
 import sqlite3
 from contextlib import closing
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from conftest import COOKIE, whole
 
 from bot import monitors, notifier, reputation, scheduler, summary, watchdog
@@ -897,3 +899,21 @@ async def test_a_retry_that_raises_after_a_day_that_was_done_does_not_say_there_
     with pytest.raises(RuntimeError):
         await _scheduled_job(bot, config, db, job_scheduler, attempt=scheduler.COLLECT_MAX_ATTEMPTS, day=today)
     assert bot.messages == [] and await db.get_setting(collection.RUN_FAIL_STREAK_KEY) is None
+
+
+async def test_a_retry_the_machine_slept_through_still_runs(bot, config, db, monkeypatch):
+    """The day's attempts say nothing until the last one: a retry skipped for being late would be silence."""
+    ran = asyncio.Event()
+
+    async def job(*args, **kwargs):
+        assert kwargs == {"attempt": 2, "day": "2026-11-25"}
+        ran.set()
+    monkeypatch.setattr(scheduler, "_scheduled_job", job)
+    monkeypatch.setattr(scheduler, "COLLECT_RETRY_DELAY", timedelta(hours=-5))
+    sched = AsyncIOScheduler(timezone="UTC")
+    sched.start()
+    try:
+        scheduler._schedule_retry(sched, bot, config, db, None, 1, "2026-11-25")
+        await asyncio.wait_for(ran.wait(), 2)
+    finally:
+        sched.shutdown(wait=False)
