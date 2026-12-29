@@ -1142,7 +1142,7 @@ async def test_an_edit_keeps_the_debt_when_telegram_refuses_the_card(group_bot, 
     verdicts.queue.append(Verdict("spam", 90, ""))
 
     async def flood(**kwargs):
-        raise RetryAfter(30)
+        raise RetryAfter(60)
 
     monkeypatch.setattr(group_bot, "send_message", flood)
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
@@ -1158,7 +1158,7 @@ async def test_the_card_of_a_removal_is_not_pushed_out_of_the_queue(group_bot, c
     monkeypatch.setattr("bot.letters.OUTBOX_MAX", 3)
 
     async def flood(**kwargs):
-        raise RetryAfter(30)
+        raise RetryAfter(60)
 
     monkeypatch.setattr(group_bot, "send_message", flood)
     edit = message("y", edit_date=datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
@@ -1805,7 +1805,7 @@ async def test_a_card_telegram_did_not_take_comes_the_next_minute(group_bot, con
     verdicts.queue.append(dangerous())
 
     async def flood(*args, **kwargs):
-        raise RetryAfter(30)
+        raise RetryAfter(60)
 
     sent = group_bot.send_message
     group_bot.send_message = flood                                       # a spam wave hit the flood limit
@@ -1835,3 +1835,33 @@ async def test_edits_reach_the_review_and_never_the_owner_handlers(group_bot, co
                                    edited_message=SimpleNamespace(text="/settime 09:00"))
     with pytest.raises(ApplicationHandlerStop):
         await handlers.on_group_update(private_edit, context)
+
+
+async def test_a_card_waits_for_an_owner_who_blocked_the_bot(group_bot, config, db, verdicts, monkeypatch):
+    verdicts.queue.append(dangerous())
+    send, blocked = group_bot.send_message, [True]
+
+    async def maybe(*args, **kwargs):
+        if blocked[0]:
+            raise Forbidden("bot was blocked by the user")
+        return await send(*args, **kwargs)
+
+    monkeypatch.setattr(group_bot, "send_message", maybe)
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    await notifier.flush_outbox(group_bot, config, db)
+    assert group_bot.messages == []
+    blocked[0] = False
+    await notifier.flush_outbox(group_bot, config, db)
+    assert len(group_bot.messages) == 1 and "«x»" in group_bot.messages[0] and "⏳" in group_bot.messages[0]
+    await notifier.flush_outbox(group_bot, config, db)
+    assert len(group_bot.messages) == 1
+
+
+async def test_a_card_nothing_could_keep_is_tried_again(group_bot, config, db, verdicts):
+    verdicts.queue.append(dangerous())
+    nobody = dataclasses.replace(config, admin_chat_id=None)
+    await comments.review(group_bot, nobody, db, comments.Watch(), message("x"))
+    assert group_bot.messages == [] and (await db.get_review(1))["look_at"]
+    await wait_over(db)
+    assert await comments.look_again(group_bot, config, db) == 1 and len(group_bot.messages) == 1
+    assert not (await db.get_review(1))["look_at"]

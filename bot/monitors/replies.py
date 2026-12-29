@@ -570,19 +570,24 @@ async def _reacted(session: aiohttp.ClientSession, config: Config, repo: str, nu
     return any(str((r.get("user") or {}).get("login", "")).lower() == login.lower() for r in data)
 
 
-async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login: str) -> str:
+async def _left(session: aiohttp.ClientSession, config: Config, row: dict, login: str) -> str | None:
     """Why an item left the unanswered: ANSWERED by the owner, or GONE — closed by somebody else or deleted.
+    None: GitHub did not say; the item stays until the next poll.
     Asked only about one a reminder named: the answer says whether the reminder was of use (bot/noise.py)."""
     if not row["reminded_at"]:
         return ANSWERED
     if "#" not in row["item_id"]:
         # A discussion: the search leaves out only those he commented on, closed ones stay in it.
         data = await _graphql(session, config, "query($id:ID!){node(id:$id){id}}", id=row["item_id"])
-        return ANSWERED if (data.get("data") or {}).get("node") else GONE
+        if (data.get("data") or {}).get("node"):
+            return ANSWERED
+        # A rate limit comes with HTTP 200 and no node too.
+        errors = data.get("errors") or []
+        return GONE if "data" in data and all(e.get("type") in ("NOT_FOUND", "FORBIDDEN") for e in errors) else None
     repo, number = row["item_id"].rsplit("#", 1)
-    issue = await github.api(session, config, f"/repos/{repo}/issues/{number}")
+    issue = await github.api(session, config, f"/repos/{repo}/issues/{number}", missing=False)
     if not isinstance(issue, dict):
-        return GONE
+        return GONE if issue is False else None
     closed_by = str((issue.get("closed_by") or {}).get("login", "")).lower()
     return ANSWERED if issue.get("state") == "open" or closed_by == login.lower() else GONE
 
@@ -646,7 +651,9 @@ async def github_items(session: aiohttp.ClientSession, config: Config, db: Datab
     still = {f.item_id for f in seen.waiting} | set(seen.resolved)
     for row in waiting:
         if row["item_id"] not in still and (complete if "#" in row["item_id"] else discussions_complete):
-            seen.resolved[row["item_id"]] = (await _left(session, config, row, login), "")
+            left = await _left(session, config, row, login)
+            if left:
+                seen.resolved[row["item_id"]] = (left, "")
     return seen
 
 

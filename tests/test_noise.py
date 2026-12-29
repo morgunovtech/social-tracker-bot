@@ -185,3 +185,22 @@ async def test_the_counts_do_not_travel_with_a_backup(db, tmp_path):
 
 def test_every_guard_is_a_check():
     assert set(monitors.BY_ID) >= noise.GUARDS
+
+
+async def test_a_note_of_the_digest_class_is_counted_and_a_planned_report_is_not(bot, config, db):
+    await notifier.send(bot, config, db, "🔗 a", Priority.DIGEST, kind="links")
+    await notifier.send(bot, config, db, "🧾 b", Priority.DIGEST, counts=False)
+    await notifier.send(bot, config, db, "🧾 c", Priority.DIGEST, asked=True)
+    assert await _counts(db) == {"links": (1, 0)} and (await noise.counter(db).lately(1)).said == 1
+
+
+async def test_a_line_of_no_check_says_nothing_about_the_others(bot, config, db):
+    await notifier.set_mute(db, timedelta(hours=1))
+    await notifier.send(bot, config, db, "🟠 настройки\n\nподробно", Priority.NORMAL)
+    await notifier.send(bot, config, db, "🟠 подписчики\n\nподробно", Priority.NORMAL, monitor="followers")
+    await notifier.set_mute(db, None)
+    await notifier.flush_queue(bot, config, db)
+    first = bot.markups[-1].inline_keyboard[0][0]
+    assert first.text == "ℹ️ 1"
+    await noise.pressed(db, len(bot.messages), first.callback_data)
+    assert await _counts(db) == {"followers": (1, 0)} and (await noise.counter(db).lately(1)).reacted == 1

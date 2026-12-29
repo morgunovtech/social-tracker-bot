@@ -13,7 +13,7 @@ Nothing new to look at: messages stop getting lost, and an update of the databas
 
 ### Added
 - **What Telegram did not take is sent again**, every minute, marked «⏳ Delayed since …». Before, only the cards of comments waited; anything else could be lost.
-- **A scheduled job that fails says so once.** It used to be a line in the server log only.
+- **A scheduled job that fails says so once.** It used to be a line in the server log only. The checks of mail, profiles and new comments, and the jobs of every minute, after three failures in a row.
 - **A copy of the database before an update of its layout**, in `data/backups` (the last 3). An older version refuses to start on a newer database instead of damaging it; «Rolling back a version» in the README has the steps.
 
 ### Fixed

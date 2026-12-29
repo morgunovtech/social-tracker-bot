@@ -51,18 +51,18 @@ async def test_a_broken_job_is_told_once_per_streak():
             jobs.add_job(work, id=job_id)
             await asyncio.sleep(0.05)
 
-        await run("mail_check")
-        await run("mail_check")
-        assert told == [("mail_check", "KeyError")]
+        await run("menu")
+        await run("menu")
+        assert told == [("menu", "KeyError")]
         for _ in range(2):
             await run("flush_outbox")
         assert len(told) == 1                                  # one bad minute is not news
         await run("flush_outbox")
         assert told[-1] == ("flush_outbox", "KeyError")
         broken[0] = False
-        await run("mail_check")
+        await run("menu")
         broken[0] = True
-        await run("mail_check")
+        await run("menu")
         assert len(told) == 3
     finally:
         jobs.shutdown(wait=False)
@@ -90,3 +90,26 @@ async def test_a_folder_the_bot_cannot_write_to_is_a_readable_stop(tmp_path):
             await Database(str(folder / "x.db")).init()
     finally:
         folder.chmod(0o700)
+
+
+@pytest.mark.parametrize("job_id, module, name", [
+    ("profile_check", "profile", "check"), ("mail_check", "mail", "check"), ("replies_poll", "replies", "poll")])
+async def test_a_check_that_keeps_breaking_reaches_the_owner(bot, config, db, monkeypatch, job_id, module, name):
+    """The real jobs of the bot, not a stand-in: none of them may swallow what broke."""
+    async def broken(*args, **kwargs):
+        raise KeyError("x")
+
+    monkeypatch.setattr(getattr(scheduler, module), name, broken)
+    config = dataclasses.replace(config, security_mail_url="https://mail.example", security_mail_token="t")
+    jobs = await scheduler.setup_scheduler(bot, config, db)
+    work = jobs.get_job(job_id)
+    jobs.remove_all_jobs()
+    jobs.start()
+    try:
+        for n in range(4):
+            assert len(bot.messages) == (n == 3)                # after three in a row, once
+            jobs.add_job(work.func, args=work.args, kwargs=work.kwargs, id=job_id)
+            await asyncio.sleep(0.1)
+        assert len(bot.messages) == 1 and "KeyError" in bot.messages[0]
+    finally:
+        jobs.shutdown(wait=False)

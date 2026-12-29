@@ -39,11 +39,13 @@ JOB_TITLES = {
     "inbox_bot_watch": "присмотр за ботом для сайтов",
 }
 _RETRIES = {"collect_retry": "scheduled_report", "collect_catch_up": "scheduled_report"}
-_OFTEN = ("flush_queue", "flush_outbox", "comments_look_again", "inbox_flush")
+# Told after three failures in a row; any other job at once. The checks are here too: one bad answer is not news.
+_OFTEN = ("flush_queue", "flush_outbox", "comments_look_again", "inbox_flush", "mail_check", "profile_check", "replies_poll")
 
 
 async def tell_wrong_settings(bot: Bot, config: Config, db: Database) -> None:
-    """Variables that could not be read, once for the same list of them."""
+    """Variables that could not be read, once for the same list of them. Asked at the start and at every
+    /start: at the first one there was nobody to tell before."""
     names = json.dumps(sorted(x.name for x in config.wrong))
     if names == (await db.get_setting(WRONG_TOLD_KEY) or "[]"):
         return

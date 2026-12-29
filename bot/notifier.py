@@ -77,11 +77,13 @@ from __future__ import annotations
 import html as html_lib
 import logging
 import re
+import sqlite3
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from botkit.delivery import Brief, Courier, Desk, Letter, Outcome, StoreRefused
+from botkit.delivery import Brief, Courier, Desk, Letter, Outcome, State, StoreRefused
 from botkit.delivery import details_tag as details_tag  # re-exported for «ℹ️ Подробнее» (bot/handlers.py)
 from botkit.notify import Priority, held, in_hours
 from botkit.notify import parse_duration as parse_duration  # re-exported for /mute and its tests
@@ -229,7 +231,11 @@ class _Desk(Desk):
         return self.config.admin_chat_id is not None
 
     async def holds(self, priority: Priority) -> bool:
-        return await deferred(self.db, self.config, priority)
+        try:
+            return await deferred(self.db, self.config, priority)
+        except sqlite3.Error as e:      # not known whether it is quiet now: a message at night is better than none
+            self.store_failed(e)
+            return False
 
     async def dress(self, letter: Letter) -> str:
         """A card's own buttons, or the action row (module docstring); «ℹ️
@@ -243,7 +249,11 @@ class _Desk(Desk):
         return markup.to_json()
 
     async def stamp(self, at: datetime) -> str:
-        tz = await owner_tz(self.db, self.config)
+        try:
+            tz = await owner_tz(self.db, self.config)
+        except sqlite3.Error as e:
+            self.store_failed(e)
+            return f"{stamp(at.astimezone(UTC), utcnow().date())} UTC"
         return stamp(at.astimezone(tz), utcnow().astimezone(tz).date())
 
     async def under_digest(self, letters: list[Letter]) -> str:
@@ -263,7 +273,7 @@ class _Desk(Desk):
         """Its check, not its words: a headline may carry an address or a stranger's name."""
         return ", ".join(letter.kinds) or "a message"
 
-    def store_failed(self, error: StoreRefused) -> None:
+    def store_failed(self, error: Exception) -> None:
         logger.error("The database refused the delivery: %s", error)
 
 
@@ -334,7 +344,24 @@ async def send(
         str(text), priority, buttons=reply_markup.to_json() if reply_markup else None, html=html,
         preview=not no_preview, short=text.short if isinstance(text, Brief) else None,
         kinds=(kind,) if kind else (), counts=counts, keep=keep, opens=opens, extra={} if reply_markup else spec)
-    return await _courier(bot, config, db).send(letter, photo=photo, closes=closes, asked=asked)
+    outcome = await _courier(bot, config, db).send(letter, photo=photo, closes=closes, asked=asked)
+    if outcome.state is State.GONE and reply_markup and kind == CARDS:
+        return await _keep_card(db, letter)
+    if outcome.state is State.SENT and priority is Priority.DIGEST and counts and not asked:
+        # botkit takes this class for planned reports, which here say so themselves (counts=False).
+        await noise.said(db, outcome.message_id, letter)
+    return outcome
+
+
+async def _keep_card(db: Database, letter: Letter) -> Outcome:
+    """The owner has blocked the bot for a while, or not opened its chat yet. A monitor tells an alert again
+    at its next check; Telegram never sends a comment again, so its card waits with what was not delivered."""
+    try:
+        await Letters(db).outbox_add(replace(letter, at=utcnow()))
+    except StoreRefused:
+        logger.exception("A card could not be kept")
+        return Outcome(State.GONE)
+    return Outcome(State.KEPT)
 
 
 async def flush_queue(bot: Bot, config: Config, db: Database) -> int:

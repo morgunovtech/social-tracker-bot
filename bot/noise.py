@@ -6,9 +6,11 @@ itself (bot/notifier.py) is written down — which one, of which check, on which
 day of the owner; not its words. The counting is the same for both of the
 owner's bots (botkit.noise): a digest is one message, about every check that
 has a line in it; a planned report, an answer to a press and a 📥 card, which
-is somebody's words and not the bot's, are not counted. The weekly summary says «Писал тебе 6 раз, ты
-отреагировал на 4», and a check that got no reaction for a month is offered
-for switching off, once.
+is somebody's words and not the bot's, are not counted. Neither is a note of
+the digest class (a new platform for links, Sunday's list for the developer)
+that a mute held: alone in the digest after it. The weekly summary says «Писал
+тебе 6 раз, ты отреагировал на 4», and a check that got no reaction for a month
+is offered for switching off, once.
 
 A reaction is a press of a button under the message or a reply to it, and for
 the daily reminder also an answer to a comment it named. Not a reaction:
@@ -24,9 +26,10 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from datetime import date, datetime, timedelta
 
-from botkit.delivery import StoreRefused
+from botkit.delivery import Letter, StoreRefused
 from botkit.noise import KEY as KEY  # re-exported
 from botkit.noise import Noise
 
@@ -40,6 +43,7 @@ from bot.letters import Letters
 logger = logging.getLogger(__name__)
 
 REPLIES = "replies"
+NO_CHECK = "-"        # a line of no check was pressed: a reaction to the message, to none of its checks
 GUARDS = frozenset({"profile", "mail", "leaks", "comments", "contact_bot"})
 MONTH = 30            # days
 AT_LEAST = 3          # one unanswered message says nothing about a check
@@ -60,7 +64,10 @@ class Counter(Noise):
         if self.config is None:
             return at.date()
         from bot.scheduler import get_report_tz  # the scheduler imports this module
-        return at.astimezone(await get_report_tz(self._store.db, self.config)).date()
+        try:
+            return at.astimezone(await get_report_tz(self._store.db, self.config)).date()
+        except sqlite3.Error as e:
+            raise StoreRefused(str(e)) from e
 
     async def first(self, kind: str, since: datetime) -> int | None:
         """The first message about this check on the owner's day of `since` or later."""
@@ -78,6 +85,14 @@ def counter(db: Database, config: Config | None = None) -> Counter:
     return found
 
 
+async def said(db: Database, message_id: int | None, letter: Letter) -> None:
+    """A message went out. The count is never worth a message: what fails here is only logged."""
+    try:
+        await counter(db).said(message_id, letter.kinds, letter.asking)
+    except StoreRefused:
+        logger.warning("A sent message was not counted", exc_info=True)
+
+
 def is_reaction(button: str) -> bool:
     return button != HOME_BELOW and button.split(":")[0] != MUTE and not (
         button.startswith(f"{MONITORS}:") and button.endswith(":off"))
@@ -90,8 +105,11 @@ async def pressed(db: Database, message_id: int, button: str = "") -> None:
         return
     action, _, row_id = button.partition(":")
     try:
-        letter = await Letters(db).shelved(int(row_id)) if action == DIGEST and row_id.isdigit() else None
-        await counter(db).reacted(message_id, letter.kinds[0] if letter and letter.kinds else None)
+        kind = None
+        if action == DIGEST and row_id.isdigit():
+            letter = await Letters(db).shelved(int(row_id))
+            kind = letter.kinds[0] if letter and letter.kinds else NO_CHECK
+        await counter(db).reacted(message_id, kind)
     except StoreRefused:
         logger.warning("A reaction was not counted", exc_info=True)
 
@@ -99,7 +117,9 @@ async def pressed(db: Database, message_id: int, button: str = "") -> None:
 async def answered(db: Database, row: dict | None) -> None:
     """The owner answered a comment: the reminder that named it was of use. There is one a day, and one held
     for the morning goes out after reminded_at is written. A comment the scan of the past found was in no
-    reminder: its reminded_at is before the bot saw it (db.add_awaiting)."""
+    reminder: its reminded_at is before the bot saw it (db.add_awaiting).
+    Not told apart: a reminder prepared late in the evening and held for the morning, from the one that came
+    earlier that same day — the count knows days, not hours. The check gets its reaction either way."""
     if not row or not row["reminded_at"]:
         return
     at = parse_utc(row["reminded_at"])

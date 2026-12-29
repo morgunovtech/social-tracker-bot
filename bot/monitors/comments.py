@@ -755,9 +755,10 @@ async def record_and_report(
     was (the owner still decides on what was posted). edited — the comment
     was edited, whether or not it was looked at when it was posted.
 
-    The card is held in the queue when Telegram does not take it (a flood
-    limit in a spam wave): the update is not sent again, so a lost card would
-    be lost for good. The card of a removal waits in its row instead: it stays
+    The card is kept when Telegram does not take it (a flood limit in a spam
+    wave, a chat the owner has blocked for a while: notifier.send): the update
+    is not sent again, so a lost card would be lost for good. One that nobody
+    could keep is tried again from its row (look_at). The card of a removal waits in its row instead: it stays
     unreported, and report_interrupted sends it again. When an edit replaces the
     row, the card goes to the queue as one that is never dropped."""
     # Only a card needs the text and the name; a comment the model called fine
@@ -822,15 +823,17 @@ async def record_and_report(
                                    outdated=lambda: _outdated(watch, comment))
             return review_id
     if problem:   # it should have been deleted and was not: told without the wait
-        await _send_card(bot, config, db, await db.get_review(review_id), watch.group_title, first_message, problem)
+        if not await _send_card(bot, config, db, await db.get_review(review_id), watch.group_title, first_message, problem):
+            await db.review_look_later(review_id, look_at)
     return review_id
 
 
 async def _send_card(bot: Bot, config: Config, db: Database, review: dict, title: str, first_message: bool,
-                     problem: str | None = None) -> None:
+                     problem: str | None = None) -> bool:
+    """False: there is no owner yet, or nothing could keep the card."""
     text, markup = card(review, title, first_message, problem)
-    await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
-                        no_preview=True, monitor=MONITOR_ID)
+    return bool(await notifier.send(bot, config, db, text, notifier.priority_for(text), reply_markup=markup,
+                                    no_preview=True, monitor=MONITOR_ID))
 
 
 async def still_there(bot: Bot, chat_id: int, message_id: int) -> bool | None:
@@ -865,8 +868,9 @@ async def _look(bot: Bot, config: Config, db: Database, review_id: int, title: s
         settled = bool(review["action"] or review["label"])
         there = None if settled else await still_there(bot, review["chat_id"], review["message_id"])
         flagged = there is not False and not settled and review["category"] != "ok"
-        if flagged:
-            await _send_card(bot, config, db, review, title, bool(review["first_message"]))
+        if flagged and not await _send_card(bot, config, db, review, title, bool(review["first_message"])):
+            await db.review_look_later(review_id, utcnow() + WAIT)      # behind the others that are due
+            return False
         await db.review_looked_at(review_id, gone=there is False)
         return flagged
 

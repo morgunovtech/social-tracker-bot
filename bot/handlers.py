@@ -53,6 +53,7 @@ from bot import (
     notifier,
     platforms,
     reputation,
+    start,
     ui,
     watchdog,
 )
@@ -684,6 +685,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await _reply(update, (await ui.connections(db, config)).noted(t(ui.FIRST_NETWORK)))
     else:
         await _reply(update, await ui.home(db, config))
+    await start.tell_wrong_settings(context.bot, config, db)
 
 
 async def _send_summary(context: ContextTypes.DEFAULT_TYPE) -> None:

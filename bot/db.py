@@ -867,6 +867,9 @@ class Database:
         return await self._rows(
             "SELECT * FROM comment_reviews WHERE look_at <= ? ORDER BY category = 'ok', id LIMIT ?", (utc_stamp(now), limit))
 
+    async def review_look_later(self, review_id: int, at: datetime) -> None:
+        await self._run("UPDATE comment_reviews SET look_at = ? WHERE id = ?", (utc_stamp(at), review_id))
+
     async def review_looked_at(self, review_id: int, gone: bool = False) -> None:
         await self._run("UPDATE comment_reviews SET look_at = NULL, gone_at = ? WHERE id = ?",
                         (utc_stamp(utcnow()) if gone else None, review_id))

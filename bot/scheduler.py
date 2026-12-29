@@ -669,17 +669,14 @@ async def _scheduled_job(
 
 
 async def _profile_job(bot: Bot, config: Config, db: Database) -> None:
-    """Profile integrity check every profile.CHECK_INTERVAL; changes are alerted at once."""
+    """Profile integrity check every profile.CHECK_INTERVAL; changes are alerted at once.
+    What breaks here is raised, as in the two jobs below: start.watch_jobs tells the owner."""
     if not await monitors.is_on(db, config, "profile"):
         return
-    try:
-        async with aiohttp.ClientSession() as session:
-            sent = await profile.check(bot, config, db, session)
-        if sent:
-            logger.info("Sent %d profile alert(s)", sent)
-    except Exception:
-        logger.exception("Profile check failed")
-        return
+    async with aiohttp.ClientSession() as session:
+        sent = await profile.check(bot, config, db, session)
+    if sent:
+        logger.info("Sent %d profile alert(s)", sent)
     # A channel that stopped being readable shows on the TofsDevOps screen
     # within half an hour, not at tomorrow's collection; not a mark.
     address = await watchdog.url(db, config)
@@ -698,20 +695,24 @@ async def _mail_job(bot: Bot, config: Config, db: Database) -> None:
     switch is only about the security alerts (mail.check, security=False).
     The separate mailbox carries security mail alone: off, it is not read."""
     security = await monitors.is_on(db, config, "mail")
-    sent = 0
+    sent, broken = 0, None
     if config.security_mail_url and config.security_mail_token:
         try:
             async with aiohttp.ClientSession() as session:
                 sent += await mail.check(bot, config, db, session, security=security)
-        except Exception:
+        except Exception as e:
             logger.exception("Mail worker check failed")
+            broken = e
     if security and mailbox.connected(config):
         try:
             sent += await mailbox.check(bot, config, db)
-        except Exception:
+        except Exception as e:
             logger.exception("Mailbox check failed")
+            broken = e
     if sent:
         logger.info("Sent %d security mail alert(s)", sent)
+    if broken:
+        raise broken
 
 
 async def _replies_job(bot: Bot, config: Config, db: Database) -> None:
@@ -720,12 +721,9 @@ async def _replies_job(bot: Bot, config: Config, db: Database) -> None:
     the daily run reminds (replies.remind)."""
     if not await monitors.is_on(db, config, replies.MONITOR_ID):
         return
-    try:
-        added = await replies.poll(config, db)
-        if any(added.values()):
-            logger.info("Comments waiting for an answer: %s", added)
-    except Exception:
-        logger.exception("Unanswered comments poll failed")
+    added = await replies.poll(config, db)
+    if any(added.values()):
+        logger.info("Comments waiting for an answer: %s", added)
 
 
 async def get_report_schedule(db: Database, config: Config) -> tuple[str, int, int]:

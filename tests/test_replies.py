@@ -602,6 +602,31 @@ async def test_github_discussions_leave_only_by_a_whole_list(gh, config, db):
     assert "D_old" not in await _waiting(db, "github")
 
 
+@pytest.mark.parametrize("item_id, answer, left", [
+    ("D_1", {"data": None, "errors": [{"type": "RATE_LIMITED"}]}, None),
+    ("D_1", {"data": {"node": None}, "errors": [{"type": "INTERNAL"}]}, None),
+    ("D_1", {}, None),
+    ("D_1", {"data": {"node": None}, "errors": [{"type": "NOT_FOUND"}]}, replies.GONE),
+    ("D_1", {"data": {"node": {"id": "D_1"}}}, replies.ANSWERED),
+    ("octo/a#1", 404, replies.GONE), ("octo/a#1", 502, None), ("octo/a#1", 403, None)])
+async def test_a_failed_question_is_not_a_deleted_item(config, monkeypatch, item_id, answer, left):
+    async def graphql(*args, **kwargs):
+        return answer
+
+    class Session:
+        def get(self, *args, **kwargs):
+            return self
+
+        async def __aenter__(self):
+            return SimpleNamespace(status=answer)
+
+        async def __aexit__(self, *args):
+            return None
+
+    monkeypatch.setattr(replies, "_graphql", graphql)
+    assert await replies._left(Session(), config, {"item_id": item_id, "reminded_at": "2026-12-01 10:00:00"}, "octo") == left
+
+
 async def test_github_an_unfinished_search_answers_nothing(gh, config, db):
     cfg = dataclasses.replace(config, github_username="octo", youtube_api_key=None)
     await db.set_setting(replies.SINCE_KEY, utc_stamp(utcnow() - timedelta(days=1)))

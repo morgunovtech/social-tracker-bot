@@ -1,6 +1,7 @@
 """The one door for notifications: what rings, what waits, and the digest
 after the silence (bot/notifier.py)."""
 
+import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
@@ -12,7 +13,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.error import BadRequest, TimedOut
 
 from bot import letters, notifier
-from bot.db import HELD_KEEP_DAYS, Database
+from bot.db import HELD_KEEP_DAYS, Database, utcnow
 from bot.letters import Letters
 from bot.notifier import Priority, flush_queue, parse_duration, parse_quiet_hours, send
 
@@ -398,3 +399,12 @@ async def test_two_flushes_at_once_deliver_the_queue_once(bot, config, db, clock
     # The minute job and /unmute at the same moment: one of them has the queue, the other steps aside.
     results = await asyncio.gather(flush_queue(bot, config, db), flush_queue(bot, config, db))
     assert sorted(results) == [0, 1] and len(bot.messages) == 1       # one digest, not two
+
+
+async def test_a_database_that_does_not_answer_holds_no_message_back(bot, config, db, monkeypatch):
+    async def broken(*args):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(db, "get_setting", broken)
+    assert await notifier.send(bot, config, db, "🟠 a", Priority.NORMAL, monitor="followers")
+    assert bot.messages == ["🟠 a"] and bot.silent == [True]
+    assert (await notifier._courier(bot, config, db).desk.stamp(utcnow())).endswith("UTC")

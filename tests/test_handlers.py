@@ -14,7 +14,8 @@ from telegram.error import BadRequest, Conflict, NetworkError
 from telegram.ext import ApplicationHandlerStop, ConversationHandler
 
 from bot import callbacks as cb
-from bot import handlers, i18n, notifier, ui
+from bot import handlers, i18n, notifier, start, ui
+from bot.config import Config
 from bot.db import Database, utcnow
 from bot.scheduler import CollectOutcome
 
@@ -174,6 +175,20 @@ async def test_home_is_the_state_with_the_next_run(make_update, make_context, in
     assert [[b.text for b in row] for row in update.message.markups[0].inline_keyboard] == [
         ["🔄 Обновить"], ["🧾 Итоги недели", "🛡 Безопасность"], ["📣 Канал", "💬 Комментарии", "🩺 Проверки"],
         ["💼 Первое число LinkedIn"], ["🔕 Помолчать…", "⚙️ Настройки"]]          # a setup step left: LinkedIn
+
+
+async def test_a_wrong_setting_is_told_to_the_owner_the_first_start_finds(make_update, make_context, config, db, monkeypatch, bot):
+    monkeypatch.setenv("REPORT_HOUR", "25")
+    wrong = Config.from_env().wrong
+    assert wrong
+    unclaimed = dataclasses.replace(config, admin_chat_id=None, wrong=wrong)
+    await start.tell_wrong_settings(bot, unclaimed, db)                    # as the bot starts: nobody to tell
+    assert bot.messages == []
+    context = make_context()
+    context.bot_data["config"] = unclaimed
+    for _ in range(2):
+        await handlers.cmd_start(make_update(user_id=STRANGER_ID), context)
+    assert sum("REPORT_HOUR" in text for text in context.bot.messages) == 1
 
 
 async def test_start_greets_and_sets_the_menu_button(make_update, make_context):
