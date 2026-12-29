@@ -267,3 +267,10 @@ def test_a_watchdog_address_that_is_no_link_is_named(monkeypatch, raw, url, wron
     monkeypatch.setenv("HEALTHCHECK_URL", raw)
     config = Config.from_env()
     assert config.healthcheck_url == url and [x.name for x in config.wrong] == wrong
+
+
+def test_a_wrong_value_under_the_older_name_is_named_by_it(monkeypatch):
+    monkeypatch.delenv("REPORT_HOUR", raising=False)
+    monkeypatch.setenv("REPORT_HOUR_UTC", "25")
+    config = Config.from_env()
+    assert config.report_hour == 8 and [x.name for x in config.wrong] == ["REPORT_HOUR_UTC"]

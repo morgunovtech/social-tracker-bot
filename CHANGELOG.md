@@ -14,7 +14,7 @@ Nothing new to look at: messages stop getting lost, and an update of the databas
 ### Added
 - **What Telegram did not take is sent again**, every minute, marked «⏳ Delayed since …». What came while you had the bot blocked waits too. Before, only the cards of comments waited; anything else could be lost.
 - **A scheduled job that fails says so once.** It used to be a line in the server log only. The checks of mail, profiles and new comments, and the jobs of every minute, after three failures in a row. The daily collection says so too when any part of it broke, such as the report or the reminder. A collection that failed as a whole is told the same day, once its retries have failed too, not on the second day.
-- **A copy of the database before an update of its layout**, in `data/backups` (the last 3). An older version refuses to start on a newer database instead of damaging it; «Rolling back a version» in the README has the steps.
+- **A copy of the database before an update of its layout**, in `data/backups` (the last 3, none longer than 30 days). An older version refuses to start on a newer database instead of damaging it; «Rolling back a version» in the README has the steps.
 
 ### Fixed
 - **A backup sent to the bot is checked harder before it replaces the database**: a file that holds triggers or views, or that comes from a newer version, is refused with the reason.

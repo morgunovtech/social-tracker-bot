@@ -7,6 +7,7 @@ import os
 import sqlite3
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import aiosqlite
 from botkit import noise, schema
@@ -185,6 +186,7 @@ API_USAGE_KEEP_DAYS = 90          # what the comment check spent: 💬 Комм�
 AWAITING_KEEP_DAYS = 90           # a comment nobody answered for this long stops being asked about
 AWAITING_DONE_KEEP_DAYS = 365     # an answered one, text wiped: only so a rescan does not bring it back
 SENT_KEEP_DAYS = 60               # how many comments came: the report reads a month
+COPIES_KEEP_DAYS = 30             # the whole database as it was before an update: nobody goes back after a month
 INBOX_KEEP_DAYS = 90              # 📥: a closed item's text and the sender's name; a waiting one is given up on
 INBOX_DONE_KEEP_DAYS = 365        # 📥: the row itself — a blocked sender stays blocked this long
 
@@ -1099,9 +1101,22 @@ class Database:
         return await self._row("SELECT i.* FROM inbox_cards c JOIN inbox_items i ON i.id = c.item_id "
                                "WHERE c.message_id = ?", (message_id,))
 
+    def _drop_old_copies(self, now: datetime) -> int:
+        """The terms below are of the living database: a copy older than the shortest of them would outlive them."""
+        dropped = 0
+        for path in Path(self._db_path).parent.joinpath("backups").glob("*schema-v*.db"):
+            try:
+                if path.stat().st_mtime < (now - timedelta(days=COPIES_KEEP_DAYS)).timestamp():
+                    path.unlink()
+                    dropped += 1
+            except OSError:
+                logger.warning("An old copy of the database could not be deleted", exc_info=True)
+        return dropped
+
     async def prune(self, now: datetime | None = None) -> dict[str, int]:
         """Drop what no screen reads any more; returns the rows removed per table."""
         now = now or utcnow()
+        copies = await asyncio.to_thread(self._drop_old_copies, now)
 
         def before(days: int) -> str:
             return (now - timedelta(days=days)).astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
@@ -1151,6 +1166,7 @@ class Database:
             await db.execute("DELETE FROM group_authors WHERE last_seen < ?", (before(AUTHORS_KEEP_DAYS),))
             await db.commit()
         return {
+            "copies": copies,
             "inbox_items": inbox_gone.rowcount + inbox_done.rowcount,
             "comment_reviews": ok.rowcount + flagged.rowcount,
             "channel_events": events.rowcount,

@@ -212,3 +212,35 @@ async def test_a_letter_that_cannot_be_taken_reaches_the_owner(bot, config, db, 
     with pytest.raises(KeyError):
         await scheduler._mail_job(bot, config, db)
     assert acked == ["2"]
+
+
+async def test_before_the_first_start_nothing_is_marked_told(bot, config, db):
+    """The first collection may come before /start: a dead token is told once there is somebody to tell."""
+    nobody = dataclasses.replace(config, admin_chat_id=None)
+    outcome = scheduler.CollectOutcome(errors={"linkedin_cookie_expired": True})
+    await scheduler.send_alerts(bot, nobody, db, outcome)
+    assert bot.messages == []
+    await scheduler.send_alerts(bot, config, db, outcome)
+    assert len(bot.messages) == 1
+    assert await start.job_teller(bot, nobody, db)("mail_check", "KeyError") is False
+
+
+async def test_a_broken_job_nobody_heard_about_is_told_later():
+    told = []
+
+    async def tell(job, why):
+        told.append(job)
+        return len(told) > 1
+
+    async def broken():
+        raise KeyError("x")
+    jobs = AsyncIOScheduler(timezone="UTC")
+    start.watch_jobs(jobs, tell)
+    jobs.start()
+    try:
+        for _ in range(3):
+            jobs.add_job(broken, id="scheduled_report")
+            await asyncio.sleep(0.1)
+    finally:
+        jobs.shutdown(wait=False)
+    assert told == ["scheduled_report"] * 2

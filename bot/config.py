@@ -116,7 +116,7 @@ def _int(wrong: list[Wrong], name: str, default: int, lo: int, hi: int, *, legac
     is empty. A value that is no such number: the default, and a line in wrong."""
     raw = (os.getenv(name) or "").strip()
     if not raw and legacy:
-        raw = (os.getenv(legacy) or "").strip()
+        name, raw = legacy, (os.getenv(legacy) or "").strip()
     if not raw:
         return default
     try:

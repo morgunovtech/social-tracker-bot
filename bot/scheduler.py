@@ -337,7 +337,10 @@ async def send_alerts(bot: Bot, config: Config, db: Database, outcome: CollectOu
 
     Must run after every collect: the next pass compares against the stored
     value, so a drop or spike that isn't alerted now is never alerted.
+    Before the owner's first /start there is nobody to tell, and nothing is marked told.
     """
+    if config.admin_chat_id is None:
+        return
     with _step(outcome.broken, "Alert send failed"):
         collection_lines, follower_lines = await _alert_parts(db, config, outcome)
         # One message per problem (BOT_PRINCIPLES §3), each with the screen it

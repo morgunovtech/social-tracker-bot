@@ -48,9 +48,11 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from botkit.delivery import Got
 from botkit.text import esc
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
+from telegram.error import TelegramError
 
 from bot import callbacks, classifier, drafts, humanize, monitors, notifier
 from bot.config import Config
@@ -58,6 +60,7 @@ from bot.db import Database, parse_utc, utc_stamp, utcnow
 from bot.i18n import plural, t
 from bot.monitors import replies
 from bot.notifier import Priority
+from bot.ptb import answer_of
 
 logger = logging.getLogger(__name__)
 
@@ -351,8 +354,8 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
             if reopened or held or rung:      # an edit makes no sound: the card shows the new words
                 await redraw(bot, config, item)
             if not held:
-                if not await _follow_up(bot, config, db, item, text) and rings_now:
-                    await db.update_inbox(item["id"], **again)
+                if not await _follow_up(bot, config, db, item, text):
+                    await db.update_inbox(item["id"], **again)     # whatever it is about: nobody else will say it
         elif rung and not quiet:
             await deliver(bot, config, db, item["id"])
         return item["id"]
@@ -488,9 +491,11 @@ async def flush(bot: Bot, config: Config, db: Database) -> int:
         if item["urgent"] and not item["shown_at"]:
             try:
                 sent += await deliver(bot, config, db, item["id"])
-            except Exception:
+            except Exception as e:
                 logger.exception("Held inbox card not delivered — next minute")
-                raise                # start.watch_jobs tells the owner after three in a row
+                if not isinstance(e, TelegramError) or answer_of(e).got is Got.REFUSED:
+                    raise            # start.watch_jobs tells the owner after three in a row
+                break                # Telegram is away or the chat is closed: nothing here is broken
     return sent
 
 

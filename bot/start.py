@@ -72,7 +72,8 @@ async def tell_no_copy(bot: Bot, config: Config, db: Database) -> None:
 def watch_jobs(scheduler: AsyncIOScheduler, tell: Callable) -> JobStreaks:
     """A job that fails, or is skipped because its last run still hangs, is
     told once per streak. A job that returns False did not do its work and
-    did not fail: the streak goes on. tell(title, why) is a coroutine function."""
+    did not fail: the streak goes on. tell(title, why) is a coroutine
+    function; False — nobody was told, and the next failure says it."""
     streaks, tasks = JobStreaks(_OFTEN), set()
 
     def heard(event) -> None:
@@ -86,17 +87,19 @@ def watch_jobs(scheduler: AsyncIOScheduler, tell: Callable) -> JobStreaks:
                 tell(job, type(error).__name__ if error else t("прошлый запуск ещё не закончился")))
             tasks.add(task)
             task.add_done_callback(tasks.discard)
+            task.add_done_callback(lambda done: streaks.ok(job) if not done.cancelled() and done.result() is False else None)
 
     scheduler.add_listener(heard, EVENT_JOB_ERROR | EVENT_JOB_EXECUTED | EVENT_JOB_MAX_INSTANCES)
     return streaks
 
 
 def job_teller(bot: Bot, config: Config, db: Database) -> Callable:
-    async def tell(job: str, why: str) -> None:
+    async def tell(job: str, why: str) -> bool:
         try:
-            await notifier.send(bot, config, db, t(
+            return bool(await notifier.send(bot, config, db, t(
                 "⚠️ У меня не работает «{title}»: {why}. Остальное идёт как обычно, подробности — в логе бота."
-            ).format(title=t(JOB_TITLES.get(job, job)), why=why))
+            ).format(title=t(JOB_TITLES.get(job, job)), why=why)))
         except Exception:
             logger.exception("Could not tell the owner about the broken job %s", job)
+            return False
     return tell

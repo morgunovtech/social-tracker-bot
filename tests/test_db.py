@@ -264,8 +264,8 @@ async def test_prune_drops_what_no_screen_reads(db):
                 (text, old(days), old(days)),
             )
     await db._run("INSERT INTO pending_notifications (text, created_at) VALUES ('still waiting', ?)", (old(30),))   # never expire
-    assert await db.prune(now) == {"comment_reviews": 2, "channel_events": 1, "pending_notifications": 1, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
-    assert await db.prune(now) == {"comment_reviews": 0, "channel_events": 0, "pending_notifications": 0, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
+    assert await db.prune(now) == {"copies": 0, "comment_reviews": 2, "channel_events": 1, "pending_notifications": 1, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
+    assert await db.prune(now) == {"copies": 0, "comment_reviews": 0, "channel_events": 0, "pending_notifications": 0, "api_usage": 0, "awaiting_replies": 0, "inbox_items": 0}
     assert [r["text"] for r in await db.peek_notifications()] == ["still waiting"]
     assert {r["message_id"] for r in [await db.get_review_by_message(1, m) for m in (2, 4)] if r} == {2, 4}
     assert await db.get_review_by_message(1, 1) is None and await db.get_review_by_message(1, 3) is None
@@ -324,3 +324,16 @@ async def test_the_waiting_list_finds_a_review_by_the_index(db):
     plan = await db._rows(f"EXPLAIN QUERY PLAN SELECT * FROM awaiting_replies AS a WHERE {_NOT_FOR_AN_ANSWER}")
     review = [row["detail"] for row in plan if " r " in f"{row['detail']} "]
     assert review and all("(chat_id=? AND message_id=?)" in detail for detail in review)
+
+
+async def test_a_copy_made_before_an_update_does_not_outlive_the_terms(db):
+    """It holds names and texts the living database has long forgotten."""
+    folder = Path(db._db_path).parent / "backups"
+    folder.mkdir(exist_ok=True)
+    old, fresh, other = folder / "schema-v001-a.db", folder / "schema-v002-b.db", folder / "mine.db"
+    for path, days in ((old, 31), (fresh, 29), (other, 400)):
+        path.write_bytes(b"x")
+        at = (utcnow() - timedelta(days=days)).timestamp()
+        os.utime(path, (at, at))
+    assert (await db.prune())["copies"] == 1
+    assert not old.exists() and fresh.exists() and other.exists()

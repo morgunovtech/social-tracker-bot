@@ -1129,3 +1129,30 @@ async def test_a_visitor_who_goes_on_with_an_old_conversation_wrote_this_week(bo
     await db._run("PRAGMA user_version = 0")                                              # it has no number
     await db.init()
     assert await db.inbox_arrived(utcnow() - 11 * day, utcnow() - 9 * day) == ["7001"]
+
+
+@pytest.mark.parametrize("error", [TimedOut(), Forbidden("bot was blocked by the user")])
+async def test_a_follow_up_to_a_quiet_card_is_not_lost_either(bot, config, db, monkeypatch, error):
+    """A bug report, no ringing label: Telegram away or the chat closed, then the words come with the card."""
+    item_id = await db.add_inbox(inbox.TG, "500", "Не открывается", label="thanks")
+    await db.update_inbox(item_id, category="bug", card_id=77, shown_at=utc_stamp(utcnow()))
+    send = bot.send_message
+
+    async def refused(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(bot, "send_message", refused)
+    await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Вот как повторить")
+    assert await inbox.flush(bot, config, db) == 0                      # Telegram is away: no broken job
+    monkeypatch.setattr(bot, "send_message", send)
+    assert await inbox.flush(bot, config, db) == 1 and "Вот как повторить" in bot.messages[0] and bot.silent == [True]
+
+
+async def test_a_card_that_breaks_the_bot_is_no_outage(bot, config, db, monkeypatch):
+    item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label="consulting")
+    await db.update_inbox(item_id, category="question", urgent=1)
+
+    async def broken(*args, **kwargs):
+        raise KeyError("x")
+    monkeypatch.setattr(inbox, "deliver", broken)
+    with pytest.raises(KeyError):
+        await inbox.flush(bot, config, db)
