@@ -6,6 +6,7 @@ errors, the polling and the stop."""
 from __future__ import annotations
 
 import asyncio
+import io
 import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -295,6 +296,35 @@ async def test_a_secret_that_waited_too_long_goes_to_nobody_and_leaves_the_chat(
     await asyncio.gather(first, second)
     assert checks.keys == ["one"] and not others
     assert len([m for m in telegram.asked if isinstance(m, DeleteMessage)]) == 2 and "ввод уже закончен" in telegram.said()[-1]
+
+
+async def test_a_long_check_is_no_silence_of_the_owner(app, checks, telegram):
+    await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+    first = asyncio.create_task(app.dp.feed_update(app.bot, written("one")))
+    await _until(lambda: checks.keys)
+    app.user_data[ADMIN_ID][handlers.DIALOG].until = 0.0                # the two minutes ran out meanwhile
+    second = asyncio.create_task(app.dp.feed_update(app.bot, written("two")))
+    await asyncio.sleep(0.1)
+    checks.answer.release()
+    checks.answer.release()
+    await asyncio.gather(first, second)
+    assert checks.keys == ["one", "two"] and len([m for m in telegram.asked if isinstance(m, DeleteMessage)]) == 2
+
+
+@pytest.mark.parametrize("taken", [True, False])
+async def test_a_key_sent_as_a_file_ends_the_dialog_that_asked_for_it(app, monkeypatch, taken):
+    async def download(document):
+        return io.BytesIO(b"{}")
+
+    async def store(update, context, kind, value):
+        return taken
+    monkeypatch.setattr(app.bot, "download", download)
+    monkeypatch.setattr(handlers.reputation.google, "parse_key", lambda raw: raw)
+    monkeypatch.setattr(handlers, "_store_rep_key", store)
+    await app.dp.feed_update(app.bot, pressed(cb.REP_KEYS["rep_google"]))
+    key = Document(file_id="f", file_unique_id="u", file_name="key.json", file_size=2)
+    await app.dp.feed_update(app.bot, written(document=key))
+    assert (handlers.DIALOG in app.user_data[ADMIN_ID]) is not taken
 
 
 async def test_a_second_link_is_checked_though_the_first_one_ended_the_dialog(app, monkeypatch):

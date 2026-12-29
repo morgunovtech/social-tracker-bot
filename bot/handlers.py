@@ -1009,7 +1009,8 @@ async def on_document(update: Update, context: Context) -> None:
         # if it was pasted into «🔑 Google».
         raw = (await context.bot.download(document)).read().decode("utf-8", errors="replace")
         if reputation.google.parse_key(raw) is not None:
-            await _store_rep_key(update, context, "rep_google", raw)
+            if await _store_rep_key(update, context, "rep_google", raw) and context.user_data.get("awaiting") == "rep_google":
+                _end_dialog(context)            # the file was the value it waited for
             return
     if _looks_like_backup(update.message.document):
         await update.message.reply(
@@ -2336,8 +2337,15 @@ class _Dialog:
 def _in_dialog(*states: int):
     async def check(_event, context: Context) -> bool:
         dialog = context.user_data.get(DIALOG)
-        return dialog is not None and dialog.state in states and time.monotonic() < dialog.until
+        # While its value is being checked it is the bot that is silent, not the owner.
+        return dialog is not None and dialog.state in states and (
+            dialog.at_work.locked() or time.monotonic() < dialog.until)
     return check
+
+
+def _end_dialog(context: Context) -> None:
+    context.user_data.pop(DIALOG, None)
+    context.user_data.pop("awaiting", None)
 
 
 def _opens(handler):
@@ -2357,8 +2365,7 @@ def _opens(handler):
 def _leaves(handler):
     """Whatever takes the owner out of a dialog: it is over before the work begins, which may take minutes."""
     async def step(update: Update, context: Context) -> None:
-        context.user_data.pop(DIALOG, None)
-        context.user_data.pop("awaiting", None)
+        _end_dialog(context)
         await handler(update, context)
     return step
 
