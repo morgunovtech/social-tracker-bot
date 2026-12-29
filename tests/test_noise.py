@@ -97,7 +97,7 @@ async def test_a_reminder_held_for_the_morning_is_credited_and_a_scan_is_not(bot
     await notifier.set_mute(db, timedelta(hours=1))
     assert await replies.remind(bot, config, db) and bot.messages == []
     await db._run("UPDATE awaiting_replies SET reminded_at = datetime('now', '-3 hours'), seen_at = datetime('now', '-9 hours')")
-    await counted(db, (1, "replies", 2, False))                                        # the reminder of another day
+    await counted(db, (500, "replies", 2, False))                                      # the reminder of another day
     await notifier.set_mute(db, None)
     await notifier.flush_queue(bot, config, db)                                        # out at last
     await noise.counter(db).said(900, ["replies"], False)                              # the next one did not name it
