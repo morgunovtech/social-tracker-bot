@@ -1088,12 +1088,15 @@ class Database:
         await self._run("UPDATE sent_messages SET reacted_at = ? WHERE message_id = ? AND reacted_at IS NULL",
                         (utc_stamp(utcnow()), message_id))
 
-    async def mark_first_reacted(self, kind: str, since: str) -> None:
-        """The first message of this kind sent since then: the owner acted on it without touching it."""
-        await self._run(
+    async def mark_first_reacted(self, kind: str, since: datetime, until: datetime) -> bool:
+        """The first message of this kind sent in [since, until): the owner acted on it without
+        touching it. False when there is none."""
+        cursor = await self._run(
             "UPDATE sent_messages SET reacted_at = COALESCE(reacted_at, ?) WHERE message_id = "
-            "(SELECT message_id FROM sent_messages WHERE kind = ? AND sent_at >= ? ORDER BY sent_at, message_id LIMIT 1)",
-            (utc_stamp(utcnow()), kind, since))
+            "(SELECT message_id FROM sent_messages WHERE kind = ? AND sent_at >= ? AND sent_at < ? "
+            "ORDER BY sent_at, message_id LIMIT 1)",
+            (utc_stamp(utcnow()), kind, utc_stamp(since), utc_stamp(until)))
+        return cursor.rowcount > 0
 
     async def counted_from(self, moment: datetime) -> bool:
         """Were the sent messages and the comments already counted at this moment?"""
