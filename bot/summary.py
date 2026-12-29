@@ -229,7 +229,7 @@ async def _faults(db: Database, config: Config) -> list[str]:
 
 async def is_quiet(db: Database, config: Config) -> bool:
     """A week «Коротко без изменений» may turn into one line: no network
-    moved, nothing needs the owner, nobody wrote, no security event — the line
+    moved, nothing needs the owner, nobody wrote, no comment was removed, no security event — the line
     says «всё стабильно», and an open 🟠 would make it untrue."""
     if await changed(db, config.enabled_platforms, config.linkedin_stale_days):
         return False
@@ -240,6 +240,9 @@ async def is_quiet(db: Database, config: Config) -> bool:
     if await attention.items(db, config):
         return False
     since = utcnow() - timedelta(days=DAYS)
+    reviewed = await db.review_stats(since=since)
+    if reviewed["removed"] or reviewed["gone"]:
+        return False    # no card was sent about those: this is where they are told
     return not any(await _wrote(db, config, since, utcnow())) and not await db.events_since(since)
 
 

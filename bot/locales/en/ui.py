@@ -201,6 +201,9 @@ STRINGS: dict[str, str] = {
     ),
     "💸 Мошенничество от {n}% в первом сообщении автора: удаляю сразу, без карточки.":
         "💸 Fraud from {n}% in an author's first message: I delete it at once, without a card.",
+    "Начну {date}: сначала месяц запоминаю, кто здесь пишет, чтобы не принять давнего участника за новичка.": (
+        "I start on {date}: first I spend a month noting who writes here, so as not to take a regular for a newcomer."
+    ),
     "Удалённое — на экране 🧹 Удалил сам. Остальное сам не удаляю и никого сам не баню.":
         "What I deleted is on 🧹 Deleted by me. I delete nothing else and ban nobody myself.",
     "Сам я ничего не удаляю. Кнопками ниже можно включить удаление сразу, без вопросов: 🧒 того, "
@@ -640,6 +643,7 @@ STRINGS: dict[str, str] = {
     "✅ Все отвечены": "✅ All answered",
     "← К первым": "← To the first",
     "Следующие →": "Next →",
+    "← Предыдущие": "← Previous",
     "✅ Да, все отвечены": "✅ Yes, all answered",
     "Отметить все {n} {comments} отвеченными? Они уйдут из списка и из напоминаний, вернуть их нельзя.": (
         "Mark all {n} {comments} as answered? They leave the list and the reminders, and cannot be brought back."

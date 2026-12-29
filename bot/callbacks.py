@@ -78,7 +78,7 @@ COMMENTS_LIMIT = "cm:lim"
 # cm:auto:fraud:<n> — the same for fraud in an author's first message.
 COMMENTS_AUTO = "cm:auto"
 # 🧹 Удалил сам: cm:done | cm:done:<ok|ban|unban>:<review id>
-COMMENTS_DONE = "cm:done"
+COMMENTS_DONE = "cm:done"   # cm:done | cm:done:o:<n> | cm:done:ok|ban|unban:<id>
 # Security emails (bot/mailbox.py): a separate mailbox, or one's own mail-worker.
 MAIL_BOX = "mail:box"
 MAIL_WORKER = "mail:wk"

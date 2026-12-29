@@ -15,7 +15,7 @@ silence; still there, or Telegram did not say — the card (look_again).
 
 Two kinds the owner can have deleted at once, without the wait and without a
 card (both off by default): what endangers children — sexualization, recruiting
-or luring teenagers — from a chosen confidence, whoever but an admin wrote it;
+or luring teenagers — from a chosen confidence, whoever but an admin or a channel wrote it;
 and fraud from FRAUD_FROM, only as the author's first message in the group.
 They are counted in the weekly summary and listed on «🧹 Удалил сам»; a
 deletion that failed is told at once. Nothing else is deleted without a tap, and
@@ -80,6 +80,8 @@ LIMIT_KEY = "comments_daily_limit"
 LIMIT_CHOICES = (100, 300, 1000, 0)   # 0 — no limit
 # How long a flagged comment waits for its card: another bot of the group may delete it first.
 WAIT = timedelta(minutes=2)
+# So long the bot notes who writes in a group before it takes anyone for a newcomer.
+NEWCOMERS_AFTER = timedelta(days=30)
 LOOKS_AT_ONCE = 30      # comments asked about in one run of look_again: it runs twice a minute
 # From which confidence a comment that endangers children is removed without asking; 0 — never.
 AUTO_CATEGORY = "csam"
@@ -543,13 +545,21 @@ async def fraud_threshold(db: Database) -> int:
     return FRAUD_FROM if await db.get_setting(FRAUD_KEY) == str(FRAUD_FROM) else 0
 
 
+async def fraud_waits_until(db: Database, chat_id: int | None = None) -> datetime | None:
+    """While the bot has noted who writes in the group for less than NEWCOMERS_AFTER,
+    a regular looks like a newcomer, and no fraud is deleted without asking:
+    the moment that ends; None — it is over."""
+    ready = (await db.group_known_since(chat_id) or utcnow()) + NEWCOMERS_AFTER
+    return ready if ready > utcnow() else None
+
+
 async def _clear_danger(db: Database, comment: Comment, verdict: Verdict, first_message: bool) -> bool:
     """Is it what the owner lets the bot delete without asking? Fraud written
     under a channel's name never is: Telegram does not say who is behind it."""
     if verdict.category == AUTO_CATEGORY:
         threshold = await auto_threshold(db)
     elif verdict.category == FRAUD_CATEGORY and first_message and comment.user_id is not None:
-        threshold = await fraud_threshold(db)
+        threshold = 0 if await fraud_waits_until(db, comment.chat_id) else await fraud_threshold(db)
     else:
         return False
     return bool(threshold) and verdict.confidence >= threshold
@@ -623,6 +633,8 @@ async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message:
         comment.user_id == config.admin_chat_id or comment.user_id in await admin_ids(bot, watch)
     ):
         return None
+    # Noted before anything can stop the check: whoever wrote an unchecked comment is no newcomer next time.
+    first_message = await db.note_author(comment.chat_id, comment.user_id or comment.sender_chat_id, comment.message_id)
     before = await db.get_review_by_message(comment.chat_id, comment.message_id)
     if before is not None:
         if not edited or before["action"] in GONE:
@@ -632,11 +644,6 @@ async def _review(bot: Bot, config: Config, db: Database, watch: Watch, message:
     if await over_daily_limit(bot, config, db):
         return None
 
-    # The author's stored rows include this comment itself once it has one:
-    # an edit of their first comment is still their first message.
-    first_message = await db.count_author_reviews(
-        comment.chat_id, comment.user_id, comment.sender_chat_id
-    ) == (0 if before is None else 1)
     async with watch.semaphore:
         image = await fetch_image(bot, comment.image_file_id) if comment.image_file_id else None
         sample = Sample(
@@ -681,7 +688,7 @@ async def record_and_report(
     unreported, and report_interrupted sends it again. When an edit replaces the
     row, the card goes to the queue as one that is never dropped."""
     # Only a card needs the text and the name; a comment the model called fine
-    # keeps its author's id alone (for «first message in the group»).
+    # keeps its author's id alone.
     text = comment.text or (f"t.me/addstickers/{comment.sticker_set}" if comment.sticker_set else "")
     stored_text = " ".join(text.split())[:STORED_TEXT_LEN] if verdict.flagged else ""
     stored_name = comment.user_name if verdict.flagged else ""

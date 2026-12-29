@@ -13,7 +13,7 @@ The quiet release. In two weeks the bot had sent its author 76 messages, and 39 
 
 ### Changed
 - **The weekly summary is one message of about eight lines on the 30-day chart**, instead of some thirty lines and a picture. New in it: who wrote (from the site and in the comments), how many wait for your answer, how many comments were removed without you. The forecast, the best post, the price of the comment check and «How I worked» are gone; a fault is still named.
-- **Clear danger in the comments can be deleted at once, without a card.** Danger to children now includes recruiting and luring teenagers, and is deleted whoever but an admin wrote it, a channel's name included. New: «💸 from 80%», fraud in an author's first message. Both are off until you switch them on; a threshold you had picked for 🧒 stays. What was deleted is on the new screen «🧹 Deleted by me», with «a mistake» and «ban» for each. The bot still never bans by itself, and a deletion that failed is told at once.
+- **Clear danger in the comments can be deleted at once, without a card.** Danger to children now includes recruiting and luring teenagers, and is deleted whoever but an admin wrote it. New: «💸 from 80%», fraud in an author's first message; it starts once the bot has noted for a month who writes in the group, so that a regular is not taken for a newcomer. A comment under a channel's name still gets a card at once: Telegram does not say whether an admin is behind it. Both are off until you switch them on; a threshold you had picked for 🧒 stays. What was deleted is on the new screen «🧹 Deleted by me», with «a mistake» and «ban» for each. The bot still never bans by itself, and a deletion that failed is told at once.
 - **A card waits two minutes.** If another bot of the group has deleted the comment by then, you hear nothing. When Telegram does not say, the card comes. «🧹 Deleted by me» counts what was gone before the bot, so after a month you can see whether the group needs both.
 - **The reminder names a comment once**, without «and N more are waiting». Comments that had been named over a week before this update leave the list, once.
 - **Fewer GitHub repositories is a silent 🟠**, not a sign of a hijack: hidden and archived ones look the same.
@@ -22,8 +22,9 @@ The quiet release. In two weeks the bot had sent its author 76 messages, and 39 
 - **The bot counts its own noise.** The weekly summary says how many messages it sent and how many you reacted to. A check with three or more messages in a month and no reaction is offered for switching off, once; the checks that guard your accounts, the group and the way people reach you never are.
 
 ### Fixed
+- **An author stays known.** The bot forgot who had written in the group after 30 days, and never knew the authors of comments it had not checked (the daily limit, a failed call), so a regular could be called «first message in the group». Now it keeps the ids for a year.
 - **A comment deleted or banned from its card no longer waits for your answer**, and one flagged as dangerous or spam is never in a reminder.
-- **Identical security emails that arrive together are one alert.**
+- **Two security emails about one event are one alert.** LinkedIn writes about one sign-in twice, in different words; the time, the browser, the system and the place tell that it is the same one. Emails about two events stay two alerts.
 - **Google's security alert says what happened**: the device and the place, when the email names them.
 - **The daily list of filed mail leaves out newsletters from no-reply addresses and your own test messages.**
 

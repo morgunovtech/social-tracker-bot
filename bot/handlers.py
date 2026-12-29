@@ -1434,11 +1434,15 @@ async def _cb_comments(press: _Press, context, args: list[str]) -> None:
             await _show(press.query, await ui.comments_screen(db, config))
         return
     if args[0] == "done":                 # 🧹 Удалил сам, and the buttons of its lines
+        page: dict[str, int] = {}
         if len(args) == 3 and args[1] in ("ok", "ban", "unban") and args[2].isdigit():
             await press.answer((await comments.act(context.bot, db, int(args[2]), args[1]))[1])
+            page = {"review_id": int(args[2])}
+        elif len(args) == 3 and args[1] == "o" and args[2].isdigit():
+            page = {"offset": int(args[2])}
         elif len(args) != 1:
             return
-        await _show(press.query, await ui.removed_screen(db, config))
+        await _show(press.query, await ui.removed_screen(db, config, **page))
         return
     if len(args) != 2 or not args[1].isdigit():
         return

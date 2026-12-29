@@ -348,6 +348,13 @@ async def test_the_report_day_sends_the_same_and_short_mode_shortens_only_a_quie
     assert not await summary.is_quiet(db, config)
     _run(db, "DELETE FROM comment_arrivals")
     assert await summary.is_quiet(db, config)
+    # Danger the bot deleted, or that was gone before a card: no card told of it, so the report must.
+    for removed in ("auto = 1, action = 'deleted'", "gone_at = datetime('now')"):
+        rid = await db.add_review(-100, 1, 5, "", "", "", "", "csam", 95, "")
+        _run(db, f"UPDATE comment_reviews SET {removed} WHERE id = {rid}")
+        assert not await summary.is_quiet(db, config)
+        _run(db, "DELETE FROM comment_reviews")
+    assert await summary.is_quiet(db, config)
     await mail_event(db, "mail:quiet", "Security alert", days_ago=1)
     assert not await summary.is_quiet(db, config)
     await scheduler.send_report(bot, config, db)

@@ -17,6 +17,7 @@ nothing is silence that looks like safety.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -47,8 +48,9 @@ WORKER_BATCH = 50
 WORKER_ALERTED = "mail_fail_alerted"
 SUBJECT_LEN = 150
 ABOUT_LEN = 60
-# The same words about the same account this soon after are the same event: LinkedIn and
-# Google send some notices twice within a second, and one poll may split the pair.
+# The same mail this soon after is the same event: LinkedIn and Google send some notices
+# twice within seconds, and one poll may split the pair. What the mail tells is compared
+# (digest), not the alert's headline: two sign-ins share a headline.
 TWIN_WINDOW = timedelta(minutes=10)
 # Only the start of the body is searched: footers say "if this wasn't you,
 # reset your password" under every kind of notice.
@@ -615,6 +617,21 @@ async def _track_reachability(bot: Bot, config: Config, db: Database, error: str
         )
 
 
+# LinkedIn's block «When and where it happened», the value beside its label or on the next line.
+_FACT = re.compile(r"^[ \t]*(Date|Browser|Operating System|Approximate Location):\s*(\S.*)$", re.MULTILINE)
+
+
+def digest(mail: Mail) -> str:
+    """What the mail tells, as one value: sender, subject and text. LinkedIn writes about one sign-in twice in
+    different words («the instructions in your app», «the code of your authenticator»), so a mail that states
+    all of when, the browser, the system and where is known by these. What follows «?» in a link is left
+    out: a sender's tracking marks differ in two copies of one mail."""
+    facts = {label: value for label, value in _FACT.findall(mail.text)}
+    text = "\n".join(facts[label] for label in sorted(facts)) if len(facts) == 4 else re.sub(r"(https?://[^\s?<>\"]+)\?[^\s<>\"]*", r"\1", mail.text)
+    parts = (" ".join(part.split()) for part in (mail.sender, mail.subject, text))
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
+
+
 async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> tuple[int, set[str]]:
     """Alert on each mail; returns (alerts sent, ids of the mails handled).
 
@@ -638,8 +655,10 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         if signal is not None:
             verdict = await hijack.decide(db, signal, uid)
         kept = humanize.dump(headline(mail, verdict))
-        if await db.event_twin(sender_of(mail)[0], kept, utcnow() - TWIN_WINDOW):
+        content = digest(mail)
+        if await db.event_twin(content, utcnow() - TWIN_WINDOW):
             # The owner has just read exactly this: logged so that it is not looked at again, told once.
+            # Without the digest: the window counts from the one that was told.
             await db.add_event(uid, sender_of(mail)[0], "info", kept)
             handled.add(mail.id)
             continue
@@ -664,7 +683,7 @@ async def handle(bot: Bot, config: Config, db: Database, mails: list[Mail]) -> t
         # Every handled mail is logged, so none is alerted twice; "info" ones
         # (unrecognized, Gmail's confirmation) stay out of the events of 🛡 Безопасность.
         # The log keeps the headline before translation (bot/security_log.py).
-        await db.add_event(uid, network, kind.id if kind else "info", kept)
+        await db.add_event(uid, network, kind.id if kind else "info", kept, content)
     return sent, handled
 
 

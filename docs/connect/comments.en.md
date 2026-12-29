@@ -30,8 +30,8 @@ Comments of the group's admins and your own are never checked.
 
 By default such a comment is a card too. On «🛡 Check for dangerous ones» you can switch on deleting it at once, without asking:
 
-- **🧒 danger to children** — sexualization of minors, recruiting or luring teenagers. Pick «🧒 from 90%», «🧒 from 85%» or «🧒 from 80%»: that sure the model has to be. Whoever wrote it, except the group's admins.
-- **💸 fraud** — «💸 from 80%», and only in the author's first message in the group: a regular's comment stays a card. A comment written under a channel's name stays a card too.
+- **🧒 danger to children** — sexualization of minors, recruiting or luring teenagers. Pick «🧒 from 90%», «🧒 from 85%» or «🧒 from 80%»: that sure the model has to be. Whoever wrote it, except the group's admins. Under a channel's name it is not deleted: Telegram does not say whether an admin is behind it, so the card comes at once.
+- **💸 fraud** — «💸 from 80%», and only in the author's first message in the group: a regular's comment stays a card, and so does one under a channel's name. It starts once the bot has noted for 30 days who writes in the group: before that a regular looks like a newcomer. The screen shows the date.
 
 There is no card about such a deletion. It is counted in the weekly summary and listed with its text on «💬 Comments» → «🧹 Deleted by me», where each has two buttons: ❌ a mistake and 🔨 ban. The bot never bans by itself. A deleted message cannot be restored, so at 80 % more may be removed by mistake. When the model declined to judge a message, the bot leaves it to you. A deletion Telegram refused is told at once.
 
@@ -45,7 +45,7 @@ The bot cannot report to Telegram: bots have no such function. The card has what
 
 ## What the bot sends and where
 
-Every new comment in the discussion group goes to the Claude API (`api.anthropic.com`): the text, the picture or a video / sticker thumbnail, the group's title, whether it is the author's first message and whether it is a forward, and the text of the post or message the comment answers (the first 600 characters, @mentions in it replaced with `@…`). The authors' names, @usernames and ids are not sent. At most three comments at a time and no more than the daily limit. Anthropic's API data retention applies to what is sent. The key is kept in the bot's database and never reaches the backup or the log.
+Every new comment in the discussion group goes to the Claude API (`api.anthropic.com`): the text, the picture or a video / sticker thumbnail, the group's title, whether it is the author's first message and whether it is a forward, and the text of the post or message the comment answers (the first 600 characters, @mentions in it replaced with `@…`). The authors' names, @usernames and ids are not sent. To know a first message, the bot keeps the ids of those who wrote in the group in its own database, without names or texts, until a year after their last comment. At most three comments at a time and no more than the daily limit. Anthropic's API data retention applies to what is sent. The key is kept in the bot's database and never reaches the backup or the log.
 
 ## How to switch it off and remove it
 

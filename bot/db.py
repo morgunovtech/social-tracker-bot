@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS security_events (
     platform TEXT NOT NULL,
     kind TEXT NOT NULL,
     detail TEXT NOT NULL,
-    occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    digest TEXT NOT NULL DEFAULT ''
 );
 """
 
@@ -254,6 +255,20 @@ _CREATE_PROMO_TRUSTED = """
 CREATE TABLE IF NOT EXISTS promo_trusted (
     chat_id INTEGER NOT NULL,
     author_id INTEGER NOT NULL,
+    PRIMARY KEY (chat_id, author_id)
+);
+"""
+
+# Who has written in the discussion group: ids only, with the first message the bot saw and the day of the
+# last one. The reviews cannot tell: the fine ones go after REVIEW_OK_KEEP_DAYS, and a comment nobody
+# checked (the daily limit, a failed call) has none. Fraud is deleted without asking in a first message only.
+_CREATE_GROUP_AUTHORS = """
+CREATE TABLE IF NOT EXISTS group_authors (
+    chat_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    message_id INTEGER NOT NULL,
+    first_seen TIMESTAMP NOT NULL,
+    last_seen TIMESTAMP NOT NULL,
     PRIMARY KEY (chat_id, author_id)
 );
 """
@@ -451,6 +466,7 @@ def _remember_secret(key: str, value: str | None) -> None:
 # comment name a person, and the weekly backup carries every row to the chat,
 # so nothing stays longer than a screen reads it: 📣 Канал and 💬 Комментарии look
 # 30 days back, the report 7.
+AUTHORS_KEEP_DAYS = 365           # who wrote in the group: silent for a year — a newcomer again
 REVIEW_OK_KEEP_DAYS = 30          # comments the model called fine: only a count on 💬 Комментарии
 REVIEW_FLAGGED_KEEP_DAYS = 180    # cards: their buttons keep working for a while
 CHANNEL_EVENTS_KEEP_DAYS = 90     # joins and leaves, with names
@@ -537,6 +553,8 @@ class Database:
             await db.execute(_CREATE_UNIQUE_INDEX)
             await db.execute(_CREATE_SETTINGS)
             await db.execute(_CREATE_EVENTS)
+            if "digest" not in {row[1] for row in await (await db.execute("PRAGMA table_info(security_events)")).fetchall()}:
+                await db.execute("ALTER TABLE security_events ADD COLUMN digest TEXT NOT NULL DEFAULT ''")
             await db.execute(_CREATE_SIGNALS)
             await db.execute(_CREATE_PENDING)
             # Added with the headline digest: an older DB gets the column, its waiting rows stay waiting.
@@ -574,6 +592,14 @@ class Database:
             await db.execute(_CREATE_CHANNEL_POSTS)
             await db.execute(_CREATE_API_USAGE)
             await db.execute(_CREATE_PROMO_TRUSTED)
+            await db.execute(_CREATE_GROUP_AUTHORS)
+            # Until 1.47.0 the reviews alone knew the authors; what they still hold is carried over (once: later
+            # starts find every author there already).
+            await db.execute(
+                "INSERT OR IGNORE INTO group_authors (chat_id, author_id, message_id, first_seen, last_seen) "
+                "SELECT chat_id, COALESCE(user_id, sender_chat_id), MIN(message_id), MIN(reviewed_at), MAX(reviewed_at) "
+                "FROM comment_reviews WHERE COALESCE(user_id, sender_chat_id) IS NOT NULL "
+                "GROUP BY chat_id, COALESCE(user_id, sender_chat_id)")
             await db.execute(_CREATE_AWAITING)
             await db.execute(_CREATE_DETAILS)
             await db.execute(_CREATE_INBOX)
@@ -741,6 +767,14 @@ class Database:
                         """
                     )
                     await _scrub_closed(db)
+                if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'group_authors'"):
+                    await db.execute(
+                        "INSERT INTO group_authors (chat_id, author_id, message_id, first_seen, last_seen) "
+                        "SELECT chat_id, author_id, message_id, first_seen, last_seen FROM backup.group_authors WHERE true "
+                        "ON CONFLICT (chat_id, author_id) DO UPDATE SET "
+                        "message_id = MIN(message_id, excluded.message_id), "
+                        "first_seen = MIN(first_seen, excluded.first_seen), last_seen = MAX(last_seen, excluded.last_seen)"
+                    )
                 if await _scalar(db, "SELECT COUNT(*) FROM backup.sqlite_master WHERE name = 'promo_trusted'"):
                     await db.execute(
                         "INSERT OR IGNORE INTO promo_trusted (chat_id, author_id) "
@@ -876,21 +910,21 @@ class Database:
             (platform, since.isoformat()),
         )
 
-    async def add_event(self, uid: str, platform: str, kind: str, detail: str) -> bool:
-        """Log a security event; False when this uid is already logged."""
+    async def add_event(self, uid: str, platform: str, kind: str, detail: str, digest: str = "") -> bool:
+        """Log a security event; False when this uid is already logged. digest — of the
+        mail the owner was told about, for event_twin."""
         return (await self._run(
-            "INSERT OR IGNORE INTO security_events (uid, platform, kind, detail) VALUES (?, ?, ?, ?)",
-            (uid, platform, kind, detail),
+            "INSERT OR IGNORE INTO security_events (uid, platform, kind, detail, digest) VALUES (?, ?, ?, ?, ?)",
+            (uid, platform, kind, detail, digest),
         )).rowcount == 1
 
     async def has_event(self, uid: str) -> bool:
         return await self._row("SELECT 1 FROM security_events WHERE uid = ?", (uid,)) is not None
 
-    async def event_twin(self, platform: str, detail: str, since: datetime) -> bool:
-        """The security log has a mail with exactly this line since then."""
-        return await self._row(
-            "SELECT 1 FROM security_events WHERE uid LIKE 'mail:%' AND platform = ? AND detail = ? AND occurred_at >= ?",
-            (platform, detail, utc_stamp(since))) is not None
+    async def event_twin(self, digest: str, since: datetime) -> bool:
+        """The owner was told about a mail with exactly this content since then."""
+        return await self._row("SELECT 1 FROM security_events WHERE digest = ? AND occurred_at >= ?",
+                               (digest, utc_stamp(since))) is not None
 
     async def recent_events(self, limit: int = 5) -> list[dict]:
         return await self._rows(
@@ -1471,6 +1505,7 @@ class Database:
             await db.execute("DELETE FROM inbox_cards WHERE item_id NOT IN (SELECT id FROM inbox_items)")
             await db.execute("DELETE FROM sent_messages WHERE sent_at < ?", (before(SENT_KEEP_DAYS),))
             await db.execute("DELETE FROM comment_arrivals WHERE hour < ?", (before(SENT_KEEP_DAYS),))
+            await db.execute("DELETE FROM group_authors WHERE last_seen < ?", (before(AUTHORS_KEEP_DAYS),))
             await db.commit()
         return {
             "inbox_items": inbox_gone.rowcount + inbox_done.rowcount,
@@ -1511,11 +1546,25 @@ class Database:
             )).fetchall()
         return [dict(row) for row in rows]
 
-    async def count_author_reviews(self, chat_id: int, user_id: int | None, sender_chat_id: int | None = None) -> int:
-        """How many messages of this author the bot has already seen in the
-        group: a person by user_id, a channel writing as itself by sender_chat_id."""
-        column, author = ("sender_chat_id", sender_chat_id) if user_id is None else ("user_id", user_id)
-        return await self._value(f"SELECT COUNT(*) FROM comment_reviews WHERE chat_id = ? AND {column} = ?", (chat_id, author))
+    async def note_author(self, chat_id: int, author_id: int, message_id: int) -> bool:
+        """Remember who wrote in the group; True when this is the first message of
+        theirs the bot has seen (an edit of that message still is)."""
+        now = utc_stamp(utcnow())
+        await self._run(
+            "INSERT INTO group_authors (chat_id, author_id, message_id, first_seen, last_seen) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (chat_id, author_id) DO UPDATE SET last_seen = excluded.last_seen",
+            (chat_id, author_id, message_id, now, now))
+        return bool(await self._value(
+            "SELECT message_id = ? FROM group_authors WHERE chat_id = ? AND author_id = ?",
+            (message_id, chat_id, author_id)))
+
+    async def group_known_since(self, chat_id: int | None = None) -> datetime | None:
+        """Since when the bot has been noting who writes in this group (None — the
+        group written in last); None before the first message."""
+        where, args = ("WHERE chat_id = ? ", (chat_id,)) if chat_id is not None else ("", ())
+        row = await self._row(
+            f"SELECT MIN(first_seen) AS at FROM group_authors {where}GROUP BY chat_id ORDER BY MAX(last_seen) DESC LIMIT 1", args)
+        return parse_utc(row["at"]) if row else None
 
     async def promo_settled(self, chat_id: int, user_id: int | None, sender_chat_id: int | None) -> bool:
         """Whether an advertising-name card about this author still waits for

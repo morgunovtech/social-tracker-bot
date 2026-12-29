@@ -1335,8 +1335,15 @@ def scam(confidence: int = 80) -> Verdict:
     return Verdict("fraud", confidence, "лёгкий заработок")
 
 
+async def watched_for(db, days: int) -> None:
+    """The bot has noted who writes in the group for so many days: somebody else wrote then."""
+    await db.note_author(GROUP, 999, 1)
+    await db._run("UPDATE group_authors SET first_seen = datetime('now', ?) WHERE author_id = 999", (f"-{days} days",))
+
+
 @pytest.mark.parametrize(("switch", "confidence", "deleted"), [("80", 80, True), ("80", 79, False), ("0", 99, False), (None, 99, False)])
 async def test_fraud_in_a_first_message(group_bot, config, db, verdicts, switch, confidence, deleted):
+    await watched_for(db, 31)
     if switch:
         await db.set_setting(comments.FRAUD_KEY, switch)
     verdicts.queue.append(scam(confidence))
@@ -1344,7 +1351,49 @@ async def test_fraud_in_a_first_message(group_bot, config, db, verdicts, switch,
     assert bool(group_bot.deleted) is deleted and bool(group_bot.messages) is not deleted and group_bot.banned == []
 
 
+async def test_no_fraud_is_deleted_in_the_first_month(group_bot, config, db, verdicts):
+    """A regular whose comments the bot has not seen yet looks like a newcomer."""
+    await db.set_setting(comments.FRAUD_KEY, "80")
+    await watched_for(db, 29)
+    verdicts.queue += [scam(99), scam(99)]
+    await comments.review(group_bot, config, db, comments.Watch(), message("x"))
+    assert group_bot.deleted == [] and len(group_bot.messages) == 1
+    assert "Начну " in (await ui.comments_screen(db, config)).text
+    await watched_for(db, 31)
+    await comments.review(group_bot, config, db, comments.Watch(), message("x", user_id=6, message_id=8))
+    assert group_bot.deleted == [(GROUP, 8)] and "Начну " not in (await ui.comments_screen(db, config)).text
+
+
+async def test_a_regular_stays_known_without_a_review(group_bot, config, db, verdicts, monkeypatch):
+    """An unchecked comment (the limit, a failed call) and one pruned long ago still make an author known."""
+    await db.set_setting(comments.FRAUD_KEY, "80")
+    await watched_for(db, 200)
+    with monkeypatch.context() as limit:
+        async def reached(*args):
+            return True
+        limit.setattr(comments, "over_daily_limit", reached)
+        assert await comments.review(group_bot, config, db, comments.Watch(), message("привет", message_id=1)) is None
+    await db._run("UPDATE group_authors SET last_seen = datetime('now', '-100 days') WHERE author_id = 5")
+    await db.prune()
+    verdicts.queue.append(scam(99))
+    await comments.review(group_bot, config, db, comments.Watch(), message("x", message_id=2))
+    assert group_bot.deleted == [] and verdicts.samples[0].first_message is False
+    await db._run("UPDATE group_authors SET last_seen = datetime('now', '-366 days') WHERE author_id = 5")
+    await db.prune()
+    assert await db.note_author(GROUP, 5, 3) is True      # silent for a year: a newcomer again
+
+
+async def test_the_authors_known_from_reviews_are_carried_over(db):
+    await db.add_review(GROUP, 7, 5, "", "", "", "", "ok", 90, "")
+    await db.add_review(GROUP, 8, None, "", "", "", "", "ok", 90, "", sender_chat_id=-7)
+    await db._run("DROP TABLE group_authors")
+    await db.init()
+    assert await db.note_author(GROUP, 5, 9) is False and await db.note_author(GROUP, -7, 9) is False
+    assert await db.note_author(GROUP, 5, 7) is True and await db.note_author(GROUP, 6, 9) is True
+
+
 async def test_fraud_of_a_known_author_an_admin_or_a_channel_is_a_card(group_bot, config, db, verdicts):
+    await watched_for(db, 31)
     await db.set_setting(comments.FRAUD_KEY, "80")
     verdicts.queue += [Verdict("ok", 95, ""), scam(95), scam(95)]
     watch = comments.Watch()
@@ -1448,7 +1497,7 @@ async def test_the_screen_of_what_was_removed(group_bot, config, db, verdicts, m
     screen = make_update(callback="cm:done")
     await handlers.on_callback(screen, make_context())
     text = screen.callback_query.edits[0]
-    assert "За 30 дней: 7" in text and "«&lt;b&gt;7»" in text and "…и ещё 2" in text and "опасность для детей 95%" in text
+    assert "За 30 дней: 7" in text and "«&lt;b&gt;7»" in text and "<b>5.</b>" in text and "<b>6.</b>" not in text and "опасность для детей 95%" in text
     shown = buttons(screen.callback_query.markups[0])
     assert shown["cm:done:ok:7"] == "❌ 1 — ошибка" and shown["cm:done:ban:7"] == "🔨 1 — забанить"
 
@@ -1460,7 +1509,20 @@ async def test_the_screen_of_what_was_removed(group_bot, config, db, verdicts, m
     await handlers.on_callback(wrong, make_context())
     assert (await db.get_review(6))["label"] == "false_positive" and "❌ Отмечено: ошибка" in wrong.callback_query.edits[0]
     assert "cm:done:ban:6" not in buttons(wrong.callback_query.markups[0])
-    for bad in ("cm:done:del:5", "cm:done:ok:x", "cm:done:ok"):
+    # The older ones are a page away, and a press there keeps the page.
+    assert buttons(screen.callback_query.markups[0])["cm:done:o:5"] == "Следующие →"
+    older = make_update(callback="cm:done:o:5")
+    await handlers.on_callback(older, make_context())
+    shown = buttons(older.callback_query.markups[0])
+    assert "<b>7.</b>" in older.callback_query.edits[0] and "<b>5.</b>" not in older.callback_query.edits[0]
+    assert shown["cm:done:ok:1"] == "❌ 7 — ошибка" and shown["cm:done:o:0"] == "← Предыдущие" and "cm:done:o:10" not in shown
+    wrong = make_update(callback="cm:done:ok:1")
+    await handlers.on_callback(wrong, make_context())
+    assert "❌ Отмечено: ошибка" in wrong.callback_query.edits[0] and "<b>7.</b>" in wrong.callback_query.edits[0]
+    far = make_update(callback="cm:done:o:500")            # a stale button: the last page
+    await handlers.on_callback(far, make_context())
+    assert "<b>7.</b>" in far.callback_query.edits[0]
+    for bad in ("cm:done:del:5", "cm:done:ok:x", "cm:done:ok", "cm:done:o:x"):
         update = make_update(callback=bad)
         await handlers.on_callback(update, make_context())
         assert update.callback_query.edits == []

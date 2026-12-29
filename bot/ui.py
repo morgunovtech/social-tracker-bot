@@ -1159,9 +1159,10 @@ async def _spending(db: Database, config: Config) -> list[str]:
 REMOVED_SHOWN = 5
 
 
-async def removed_screen(db: Database, config: Config) -> Screen:
+async def removed_screen(db: Database, config: Config, offset: int = 0, review_id: int | None = None) -> Screen:
     """«🧹 Удалил сам», under «💬 Комментарии»: what the bot deleted without
-    asking (no card is sent about those), a mistake and a ban a button each;
+    asking (no card is sent about those), a mistake and a ban a button each, a
+    page at a time — from the offset-th, or the page with review_id, where a button was pressed;
     and what was gone before the bot — whether the group still needs its
     other antispam bot."""
     tz = await notifier.owner_tz(db, config)
@@ -1169,7 +1170,10 @@ async def removed_screen(db: Database, config: Config) -> Screen:
     lines = [t("<b>🧹 Удалил сам</b>"), "",
              t("За {days} дней: {n}").format(days=COMMENTS_STATS_DAYS, n=len(removed))]
     rows: list[list[InlineKeyboardButton]] = []
-    for number, review in enumerate(removed[:REMOVED_SHOWN], 1):
+    if review_id is not None:
+        offset = next((at for at, review in enumerate(removed) if review["id"] == review_id), 0)
+    offset = min(offset, max(len(removed) - 1, 0)) // REMOVED_SHOWN * REMOVED_SHOWN
+    for number, review in enumerate(removed[offset:offset + REMOVED_SHOWN], offset + 1):
         head = [t(comments.LABELS.get(review["category"], review["category"])) + f" {review['confidence']}%",
                 _local(review["reviewed_at"], tz), comments.defang(review["user_name"])]
         lines += ["", f"<b>{number}.</b> " + esc(" · ".join(part for part in head if part))]
@@ -1188,8 +1192,13 @@ async def removed_screen(db: Database, config: Config) -> Screen:
             row.append(_button(t("🔨 {n} — забанить").format(n=number), f"{COMMENTS_DONE}:ban:{review['id']}"))
         if row:
             rows.append(row)
-    if len(removed) > REMOVED_SHOWN:
-        lines += ["", t("…и ещё {n}").format(n=len(removed) - REMOVED_SHOWN)]
+    paging = []
+    if offset:
+        paging.append(_button(t("← Предыдущие"), f"{COMMENTS_DONE}:o:{offset - REMOVED_SHOWN}"))
+    if len(removed) > offset + REMOVED_SHOWN:
+        paging.append(_button(t("Следующие →"), f"{COMMENTS_DONE}:o:{offset + REMOVED_SHOWN}"))
+    if paging:
+        rows.append(paging)
     stats = await db.review_stats(COMMENTS_STATS_DAYS)
     lines += ["", t("<b>Удалили без меня</b>"),
               t("Опасные, которых не стало раньше карточки: {n}").format(n=stats["gone"]),
@@ -1228,6 +1237,9 @@ async def comments_screen(db: Database, config: Config) -> Screen:
                            "вопросов и без карточки.").format(n=auto))
         if fraud:
             lines.append(t("💸 Мошенничество от {n}% в первом сообщении автора: удаляю сразу, без карточки.").format(n=fraud))
+            if ready := await comments.fraud_waits_until(db):
+                lines.append(t("Начну {date}: сначала месяц запоминаю, кто здесь пишет, чтобы не принять давнего "
+                               "участника за новичка.").format(date=_dated(ready)))
         if auto or fraud:
             lines.append(t("Удалённое — на экране 🧹 Удалил сам. Остальное сам не удаляю и никого сам не баню."))
         else:

@@ -343,6 +343,7 @@ async def _short(
 
 # A picture's text, in Telegram's units (UTF-16) and without the tags.
 CAPTION_LIMIT = 1024
+PHOTO_TIMEOUT = 60    # seconds: a slow upload is waited for, not sent again
 
 
 def fits_caption(html: str) -> bool:
@@ -355,13 +356,16 @@ async def send_photo(
     actions: Iterable[str] = (), asked: bool = False, kind: str = "",
 ) -> bool:
     """A picture with Telegram HTML under it (fits_caption): silent, never deferred (see
-    the module docstring). False when nobody is there to get it or Telegram did not take it."""
+    the module docstring). False when nobody is there to get it or Telegram did not take it. No answer
+    within PHOTO_TIMEOUT counts as not taken: the report then comes as text, and twice at worst —
+    better than a week without one."""
     if config.admin_chat_id is None:
         return False
     try:
         sent = await bot.send_photo(
             chat_id=config.admin_chat_id, photo=photo, caption=caption, reply_markup=actions_markup(actions),
             parse_mode=ParseMode.HTML, disable_notification=True,
+            read_timeout=PHOTO_TIMEOUT, write_timeout=PHOTO_TIMEOUT,
         )
     except TelegramError as e:
         logger.warning("Telegram did not take the picture: %s", type(e).__name__)
