@@ -481,19 +481,25 @@ async def test_the_daily_limit_stops_the_checks_and_is_said_once(group_bot, conf
 
 
 async def test_classifications_run_a_few_at_a_time(group_bot, config, db, monkeypatch):
-    running, peak = [0], [0]
+    running, peak, full, release = [0], [0], asyncio.Event(), asyncio.Event()
 
-    async def slow_classify(client, model, sample, lang="ru", **kwargs):
+    async def held_classify(client, model, sample, lang="ru", **kwargs):
         running[0] += 1
         peak[0] = max(peak[0], running[0])
-        await asyncio.sleep(0.01)
+        if running[0] >= comments.CONCURRENCY:
+            full.set()
+        await release.wait()                    # nobody leaves until the places are full, however slow the machine
         running[0] -= 1
         return Verdict("ok", 90, "")
 
-    monkeypatch.setattr(classifier, "classify", slow_classify)
+    monkeypatch.setattr(classifier, "classify", held_classify)
     monkeypatch.setattr(classifier, "make_client", lambda key: object())
     watch = comments.Watch()
-    await asyncio.gather(*(comments.review(group_bot, config, db, watch, message("x", message_id=i)) for i in range(8)))
+    reviews = asyncio.gather(*(comments.review(group_bot, config, db, watch, message("x", message_id=i)) for i in range(8)))
+    await asyncio.wait_for(full.wait(), 30)
+    await asyncio.sleep(0.1)                    # time for a fourth to come in, were it let in
+    release.set()
+    await reviews
     assert peak[0] == comments.CONCURRENCY and (await db.review_stats())["checked"] == 8
 
 
