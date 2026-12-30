@@ -4,11 +4,12 @@ The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists 
 
 ## 1.49.1 — 2026-12-30
 
-Two rare cases, both of things happening in the same second.
+Rare cases, all of things happening in the same second.
 
 ### Fixed
 - **An input you cancelled stays cancelled.** A key of Google sent as a file could open it again, if another input was opened and cancelled while the file was being read; your next message was then taken for a key and deleted.
 - **A card of 📥 Inbox does not come twice** when the visitor writes while it is being sent and their words have already reached you under the old card.
+- **A message that comes in the very second its card is sent is not missed** when Telegram did not take it at first: the card comes again with it.
 
 ## 1.49.0 — 2026-12-29
 

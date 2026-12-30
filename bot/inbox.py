@@ -501,7 +501,9 @@ async def _send_card(bot: Bot, config: Config, db: Database, item: dict, force: 
     async with _ADDING:
         await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
         now_item = await db.inbox_item(item_id)
-        if now_item["updated_at"] != item["updated_at"] and not await redraw(bot, config, now_item):
+        # The stamp counts whole seconds: words of the same second show in the text only.
+        changed = any(now_item[key] != item[key] for key in ("updated_at", "text", "status"))
+        if changed and not await redraw(bot, config, now_item):
             # The visitor wrote while it was sending, and the card does not show it. Said under the old card,
             # the words are there; otherwise, or if the card's buttons are wrong now, it goes once more.
             if (now_item["text"], now_item["status"]) != (_said[item_id], item["status"]):

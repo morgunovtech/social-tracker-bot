@@ -1206,8 +1206,8 @@ def card_on_its_way(bot, config, db, monkeypatch):
 
     async def send_it(meanwhile, *, force=False, **item):
         item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label=item.pop("label", "consulting"))
-        await db.update_inbox(item_id, category="question", urgent=1, card_id=77,
-                              updated_at=utc_stamp(utcnow() - timedelta(minutes=1)), **item)
+        item.setdefault("updated_at", utc_stamp(utcnow() - timedelta(minutes=1)))
+        await db.update_inbox(item_id, category="question", urgent=1, card_id=77, **item)
         send = bot.send_message
 
         async def slow(*args, **kwargs):
@@ -1268,6 +1268,20 @@ async def test_words_of_which_some_were_not_said_bring_the_card_again(bot, confi
             await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text=text)
     await card_on_its_way(they_write)
     assert await inbox.flush(bot, config, db) == 1 and texts[lost] in bot.messages[-1]
+
+
+async def test_words_of_the_same_second_that_were_not_said_bring_the_card_again(bot, config, db, monkeypatch, card_on_its_way):
+    now = utcnow()
+    monkeypatch.setattr(inbox, "utcnow", lambda: now)
+
+    async def fails(*args):
+        return False
+    monkeypatch.setattr(inbox, "_follow_up", fails)
+
+    async def they_write():
+        await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Готов заказать")
+    await card_on_its_way(they_write, updated_at=utc_stamp(now))
+    assert await inbox.flush(bot, config, db) == 1 and "Готов заказать" in bot.messages[-1]
 
 
 async def test_a_card_of_an_answered_item_that_waits_again_comes_with_its_buttons(bot, config, db, card_on_its_way):
