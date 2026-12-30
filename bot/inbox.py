@@ -326,11 +326,11 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     mail is an item of its own. A sender the model has just filed as spam or
     service mail FILED_AFTER times in a row is filed without a call (_filed).
     None when the owner marked the sender spam: kept nowhere, said to nobody."""
-    if await db.inbox_blocked(source, sender):
-        return None
     text = (text or "").strip()[:TEXT_LEN]
     async with _ADDING:       # a card that lands meanwhile waits to hear whether these words were said
-        now = utcnow()        # and the item is read after it landed: the owner may have answered by then
+        now = utcnow()        # and all is read after it landed: the owner may have answered or blocked them by then
+        if await db.inbox_blocked(source, sender):
+            return None
         open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
         if open_item is not None:
             reopened = open_item["status"] != WAITING
