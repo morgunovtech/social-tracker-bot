@@ -326,40 +326,45 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     mail is an item of its own. A sender the model has just filed as spam or
     service mail FILED_AFTER times in a row is filed without a call (_filed).
     None when the owner marked the sender spam: kept nowhere, said to nobody."""
-    if await db.inbox_blocked(source, sender):
-        return None
     text = (text or "").strip()[:TEXT_LEN]
-    now = utcnow()
-    open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
+    async with _ADDING:       # a card that lands meanwhile waits to hear whether these words were said
+        now = utcnow()        # and all is read after it landed: the owner may have answered or blocked them by then
+        if await db.inbox_blocked(source, sender):
+            return None
+        open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
+        if open_item is not None:
+            reopened = open_item["status"] != WAITING
+            night = await notifier.deferred(db, config, Priority.NORMAL)     # quiet hours or a mute
+            held = quiet or night
+            changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
+                             "username": username or open_item["username"], "name": name or open_item["name"]}
+            rung = label in RINGING_LABELS and open_item["label"] not in RINGING_LABELS
+            rings_now = rung or open_item["label"] in RINGING_LABELS or open_item["category"] == ORDER
+            if rung:     # an earlier question goes on as somebody from /consulting: a card, like a new one of theirs
+                changes.update(label=label)
+            # Nothing rings now: the minute job brings a card once it may. Past the rate limit alone, somebody
+            # whose card is there has rung enough.
+            again = {"urgent": 1, "shown_at": None, "reminded_at": None}
+            if (rung and (held or not open_item["card_id"])) or (rings_now and night):
+                changes.update(again)
+            if reopened:
+                changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
+            await db.update_inbox(open_item["id"], **changes)
+            await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
+            item = await db.inbox_item(open_item["id"])
+            if item["card_id"]:
+                # An edit makes no sound: the card shows the new words, and only what has to ring needs more than that.
+                redrawn = (reopened or held or rung) and await redraw(bot, config, item)
+                said = not held and await _follow_up(bot, config, db, item, text)
+                if said and _said.get(item["id"]) == open_item["text"]:     # every word before these was said too
+                    _said[item["id"]] = changes["text"]
+                shown = redrawn if held else said or (redrawn and not rings_now)
+                if not shown:                     # whatever it is about, nobody else will say it: the card comes anew
+                    await db.update_inbox(item["id"], **again)
+                elif redrawn and not rings_now and not item["shown_at"]:       # an edit that failed had asked for a card
+                    await db.update_inbox(item["id"], shown_at=utc_stamp(now))
     if open_item is not None:
-        reopened = open_item["status"] != WAITING
-        night = await notifier.deferred(db, config, Priority.NORMAL)     # quiet hours or a mute
-        held = quiet or night
-        changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
-                         "username": username or open_item["username"], "name": name or open_item["name"]}
-        rung = label in RINGING_LABELS and open_item["label"] not in RINGING_LABELS
-        rings_now = rung or open_item["label"] in RINGING_LABELS or open_item["category"] == ORDER
-        if rung:     # an earlier question goes on as somebody from /consulting: a card, like a new one of theirs
-            changes.update(label=label)
-        # Nothing rings now: the minute job brings a card once it may. Past the rate limit alone, somebody
-        # whose card is there has rung enough.
-        again = {"urgent": 1, "shown_at": None, "reminded_at": None}
-        if (rung and (held or not open_item["card_id"])) or (rings_now and night):
-            changes.update(again)
-        if reopened:
-            changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
-        await db.update_inbox(open_item["id"], **changes)
-        await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
-        item = await db.inbox_item(open_item["id"])
-        if item["card_id"]:
-            # An edit makes no sound: the card shows the new words, and only what has to ring needs more than that.
-            redrawn = (reopened or held or rung) and await redraw(bot, config, item)
-            shown = redrawn if held else await _follow_up(bot, config, db, item, text) or (redrawn and not rings_now)
-            if not shown:                     # whatever it is about, nobody else will say it: the card comes anew
-                await db.update_inbox(item["id"], **again)
-            elif redrawn and not rings_now and not item["shown_at"]:       # an edit that failed had asked for a card
-                await db.update_inbox(item["id"], shown_at=utc_stamp(now))
-        elif rung and not quiet:
+        if not item["card_id"] and rung and not quiet:
             await deliver(bot, config, db, item["id"])
         return item["id"]
     filed = await _filed(db, source, sender, label, now)
@@ -468,12 +473,23 @@ async def deliver(bot: Bot, config: Config, db: Database, item_id: int, *, force
 
 
 _DELIVERY = asyncio.Lock()
+_ADDING = asyncio.Lock()        # words are being added to an open item and said under its card
+_said: dict[int, str] = {}      # a card on its way → the item's text up to the last word the owner has with it
 
 
 async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: bool) -> bool:
     item = await db.inbox_item(item_id)
     if item is None or config.admin_chat_id is None:
         return False
+    _said[item_id] = item["text"]
+    try:
+        return await _send_card(bot, config, db, item, force)
+    finally:
+        del _said[item_id]
+
+
+async def _send_card(bot: Bot, config: Config, db: Database, item: dict, force: bool) -> bool:
+    item_id = item["id"]
     if not force and (item["status"] != WAITING or not item["urgent"] or item["shown_at"]
                       or await notifier.deferred(db, config, Priority.NORMAL)):
         return False
@@ -482,11 +498,16 @@ async def _deliver(bot: Bot, config: Config, db: Database, item_id: int, force: 
                                   link_preview_options=monitors.NO_PREVIEW,
                                   disable_notification=force or not rings(item))
     await db.link_inbox_message(sent.message_id, item_id)
-    await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
-    now_item = await db.inbox_item(item_id)
-    if now_item["updated_at"] != item["updated_at"] and not await redraw(bot, config, now_item):
-        # The visitor wrote while it was sending, and the card does not show it: once more, with the new words.
-        await db.update_inbox(item_id, urgent=1, shown_at=None, reminded_at=None)
+    async with _ADDING:
+        await db.update_inbox(item_id, card_id=sent.message_id, shown_at=item["shown_at"] or utc_stamp(utcnow()))
+        now_item = await db.inbox_item(item_id)
+        # The stamp counts whole seconds: words of the same second show in the text only.
+        changed = any(now_item[key] != item[key] for key in ("updated_at", "text", "status"))
+        if changed and not await redraw(bot, config, now_item):
+            # The visitor wrote while it was sending, and the card does not show it. Said under the old card,
+            # the words are there; otherwise, or if the card's buttons are wrong now, it goes once more.
+            if (now_item["text"], now_item["status"]) != (_said[item_id], item["status"]):
+                await db.update_inbox(item_id, urgent=1, shown_at=None, reminded_at=None)
     return True
 
 

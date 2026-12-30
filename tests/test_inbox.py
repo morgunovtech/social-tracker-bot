@@ -1199,6 +1199,139 @@ async def test_words_that_come_while_the_card_is_on_its_way_are_not_lost(bot, co
     assert await inbox.flush(bot, config, db) == 0
 
 
+@pytest.fixture
+def card_on_its_way(bot, config, db, monkeypatch):
+    """A card that replaces card 77 is being sent, cannot be edited afterwards, and meanwhile() runs before it arrives."""
+    monkeypatch.setattr(inbox, "_ADDING", asyncio.Lock())       # one that was waited for belongs to its test's loop
+
+    async def send_it(meanwhile, *, force=False, **item):
+        item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label=item.pop("label", "consulting"))
+        item.setdefault("updated_at", utc_stamp(utcnow() - timedelta(minutes=1)))
+        await db.update_inbox(item_id, category="question", urgent=1, card_id=77, **item)
+        send = bot.send_message
+
+        async def slow(*args, **kwargs):
+            monkeypatch.setattr(bot, "send_message", send)
+            await meanwhile()
+            return await send(*args, **kwargs)
+
+        async def refused(*args, **kwargs):
+            raise timed_out()
+        monkeypatch.setattr(bot, "send_message", slow)
+        monkeypatch.setattr(bot, "edit_message_text", refused)
+        assert await inbox.deliver(bot, config, db, item_id, force=force)
+    return send_it
+
+
+async def test_words_said_under_the_old_card_do_not_bring_the_new_one_twice(bot, config, db, card_on_its_way):
+    async def they_write():
+        for text in ("Готов заказать", "Когда начнём?"):
+            await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text=text)
+    await card_on_its_way(they_write)
+    assert len(bot.messages) == 3                                       # two follow-ups and the card
+    assert await inbox.flush(bot, config, db) == 0
+
+
+async def test_words_still_on_their_way_when_the_card_lands_do_not_bring_it_twice(bot, config, db, monkeypatch, card_on_its_way):
+    follow_up, started, go_on, tasks = inbox._follow_up, asyncio.Event(), asyncio.Event(), []
+
+    async def slow(*args):
+        started.set()
+        async with asyncio.timeout(2):
+            await go_on.wait()
+        return await follow_up(*args)
+    monkeypatch.setattr(inbox, "_follow_up", slow)
+
+    async def they_write():
+        tasks.append(asyncio.create_task(
+            inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Готов заказать")))
+        await started.wait()
+        asyncio.get_running_loop().call_later(0.1, go_on.set)           # the card lands before the words do
+    await card_on_its_way(they_write)
+    await asyncio.gather(*tasks)
+    assert sum("Готов заказать" in text for text in bot.messages) == 1
+    assert await inbox.flush(bot, config, db) == 0
+
+
+@pytest.mark.parametrize("lost", [0, 1])
+async def test_words_of_which_some_were_not_said_bring_the_card_again(bot, config, db, monkeypatch, card_on_its_way, lost):
+    follow_up, said = inbox._follow_up, []
+
+    async def one_fails(*args):
+        said.append(args)
+        return len(said) - 1 != lost and await follow_up(*args)
+    monkeypatch.setattr(inbox, "_follow_up", one_fails)
+    texts = ("Готов заказать", "Когда начнём?")
+
+    async def they_write():
+        for text in texts:
+            await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text=text)
+    await card_on_its_way(they_write)
+    assert await inbox.flush(bot, config, db) == 1 and texts[lost] in bot.messages[-1]
+
+
+async def test_words_of_the_same_second_that_were_not_said_bring_the_card_again(bot, config, db, monkeypatch, card_on_its_way):
+    now = utcnow()
+    monkeypatch.setattr(inbox, "utcnow", lambda: now)
+
+    async def fails(*args):
+        return False
+    monkeypatch.setattr(inbox, "_follow_up", fails)
+
+    async def they_write():
+        await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Готов заказать")
+    await card_on_its_way(they_write, updated_at=utc_stamp(now))
+    assert await inbox.flush(bot, config, db) == 1 and "Готов заказать" in bot.messages[-1]
+
+
+async def test_a_card_of_an_answered_item_that_waits_again_comes_with_its_buttons(bot, config, db, card_on_its_way):
+    async def they_write():
+        await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="И ещё вопрос", label="site")
+    await card_on_its_way(they_write, force=True, label="site", status=inbox.ANSWERED,
+                          shown_at=utc_stamp(utcnow()), resolved_at=utc_stamp(utcnow()))
+    assert await inbox.flush(bot, config, db) == 1 and "И ещё вопрос" in bot.messages[-1]
+
+
+@pytest.fixture
+def words_wait_while_the_owner(bot, config, db, monkeypatch, card_on_its_way):
+    """The card has landed and its edit is slow: the owner decides, and the visitor's next words wait for that edit."""
+    async def play(status, quiet=False):
+        tasks, landed = [], []
+
+        async def write(text, quiet=False):
+            await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text=text, quiet=quiet)
+
+        async def slow_redraw(bot, config, item):
+            if not landed:
+                landed.append(item)
+                tasks.append(asyncio.create_task(write("Нет, вот что важно", quiet)))
+                await asyncio.sleep(0.1)
+                await inbox.close(bot, config, db, item["id"], status, seen=item["updated_at"])
+            return False
+
+        async def they_write():
+            monkeypatch.setattr(inbox, "redraw", slow_redraw)
+            await write("Готов заказать")
+        await card_on_its_way(they_write)
+        await asyncio.gather(*tasks)
+    return play
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+async def test_words_that_waited_for_a_card_the_owner_answered_reopen_it(bot, config, db, words_wait_while_the_owner, quiet):
+    await words_wait_while_the_owner(inbox.ANSWERED, quiet)
+    [item] = await db.inbox()
+    assert item["status"] == inbox.WAITING and "Нет, вот что важно" in item["text"]
+    await inbox.flush(bot, config, db)
+    assert "Нет, вот что важно" in bot.messages[-1]
+
+
+async def test_words_that_waited_while_the_owner_marked_spam_are_kept_nowhere(bot, config, db, words_wait_while_the_owner):
+    await words_wait_while_the_owner(inbox.BLOCKED)
+    await inbox.flush(bot, config, db)
+    assert await db.inbox() == [] and not any("Нет, вот что важно" in text for text in bot.messages)
+
+
 async def test_a_card_that_shows_the_new_words_does_not_come_twice(bot, config, db, monkeypatch):
     """The follow-up failed, the edit did not: a second card would say the same, unless this one has to ring."""
     item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label="site")

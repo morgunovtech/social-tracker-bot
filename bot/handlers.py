@@ -12,6 +12,7 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from typing import ClassVar
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -1014,7 +1015,7 @@ async def on_document(update: Update, context: Context) -> None:
     if _may_be_a_key(update.message):
         # The Search Console key comes as a file from Google Cloud: taken as
         # if it was pasted into «🔑 Google».
-        before = context.user_data.get(DIALOG)
+        before = _dialogs(context)
         asked = context.user_data.get("awaiting") == "rep_google" and await _in_dialog(AWAITING_INPUT)(update, context)
         raw = (await context.bot.download(update.message.document)).read().decode("utf-8", errors="replace")
         if reputation.google.parse_key(raw) is not None:
@@ -1037,14 +1038,16 @@ def _may_be_a_key(message: Message) -> bool:
     return name.endswith(".json") and (document.file_size or 0) <= KEY_FILE_MAX_BYTES
 
 
-async def _google_key_file(update: Update, context: Context, raw: str, before: _Dialog | None, asked: bool) -> None:
+async def _google_key_file(update: Update, context: Context, raw: str, before: tuple[_Dialog | None, int],
+                           asked: bool) -> None:
     """The file is the value «🔑 Google» waits for, taken like any other. Sent
-    without the button, it is the button and the value at once. `before` was
-    open when the file came, and `asked` for it: another button may have been
-    pressed while it was read, and then the file is for nobody."""
-    dialog = before
+    without the button, it is the button and the value at once. `before` is how
+    the dialogs stood when the file came, and `asked` — the open one waited for
+    it: another button may have been pressed while it was read, and then the
+    file is for nobody, also when that input is over by now."""
+    dialog = before[0]
     if not asked:
-        if context.user_data.get(DIALOG) is before:
+        if _dialogs(context) == before:
             dialog = _open_dialog(context, AWAITING_INPUT)
             context.user_data["awaiting"] = "rep_google"
         else:
@@ -2351,10 +2354,17 @@ class _Dialog:
     state: int = END
     until: float = 0.0
     over: bool = False
+    opened: ClassVar[int] = 0       # how many so far: only the owner has them
     at_work: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)     # its values are taken one at a time
 
     def wait_for(self, state: int) -> None:
         self.state, self.until = state, time.monotonic() + LI_CONV_TIMEOUT
+
+
+def _dialogs(context: Context) -> tuple[_Dialog | None, int]:
+    """The dialog that is open and how many there have been: the same pair
+    later means that none was opened or ended since."""
+    return context.user_data.get(DIALOG), _Dialog.opened
 
 
 def _in_dialog(*states: int):
@@ -2377,6 +2387,7 @@ def _open_dialog(context: Context, state: int) -> _Dialog:
     """In place of the one that is open."""
     _end_dialog(context)
     dialog = context.user_data[DIALOG] = _Dialog()
+    _Dialog.opened += 1
     dialog.wait_for(state)
     return dialog
 
