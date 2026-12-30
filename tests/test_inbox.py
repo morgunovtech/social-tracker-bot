@@ -1199,6 +1199,83 @@ async def test_words_that_come_while_the_card_is_on_its_way_are_not_lost(bot, co
     assert await inbox.flush(bot, config, db) == 0
 
 
+@pytest.fixture
+def card_on_its_way(bot, config, db, monkeypatch):
+    """A card that replaces card 77 is being sent, cannot be edited afterwards, and meanwhile() runs before it arrives."""
+    async def send_it(meanwhile, *, force=False, **item):
+        item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label=item.pop("label", "consulting"))
+        await db.update_inbox(item_id, category="question", urgent=1, card_id=77,
+                              updated_at=utc_stamp(utcnow() - timedelta(minutes=1)), **item)
+        send = bot.send_message
+
+        async def slow(*args, **kwargs):
+            monkeypatch.setattr(bot, "send_message", send)
+            await meanwhile()
+            return await send(*args, **kwargs)
+
+        async def refused(*args, **kwargs):
+            raise timed_out()
+        monkeypatch.setattr(bot, "send_message", slow)
+        monkeypatch.setattr(bot, "edit_message_text", refused)
+        assert await inbox.deliver(bot, config, db, item_id, force=force)
+    return send_it
+
+
+async def test_words_said_under_the_old_card_do_not_bring_the_new_one_twice(bot, config, db, card_on_its_way):
+    async def they_write():
+        for text in ("Готов заказать", "Когда начнём?"):
+            await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text=text)
+    await card_on_its_way(they_write)
+    assert len(bot.messages) == 3                                       # two follow-ups and the card
+    assert await inbox.flush(bot, config, db) == 0
+
+
+async def test_words_still_on_their_way_when_the_card_lands_do_not_bring_it_twice(bot, config, db, monkeypatch, card_on_its_way):
+    follow_up, started, go_on, tasks = inbox._follow_up, asyncio.Event(), asyncio.Event(), []
+
+    async def slow(*args):
+        started.set()
+        async with asyncio.timeout(2):
+            await go_on.wait()
+        return await follow_up(*args)
+    monkeypatch.setattr(inbox, "_follow_up", slow)
+
+    async def they_write():
+        tasks.append(asyncio.create_task(
+            inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="Готов заказать")))
+        await started.wait()
+        asyncio.get_running_loop().call_later(0.1, go_on.set)           # the card lands before the words do
+    await card_on_its_way(they_write)
+    await asyncio.gather(*tasks)
+    assert sum("Готов заказать" in text for text in bot.messages) == 1
+    assert await inbox.flush(bot, config, db) == 0
+
+
+@pytest.mark.parametrize("lost", [0, 1])
+async def test_words_of_which_some_were_not_said_bring_the_card_again(bot, config, db, monkeypatch, card_on_its_way, lost):
+    follow_up, said = inbox._follow_up, []
+
+    async def one_fails(*args):
+        said.append(args)
+        return len(said) - 1 != lost and await follow_up(*args)
+    monkeypatch.setattr(inbox, "_follow_up", one_fails)
+    texts = ("Готов заказать", "Когда начнём?")
+
+    async def they_write():
+        for text in texts:
+            await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text=text)
+    await card_on_its_way(they_write)
+    assert await inbox.flush(bot, config, db) == 1 and texts[lost] in bot.messages[-1]
+
+
+async def test_a_card_of_an_answered_item_that_waits_again_comes_with_its_buttons(bot, config, db, card_on_its_way):
+    async def they_write():
+        await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text="И ещё вопрос", label="site")
+    await card_on_its_way(they_write, force=True, label="site", status=inbox.ANSWERED,
+                          shown_at=utc_stamp(utcnow()), resolved_at=utc_stamp(utcnow()))
+    assert await inbox.flush(bot, config, db) == 1 and "И ещё вопрос" in bot.messages[-1]
+
+
 async def test_a_card_that_shows_the_new_words_does_not_come_twice(bot, config, db, monkeypatch):
     """The follow-up failed, the edit did not: a second card would say the same, unless this one has to ring."""
     item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label="site")

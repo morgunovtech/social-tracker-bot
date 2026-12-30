@@ -2,6 +2,14 @@
 
 The bot keeps itself updated (Dependabot, auto-merge, Railway); this file lists what changed for the person running it. Dates are merge dates.
 
+## 1.49.1 — 2026-12-30
+
+Two rare cases, both of things happening in the same second.
+
+### Fixed
+- **An input you cancelled stays cancelled.** A key of Google sent as a file could open it again, if another input was opened and cancelled while the file was being read; your next message was then taken for a key and deleted.
+- **A card of 📥 Inbox does not come twice** when the visitor writes while it is being sent and their words have already reached you under the old card.
+
 ## 1.49.0 — 2026-12-29
 
 Nothing changes in what the bot says or when: it runs on another library for Telegram, [aiogram](https://github.com/aiogram/aiogram), the one TofsDevOps uses. What is fixed in one bot now fits the other.

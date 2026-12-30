@@ -416,6 +416,16 @@ async def test_a_button_pressed_while_a_file_is_read_wins(app, key_file, telegra
     assert any(isinstance(m, DeleteMessage) for m in telegram.asked) and "ввод уже закончен" in telegram.said()[-1]
 
 
+async def test_an_input_opened_and_cancelled_while_a_file_is_read_stays_cancelled(app, key_file, telegram):
+    async def opened_and_cancelled():
+        await app.dp.feed_update(app.bot, pressed(cb.LEAK_KEY))
+        await app.dp.feed_update(app.bot, pressed(cb.INPUT_CANCEL))
+    key_file.while_read = opened_and_cancelled
+    await app.dp.feed_update(app.bot, key_file.update)
+    assert not key_file.keys and handlers.DIALOG not in app.user_data[ADMIN_ID]
+    assert any(isinstance(m, DeleteMessage) for m in telegram.asked) and "ввод уже закончен" in telegram.said()[-1]
+
+
 async def test_a_forwarded_file_with_a_key_is_read(app, key_file):
     await app.dp.feed_update(app.bot, pressed(cb.REP_KEYS["rep_google"]))
     sent = key_file.update.message.model_copy(update={"forward_origin": FORWARDED})
