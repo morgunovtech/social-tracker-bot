@@ -329,26 +329,26 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
     if await db.inbox_blocked(source, sender):
         return None
     text = (text or "").strip()[:TEXT_LEN]
-    now = utcnow()
-    open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
-    if open_item is not None:
-        reopened = open_item["status"] != WAITING
-        night = await notifier.deferred(db, config, Priority.NORMAL)     # quiet hours or a mute
-        held = quiet or night
-        changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
-                         "username": username or open_item["username"], "name": name or open_item["name"]}
-        rung = label in RINGING_LABELS and open_item["label"] not in RINGING_LABELS
-        rings_now = rung or open_item["label"] in RINGING_LABELS or open_item["category"] == ORDER
-        if rung:     # an earlier question goes on as somebody from /consulting: a card, like a new one of theirs
-            changes.update(label=label)
-        # Nothing rings now: the minute job brings a card once it may. Past the rate limit alone, somebody
-        # whose card is there has rung enough.
-        again = {"urgent": 1, "shown_at": None, "reminded_at": None}
-        if (rung and (held or not open_item["card_id"])) or (rings_now and night):
-            changes.update(again)
-        if reopened:
-            changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
-        async with _ADDING:       # a card that lands meanwhile waits to hear whether these words were said
+    async with _ADDING:       # a card that lands meanwhile waits to hear whether these words were said
+        now = utcnow()        # and the item is read after it landed: the owner may have answered by then
+        open_item = await db.inbox_open(source, sender, answered_since=now - REOPEN) if source == TG else None
+        if open_item is not None:
+            reopened = open_item["status"] != WAITING
+            night = await notifier.deferred(db, config, Priority.NORMAL)     # quiet hours or a mute
+            held = quiet or night
+            changes: dict = {"text": _joined(open_item["text"], text), "updated_at": utc_stamp(now),
+                             "username": username or open_item["username"], "name": name or open_item["name"]}
+            rung = label in RINGING_LABELS and open_item["label"] not in RINGING_LABELS
+            rings_now = rung or open_item["label"] in RINGING_LABELS or open_item["category"] == ORDER
+            if rung:     # an earlier question goes on as somebody from /consulting: a card, like a new one of theirs
+                changes.update(label=label)
+            # Nothing rings now: the minute job brings a card once it may. Past the rate limit alone, somebody
+            # whose card is there has rung enough.
+            again = {"urgent": 1, "shown_at": None, "reminded_at": None}
+            if (rung and (held or not open_item["card_id"])) or (rings_now and night):
+                changes.update(again)
+            if reopened:
+                changes.update(status=WAITING, resolved_at=None, reminded_at=None, asked_at=utc_stamp(now))
             await db.update_inbox(open_item["id"], **changes)
             await db.note_inbox_arrival(open_item["id"], utc_stamp(now))
             item = await db.inbox_item(open_item["id"])
@@ -363,6 +363,7 @@ async def receive(bot: Bot, config: Config, db: Database, *, source: str, sender
                     await db.update_inbox(item["id"], **again)
                 elif redrawn and not rings_now and not item["shown_at"]:       # an edit that failed had asked for a card
                     await db.update_inbox(item["id"], shown_at=utc_stamp(now))
+    if open_item is not None:
         if not item["card_id"] and rung and not quiet:
             await deliver(bot, config, db, item["id"])
         return item["id"]

@@ -1202,6 +1202,8 @@ async def test_words_that_come_while_the_card_is_on_its_way_are_not_lost(bot, co
 @pytest.fixture
 def card_on_its_way(bot, config, db, monkeypatch):
     """A card that replaces card 77 is being sent, cannot be edited afterwards, and meanwhile() runs before it arrives."""
+    monkeypatch.setattr(inbox, "_ADDING", asyncio.Lock())       # one that was waited for belongs to its test's loop
+
     async def send_it(meanwhile, *, force=False, **item):
         item_id = await db.add_inbox(inbox.TG, "500", "Вопрос", label=item.pop("label", "consulting"))
         await db.update_inbox(item_id, category="question", urgent=1, card_id=77,
@@ -1274,6 +1276,33 @@ async def test_a_card_of_an_answered_item_that_waits_again_comes_with_its_button
     await card_on_its_way(they_write, force=True, label="site", status=inbox.ANSWERED,
                           shown_at=utc_stamp(utcnow()), resolved_at=utc_stamp(utcnow()))
     assert await inbox.flush(bot, config, db) == 1 and "И ещё вопрос" in bot.messages[-1]
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+async def test_words_that_waited_for_a_card_the_owner_answered_reopen_it(bot, config, db, monkeypatch, card_on_its_way, quiet):
+    """The card has landed and its edit is slow: the owner answers, and the next words wait for the end of that edit."""
+    tasks, landed = [], []
+
+    async def write(text, quiet=False):
+        await inbox.receive(bot, config, db, source=inbox.TG, sender="500", text=text, quiet=quiet)
+
+    async def slow_redraw(bot, config, item):
+        if not landed:
+            landed.append(item)
+            tasks.append(asyncio.create_task(write("Нет, вот что важно", quiet)))
+            await asyncio.sleep(0.1)
+            await inbox.close(bot, config, db, item["id"], inbox.ANSWERED, seen=item["updated_at"])
+        return False
+
+    async def they_write():
+        monkeypatch.setattr(inbox, "redraw", slow_redraw)
+        await write("Готов заказать")
+    await card_on_its_way(they_write)
+    await asyncio.gather(*tasks)
+    [item] = await db.inbox()
+    assert item["status"] == inbox.WAITING and "Нет, вот что важно" in item["text"]
+    await inbox.flush(bot, config, db)
+    assert "Нет, вот что важно" in bot.messages[-1]
 
 
 async def test_a_card_that_shows_the_new_words_does_not_come_twice(bot, config, db, monkeypatch):
