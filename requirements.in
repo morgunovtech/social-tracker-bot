@@ -10,7 +10,7 @@ beautifulsoup4==4.15.0
 matplotlib==3.11.2
 anthropic==2.25.0
 # RS256 for the Search Console service-account token (bot/reputation/google.py)
-cryptography==50.0.2
+cryptography==51.0.0
 # What this bot shares with TofsDevOps (i18n, secret masking in logs, text,
 # notification priorities, Dependabot PRs): a package on PyPI, pinned like the rest — its
 # hashes are in the lock. A new version is a new number here, then recompile.
